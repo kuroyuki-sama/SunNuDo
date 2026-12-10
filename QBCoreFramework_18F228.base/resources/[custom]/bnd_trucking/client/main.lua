@@ -52,7 +52,7 @@ local function spawnVeh(model, p, plate)
         if GetResourceState('bnd_fuel') == 'started' then pcall(function() exports['bnd_fuel']:SetFuel(veh, 100) end) end
         local pl = QBCore.Functions.GetPlate(veh)
         TriggerEvent('vehiclekeys:client:SetOwner', pl)
-        TriggerServerEvent('qb-vehiclekeys:server:AcquireVehicleKeys', pl)
+        TriggerServerEvent('qb-vehiclekeys:server:AcquireVehicleKeys', NetworkGetNetworkIdFromEntity(veh))   -- 새 qb-vehiclekeys 는 번호판이 아니라 차 번호(netId)를 받아요
         result = veh
     end, vector3(p.x, p.y, gz + 0.8), true)
     local t = GetGameTimer() + 8000

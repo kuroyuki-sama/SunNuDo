@@ -107,6 +107,10 @@ RegisterNetEvent('bnd_ems:server:spawned', function(net)
         local e = NetworkGetEntityFromNetworkId(net)
         while (not e or e == 0 or not DoesEntityExist(e)) and GetGameTimer() < t do Wait(100) e = NetworkGetEntityFromNetworkId(net) end
         if e and e ~= 0 and DoesEntityExist(e) then
+            -- 차 키 (서버에서 바로 줘요: 거리 제한 없이 확실하게)
+            if GetResourceState('qb-vehiclekeys') == 'started' then
+                pcall(function() exports['qb-vehiclekeys']:GiveKeys(src, c.plate) end)
+            end
             Entity(e).state:set('emsOwner', cid, true)
             Entity(e).state:set('emsPlate', c.plate, true)
         end
