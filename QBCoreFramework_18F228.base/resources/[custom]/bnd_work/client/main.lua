@@ -91,7 +91,11 @@ end
 local function spawnPed(id, job, hub)
     local hash = BW.LoadModel(job.ped or 's_m_m_gentransport')
     if not hash then return end
-    local ped = CreatePed(4, hash, hub.x, hub.y, hub.z - 1.0, hub.h or 0.0, false, true)
+    
+    -- ★ Z축 높이 보정 (땅에 박히는 현상 방지)
+    local groundZ = BW.GroundZ(hub.x, hub.y, hub.z)
+    local ped = CreatePed(4, hash, hub.x, hub.y, groundZ, hub.h or 0.0, false, true)
+    
     SetModelAsNoLongerNeeded(hash)
     FreezeEntityPosition(ped, true)
     SetEntityInvincible(ped, true)
@@ -125,6 +129,10 @@ local function newNode(job, center, others)
                 if hash then
                     node.prop = CreateObject(hash, pos.x, pos.y, pos.z, false, false, false)
                     PlaceObjectOnGroundProperly(node.prop)
+                    
+                    -- ★ 프롭 크기를 현재의 25% (0.25)로 축소
+                    SetEntityScale(node.prop, 0.25, 0.25, 0.25)
+                    
                     FreezeEntityPosition(node.prop, true)
                     SetModelAsNoLongerNeeded(hash)
                 end
