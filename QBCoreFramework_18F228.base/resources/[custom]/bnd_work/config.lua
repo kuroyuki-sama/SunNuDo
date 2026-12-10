@@ -22,13 +22,21 @@ Config.Jobs = {
     },
     mining = {
         label = '채광', type = 'gather', order = 2,
-        desc = '채석장에서 광석을 캐서 판매소에 팔아요.',
+        desc = '채석장에서 광석을 캐서 판매소에 팔아요. (돌, 구리, 철, 금)',
         center = vector3(2955.0, 2775.0, 41.5), radius = 30.0, nodes = 6,
         hub = vector4(2950.0, 2750.0, 43.0, 0.0), hubLabel = '광석 판매소', ped = 's_m_y_construct_01',
         blip = { sprite = 618, colour = 5 },
         action = { prompt = '[E] 광석 캐기', label = '광석 캐는 중...', seconds = 10, scenario = 'WORLD_HUMAN_CONST_DRILL' },
         prop = 'prop_rock_1_a',
-        gain = { 1, 2 }, capacity = 40, unit = '광석', price = { 10000, 16000 },
+        gain = { 1, 2 }, capacity = 40, unit = '광석', 
+        
+        -- ★ 광석 종류 세분화 (확률 및 가격 설정, 원화 단위)
+        ores = {
+            { name = '돌멩이', chance = 50, price = { 5000, 8000 } },
+            { name = '구리광석', chance = 30, price = { 10000, 15000 } },
+            { name = '철광석', chance = 15, price = { 20000, 30000 } },
+            { name = '금광석', chance = 5, price = { 50000, 80000 } },
+        },
     },
     garbage = {
         label = '환경미화', type = 'route', mode = 'garbage', order = 3,

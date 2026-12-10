@@ -135,17 +135,43 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     if os.time() - (Last[cid][jobId] or 0) < job.action.seconds - 1 then return end
     Last[cid][jobId] = os.time()
 
-    if job.type == 'task' then
-        local amount = rand(job.pay)
-        P.Functions.AddMoney('cash', amount, 'bnd-work-' .. jobId)
-        return notify(src, ('%s 일당 %d원'):format(job.label, amount), 'success', 3000)
-    end
-
     local stock = stockOf(P)
     local have = tonumber(stock[jobId]) or 0
     if have >= job.capacity then
         return notify(src, ('%s 가득 찼어요 (%d/%d). %s에 팔고 오세요.'):format(WorkJosa(job.unit, '이', '가'), have, job.capacity, job.hubLabel), 'error')
     end
+    if (job.cost or 0) > 0 and not pay(P, job.cost) then
+        return notify(src, ('재료값 %d원이 모자라요.'):format(job.cost), 'error')
+    end
+    if job.emptyChance and math.random(100) <= job.emptyChance then
+        return notify(src, '허탕이에요. 다시 해 보세요.', 'primary', 3000)
+    end
+
+    local gained = math.min(rand(job.gain), job.capacity - have)
+    
+    -- ★ [추가] 채광(mining)일 경우 어떤 광석인지 확률로 결정해서 세부 정보 저장
+    local specificItem = nil
+    if jobId == 'mining' and job.ores then
+        local randChance = math.random(1, 100)
+        local currentSum = 0
+        for _, ore in ipairs(job.ores) do
+            currentSum = currentSum + ore.chance
+            if randChance <= currentSum then
+                specificItem = ore.name
+                break
+            end
+        end
+        -- 메타데이터에 광석 종류별로 저장하거나 기록할 수 있습니다.
+        -- 예시로 알림에 어떤 광석을 캐 냈는지 띄워줍니다.
+        stock[jobId] = have + gained
+        P.Functions.SetMetaData('bnd_work', stock)
+        return notify(src, ('%s(으)로 %s +%d (%d/%d)'):format(specificItem or '광석', job.unit, gained, have + gained, job.capacity), 'success', 3000)
+    end
+
+    -- 기존 일반 gather 로직 (벌목, 낚시 등)
+    stock[jobId] = have + gained
+    P.Functions.SetMetaData('bnd_work', stock)
+    notify(src, ('%s +%d (%d/%d)'):format(job.unit, gained, have + gained, job.capacity), 'success', 3000)
     if (job.cost or 0) > 0 and not pay(P, job.cost) then
         return notify(src, ('재료값 %d원이 모자라요.'):format(job.cost), 'error')
     end
