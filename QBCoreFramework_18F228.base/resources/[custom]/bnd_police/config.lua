@@ -10,6 +10,7 @@ Config.TeleportCooldown = 10        -- 한 번 이동하고 다시 이동할 수
 Config.VehicleNeedDuty = true       -- 출근해야 꺼낼 수 있고, 퇴근하면 경찰차가 사라져요
 Config.PlatePrefix = 'POL'          -- 번호판 앞글자 (뒤에 숫자 5자리가 붙어요)
 Config.OwnerOnlyDrive = true        -- 운전석은 주인만 (다른 사람은 조수석 · 뒷자리만)
+Config.MarkerColor = { 50, 120, 240 }  -- 데스크 · 주차장 바닥 표시 색 (파랑)
 Config.ShowGarageBlip = true        -- 경찰에게만 지도에 경찰차 주차장 표시
 
 -- 고를 수 있는 경찰차 (주차장 메뉴에 이 순서로 나와요)

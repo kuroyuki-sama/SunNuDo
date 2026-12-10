@@ -149,6 +149,20 @@ local function garageMenu(hid)
     end)
 end
 
+
+-- 바닥 표시 (색은 config.lua 의 Config.MarkerColor)
+local function col() local c = Config.MarkerColor or { 230, 60, 60 } return c[1], c[2], c[3] end
+function markerDesk(p)
+    local r, g, b = col()
+    DrawMarker(27, p.x, p.y, p.z - 0.97, 0, 0, 0, 0, 0, 0, 1.3, 1.3, 1.0, r, g, b, 150, false, false, 2, true, nil, nil, false)   -- 바닥 동그라미
+    DrawMarker(20, p.x, p.y, p.z + 0.25, 0, 0, 0, 0, 180.0, 0, 0.55, 0.55, 0.4, r, g, b, 210, true, true, 2, false, nil, nil, false) -- 떠 있는 화살표
+end
+function markerGarage(p)
+    local r, g, b = col()
+    DrawMarker(27, p.x, p.y, p.z - 0.97, 0, 0, 0, 0, 0, 0, 2.4, 2.4, 1.0, r, g, b, 140, false, false, 2, true, nil, nil, false)
+    DrawMarker(36, p.x, p.y, p.z + 0.35, 0, 0, 0, 0, 0, 0, 1.1, 1.1, 1.1, r, g, b, 220, true, true, 2, false, nil, nil, false)    -- 떠 있는 차 아이콘
+end
+
 --------------------------------------------------------------------------------
 -- 데스크 · 주차장 표시
 --------------------------------------------------------------------------------
@@ -185,8 +199,8 @@ CreateThread(function()
                 local dg = #(pos - v3(h.garage))
                 if dd < 25.0 or dg < 30.0 then
                     sleep = 0
-                    if dd < 25.0 then DrawMarker(20, h.desk.x, h.desk.y, h.desk.z - 0.3, 0, 0, 0, 0, 180.0, 0, 0.35, 0.35, 0.25, 230, 60, 60, 160, true, true, 2, false, nil, nil, false) end
-                    if dg < 30.0 then DrawMarker(36, h.garage.x, h.garage.y, h.garage.z + 0.1, 0, 0, 0, 0, 0, 0, 0.8, 0.8, 0.8, 230, 60, 60, 160, true, true, 2, false, nil, nil, false) end
+                    if dd < 25.0 then markerDesk(h.desk) end
+                    if dg < 30.0 then markerGarage(h.garage) end
                     if not inVeh and dd < 1.6 then
                         want = { '[E] EMS 데스크 (출근 · 다른 병원으로 이동)', function() deskMenu(i) end }
                     elseif dg < (inVeh and 8.0 or 2.0) then

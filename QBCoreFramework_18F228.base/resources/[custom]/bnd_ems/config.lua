@@ -11,6 +11,7 @@ Config.VehicleModel = 'ambulance'   -- 구급차 차량 모델
 Config.VehicleNeedDuty = true       -- 출근해야 꺼낼 수 있고, 퇴근하면 구급차가 사라져요
 Config.PlatePrefix = 'EMS'          -- 번호판 앞글자 (뒤에 숫자 5자리가 붙어요)
 Config.OwnerOnlyDrive = true        -- 운전석은 주인만 (다른 사람은 뒷자리 · 조수석만 탈 수 있어요)
+Config.MarkerColor = { 230, 60, 60 }  -- 데스크 · 주차장 바닥 표시 색 (빨강)
 Config.ShowGarageBlip = true        -- EMS 에게만 지도에 구급차 주차장 표시
 
 -- 병원 (게임 안에서 /emspoint 로 내 자리를 바로 저장할 수 있어요)
