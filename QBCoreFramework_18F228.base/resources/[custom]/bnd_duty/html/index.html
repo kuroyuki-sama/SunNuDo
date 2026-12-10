@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  html { font-size: calc(100vh / 1080 * 16); }
+  body { margin: 0; background: transparent; overflow: hidden; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #fff; user-select: none; }
+  #b { position: absolute; left: 1.46vw; top: 2.2vh; display: none; align-items: center; gap: 0.6rem; padding: 0.42rem 0.9rem 0.42rem 0.5rem;
+       background: rgba(14,16,18,.78); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; box-shadow: 0 0.4rem 1.2rem rgba(0,0,0,.35);
+       backdrop-filter: blur(6px); animation: pop .25s ease-out; }
+  #b.show { display: flex; }
+  @keyframes pop { from { opacity: 0; transform: translateY(-0.4rem); } }
+  .job { font-size: 0.78rem; font-weight: 800; padding: 0.16rem 0.55rem; border-radius: 0.35rem; background: var(--c); color: #fff; letter-spacing: -0.01em; }
+  .job.dark { color: #22201a; }
+  .st { display: flex; align-items: center; gap: 0.42rem; font-size: 0.9rem; font-weight: 800; letter-spacing: -0.02em; }
+  .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #8a9399; }
+  .on .dot { background: #48e08a; box-shadow: 0 0 0 0 rgba(72,224,138,.6); animation: pulse 1.8s infinite; }
+  .on .txt { color: #b9f5d2; }
+  .off .txt { color: #c4cacd; }
+  .gr { font-size: 0.78rem; color: #aab3b8; font-weight: 600; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 0.45rem rgba(72,224,138,0); } 100% { box-shadow: 0 0 0 0 rgba(72,224,138,0); } }
+</style></head>
+<body>
+<div id="b"><span class="job" id="job"></span><span class="st" id="st"><span class="dot"></span><span class="txt" id="txt"></span></span><span class="gr" id="gr"></span></div>
+<script>
+const $ = id => document.getElementById(id);
+window.addEventListener('message', e => {
+  const m = e.data || {};
+  if (m.action !== 'badge') return;
+  const b = $('b');
+  if (!m.show) { b.classList.remove('show'); return; }
+  $('job').textContent = m.job || '';
+  $('job').style.setProperty('--c', m.color || '#555');
+  $('job').classList.toggle('dark', !!m.dark);
+  $('st').className = 'st ' + (m.on ? 'on' : 'off');
+  $('txt').textContent = m.on ? '근무 중' : '퇴근';
+  $('gr').textContent = m.grade || '';
+  if (!b.classList.contains('show')) { b.classList.add('show'); }
+});
+</script>
+</body></html>
