@@ -171,6 +171,8 @@ RegisterNetEvent('qb-radio:client:leave', function()
 end)
 
 RegisterNetEvent('qb-radio:use', function()
+    -- 선누도: 큰 무전기 화면 대신 bnd_radio 의 작은 채널 창
+    if GetResourceState('bnd_radio') == 'started' then return TriggerEvent('bnd_radio:client:panel') end
     toggleRadio(not radioMenu)
 end)
 
