@@ -118,6 +118,33 @@ CreateThread(function()
     end
 end)
 
+-- 맞으면 술이 깨요 (주먹 · 근접무기)
+local hits, hitStep, lastHit = 0, 0.0, 0
+AddEventHandler('gameEventTriggered', function(name, args)
+    if name ~= 'CEventNetworkEntityDamage' or (Config.SoberHits or 0) <= 0 then return end
+    local victim, attacker, weapon = args[1], args[2], args[7]
+    local ped = PlayerPedId()
+    if victim ~= ped or not attacker or attacker == ped or not DoesEntityExist(attacker) or not IsEntityAPed(attacker) then return end
+    if bac <= 0 then return end
+    local melee = weapon == GetHashKey('WEAPON_UNARMED') or GetWeaponDamageType(weapon) == 2 or args[12] == 1
+    if not melee then return end
+    local now = GetGameTimer()
+    if hits == 0 or now - lastHit > Config.SoberHitReset * 1000 then hits, hitStep = 0, bac / Config.SoberHits end
+    lastHit = now
+    hits = hits + 1
+    bac = hits >= Config.SoberHits and 0.0 or math.max(0.0, bac - hitStep)
+    publish()
+    AnimpostfxPlay('MP_SmugglerCheckpoint', 600, false)
+    if bac <= 0 then
+        hits = 0
+        clearEffects()
+        QBCore.Functions.Notify('정신이 번쩍 들어요! 술이 다 깼어요.', 'success')
+    else
+        applyEffects()
+        QBCore.Functions.Notify(('정신이 조금 드네요... (%d/%d)'):format(hits, Config.SoberHits), 'primary', 2500)
+    end
+end)
+
 -- 죽거나 캐릭터 바꾸면 효과 정리
 RegisterNetEvent('QBCore:Client:OnPlayerUnload', function() clearEffects() end)
 

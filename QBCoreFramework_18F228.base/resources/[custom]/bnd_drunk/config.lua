@@ -12,6 +12,10 @@ Config.DefaultDrink = 0.03   -- 위에 없는 술(다른 모드 술)
 Config.MaxBac = 0.35         -- 이 이상은 안 올라가요
 Config.SoberPerMinute = 0.005  -- 1분마다 깨는 양 (0.08 → 0 까지 약 16분)
 
+-- 맞으면 술이 깨요: 주먹 · 근접무기로 맞을 때마다 처음 취기의 1/5 씩 내려가서 5대면 완전히 깨요
+Config.SoberHits = 5             -- 몇 대 맞으면 완전히 깨는지 (0 = 끄기)
+Config.SoberHitReset = 60        -- 이 시간(초) 동안 안 맞으면 횟수가 처음부터
+
 -- 단계 (이 수치 이상이면)
 Config.Tipsy = 0.03          -- 살짝 취함: 화면이 약간 흐려요
 Config.Drunk = 0.08          -- 취함: 비틀비틀 걷고 화면이 흔들려요
