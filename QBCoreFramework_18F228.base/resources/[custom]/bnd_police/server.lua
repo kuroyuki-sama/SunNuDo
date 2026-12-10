@@ -152,6 +152,12 @@ local function countOf(src, name)
     return ok and tonumber(n) or 0
 end
 
+-- 경찰 무전 채널에 자동으로 (무전기 아이템을 받은 다음)
+function joinRadio(src)
+    if (Config.RadioChannel or 0) <= 0 or GetResourceState('qb-radio') ~= 'started' then return end
+    SetTimeout(1500, function() TriggerClientEvent('qb-radio:client:join', src, Config.RadioChannel) end)
+end
+
 local function giveKit(src, P)
     if not inv() then return end
     local given = {}
@@ -166,6 +172,7 @@ local function giveKit(src, P)
         end
     end
     P.Functions.SetMetaData('bnd_police_kit', true)
+    joinRadio(src)
     if #given > 0 then notify(src, '근무 장비를 받았어요: ' .. table.concat(given, ', '), 'success') end
 end
 
@@ -181,6 +188,7 @@ local function takeKit(src, P)
         end
     end
     P.Functions.SetMetaData('bnd_police_kit', false)
+    TriggerClientEvent('qb-radio:client:leave', src)
     notify(src, '근무 장비를 반납했어요.', 'primary')
 end
 
@@ -190,6 +198,7 @@ local function syncKit(src)
     local on = isCop(P, true)
     local had = P.PlayerData.metadata and P.PlayerData.metadata.bnd_police_kit
     if on and not had then giveKit(src, P)
+    elseif on and had then joinRadio(src)
     elseif not on and had then takeKit(src, P) end
 end
 exports('SyncKit', syncKit)

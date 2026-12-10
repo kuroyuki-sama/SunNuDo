@@ -19,7 +19,9 @@ Config.DutyItems = {
     { name = 'pistol_ammo',    amount = 3 },   -- 권총 탄약 (한 개 = 탄창 하나)
     { name = 'weapon_stungun', amount = 1 },   -- 테이저건
     { name = 'handcuffs',      amount = 1 },   -- 수갑
+    { name = 'radio',          amount = 1 },   -- 무전기
 }
+Config.RadioChannel = 1           -- 출근하면 자동으로 들어가는 경찰 무전 채널 (0 = 자동으로 안 들어감)
 Config.TakeBackItems = true         -- 퇴근하거나 경찰이 아니게 되면 장비를 걷어가요
 
 -- 고를 수 있는 경찰차 (주차장 메뉴에 이 순서로 나와요)
