@@ -1,18 +1,32 @@
 local QBCore = exports['qb-core']:GetCoreObject()
 
-local Blip = nil
+local Blips = {}
 local Busy = false
-local Current = nil
+local Current = nil     -- 지금 [E] 로 할 수 있는 운동
+local Nearby = {}       -- 동그라미를 그릴 운동 자리 (가까운 헬스장만)
+local Ground = {}       -- [gi][si] = 땅 높이에 맞춘 자리
+local Mats = {}         -- [gi][si] = 매트 오브젝트
 local PromptText = nil
 
 RegisterNetEvent('QBCore:Client:UpdateObject', function()
     QBCore = exports['qb-core']:GetCoreObject()
 end)
 
+-- 다른 모드의 안내가 떠 있으면 양보해요
+local function promptFree()
+    local cur = exports['qb-core']:CurrentText()
+    return cur == nil or cur == PromptText
+end
+
 local function setPrompt(text)
     if PromptText == text then return end
+    if text then
+        if not promptFree() then return end
+        exports['qb-core']:DrawText(text, 'left')
+    else
+        exports['qb-core']:HideText(PromptText)
+    end
     PromptText = text
-    if text then exports['qb-core']:DrawText(text, 'left') else exports['qb-core']:HideText() end
 end
 
 --------------------------------------------------------------------------------
@@ -36,71 +50,189 @@ local function loadGym()
     end)
 end
 
+--------------------------------------------------------------------------------
+-- 지도 표시 · 매트
+--------------------------------------------------------------------------------
+local function deleteMats()
+    for _, list in pairs(Mats) do
+        for _, obj in pairs(list) do
+            if DoesEntityExist(obj) then DeleteEntity(obj) end
+        end
+    end
+    Mats = {}
+end
+
+local function makeBlips()
+    for _, b in ipairs(Blips) do RemoveBlip(b) end
+    Blips = {}
+    for _, gym in ipairs(Config.Gyms) do
+        local c = gym.blip
+        local b = AddBlipForCoord(c.x, c.y, c.z)
+        SetBlipSprite(b, 311)
+        SetBlipColour(b, 7)
+        SetBlipScale(b, 0.75)
+        SetBlipAsShortRange(b, true)
+        BeginTextCommandSetBlipName('STRING')
+        AddTextComponentSubstringPlayerName(gym.label or '헬스장')
+        EndTextCommandSetBlipName(b)
+        Blips[#Blips + 1] = b
+    end
+end
+
+-- 관리자가 /gympoint 로 자리를 바꾸면 다시 그려요 (Config 는 cfgsync 가 먼저 바꿔 둬요)
+local function refresh(res)
+    if res ~= GetCurrentResourceName() then return end
+    Ground = {}
+    deleteMats()
+    makeBlips()
+end
+RegisterNetEvent('bnd_cfg:set', refresh)
+RegisterNetEvent('bnd_cfg:all', refresh)
+
 CreateThread(function()
     Wait(2000)
-    local c = Config.Gym.coords
-    Blip = AddBlipForCoord(c.x, c.y, c.z)
-    SetBlipSprite(Blip, 311)
-    SetBlipColour(Blip, 7)
-    SetBlipScale(Blip, 0.75)
-    SetBlipAsShortRange(Blip, true)
-    BeginTextCommandSetBlipName('STRING')
-    AddTextComponentSubstringPlayerName('헬스장')
-    EndTextCommandSetBlipName(Blip)
+    makeBlips()
     loadGym()
 end)
 
 RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() SetTimeout(3000, loadGym) end)
 
 --------------------------------------------------------------------------------
--- 맵의 운동 기구에서 운동
+-- 운동 자리: 땅 높이 맞추기 (좌표가 추정값이어도 바닥에 서게)
 --------------------------------------------------------------------------------
-local function train(eq, pos)
-    Busy = true
-    local ped = PlayerPedId()
-    -- 맵에 정해진 기구 자리로 들어가서 그 기구 동작을 해요
-    TaskUseNearestScenarioToCoordWarp(ped, pos.x, pos.y, pos.z, 2.0, 0)
-    QBCore.Functions.Progressbar('bnd_gym', eq.label .. ' 하는 중...', Config.Seconds * 1000, false, true, {
-        disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true,
-    }, {}, {}, {}, function()
-        ClearPedTasks(PlayerPedId())
-        Busy = false
-        TriggerServerEvent('bnd_gym:server:train', eq.stat, 'equipment')
-    end, function()
-        ClearPedTasks(PlayerPedId())
-        Busy = false
-    end)
+local function standPos(gi, si, st)
+    Ground[gi] = Ground[gi] or {}
+    local g = Ground[gi][si]
+    if g then return g end
+    local p = st.pos
+    local found, gz = GetGroundZFor_3dCoord(p.x, p.y, p.z + 3.0, false)
+    if found and math.abs(gz - (p.z - 1.0)) < 5.0 then
+        g = vector4(p.x, p.y, gz + 1.0, p.w)
+        Ground[gi][si] = g
+        return g
+    end
+    return p -- 아직 주변이 안 불러와졌으면 다음에 다시 맞춰요
 end
 
--- 주변 기구 찾기 (0.3초마다)
+local function spawnMat(gi, si, pos)
+    if Config.MatModel == '' then return end
+    Mats[gi] = Mats[gi] or {}
+    if Mats[gi][si] then return end
+    local model = joaat(Config.MatModel)
+    if not IsModelInCdimage(model) then return end
+    RequestModel(model)
+    local timeout = GetGameTimer() + 3000
+    while not HasModelLoaded(model) and GetGameTimer() < timeout do Wait(10) end
+    if not HasModelLoaded(model) then return end
+    local obj = CreateObjectNoOffset(model, pos.x, pos.y, pos.z - 1.0, false, false, false)
+    SetEntityHeading(obj, pos.w)
+    PlaceObjectOnGroundProperly(obj)
+    FreezeEntityPosition(obj, true)
+    SetEntityCollision(obj, false, false)
+    SetModelAsNoLongerNeeded(model)
+    Mats[gi][si] = obj
+end
+
+--------------------------------------------------------------------------------
+-- 운동하기
+--------------------------------------------------------------------------------
+local function finishTraining(ok, payload)
+    ClearPedTasks(PlayerPedId())
+    Busy = false
+    if ok then TriggerServerEvent('bnd_gym:server:train', table.unpack(payload)) end
+end
+
+local function progress(label, payload)
+    QBCore.Functions.Progressbar('bnd_gym', label .. ' 하는 중...', Config.Seconds * 1000, false, true, {
+        disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true,
+    }, {}, {}, {}, function() finishTraining(true, payload) end, function() finishTraining(false) end)
+end
+
+-- 맵에 원래 있는 기구 (머슬 비치 등)
+local function trainEquipment(eq, pos)
+    Busy = true
+    TaskUseNearestScenarioToCoordWarp(PlayerPedId(), pos.x, pos.y, pos.z, 2.0, 0)
+    progress(eq.label, { eq.stat, 'equipment' })
+end
+
+-- 헬스장 운동 자리
+local function trainStation(c)
+    Busy = true
+    local p = c.pos
+    TaskStartScenarioAtPosition(PlayerPedId(), c.def.scenario, p.x, p.y, p.z, p.w, 0, false, true)
+    progress(c.def.label, { c.def.stat, 'station', c.gi, c.si })
+end
+
+--------------------------------------------------------------------------------
+-- 주변 찾기 (0.3초마다)
+--------------------------------------------------------------------------------
 CreateThread(function()
     while true do
-        local found = nil
+        local found, near = nil, {}
         local ped = PlayerPedId()
-        if not Busy and not IsPedInAnyVehicle(ped, false) and not IsEntityDead(ped) then
-            local pos = GetEntityCoords(ped)
+        local pos = GetEntityCoords(ped)
+        local alive = not IsEntityDead(ped) and not IsPedInAnyVehicle(ped, false)
+
+        for gi, gym in ipairs(Config.Gyms) do
+            local b = gym.blip
+            local d = #(pos - vector3(b.x, b.y, b.z))
+            if d < 60.0 then
+                for si, st in ipairs(gym.stations or {}) do
+                    local def = Config.StationTypes[st.type]
+                    if def then
+                        local sp = standPos(gi, si, st)
+                        near[#near + 1] = sp
+                        if def.mat then spawnMat(gi, si, sp) end
+                        if alive and not Busy and not found and #(pos - vector3(sp.x, sp.y, sp.z)) < Config.StationRadius then
+                            found = { kind = 'station', def = def, gi = gi, si = si, pos = sp, label = def.label, stat = def.stat }
+                        end
+                    end
+                end
+            elseif d > 90.0 and Mats[gi] then
+                for _, obj in pairs(Mats[gi]) do if DoesEntityExist(obj) then DeleteEntity(obj) end end
+                Mats[gi] = nil
+            end
+        end
+
+        if alive and not Busy and not found then
             for _, eq in ipairs(Config.Equipment) do
                 if DoesScenarioOfTypeExistInArea(pos.x, pos.y, pos.z, eq.scenario, 1.5, true) then
-                    found = { eq = eq, pos = pos }
+                    found = { kind = 'equipment', eq = eq, pos = pos, label = eq.label, stat = eq.stat }
                     break
                 end
             end
         end
-        Current = found
+
+        Current, Nearby = found, near
         Wait(300)
     end
 end)
 
+-- 바닥 동그라미
+CreateThread(function()
+    while true do
+        if #Nearby > 0 and not Busy then
+            for _, p in ipairs(Nearby) do
+                DrawMarker(25, p.x, p.y, p.z - 0.97, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.2, 1.2, 1.0, 255, 140, 0, 120, false, false, 2, false, nil, nil, false)
+            end
+            Wait(0)
+        else
+            Wait(500)
+        end
+    end
+end)
+
+-- [E] 안내
 CreateThread(function()
     while true do
         if Current and not Busy then
-            local stat = Config.Stats[Current.eq.stat]
-            setPrompt(('[E] %s (%s)'):format(Current.eq.label, stat.label))
-            if IsControlJustReleased(0, 38) then
+            local stat = Config.Stats[Current.stat]
+            setPrompt(('[E] %s (%s)'):format(Current.label, stat and stat.label or ''))
+            if PromptText and IsControlJustReleased(0, 38) then
                 local c = Current
                 Current = nil
                 setPrompt(nil)
-                train(c.eq, c.pos)
+                if c.kind == 'station' then trainStation(c) else trainEquipment(c.eq, c.pos) end
                 Wait(500)
             end
             Wait(0)
@@ -147,6 +279,7 @@ end)
 
 AddEventHandler('onResourceStop', function(resourceName)
     if resourceName ~= GetCurrentResourceName() then return end
-    if Blip then RemoveBlip(Blip) end
+    for _, b in ipairs(Blips) do RemoveBlip(b) end
+    deleteMats()
     setPrompt(nil)
 end)

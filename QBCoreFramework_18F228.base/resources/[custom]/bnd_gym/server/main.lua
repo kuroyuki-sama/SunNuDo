@@ -48,12 +48,28 @@ QBCore.Functions.CreateCallback('bnd_gym:server:info', function(source, cb)
     cb({ stats = stats })
 end)
 
-RegisterNetEvent('bnd_gym:server:train', function(stat, kind)
+-- 헬스장 운동 자리 확인: 그 자리의 운동 종류가 맞고, 정말 그 자리 가까이에 있는지
+local function atStation(src, stat, gi, si)
+    local gym = Config.Gyms[tonumber(gi) or 0]
+    local st = gym and gym.stations and gym.stations[tonumber(si) or 0]
+    local t = st and Config.StationTypes[st.type]
+    if not t or t.stat ~= stat then return false end
+    local p = GetEntityCoords(GetPlayerPed(src))
+    local dx, dy = p.x - st.pos.x, p.y - st.pos.y
+    return dx * dx + dy * dy < 3.0 * 3.0
+end
+
+RegisterNetEvent('bnd_gym:server:train', function(stat, kind, gi, si)
     local src = source
     local P = QBCore.Functions.GetPlayer(src)
     local def = Config.Stats[stat]
     if not P or not def then return end
-    kind = kind == 'swim' and 'swim' or 'equipment'
+    if kind == 'station' then
+        if not atStation(src, stat, gi, si) then return end
+        kind = 'equipment' -- 운동 간격은 기구와 같이 세요
+    else
+        kind = kind == 'swim' and 'swim' or 'equipment'
+    end
     if kind == 'swim' and stat ~= 'lung' then return end
 
     -- 너무 빠른 반복은 무시 (기구는 운동 시간, 잠수는 잠수 시간 간격)
@@ -85,3 +101,50 @@ RegisterNetEvent('bnd_gym:server:request', function()
     local P = QBCore.Functions.GetPlayer(source)
     if P then sendStats(source, statsOf(P)) end
 end)
+
+--------------------------------------------------------------------------------
+-- 관리자: 헬스장 자리 저장  /gympoint [헬스장번호] [blip|1~5]
+--   blip  : 지도 표시를 지금 자리로
+--   1~5   : 그 번호 운동 자리를 지금 자리 · 바라보는 방향으로
+--------------------------------------------------------------------------------
+QBCore.Commands.Add('gympoint', '헬스장 자리를 내 위치로 저장 (관리자)', {
+    { name = '헬스장', help = '헬스장 번호 (번호 없이 쓰면 목록)' },
+    { name = '자리', help = 'blip (지도 표시) · 운동 자리 번호' },
+}, false, function(src, args)
+    local gi, what = tonumber(args[1]), args[2]
+    local gym = gi and Config.Gyms[gi]
+    local si = tonumber(what or '')
+    local st = gym and si and gym.stations and gym.stations[si]
+    if not gym or not (what == 'blip' or st) then
+        for i, g in ipairs(Config.Gyms) do
+            local kinds = {}
+            for n, s in ipairs(g.stations or {}) do
+                local t = Config.StationTypes[s.type]
+                kinds[#kinds + 1] = ('%d %s'):format(n, t and t.label or s.type)
+            end
+            notify(src, ('%d · %s%s'):format(i, g.label, #kinds > 0 and (' (' .. table.concat(kinds, ', ') .. ')') or ''), 'primary', 10000)
+        end
+        return notify(src, '예: /gympoint 2 blip · /gympoint 2 1 (운동 자리는 운동할 방향을 보고 서서)', 'primary', 10000)
+    end
+
+    local ped = GetPlayerPed(src)
+    local p, w = GetEntityCoords(ped), GetEntityHeading(ped)
+    local path, val
+    if what == 'blip' then
+        path, val = ('Gyms.%d.blip'):format(gi), { x = p.x, y = p.y, z = p.z }
+    else
+        path, val = ('Gyms.%d.stations.%d.pos'):format(gi, si), { x = p.x, y = p.y, z = p.z, w = w }
+    end
+
+    local ok = GetResourceState('bnd_dev') == 'started' and pcall(function() return exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), path, val) end)
+    if not ok then
+        -- bnd_dev 가 없으면 이번 서버 켜짐 동안만 바꿔요
+        if what == 'blip' then gym.blip = vector3(val.x, val.y, val.z)
+        else st.pos = vector4(val.x, val.y, val.z, val.w) end
+        TriggerClientEvent('bnd_cfg:set', -1, GetCurrentResourceName(), path, val)
+        notify(src, '저장은 안 되고 서버를 끌 때까지만 바뀌어요. (bnd_dev 를 켜 주세요)', 'error')
+    end
+    local name = what == 'blip' and '지도 표시' or (('%d번 운동 자리'):format(si))
+    notify(src, ('%s · %s를 지금 자리로 바꿨어요.'):format(gym.label, name), 'success')
+    print(('[bnd_gym] %s 님이 %s = %.2f, %.2f, %.2f, %.1f'):format(GetPlayerName(src), path, val.x, val.y, val.z, val.w or 0))
+end, 'admin')
