@@ -11,8 +11,8 @@ Config.Models = {               -- 꺼낼 수 있는 택시 (주차장 메뉴 �
 
 -- 택시 차고. 아래 좌표는 qb-taxijob 기본 위치를 가져온 임시 값이에요 (게임 안에서 맞추세요)
 --   garage = 택시 꺼내는 곳 / spawn = 택시가 나오는 자리 (방향 포함)
-Config.Garage = vector3(909.5, -177.35, 74.22)
-Config.Spawn  = vector4(908.74, -183.22, 73.75, 57.16)   -- 임시 값: 막히지 않는 자리로 고치세요
+Config.Garage = vector3(-358.08, -122.25, 38.70)
+Config.Spawn  = vector4(-357.14, -116.14, 38.70, 74.75)   -- 임시 값: 막히지 않는 자리로 고치세요
 
 Config.MarkerColor = { 241, 211, 107 }   -- 바닥 표시 색 (교통정비공사 연노랑)
 Config.Blip = { sprite = 56, colour = 5, scale = 0.8, name = '택시 차고' }   -- 지도 표시 (직원에게만)
