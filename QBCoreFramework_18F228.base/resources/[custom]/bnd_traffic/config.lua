@@ -28,17 +28,17 @@ Config.Stations = {
     {
         name = '다운타운 택시 회사',
         blip = { sprite = 198, colour = 5, label = '다운타운 택시 (교통정비공사)' },
-        desk = vector4(894.88, -179.22, 74.7, 240.0),
-        garage = vector3(909.5, -177.35, 74.22),
-        spawn = vector4(908.74, -183.22, 73.75, 57.16),
+        desk = vector4(-355.06, -128.21, 39.43, 46.36),
+        garage = vector3(-358.08, -122.25, 38.70),
+        spawn = vector4(-357.14, -116.14, 38.70, 74.75),
         vehicles = {},
     },
     {
         name = 'Hayes 정비소',
         blip = { sprite = 68, colour = 5, label = 'Hayes 정비소 · 렉카 (교통정비공사)' },
-        desk = vector4(471.39, -1311.03, 29.21, 114.5),
-        garage = vector3(485.6, -1327.4, 29.3),
-        spawn = vector4(489.65, -1331.82, 29.33, 306.5),
+        desk = vector4(-369.09, -102.87, 39.54, 60.31),
+        garage = vector3(-363.11, -108.89, 38.70),
+        spawn = vector4(-374.71, -105.96, 38.68, 155.64),
         vehicles = {},
     },
 }

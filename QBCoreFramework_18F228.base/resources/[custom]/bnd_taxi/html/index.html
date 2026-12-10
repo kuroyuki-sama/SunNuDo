@@ -100,7 +100,6 @@
       const keys = document.getElementById('keys'), cap = document.getElementById('kCap'), txt = document.getElementById('kTxt');
       if (d.mode === 'passenger') {
         cap.style.display = 'none';
-        txt.textContent = d.on ? '손님 · 운행을 마치면 요금이 나가요' : '손님 · 미터기 대기 중';
       } else {
         cap.style.display = '';
         cap.textContent = d.on ? (d.stopKey || 'F10') : (d.startKey || 'F6');
