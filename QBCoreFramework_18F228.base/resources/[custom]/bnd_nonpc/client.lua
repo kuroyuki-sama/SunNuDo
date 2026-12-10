@@ -59,7 +59,8 @@ CreateThread(function()
         SetPlayerWantedLevelNow(PlayerId(), false)
         for _, veh in ipairs(GetGamePool('CVehicle')) do
             local pt = GetEntityPopulationType(veh)
-            if pt >= 1 and pt <= 5 and NetworkHasControlOfEntity(veh) then
+            -- 열차(지하철 칸 포함)는 절대 지우지 않아요 (지우면 지하철이 반토막 나요)
+            if pt >= 1 and pt <= 5 and GetVehicleClass(veh) ~= 21 and NetworkHasControlOfEntity(veh) then
                 local driver = GetPedInVehicleSeat(veh, -1)
                 if driver == 0 or not IsPedAPlayer(driver) then
                     if driver ~= 0 then DeleteEntity(driver) end

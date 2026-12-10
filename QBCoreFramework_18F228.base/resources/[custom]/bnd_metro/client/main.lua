@@ -180,6 +180,11 @@ local function spawnTrain(at, toward)
                     local fwd = GetEntityForwardVector(t)
                     local to = toward - GetEntityCoords(t)
                     if fwd.x * to.x + fwd.y * to.y > 0 or dir == false then
+                        -- 뒤 칸까지 모두 "지우면 안 되는 차" 로 표시 (다른 모드의 차 정리에 뒤 칸이 지워져 열차가 반토막 나지 않게)
+                        for _, c in ipairs(carriages(t)) do
+                            SetEntityAsMissionEntity(c, true, true)
+                            SetEntityInvincible(c, true)
+                        end
                         return t
                     end
                 end
