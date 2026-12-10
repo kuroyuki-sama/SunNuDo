@@ -30,6 +30,7 @@ Config.Bank = {
 --   jobs    : 이 기관 직원으로 볼 QBCore 직업 이름들
 --   reasons : 호출 사유. 사유에 jobs 를 따로 적으면 그 직업만 호출을 받아요 (예: 택시는 traffic 직업만)
 --   kind    : 'call' 이면 상태가 '통화 가능', 'service' 면 '서비스 가능' 으로 보여요
+--   done    : 자동 완료 조건 (사유마다)  'arrive' = 직원이 호출 위치에 도착하면 (기본) · 'board' = 호출한 사람이 직원 차에 타면 · 'manual' = 직원이 직접 완료
 Config.Services = {
     { id = 'police', label = '경찰', sub = '범죄 신고 · 긴급 출동 요청', icon = '🚓', color = '#1f4fa8', kind = 'call', jobs = { 'police' },
         reasons = {
@@ -50,7 +51,7 @@ Config.Services = {
         } },
     { id = 'traffic', label = '교통정비공사', sub = '도로 및 차량 지원 요청', icon = '🛠️', color = '#c0392b', kind = 'call', jobs = { 'traffic' },
         reasons = {
-            { id = 'taxi',   label = '택시 서비스', icon = '🚕', jobs = { 'traffic' } },   -- 택시 기사 = 교통정비공사 (bnd_taxi)
+            { id = 'taxi',   label = '택시 서비스', icon = '🚕', jobs = { 'traffic' }, done = 'board' },   -- 택시 기사 = 교통정비공사 (bnd_taxi) · 손님이 기사 차에 타면 완료
             { id = 'repair', label = '차량 수리',   icon = '🔧', jobs = { 'traffic' } },
             { id = 'tow',    label = '차량 견인',   icon = '🚛', jobs = { 'traffic' } },
         } },
@@ -125,6 +126,7 @@ Config.Wallpapers = {
 
 -- 전화가 울리는 시간(초). 이 시간 안에 안 받으면 끊기고, 받는 사람에게는 부재중 전화로 남아요
 Config.RingSeconds = 20
+Config.ServiceArriveRadius = 25.0  -- 서비스 호출: 직원이 이 거리(m) 안에 오면 '도착' 으로 보고 자동 완료
 Config.UnstuckCooldown = 180      -- 끼임 탈출 앱을 다시 쓸 수 있을 때까지 (초)
 Config.UnstuckWait = 3            -- 끼임 탈출: 이 시간(초) 동안 가만히 있으면 빠져나와요
 Config.SpeakerRange = 3.0        -- 스피커폰을 켜면 이 거리(m) 안 사람도 통화를 듣고 말할 수 있어요

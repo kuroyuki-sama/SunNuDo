@@ -278,7 +278,7 @@ RegisterNetEvent('bnd_phone:client:push', function(kind, data)
         if data and data.on then QBCore.Functions.Notify('옆 사람 스피커폰 통화가 들려요. 말하면 상대에게도 들려요.', 'primary', 4000) end
     end
     local silent = loadSettings().silent == true
-    if not silent and (kind == 'sms' or kind == 'talk' or kind == 'talkInvite' or kind == 'service' or kind == 'bank' or kind == 'insta') then
+    if not silent and (kind == 'sms' or kind == 'talk' or kind == 'talkInvite' or kind == 'service' or kind == 'svcNew' or kind == 'svcUpdate' or kind == 'bank' or kind == 'insta') then
         PlaySoundFrontend(-1, 'Text_Arrive_Tone', 'Phone_SoundSet_Default', true)
     end
     SendNUIMessage({ action = 'push', kind = kind, data = data, open = isOpen })

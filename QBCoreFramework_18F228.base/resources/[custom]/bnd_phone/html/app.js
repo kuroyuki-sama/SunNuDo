@@ -849,7 +849,8 @@ function appService(startTab = 'call') {
                     ${e.body ? `<div class="req-body">${esc(e.body)}</div>` : ''}
                     <div class="req-acts">${e.mine
                         ? '<button data-k="gps">위치</button><button data-k="call">전화</button><button data-k="sms">문자</button><button data-k="release">넘기기</button><button data-k="done" class="pri">완료</button>'
-                        : '<button data-k="gps">위치 보기</button><button data-k="accept" class="pri">수락</button>'}</div></div>`).join('')
+                        : '<button data-k="gps">위치 보기</button><button data-k="decline">거부</button><button data-k="accept" class="pri">수락</button>'}</div>
+                    ${e.mine && e.doneHint ? `<div class="req-body" style="opacity:.75">✔ ${esc(e.doneHint)}</div>` : ''}</div>`).join('')
                     : '<div class="empty">지금 들어온 호출이 없어요.<br>새 호출이 오면 알림이 떠요.</div>');
             $$('.req-card', body).forEach(c => {
                 const e = list[+c.dataset.i];
@@ -858,6 +859,7 @@ function appService(startTab = 'call') {
                 on('call', () => startCall(e.number));
                 on('sms', () => smsThread(e.number));
                 on('accept', async () => { const s = await rpc('service.accept', { id: e.id }); if (s.ok) { post('waypoint', { x: e.x, y: e.y }); banner('service', '호출 수락', `${nameOf(e.number)} 님 위치를 지도에 표시했어요.`); } draw(); });
+                on('decline', async () => { if (!await sheet({ title: '이 호출을 거부할까요?', sub: '내 목록에서 빠지고 다른 직원이 받을 수 있어요.', ok: '거부' })) return; await rpc('service.decline', { id: e.id }); draw(); });
                 on('done', async () => { if (!await sheet({ title: '서비스를 완료할까요?', ok: '완료' })) return; await rpc('service.finish', { id: e.id }); draw(); });
                 on('release', async () => { if (!await sheet({ title: '다른 직원에게 넘길까요?', sub: '호출이 다시 대기 상태가 돼요.', ok: '넘기기' })) return; await rpc('service.release', { id: e.id }); draw(); });
             });

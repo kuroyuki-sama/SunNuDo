@@ -710,6 +710,11 @@ H['insta.post'] = function(_, P, d)
     local caption = trim(d.caption)
     if ulen(caption) < 0 or ulen(caption) > Config.Insta.CaptionMax then return fail(('글은 %d자까지 쓸 수 있어요.'):format(Config.Insta.CaptionMax)) end
     MySQL.insert.await('INSERT INTO bnd_phone_insta_posts (citizenid, image, caption, created) VALUES (?, ?, ?, ?)', { cid, url, caption, now() })
+    -- 다른 사람들에게 새 게시물 알림
+    local me = instaHandle(cid)
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if OP.PlayerData.citizenid ~= cid then push(osrc, 'insta', { text = ('@%s 님이 새 게시물을 올렸어요.'):format(me) }) end
+    end
     return { ok = true }
 end
 
@@ -881,10 +886,17 @@ local function myActiveRequest(cid)
     end
 end
 
+local DONE_HINT = { board = '손님이 내 차에 타면 자동으로 완료돼요', arrive = '호출 위치에 도착하면 자동으로 완료돼요', manual = '일을 마치면 완료를 눌러 주세요' }
+local function doneOf(r)
+    local svc = serviceById(r.service)
+    local rs = svc and reasonOf(svc, r.reason)
+    return (rs and rs.done) or (svc and svc.done) or 'arrive'
+end
+
 local function publicRequest(r)
     return { id = r.id, service = r.service, reason = r.reason, label = r.label, reasonLabel = r.reasonLabel, icon = r.icon,
         number = r.number, body = r.body, status = r.status, workerNum = r.workerNum or '', at = r.at,
-        x = r.x, y = r.y, z = r.z }
+        x = r.x, y = r.y, z = r.z, doneHint = DONE_HINT[doneOf(r)] or '' }
 end
 
 local function finishRequest(r, status, msg)
@@ -965,7 +977,7 @@ end
 H['service.manage'] = function(src, P)
     local list = {}
     for _, r in pairs(Requests) do
-        if (r.status == 'pending' and canHandle(P, r)) or (r.status == 'assigned' and r.worker == src) then
+        if (r.status == 'pending' and canHandle(P, r) and not (r.declined and r.declined[src])) or (r.status == 'assigned' and r.worker == src) then
             local e = publicRequest(r)
             e.mine = r.worker == src
             list[#list + 1] = e
@@ -998,6 +1010,52 @@ H['service.finish'] = function(src, _, d)
     finishRequest(r, 'done', '서비스가 완료됐어요. 이용해 주셔서 고마워요.')
     return { ok = true }
 end
+
+-- 직원이 호출을 거부 (내 목록에서 빠지고, 근무 중인 직원이 모두 거부하면 호출이 끝나요)
+H['service.decline'] = function(src, P, d)
+    local r = Requests[tonumber(d.id) or 0]
+    if not r or r.status ~= 'pending' then return fail('이미 처리된 호출이에요.') end
+    if not canHandle(P, r) then return fail('이 호출을 받을 수 있는 직원이 아니에요.') end
+    r.declined = r.declined or {}
+    r.declined[src] = true
+    local svc = serviceById(r.service)
+    local left = 0
+    for _, w in ipairs(workersFor(svc, reasonOf(svc, r.reason))) do
+        if w.src ~= r.src and not r.declined[w.src] then left = left + 1 end
+    end
+    if left == 0 then
+        finishRequest(r, 'declined', '지금은 받을 수 있는 직원이 없어요. 잠시 뒤에 다시 호출해 주세요.')
+    end
+    return { ok = true }
+end
+
+-- 자동 완료: 택시는 손님이 기사 차에 타면, 경찰 · EMS 등은 직원이 호출 위치에 도착하면
+CreateThread(function()
+    while true do
+        Wait(2000)
+        for _, r in pairs(Requests) do
+            if r.status == 'assigned' and r.worker then
+                local kind = doneOf(r)
+                local wped = GetPlayerPed(r.worker)
+                if wped and wped ~= 0 then
+                    if kind == 'board' then
+                        local cped = GetPlayerPed(r.src)
+                        local veh = cped ~= 0 and GetVehiclePedIsIn(cped, false) or 0
+                        if veh ~= 0 and GetPedInVehicleSeat(veh, -1) == wped then
+                            finishRequest(r, 'done', '손님이 탑승했어요. 호출을 완료했어요.')
+                        end
+                    elseif kind == 'arrive' then
+                        local wc = GetEntityCoords(wped)
+                        local dx, dy = wc.x - r.x, wc.y - r.y
+                        if math.sqrt(dx * dx + dy * dy) <= (Config.ServiceArriveRadius or 25.0) then
+                            finishRequest(r, 'done', '직원이 도착했어요. 호출을 완료했어요.')
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
 
 -- 직원이 호출을 다시 내려놓기 (다른 직원이 받을 수 있게)
 H['service.release'] = function(src, _, d)
