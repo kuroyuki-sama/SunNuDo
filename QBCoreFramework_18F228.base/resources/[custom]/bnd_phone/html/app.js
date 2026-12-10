@@ -22,7 +22,7 @@ function rpc(name, data = {}, quiet = false) {
 }
 
 const S = {
-    open: false, phone: '', contacts: [], badges: { sms: 0, talk: 0, phone: 0, news: 0 },
+    open: false, phone: '', contacts: [], badges: { sms: 0, talk: 0, phone: 0, news: 0, insta: 0, service: 0, bank: 0 },
     settings: { wallpaper: 'mint', silent: false, lastNews: 0, musicVol: 50 }, wallpapers: [], services: [], radio: [],
     call: null, // { id, number, state: 'ringing'|'calling'|'talking', started }
     camera: false, job: '',
@@ -127,7 +127,8 @@ const APPS = {
 };
 const HOME_APPS = ['insta', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'unstuck', 'settings'];
 const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
-const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news' };
+const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news', insta: 'insta', service: 'service', bank: 'bank' };
+const CLEAR_ON_OPEN = ['insta', 'service', 'bank'];   // 앱을 열면 빨간 숫자를 지워요
 
 // ───────── 홈 화면 ─────────
 function appHtml(id) {
@@ -139,7 +140,7 @@ function appHtml(id) {
 function renderHome() {
     $('#grid').innerHTML = HOME_APPS.concat(S.job === 'reporter' ? ['press'] : []).map(appHtml).join('');
     $('#dock').innerHTML = DOCK_APPS.map(appHtml).join('');
-    $$('#home .app').forEach(b => b.onclick = () => APPS[b.dataset.app].open());
+    $$('#home .app').forEach(b => b.onclick = () => { const id = b.dataset.app; if (CLEAR_ON_OPEN.includes(id)) S.badges[id] = 0; APPS[id].open(); });
 }
 function applyWallpaper() {
     const w = S.wallpapers.find(x => x.id === S.settings.wallpaper) || S.wallpapers[0];
@@ -685,6 +686,7 @@ async function instaEnsureProfile() {
 }
 
 function appInsta() {
+    S.badges.insta = 0;
     const v = view({ titleHtml: '<span class="insta-logo">선스타그램</span>', flush: true, actions: [
         { html: ICON.plus, fn: () => instaNewPost() },
         { html: ICON.user, fn: async () => { if (await instaEnsureProfile()) instaUser(instaMe.handle); else instaProfileEdit(); } },
@@ -822,6 +824,7 @@ function svcPill(online, kind) {
 const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 
 function appService(startTab = 'call') {
+    S.badges.service = 0;
     const v = view({ title: '' });
     v.dataset.service = '1';
     const body = $('.body', v);
@@ -987,6 +990,7 @@ async function checkNews() {
 
 // ═════════════════════════════ 은행 ═════════════════════════════
 function appBank() {
+    S.badges.bank = 0;
     const v = view({ title: '선누도 은행' });
     const body = $('.body', v);
     const draw = async (r) => {
@@ -1413,6 +1417,7 @@ function onPush(kind, d) {
             break;
         }
         case 'svcNew': {
+            if (!(S.open && topView() && topView().dataset.service)) S.badges.service++;
             const t = topView();
             if (S.open && t && t.dataset.service && t.dataset.tab === 'manage') t.refresh();
             banner('service', `새 호출 · ${d.label}`, `${d.reasonLabel} · ${nameOf(d.number)}`, () => { goHome(); appService('manage'); });
@@ -1423,14 +1428,17 @@ function onPush(kind, d) {
             const t = topView();
             if (S.open && t && String(t.dataset.req) === String(r.id) && t.show) t.show(r);
             else if (S.open && t && t.dataset.service) t.refresh();
+            if (d.text && !(S.open && t && t.dataset.service)) S.badges.service++;
             if (d.text) banner('service', r.label || '통합 서비스', d.text, d.worker ? null : () => { goHome(); serviceWait(r); });
             break;
         }
         case 'bank':
-            banner('bank', '은행', nameify(d.text));
+            S.badges.bank++;
+            banner('bank', '은행', nameify(d.text), () => { goHome(); S.badges.bank = 0; appBank(); });
             break;
         case 'insta':
-            banner('insta', '선스타그램', d.text);
+            S.badges.insta++;
+            banner('insta', '선스타그램', d.text, () => { goHome(); S.badges.insta = 0; appInsta(); });
             break;
     }
     if (S.open && !topView()) renderHome();
