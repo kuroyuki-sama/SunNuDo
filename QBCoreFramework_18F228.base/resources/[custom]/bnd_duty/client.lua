@@ -29,8 +29,7 @@ local function uniformFor(job)
     local ped = PlayerPedId()
     if IsPedModel(ped, GetHashKey('mp_m_freemode_01')) then return u.male end
     if IsPedModel(ped, GetHashKey('mp_f_freemode_01')) then return u.female end
-    -- 기본 캐릭터가 아니면: 성별로 골라서 시도해요
-    return IsPedMale(ped) and u.male or u.female
+    return nil   -- 스토리 캐릭터(마이클 등) · NPC 모델은 옷 부위 번호가 달라서 근무복을 입힐 수 없어요
 end
 
 local warned = false
@@ -40,7 +39,7 @@ local function wear(job)
         if not warned then
             warned = true
             print(('[bnd_duty] 근무복을 못 입혀요: 캐릭터 모델이 기본 남/여 캐릭터가 아니에요 (모델 %s)'):format(GetEntityModel(PlayerPedId())))
-            QBCore.Functions.Notify('이 캐릭터 모델은 근무복을 입을 수 없어요. (기본 남/여 캐릭터만)', 'error')
+            QBCore.Functions.Notify('지금 캐릭터는 기본 남/여 캐릭터가 아니라서(스토리 캐릭터 · NPC 모델) 근무복을 입을 수 없어요. 캐릭터를 기본 남/여로 다시 만들면 입을 수 있어요.', 'error', 9000)
         end
         return false
     end

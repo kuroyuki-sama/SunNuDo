@@ -152,22 +152,66 @@ local function countOf(src, name)
     return ok and tonumber(n) or 0
 end
 
-local function giveKit(src, P)
-    if not inv() then return end
+-- 경찰 무전 채널에 자동으로 (무전기 아이템을 받은 다음)
+function joinRadio(src)
+    if (Config.RadioChannel or 0) <= 0 or GetResourceState('qb-radio') ~= 'started' then return end
+    SetTimeout(1500, function() TriggerClientEvent('qb-radio:client:join', src, Config.RadioChannel) end)
+end
+
+local function giveMissing(src)
     local given = {}
     for _, it in ipairs(Config.DutyItems or {}) do
         local need = (it.amount or 1) - countOf(src, it.name)
         if need > 0 and itemInfo(it.name) then
-            local ok = pcall(function() exports['qb-inventory']:AddItem(src, it.name, need, false, nil, 'bnd_police:duty') end)
+            local info = Config.WeaponAmmo and Config.WeaponAmmo[it.name] and { ammo = Config.WeaponAmmo[it.name] } or nil
+            local ok = pcall(function() exports['qb-inventory']:AddItem(src, it.name, need, false, info, 'bnd_police:duty') end)
             if ok then
                 given[#given + 1] = itemInfo(it.name).label
                 pcall(function() TriggerClientEvent('qb-inventory:client:ItemBox', src, itemInfo(it.name), 'add', need) end)
             end
         end
     end
+    return given
+end
+
+local function giveKit(src, P)
+    if not inv() then return end
+    local given = giveMissing(src)
     P.Functions.SetMetaData('bnd_police_kit', true)
+    joinRadio(src)
     if #given > 0 then notify(src, '근무 장비를 받았어요: ' .. table.concat(given, ', '), 'success') end
 end
+
+-- 경찰서 데스크에서 탄약 · 장비 다시 보급
+local LastSupply = {}
+RegisterNetEvent('bnd_police:server:resupply', function(hid)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    local h = station(hid)
+    if not isCop(P, true) then return notify(src, '출근한 경찰만 보급받을 수 있어요.', 'error') end
+    if not h or not near(src, h.desk, 8.0) then return notify(src, '경찰서 데스크에서만 보급받을 수 있어요.', 'error') end
+    local left = (LastSupply[src] or 0) + (Config.ResupplyCooldown or 60) - os.time()
+    if left > 0 then return notify(src, ('%d초 뒤에 다시 보급받을 수 있어요.'):format(left), 'error') end
+    LastSupply[src] = os.time()
+    local given = inv() and giveMissing(src) or {}
+    -- 가방에 있는 경찰 총의 탄을 가득 채워요
+    local items = P.PlayerData.items or {}
+    local filled = 0
+    for _, it in pairs(items) do
+        local max = it and Config.WeaponAmmo and Config.WeaponAmmo[it.name]
+        if max then
+            it.info = type(it.info) == 'table' and it.info or {}
+            it.info.ammo = max
+            filled = filled + 1
+        end
+    end
+    if filled > 0 then P.Functions.SetPlayerData('items', items) end
+    TriggerClientEvent('bnd_police:client:refill', src, Config.WeaponAmmo or {})
+    local msg = filled > 0 and '탄약을 가득 채웠어요.' or '보급할 총이 없어요.'
+    if #given > 0 then msg = msg .. ' · 받은 장비: ' .. table.concat(given, ', ') end
+    notify(src, msg, 'success')
+end)
+AddEventHandler('playerDropped', function() LastSupply[source] = nil end)
 
 local function takeKit(src, P)
     if not inv() or not Config.TakeBackItems then return end
@@ -181,6 +225,7 @@ local function takeKit(src, P)
         end
     end
     P.Functions.SetMetaData('bnd_police_kit', false)
+    TriggerClientEvent('qb-radio:client:leave', src)
     notify(src, '근무 장비를 반납했어요.', 'primary')
 end
 
@@ -190,6 +235,7 @@ local function syncKit(src)
     local on = isCop(P, true)
     local had = P.PlayerData.metadata and P.PlayerData.metadata.bnd_police_kit
     if on and not had then giveKit(src, P)
+    elseif on and had then joinRadio(src)
     elseif not on and had then takeKit(src, P) end
 end
 exports('SyncKit', syncKit)

@@ -293,3 +293,57 @@ CreateThread(function()
         Wait(0)
     end
 end)
+
+-- 선누도: R 키로 바로 장전
+--   총에 남은 탄이 없으면 가방에서 맞는 탄약을 찾아 자동으로 넣어요 (가방 열고 탄약 "사용" 할 필요 없음)
+local lastEmptyTip = 0
+local function findAmmoItem(ammoType)
+    local items = (QBCore.Functions.GetPlayerData() or {}).items or {}
+    for name, prop in pairs(Config.AmmoTypes) do
+        if prop.ammoType == ammoType then
+            for _, it in pairs(items) do
+                if it and it.name == name and (it.amount or 0) > 0 then return it, prop end
+            end
+        end
+    end
+end
+local function countAmmoItems(ammoType)
+    local items = (QBCore.Functions.GetPlayerData() or {}).items or {}
+    local n = 0
+    for name, prop in pairs(Config.AmmoTypes) do
+        if prop.ammoType == ammoType then
+            for _, it in pairs(items) do if it and it.name == name then n = n + (it.amount or 0) end end
+        end
+    end
+    return n
+end
+local reloading = false
+CreateThread(function()
+    while true do
+        local sleep = 300
+        local ped = PlayerPedId()
+        local weapon = GetSelectedPedWeapon(ped)
+        local info = weapon and QBCore.Shared.Weapons[weapon]
+        if CurrentWeaponData and info and info.ammotype and info.name ~= 'weapon_unarmed' and not IsPedInAnyVehicle(ped, false) then
+            sleep = 0
+            local total = GetAmmoInPedWeapon(ped, weapon)
+            local _, clip = GetAmmoInClip(ped, weapon)
+            local reserveEmpty = total <= clip
+            if IsControlJustPressed(0, 45) and reserveEmpty and not reloading then
+                local item, prop = findAmmoItem(info.ammotype)
+                if item then
+                    reloading = true
+                    TriggerEvent('qb-weapons:client:AddAmmo', prop.ammoType, prop.amount, item)
+                    SetTimeout(Config.ReloadTime + 500, function() reloading = false end)
+                else
+                    QBCore.Functions.Notify('맞는 탄약이 없어요.', 'error', 2500)
+                end
+            elseif total == 0 and IsControlJustPressed(0, 24) and GetGameTimer() - lastEmptyTip > 4000 then
+                lastEmptyTip = GetGameTimer()
+                local n = countAmmoItems(info.ammotype)
+                QBCore.Functions.Notify(n > 0 and ('탄이 없어요 · R 키로 장전 (탄약 %d개)'):format(n) or '탄이 없어요 · 탄약이 필요해요', 'error', 3000)
+            end
+        end
+        Wait(sleep)
+    end
+end)

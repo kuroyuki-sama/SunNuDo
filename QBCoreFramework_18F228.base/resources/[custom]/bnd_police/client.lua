@@ -83,16 +83,28 @@ local function deskMenu(hid)
     for i, h in ipairs(Config.Stations) do
         if i ~= hid then opts[#opts + 1] = { id = 'tp' .. i, label = h.name .. '로 이동', icon = 'car' } end
     end
+    if onDuty() then opts[#opts + 1] = { id = 'ammo', label = '탄약 · 장비 보급받기', icon = 'store' } end
     opts[#opts + 1] = { id = 'duty', label = onDuty() and '퇴근하기' or '출근하기', icon = 'job' }
     opts[#opts + 1] = { id = 'exit', label = '닫기', icon = 'exit' }
     local text = onDuty() and '근무 중이에요. 어느 경찰서로 갈까요?' or '아직 출근 전이에요. 출근하면 호출을 받고 경찰차를 받을 수 있어요.'
     exports.bnd_npc:Talk({ name = Config.Stations[hid].name .. ' · 경찰 데스크', text = text, options = opts }, function(id)
         if not id then return end
         if id == 'duty' then return TriggerServerEvent('bnd_police:server:duty', hid) end
+        if id == 'ammo' then return TriggerServerEvent('bnd_police:server:resupply', hid) end
         local to = tonumber(id:match('^tp(%d+)$') or '')
         if to then teleport(hid, to) end
     end)
 end
+
+-- 보급: 손에 든 총에도 바로 탄을 채워요
+RegisterNetEvent('bnd_police:client:refill', function(list)
+    local ped = PlayerPedId()
+    for name, ammo in pairs(list or {}) do
+        local hash = GetHashKey(name)
+        if HasPedGotWeapon(ped, hash, false) then SetPedAmmo(ped, hash, ammo) end
+    end
+    PlaySoundFrontend(-1, 'PICK_UP', 'HUD_FRONTEND_DEFAULT_SOUNDSET', true)
+end)
 
 --------------------------------------------------------------------------------
 -- 경찰차

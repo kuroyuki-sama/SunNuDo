@@ -346,10 +346,29 @@ CreateThread(function()
             sleep = 0
             local belt = false
             pcall(function() belt = exports['qb-smallresources']:HasSeatbeltOn() or exports['qb-smallresources']:HasHarness() end)
-            if belt and not (started('bnd_metro') and try('bnd_metro', 'Driving')) and IsDisabledControlJustPressed(0, 75) then
+            local metroDriving = started('bnd_metro') and try('bnd_metro', 'Driving')
+            if belt and not metroDriving and IsDisabledControlJustPressed(0, 75) then
                 ExecuteCommand('toggleseatbelt')
                 Wait(150)
                 TaskLeaveVehicle(ped, GetVehiclePedIsIn(ped, false), 0)
+            end
+            -- F 를 눌렀는데 2.5초가 지나도 못 내리면 (버그로 끼었을 때) 강제로 내려 줘요
+            if not metroDriving and (IsControlJustPressed(0, 75) or IsDisabledControlJustPressed(0, 75)) then
+                local veh = GetVehiclePedIsIn(ped, false)
+                local pressed = GetGameTimer()
+                CreateThread(function()
+                    while GetGameTimer() - pressed < 2500 do Wait(100) end
+                    local p = PlayerPedId()
+                    local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
+                    if md.ishandcuffed or md.isdead or md.inlaststand then return end   -- 수갑 찬 사람 · 기절한 사람은 안 돼요
+                    if GetVehiclePedIsIn(p, false) == veh and veh ~= 0 and GetEntitySpeed(veh) < 2.0 and not GetIsTaskActive(p, 2) then
+                        local b = false
+                        pcall(function() b = exports['qb-smallresources']:HasSeatbeltOn() or exports['qb-smallresources']:HasHarness() end)
+                        if b then ExecuteCommand('toggleseatbelt') end
+                        SetVehicleDoorsLocked(veh, 1)
+                        TaskLeaveVehicle(p, veh, 16)
+                    end
+                end)
             end
         end
         Wait(sleep)

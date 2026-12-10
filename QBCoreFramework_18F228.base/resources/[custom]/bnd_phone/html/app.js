@@ -85,6 +85,7 @@ const ICON = {
 
 // 앱 아이콘 (선누도 전용으로 직접 그린 그림)
 const APP_ICON = {
+    unstuck: '<svg viewBox="0 0 40 40"><rect x="12" y="12" width="16" height="16" rx="3" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M20 4v8M20 28v8M4 20h8M28 20h8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M17 7l3-3 3 3M17 33l3 3 3-3M7 17l-3 3 3 3M33 17l3 3-3 3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     insta: '<svg viewBox="0 0 40 40"><rect x="7" y="9" width="26" height="22" rx="7" fill="none" stroke="#fff" stroke-width="3"/><circle cx="20" cy="20" r="5.5" fill="none" stroke="#fff" stroke-width="3"/><g stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M20 3.5v2.5M28.5 6l-1.3 2M11.5 6l1.3 2"/></g></svg>',
     service: '<svg viewBox="0 0 40 40" fill="#fff"><path d="M20 6l14 7H6z"/><rect x="7" y="30" width="26" height="3" rx="1"/><rect x="9.5" y="15" width="3.2" height="13"/><rect x="16" y="15" width="3.2" height="13"/><rect x="21" y="15" width="3.2" height="13"/><rect x="27.3" y="15" width="3.2" height="13"/></svg>',
     press: '<svg viewBox="0 0 40 40"><rect x="6" y="8" width="28" height="24" rx="4" fill="#1c2b4a"/><rect x="10" y="13" width="12" height="8" rx="1.5" fill="#ffd166"/><rect x="24" y="13" width="6" height="2.2" rx="1" fill="#fff"/><rect x="24" y="17" width="6" height="2.2" rx="1" fill="#fff"/><rect x="10" y="24" width="20" height="2.2" rx="1" fill="#fff" opacity=".8"/><path d="M28 4l3 5" stroke="#ffd166" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -116,6 +117,7 @@ const APPS = {
     rec:      { label: '녹음', open: () => appRec() },
     memo:     { label: '메모', open: () => appMemo() },
     metro:    { label: '지하철', open: () => appMetro() },
+    unstuck:  { label: '끼임 탈출', open: () => appUnstuck() },
     music:    { label: '선포티파이', open: () => appMusic() },
     settings: { label: '설정', open: () => appSettings() },
     phone:    { label: '전화', open: () => appPhone() },
@@ -123,7 +125,7 @@ const APPS = {
     camera:   { label: '카메라', open: () => openCamera() },
     gallery:  { label: '갤러리', open: () => appGallery() },
 };
-const HOME_APPS = ['insta', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'settings'];
+const HOME_APPS = ['insta', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'unstuck', 'settings'];
 const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
 const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news' };
 
@@ -1279,6 +1281,22 @@ function etaText(t) {
     if (t.sec <= 15) return '곧 도착' + (t.sec === 0 ? ' · 정차 중' : '');
     return `${Math.ceil(t.sec / 60)}분 후`;
 }
+function appUnstuck() {
+    const v = view({ title: '끼임 탈출' });
+    const body = $('.body', v);
+    body.innerHTML = `<div style="padding:22px 18px;text-align:center">
+        <div class="ic i-unstuck" style="width:84px;height:84px;border-radius:22px;margin:6px auto 16px;display:flex;align-items:center;justify-content:center">${APP_ICON.unstuck}</div>
+        <div style="font-size:19px;font-weight:700;margin-bottom:8px">어딘가에 끼었나요?</div>
+        <div style="font-size:14px;color:#6b6b70;line-height:1.55;margin-bottom:22px">차에서 안 내려지거나 벽 · 물건에 끼었을 때 눌러 주세요.<br>몇 초 동안 가만히 있으면 가까운 안전한 자리로 빼 드려요.</div>
+        <button class="big" id="us-go" style="background:#ff7a1a">끼임 탈출하기</button>
+        <div style="font-size:12px;color:#9a9aa0;margin-top:14px">기절 · 수갑 상태에서는 못 써요 · 3분에 한 번</div></div>`;
+    $('#us-go', body).onclick = async () => {
+        const r = await rpc('unstuck.check');
+        if (!r.ok) return;   // 이유는 rpc 가 알림으로 보여 줘요
+        post('unstuck', { wait: r.wait });
+    };
+}
+
 function appMetro() {
     const v = view({ title: '선누도 지하철' });
     const body = $('.body', v);

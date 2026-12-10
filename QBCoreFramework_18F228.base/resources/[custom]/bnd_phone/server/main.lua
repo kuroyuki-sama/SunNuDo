@@ -1135,6 +1135,19 @@ local function metro(fn, ...)
     return res
 end
 H['metro.stations'] = function() return metro('Stations') end
+
+------------------------------------------------------------------ 끼임 탈출
+local Unstuck = {}   -- [citizenid] = 마지막으로 쓴 시각
+H['unstuck.check'] = function(_, P)
+    local md = P.PlayerData.metadata or {}
+    if md.isdead or md.inlaststand then return fail('기절한 상태에서는 쓸 수 없어요.') end
+    if md.ishandcuffed then return fail('수갑을 찬 상태에서는 쓸 수 없어요.') end
+    local cid = P.PlayerData.citizenid
+    local left = (Unstuck[cid] or 0) + (Config.UnstuckCooldown or 180) - now()
+    if left > 0 then return fail(('%d초 뒤에 다시 쓸 수 있어요.'):format(left)) end
+    Unstuck[cid] = now()
+    return { ok = true, wait = Config.UnstuckWait or 3 }
+end
 H['metro.arrivals'] = function(_, _, d) return metro('Arrivals', tostring(d.name or '')) end
 
 H['rec.delete'] = function(src, P, d)

@@ -29,6 +29,7 @@ local function SplitStr(inputstr, sep)
 end
 
 local function HasChannelAccess(channel)
+    PlayerData = QBCore.Functions.GetPlayerData() or PlayerData   -- 선누도: 출근 상태를 늘 새로 확인
     local config = Config.RestrictedChannels[channel]
     if not config then return true end -- No restrictions = open channel
 
@@ -159,7 +160,19 @@ AddEventHandler('onResourceStart', function(resource)
     end
 end)
 
+-- 선누도: 다른 모드가 무전 채널에 넣고 빼기 (경찰 출근 · 퇴근)
+RegisterNetEvent('qb-radio:client:join', function(channel)
+    DoRadioCheck()
+    channel = tonumber(channel)
+    if channel then connecttoradio(channel) end
+end)
+RegisterNetEvent('qb-radio:client:leave', function()
+    if onRadio then leaveradio() end
+end)
+
 RegisterNetEvent('qb-radio:use', function()
+    -- 선누도: 큰 무전기 화면 대신 bnd_radio 의 작은 채널 창
+    if GetResourceState('bnd_radio') == 'started' then return TriggerEvent('bnd_radio:client:panel') end
     toggleRadio(not radioMenu)
 end)
 

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  html { font-size: calc(100vh / 1080 * 16); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: transparent; overflow: hidden; color: #fff; user-select: none;
+         font-family: 'Pretendard', 'Malgun Gothic', sans-serif; -webkit-font-smoothing: antialiased; }
+  .hidden { display: none !important; }
+
+  /* 오른쪽 위: 무전 참여자 (그룹 음성 채팅처럼) */
+  #list { position: absolute; right: 1.1vw; top: 4.2vh; display: flex; flex-direction: column; align-items: flex-end; gap: 0.32rem;
+          text-shadow: 0 0 0.25rem rgba(0,0,0,.95), 0 0.06rem 0.12rem #000; }
+  .hd { display: flex; align-items: center; gap: 0.45rem; font-size: 0.86rem; font-weight: 800; margin-bottom: 0.2rem; }
+  .hd .ic { width: 0.95rem; height: 0.95rem; fill: #fff; filter: drop-shadow(0 0 0.15rem #000); }
+  .hd .ch { font-size: 0.7rem; font-weight: 800; padding: 0.05rem 0.4rem; border-radius: 0.3rem; background: rgba(60,140,255,.85); text-shadow: none; }
+  .hd .n { font-size: 0.72rem; color: #c9d1d6; font-weight: 700; }
+  .m { display: flex; align-items: center; gap: 0.38rem; font-size: 0.9rem; font-weight: 700; color: #eef2f4; transition: color .12s; }
+  .m .gr { font-size: 0.68rem; color: #aab4ba; font-weight: 600; }
+  .m .spk { width: 0.85rem; height: 0.85rem; fill: #5dff9a; opacity: 0; transition: opacity .1s; filter: drop-shadow(0 0 0.2rem rgba(93,255,154,.7)); }
+  .m.talk { color: #7dffb0; }
+  .m.talk .spk { opacity: 1; animation: pulse .6s ease-in-out infinite alternate; }
+  .m.me .nm::after { content: ' (나)'; font-size: 0.68rem; color: #9aa4aa; }
+  @keyframes pulse { to { transform: scale(1.2); } }
+
+  /* 작은 채널 창 */
+  #panel { position: absolute; right: 1.1vw; top: 4.2vh; width: 17rem; padding: 0.9rem; border-radius: 1rem;
+           background: rgba(16,18,20,.92); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 0.8rem 2rem rgba(0,0,0,.45); animation: pop .2s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: translateY(-0.4rem); } }
+  #panel .t { display: flex; justify-content: space-between; align-items: center; font-size: 0.95rem; font-weight: 800; margin-bottom: 0.6rem; }
+  #panel .t button { background: none; border: 0; color: #9aa4aa; font-size: 1rem; cursor: pointer; }
+  #panel .cur { font-size: 0.75rem; color: #9aa4aa; margin-bottom: 0.55rem; }
+  #panel .row { display: flex; gap: 0.45rem; }
+  #panel input { flex: 1; min-width: 0; font: inherit; font-size: 1.1rem; font-weight: 800; color: #fff; background: #0c0e10; border: 1px solid rgba(255,255,255,.18);
+                 border-radius: 0.6rem; padding: 0.45rem 0.6rem; outline: none; }
+  #panel input:focus { border-color: #3c8cff; }
+  #panel .go { font: inherit; font-weight: 800; font-size: 0.9rem; border: 0; border-radius: 0.6rem; padding: 0 0.9rem; cursor: pointer; background: #3c8cff; color: #fff; }
+  #panel .quick { display: flex; gap: 0.35rem; margin-top: 0.55rem; flex-wrap: wrap; }
+  #panel .quick button { font: inherit; font-size: 0.72rem; font-weight: 700; color: #dfe6ea; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12);
+                         border-radius: 0.5rem; padding: 0.25rem 0.5rem; cursor: pointer; }
+  #panel .off { width: 100%; margin-top: 0.6rem; font: inherit; font-size: 0.8rem; font-weight: 700; color: #ff8b8b; background: rgba(255,80,80,.1);
+                border: 1px solid rgba(255,80,80,.3); border-radius: 0.6rem; padding: 0.35rem; cursor: pointer; }
+  #panel .tip { margin-top: 0.55rem; font-size: 0.7rem; color: #8c969c; }
+  #panel .cap { font-size: 0.62rem; font-weight: 900; color: #15191c; background: linear-gradient(#fff, #dfe4e7); padding: 0.02rem 0.32rem; border-radius: 0.28rem; }
+</style></head>
+<body>
+<div id="list" class="hidden"></div>
+<div id="panel" class="hidden">
+  <div class="t">📻 무전기 <button id="x">✕</button></div>
+  <div class="cur" id="cur">꺼져 있어요</div>
+  <div class="row"><input id="ch" type="number" min="1" max="500" placeholder="채널 번호"><button class="go" id="go">연결</button></div>
+  <div class="quick">
+    <button data-ch="1">1 경찰</button><button data-ch="2">2 EMS</button><button data-ch="3">3 합동</button>
+  </div>
+  <button class="off" id="off">무전 끄기</button>
+  <div class="tip"><span class="cap">왼쪽 Alt</span> 누르고 말하기 · 1~10번은 출근한 경찰 · EMS 전용</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const RADIO = '<svg class="ic" viewBox="0 0 24 24"><path d="M7 2h2v4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2V2zm0 6v4h10V8H7zm2 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm5 0v1h3v-1h-3zm0 3v1h3v-1h-3z"/></svg>';
+const SPK = '<svg class="spk" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
+const post = (n, d) => fetch(`https://bnd_radio/${n}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d || {}) });
+
+function drawList(m) {
+  const el = $('list');
+  if (!m.show) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.innerHTML = `<div class="hd">${RADIO}<span>${esc(m.title)}</span><span class="ch">CH ${esc(m.ch)}</span><span class="n">${m.count}명</span></div>` +
+    m.list.map(p => `<div class="m ${p.talk ? 'talk' : ''} ${p.me ? 'me' : ''}">${SPK}${p.grade ? `<span class="gr">${esc(p.grade)}</span>` : ''}<span class="nm">${esc(p.name)}</span></div>`).join('');
+}
+
+function panel(m) {
+  const el = $('panel');
+  if (!m.show) { el.classList.add('hidden'); $('list').style.visibility = ''; return; }
+  $('list').style.visibility = 'hidden';
+  $('cur').textContent = m.ch > 0 ? `지금 ${m.title} (CH ${m.ch})` : '꺼져 있어요';
+  $('ch').value = m.ch > 0 ? m.ch : '';
+  el.classList.remove('hidden');
+  setTimeout(() => $('ch').focus(), 50);
+}
+
+$('go').onclick = () => post('join', { ch: $('ch').value });
+$('ch').onkeydown = e => { if (e.key === 'Enter') post('join', { ch: $('ch').value }); };
+$('off').onclick = () => post('leave');
+$('x').onclick = () => post('close');
+document.querySelectorAll('.quick button').forEach(b => b.onclick = () => post('join', { ch: b.dataset.ch }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') post('close'); });
+
+window.addEventListener('message', e => {
+  const m = e.data || {};
+  if (m.action === 'list') drawList(m);
+  else if (m.action === 'panel') panel(m);
+});
+</script>
+</body></html>

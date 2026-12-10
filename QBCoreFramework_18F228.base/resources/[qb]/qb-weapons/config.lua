@@ -1,6 +1,6 @@
 Config = Config or {}
 
-Config.ReloadTime = math.random(4000, 6000)
+Config.ReloadTime = 1500   -- 선누도: 장전 시간 (원래 4~6초)
 
 Config.DurabilityBlockedWeapons = {
     'weapon_stungun',
