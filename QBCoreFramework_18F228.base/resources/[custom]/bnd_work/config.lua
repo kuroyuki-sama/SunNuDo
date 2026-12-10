@@ -27,10 +27,10 @@ Config.Jobs = {
         hub = vector4(2950.0, 2750.0, 43.0, 0.0), hubLabel = '광석 판매소', ped = 's_m_y_construct_01',
         blip = { sprite = 618, colour = 5 },
         action = { prompt = '[E] 광석 캐기', label = '광석 캐는 중...', seconds = 10, scenario = 'WORLD_HUMAN_CONST_DRILL' },
-        prop = 'prop_rock_1_a',
-        gain = { 1, 2 }, capacity = 40, unit = '광석', 
+        prop = 'prop_rock_1_a', propScale = 0.25,   -- 바위 크기 (1.0 = 원래 크기)
+        gain = { 1, 2 }, capacity = 40, unit = '광석',
         
-        -- ★ 광석 종류 세분화 (확률 및 가격 설정, 원화 단위)
+        -- 광석 종류 (chance = 나올 확률 %, price = 1개 판매 가격 범위)
         ores = {
             { name = '돌멩이', chance = 50, price = { 5000, 8000 } },
             { name = '구리광석', chance = 30, price = { 10000, 15000 } },

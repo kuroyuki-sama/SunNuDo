@@ -129,11 +129,13 @@ local function newNode(job, center, others)
                 if hash then
                     node.prop = CreateObject(hash, pos.x, pos.y, pos.z, false, false, false)
                     PlaceObjectOnGroundProperly(node.prop)
-                    
-                    -- ★ 프롭 크기를 현재의 25% (0.25)로 축소
-                    SetEntityScale(node.prop, 0.25, 0.25, 0.25)
-                    
                     FreezeEntityPosition(node.prop, true)
+                    -- 크기 줄이기 (config 의 propScale). GTA 에는 크기 바꾸는 함수가 없어서 방향 벡터를 줄여서 그려요
+                    if job.propScale and job.propScale ~= 1.0 then
+                        local sc = job.propScale
+                        local f, r, u, p = GetEntityMatrix(node.prop)
+                        SetEntityMatrix(node.prop, f.x * sc, f.y * sc, f.z * sc, r.x * sc, r.y * sc, r.z * sc, u.x * sc, u.y * sc, u.z * sc, p.x, p.y, p.z)
+                    end
                     SetModelAsNoLongerNeeded(hash)
                 end
             end

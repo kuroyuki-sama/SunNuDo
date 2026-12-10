@@ -58,6 +58,18 @@ local function stockOf(P)
     return type(s) == 'table' and s or {}
 end
 
+-- 종류 확률로 고르기 (chance 합이 100 이 아니어도 비율대로)
+local function pickOre(job)
+    local total = 0
+    for _, o in ipairs(job.ores) do total = total + (o.chance or 0) end
+    local r, sum = math.random() * math.max(1, total), 0
+    for _, o in ipairs(job.ores) do
+        sum = sum + (o.chance or 0)
+        if r <= sum then return o end
+    end
+    return job.ores[1]
+end
+
 local function pay(P, amount)
     if amount <= 0 then return true end
     return P.Functions.RemoveMoney('cash', amount, 'bnd-work') or P.Functions.RemoveMoney('bank', amount, 'bnd-work')
@@ -135,6 +147,12 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     if os.time() - (Last[cid][jobId] or 0) < job.action.seconds - 1 then return end
     Last[cid][jobId] = os.time()
 
+    if job.type == 'task' then
+        local amount = rand(job.pay)
+        P.Functions.AddMoney('cash', amount, 'bnd-work-' .. jobId)
+        return notify(src, ('%s 일당 %d원'):format(job.label, amount), 'success', 3000)
+    end
+
     local stock = stockOf(P)
     local have = tonumber(stock[jobId]) or 0
     if have >= job.capacity then
@@ -146,40 +164,19 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     if job.emptyChance and math.random(100) <= job.emptyChance then
         return notify(src, '허탕이에요. 다시 해 보세요.', 'primary', 3000)
     end
-
     local gained = math.min(rand(job.gain), job.capacity - have)
-    
-    -- ★ [추가] 채광(mining)일 경우 어떤 광석인지 확률로 결정해서 세부 정보 저장
-    local specificItem = nil
-    if jobId == 'mining' and job.ores then
-        local randChance = math.random(1, 100)
-        local currentSum = 0
-        for _, ore in ipairs(job.ores) do
-            currentSum = currentSum + ore.chance
-            if randChance <= currentSum then
-                specificItem = ore.name
-                break
-            end
-        end
-        -- 메타데이터에 광석 종류별로 저장하거나 기록할 수 있습니다.
-        -- 예시로 알림에 어떤 광석을 캐 냈는지 띄워줍니다.
-        stock[jobId] = have + gained
+    stock[jobId] = have + gained
+
+    -- 종류가 나뉘는 일 (채광: 돌멩이 · 구리 · 철 · 금): 확률로 종류를 정해 따로 쌓아요
+    if job.ores then
+        local pick = pickOre(job)
+        local kinds = type(stock[jobId .. '_kinds']) == 'table' and stock[jobId .. '_kinds'] or {}
+        kinds[pick.name] = (tonumber(kinds[pick.name]) or 0) + gained
+        stock[jobId .. '_kinds'] = kinds
         P.Functions.SetMetaData('bnd_work', stock)
-        return notify(src, ('%s(으)로 %s +%d (%d/%d)'):format(specificItem or '광석', job.unit, gained, have + gained, job.capacity), 'success', 3000)
+        return notify(src, ('%s +%d (%d/%d)'):format(pick.name, gained, have + gained, job.capacity), 'success', 3000)
     end
 
-    -- 기존 일반 gather 로직 (벌목, 낚시 등)
-    stock[jobId] = have + gained
-    P.Functions.SetMetaData('bnd_work', stock)
-    notify(src, ('%s +%d (%d/%d)'):format(job.unit, gained, have + gained, job.capacity), 'success', 3000)
-    if (job.cost or 0) > 0 and not pay(P, job.cost) then
-        return notify(src, ('재료값 %d원이 모자라요.'):format(job.cost), 'error')
-    end
-    if job.emptyChance and math.random(100) <= job.emptyChance then
-        return notify(src, '허탕이에요. 다시 해 보세요.', 'primary', 3000)
-    end
-    local gained = math.min(rand(job.gain), job.capacity - have)
-    stock[jobId] = have + gained
     P.Functions.SetMetaData('bnd_work', stock)
     notify(src, ('%s +%d (%d/%d)'):format(job.unit, gained, have + gained, job.capacity), 'success', 3000)
 end)
@@ -194,12 +191,35 @@ RegisterNetEvent('bnd_work:server:sell', function(jobId)
     local stock = stockOf(P)
     local n = tonumber(stock[jobId]) or 0
     if n <= 0 then return notify(src, ('팔 %s 없어요.'):format(WorkJosa(job.unit, '이', '가')), 'error') end
-    local total = 0
-    for _ = 1, n do total = total + rand(job.price) end
+    local total, parts = 0, {}
+    if job.ores then
+        -- 종류별 값으로 팔아요 (예전에 종류 없이 캔 건 첫 종류 값으로)
+        local kinds = type(stock[jobId .. '_kinds']) == 'table' and stock[jobId .. '_kinds'] or {}
+        local counted = 0
+        for _, o in ipairs(job.ores) do
+            local k = math.min(tonumber(kinds[o.name]) or 0, n - counted)
+            if k > 0 then
+                local sum = 0
+                for _ = 1, k do sum = sum + rand(o.price) end
+                total = total + sum
+                counted = counted + k
+                parts[#parts + 1] = ('%s %d개'):format(o.name, k)
+            end
+        end
+        for _ = counted + 1, n do total = total + rand(job.ores[1].price) end
+        if n > counted then parts[#parts + 1] = ('%s %d개'):format(job.ores[1].name, n - counted) end
+        stock[jobId .. '_kinds'] = {}
+    else
+        for _ = 1, n do total = total + rand(job.price) end
+    end
     stock[jobId] = 0
     P.Functions.SetMetaData('bnd_work', stock)
     P.Functions.AddMoney('cash', total, 'bnd-work-sell-' .. jobId)
-    notify(src, ('%s %d개를 %d원에 팔았어요.'):format(job.unit, n, total), 'success', 6000)
+    if #parts > 0 then
+        notify(src, ('%s · 모두 %d원에 팔았어요.'):format(table.concat(parts, ', '), total), 'success', 7000)
+    else
+        notify(src, ('%s %d개를 %d원에 팔았어요.'):format(job.unit, n, total), 'success', 6000)
+    end
 end)
 
 --------------------------------------------------------------------------------
