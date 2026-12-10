@@ -203,7 +203,7 @@ const TABS = [
   { id: 'clothes', label: '의상', icon: 'shirt', cam: 'body', groups: [['의류', [
       { k: 'torso2', l: '상의', ic: 'shirt', cam: 'upper' },
       { k: 't-shirt', l: '이너', ic: 'inner', none: 'tshirt', cam: 'upper' },
-      { k: 'arms', l: '팔', ic: 'arm', cam: 'upper' },
+      { k: 'arms', l: '팔', ic: 'arm', cam: 'upper', hint: '상의를 고르면 자동으로 맞춰져요. 몸이 비어 보일 때만 직접 바꾸세요.' },
       { k: 'vest', l: '조끼', ic: 'vest', none: 0, cam: 'upper' },
       { k: 'pants', l: '하의', ic: 'pants', cam: 'legs' },
       { k: 'shoes', l: '신발', ic: 'shoe', cam: 'legs' }]],
@@ -269,7 +269,7 @@ function drawInfo() {
     const v = S[c.k] ? S[c.k].item : 0, t = S[c.k] ? (S[c.k].texture || 0) : 0, tm = tmaxOf(c), none = isNone(c, v);
     $('pv').innerHTML = svg(none ? 'sticker' : c.ic);
     $('nm').innerHTML = `${c.l} ${none ? '· 없음' : '#' + v}${changed(c.k) ? '<span class="tag" style="background:rgba(255,181,71,.18);color:#ffb547">변경</span>' : '<span class="tag">착용 중</span>'}`;
-    $('ds').textContent = SHOPM ? `가격 ${priceOf(c.k) ? won(priceOf(c.k)) : '무료'} · 바꾼 것만 계산해요` : '마음에 드는 번호를 골라 보세요';
+    $('ds').textContent = c.hint || (SHOPM ? `가격 ${priceOf(c.k) ? won(priceOf(c.k)) : '무료'} · 바꾼 것만 계산해요` : '마음에 드는 번호를 골라 보세요');
     $('coltitle').textContent = c.tl || '색상';
     if (c.tex === false || none) { $('colcnt').textContent = ''; $('cols').innerHTML = `<div class="nocol" style="grid-column:1/-1">${none ? '고른 게 없어요' : '색을 따로 고르지 않아요'}</div>`; }
     else {

@@ -28,8 +28,13 @@ RegisterNetEvent('police:server:CuffPlayer', function(playerId, isSoftcuff)
 
     local Player = exports['qb-core']:GetPlayer(src)
     local CuffedPlayer = exports['qb-core']:GetPlayer(playerId)
-    if not Player or not CuffedPlayer or (not Player.GetItemByName('handcuffs') and Player.PlayerData.job.type ~= 'leo') then return end
+    if not Player or not CuffedPlayer then return end
+    local hasCuffs = GetResourceState('qb-inventory') == 'started' and exports['qb-inventory']:HasItem(src, 'handcuffs', 1)
+    if not hasCuffs and Player.PlayerData.job.type ~= 'leo' then return end
 
+    -- 선누도: 경찰 쪽 모션 (채우기 = 엎드려 제압 · 풀기 = 뒤에서 풀기)
+    local uncuff = CuffedPlayer.PlayerData.metadata['ishandcuffed'] == true
+    TriggerClientEvent('police:client:CufferAnim', src, uncuff, playerId)
     TriggerClientEvent('police:client:GetCuffed', CuffedPlayer.PlayerData.source, Player.PlayerData.source, isSoftcuff)
 end)
 

@@ -26,34 +26,88 @@ local function IsTargetDead(playerId)
     return retval
 end
 
-local function HandCuffAnimation()
-    local ped = PlayerPedId()
-    if isHandcuffed == true then
-        TriggerServerEvent('InteractSound_SV:PlayOnSource', 'Cuff', 0.2)
-    else
-        TriggerServerEvent('InteractSound_SV:PlayOnSource', 'Uncuff', 0.2)
-    end
+-- 선누도: 수갑 모션
+--  채우기: 용의자를 바닥에 엎드리게 하고 경찰이 무릎 꿇고 제압하면서 채워요 (둘 다 그동안 못 움직여요)
+--  풀기: 경찰이 용의자 뒤로 가서 풀어 줘요 (둘 다 그동안 못 움직여요)
+local CUFF_MS, UNCUFF_MS = 5200, 5500
+local beingCuffed = false      -- 내가 수갑 모션 중 (용의자 · 경찰 둘 다)
 
-    loadAnimDict('mp_arrest_paired')
-    Wait(100)
-    TaskPlayAnim(ped, 'mp_arrest_paired', 'cop_p2_back_right', 3.0, 3.0, -1, 48, 0, 0, 0, 0)
-    TriggerServerEvent('InteractSound_SV:PlayOnSource', 'Cuff', 0.2)
-    Wait(3500)
-    TaskPlayAnim(ped, 'mp_arrest_paired', 'exit', 3.0, 3.0, -1, 48, 0, 0, 0, 0)
+local function lockFor(ms)
+    beingCuffed = true
+    local ped = PlayerPedId()
+    FreezeEntityPosition(ped, true)
+    CreateThread(function()
+        local untilT = GetGameTimer() + ms
+        while GetGameTimer() < untilT do
+            DisableAllControlActions(0)
+            EnableControlAction(0, 1, true) EnableControlAction(0, 2, true)       -- 카메라
+            EnableControlAction(0, 249, true) EnableControlAction(0, 46, true)    -- 말하기
+            Wait(0)
+        end
+        FreezeEntityPosition(PlayerPedId(), false)
+        beingCuffed = false
+    end)
 end
 
+-- 경찰 쪽 모션 (서버가 상대가 수갑을 찼는지 보고 보내요)
+RegisterNetEvent('police:client:CufferAnim', function(uncuff, targetId)
+    local ped = PlayerPedId()
+    local tped = GetPlayerPed(GetPlayerFromServerId(targetId))
+    if tped and tped ~= 0 then TaskTurnPedToFaceEntity(ped, tped, 300) Wait(300) end
+    if uncuff then
+        TriggerServerEvent('InteractSound_SV:PlayOnSource', 'Uncuff', 0.2)
+        loadAnimDict('mp_arresting')
+        lockFor(UNCUFF_MS)
+        TaskPlayAnim(ped, 'mp_arresting', 'a_uncuff', 8.0, -8.0, UNCUFF_MS, 0, 0, false, false, false)
+        Wait(UNCUFF_MS)
+        ClearPedTasks(ped)
+    else
+        loadAnimDict('amb@medic@standing@kneel@base')
+        loadAnimDict('amb@medic@standing@kneel@idle_a')
+        lockFor(CUFF_MS)
+        TaskPlayAnim(ped, 'amb@medic@standing@kneel@base', 'base', 8.0, -8.0, -1, 1, 0, false, false, false)
+        Wait(600)
+        TaskPlayAnim(ped, 'amb@medic@standing@kneel@idle_a', 'idle_a', 8.0, -8.0, CUFF_MS - 900, 1, 0, false, false, false)
+        TriggerServerEvent('InteractSound_SV:PlayOnSource', 'Cuff', 0.2)
+        Wait(CUFF_MS - 600)
+        ClearPedTasks(ped)
+    end
+end)
+
+local function HandCuffAnimation() end   -- (예전 방식 · 이제 서버가 CufferAnim 을 보내요)
+
+-- 용의자 쪽: 엎드려서 제압당하기
 local function GetCuffedAnimation(playerId)
     local ped = PlayerPedId()
     local cuffer = GetPlayerPed(GetPlayerFromServerId(playerId))
     local heading = GetEntityHeading(cuffer)
-    TriggerServerEvent('InteractSound_SV:PlayOnSource', 'Cuff', 0.2)
-    loadAnimDict('mp_arrest_paired')
-    SetEntityCoords(ped, GetOffsetFromEntityInWorldCoords(cuffer, 0.0, 0.45, 0.0))
+    loadAnimDict('amb@world_human_sunbathe@male@front@base')
+    -- 경찰 바로 앞 바닥에 가로로 엎드려요
+    local p = GetOffsetFromEntityInWorldCoords(cuffer, 0.0, 0.85, 0.0)
+    lockFor(CUFF_MS)
+    SetEntityCoords(ped, p.x, p.y, p.z - 0.95, false, false, false, false)
+    SetEntityHeading(ped, (heading + 90.0) % 360.0)
+    TaskPlayAnim(ped, 'amb@world_human_sunbathe@male@front@base', 'base', 8.0, -8.0, -1, 1, 0, false, false, false)
+    Wait(CUFF_MS)
+    -- 일어나서 수갑 찬 자세
+    ClearPedTasksImmediately(ped)
+    loadAnimDict('mp_arresting')
+    TaskPlayAnim(ped, 'mp_arresting', 'idle', 8.0, -8, -1, cuffType, 0, 0, 0, 0)
+end
 
-    Wait(100)
-    SetEntityHeading(ped, heading)
-    TaskPlayAnim(ped, 'mp_arrest_paired', 'crook_p2_back_right', 3.0, 3.0, -1, 32, 0, 0, 0, 0, true, true, true)
-    Wait(2500)
+-- 용의자 쪽: 수갑 풀리기 (경찰이 뒤에서 풀어요)
+local function GetUncuffedAnimation(playerId)
+    local ped = PlayerPedId()
+    local cuffer = GetPlayerPed(GetPlayerFromServerId(playerId))
+    if cuffer and cuffer ~= 0 then
+        local p = GetOffsetFromEntityInWorldCoords(cuffer, 0.0, 0.65, 0.0)
+        SetEntityCoords(ped, p.x, p.y, p.z - 0.95, false, false, false, false)
+        SetEntityHeading(ped, GetEntityHeading(cuffer))
+    end
+    loadAnimDict('mp_arresting')
+    lockFor(UNCUFF_MS)
+    TaskPlayAnim(ped, 'mp_arresting', 'b_uncuff', 8.0, -8.0, UNCUFF_MS, 0, 0, false, false, false)
+    Wait(UNCUFF_MS)
 end
 
 -- Events
@@ -371,10 +425,11 @@ RegisterNetEvent('police:client:GetCuffed', function(playerId, isSoftcuff)
             QBCore.Functions.Notify(Lang:t('info.cuffed_walk'), 'primary')
         end
     else
-        isHandcuffed = false
         isEscorted = false
         TriggerEvent('hospital:client:isEscorted', isEscorted)
         DetachEntity(ped, true, false)
+        GetUncuffedAnimation(playerId)   -- 선누도: 경찰이 다가와 풀어 주는 동안 못 움직여요
+        isHandcuffed = false
         TriggerServerEvent('police:server:SetHandcuffStatus', false)
         ClearPedTasksImmediately(ped)
         TriggerServerEvent('InteractSound_SV:PlayOnSource', 'Uncuff', 0.2)
@@ -405,6 +460,7 @@ CreateThread(function()
 
             DisableControlAction(0, 45, true)  -- Reload
             DisableControlAction(0, 22, true)  -- Jump
+            DisableControlAction(0, 21, true)  -- 선누도: 수갑 차면 못 뛰어요 (Sprint)
             DisableControlAction(0, 44, true)  -- Cover
             DisableControlAction(0, 37, true)  -- Select Weapon
             DisableControlAction(0, 23, true)  -- Also 'enter'?
@@ -435,7 +491,7 @@ CreateThread(function()
             EnableControlAction(0, 249, true)  -- Added for talking while cuffed
             EnableControlAction(0, 46, true)   -- Added for talking while cuffed
 
-            if (not IsEntityPlayingAnim(PlayerPedId(), 'mp_arresting', 'idle', 3) and not IsEntityPlayingAnim(PlayerPedId(), 'mp_arrest_paired', 'crook_p2_back_right', 3)) and not QBCore.Functions.GetPlayerData().metadata['isdead'] then
+            if not beingCuffed and (not IsEntityPlayingAnim(PlayerPedId(), 'mp_arresting', 'idle', 3) and not IsEntityPlayingAnim(PlayerPedId(), 'mp_arrest_paired', 'crook_p2_back_right', 3)) and not QBCore.Functions.GetPlayerData().metadata['isdead'] then
                 loadAnimDict('mp_arresting')
                 TaskPlayAnim(PlayerPedId(), 'mp_arresting', 'idle', 8.0, -8, -1, cuffType, 0, 0, 0, 0)
             end

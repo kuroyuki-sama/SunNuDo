@@ -265,6 +265,50 @@ end)
 --------------------------------------------------------------------------------
 -- UI 에서 오는 것
 --------------------------------------------------------------------------------
+-- 상의에 맞는 팔(몸통) 자동 맞추기
+--   GTA 온라인 옷가게처럼 상의마다 정해진 "같이 입어야 하는 팔" 정보를 읽어요.
+--   (맞지 않는 팔을 입으면 몸통이 투명하게 비어 보여요)
+local function drawableFromHash(ped, comp, nameHash)
+    for dr = 0, GetNumberOfPedDrawableVariations(ped, comp) - 1 do
+        if GetHashNameForComponent(ped, comp, dr, 0) == nameHash then return dr end
+    end
+end
+
+local function fitArms()
+    local ped = PlayerPedId()
+    local item, tex = skin.torso2.item, skin.torso2.texture or 0
+    local arms
+    local ok = pcall(function()
+        local hash = GetHashNameForComponent(ped, 11, item, tex)
+        if not hash or hash == 0 then return end
+        for i = 0, GetShopPedApparelForcedComponentCount(hash) - 1 do
+            local nameHash, enumValue, compType = GetForcedComponent(hash, i)
+            if compType == 3 then
+                arms = (nameHash and nameHash ~= 0 and drawableFromHash(ped, 3, nameHash)) or enumValue
+            end
+        end
+    end)
+    if (not ok or not arms) and item == 15 then arms = 15 end      -- 상의 없음 = 맨몸 팔
+    if arms and arms >= 0 and arms < GetNumberOfPedDrawableVariations(ped, 3) then
+        skin.arms.item, skin.arms.texture = arms, 0
+        return true
+    end
+end
+
+-- 잘못된 옷 번호 · 무늬는 바로잡아요 (투명하게 보이는 것 방지)
+local function sanitize()
+    local ped = PlayerPedId()
+    for k, id in pairs(COMP) do
+        local s = skin[k]
+        if s and k ~= 'hair' then
+            local max = GetNumberOfPedDrawableVariations(ped, id) - 1
+            if s.item > max or s.item < 0 then s.item, s.texture = 0, 0 end
+            if (s.texture or 0) > math.max(0, GetNumberOfPedTextureVariations(ped, id, s.item) - 1) then s.texture = 0 end
+        end
+    end
+end
+exports('FitArms', function() fitArms() sanitize() apply() end)
+
 RegisterNUICallback('set', function(d, cb)
     local k = d.key
     if k == 'facemix' then
@@ -275,7 +319,10 @@ RegisterNUICallback('set', function(d, cb)
         if d.texture ~= nil then skin[k].texture = tonumber(d.texture) or 0 end
         -- 옷을 바꾸면 무늬(텍스처)는 처음부터
         if d.item ~= nil and d.texture == nil and (COMP[k] or PROP[k]) and k ~= 'hair' then skin[k].texture = 0 end
+        -- 상의를 바꾸면 팔도 자동으로 맞춰요
+        if k == 'torso2' then fitArms() end
     end
+    sanitize()
     apply()
     cb({ limits = limits(), skin = skin })
 end)
