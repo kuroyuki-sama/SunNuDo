@@ -135,7 +135,8 @@ local function StartProgress(action, onStart, onTick, onFinish)
         SendNUIMessage({
             action = 'progress',
             duration = action.duration,
-            label = action.label
+            label = action.label,
+            canCancel = action.canCancel ~= false
         })
         StartActions()
         CreateThread(function()

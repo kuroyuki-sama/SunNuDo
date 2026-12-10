@@ -1,71 +1,44 @@
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@200&display=swap");
-
-html {
-    overflow: hidden;
-    font-family: "Poppins", sans-serif;
-}
-
-body {
-    background: transparent !important;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    height: 100%;
-    width: 100%;
-}
+/* 선누도 진행 막대 (먹기 · 마시기 · 살리기 · 운동 등) */
+html { overflow: hidden; font-size: calc(100vh / 1080 * 16); }
+body { background: transparent !important; margin: 0; padding: 0; overflow: hidden; height: 100%; width: 100%;
+       font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #fff; user-select: none; -webkit-font-smoothing: antialiased; }
 
 .progress-container {
-    display: none;
-    z-index: 5;
-    color: #fff;
-    width: 15%;
-    position: fixed;
-    bottom: 15%;
-    left: 0;
-    right: 0;
-    margin-left: auto;
-    margin-right: auto;
-    font-family: "Poppins", sans-serif;
+    --c: #4fd18b; --c2: #2fb5a8; --p: 0;
+    display: none; position: fixed; left: 50%; bottom: 13vh; transform: translateX(-50%);
+    width: 23rem; padding: 0.75rem 1rem 0.75rem 0.75rem; gap: 0.85rem; align-items: center;
+    background: linear-gradient(180deg, rgba(24,27,30,.88), rgba(14,16,18,.88));
+    border: 1px solid rgba(255,255,255,.12); border-radius: 1.1rem;
+    box-shadow: 0 0.8rem 2rem rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+    backdrop-filter: blur(8px);
 }
+.progress-container.show { display: flex; animation: up .25s cubic-bezier(.2,.9,.3,1.2); }
+.progress-container.done { animation: done .35s ease-out forwards; }
+@keyframes up { from { opacity: 0; transform: translate(-50%, 0.8rem) scale(.96); } }
+@keyframes done { to { opacity: 0; transform: translate(-50%, -0.4rem) scale(.98); } }
 
-.progress-labels {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
+/* 왼쪽 동그라미: 진행만큼 차오르는 링 + 아이콘 */
+.ring { width: 3.1rem; height: 3.1rem; border-radius: 50%; flex-shrink: 0; position: relative;
+        background: conic-gradient(var(--c) calc(var(--p) * 1%), rgba(255,255,255,.1) 0); }
+.ring::after { content: ''; position: absolute; inset: 0.26rem; border-radius: 50%; background: #16191c; }
+.ring .ic { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; }
 
-#progress-label {
-    font-size: 1.3vh;
-    line-height: 4vh;
-    position: relative;
-    color: #ffffff;
-    z-index: 10;
-    font-weight: bold;
-}
+.main { flex: 1; min-width: 0; }
+.progress-labels { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.45rem; }
+#progress-label { font-size: 1.02rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#progress-percentage { font-size: 0.9rem; font-weight: 800; color: var(--c); font-variant-numeric: tabular-nums; margin-left: 0.6rem; }
 
-#progress-percentage {
-    font-size: 1.3vh;
-    line-height: 4vh;
-    position: relative;
-    color: #ffffff;
-    z-index: 10;
-    font-weight: bold;
-}
+.progress-bar-container { height: 0.45rem; border-radius: 1rem; background: rgba(255,255,255,.1); overflow: hidden; }
+#progress-bar { width: 0%; height: 100%; border-radius: 1rem; background: linear-gradient(90deg, var(--c2), var(--c));
+                box-shadow: 0 0 0.7rem var(--c); position: relative; }
+#progress-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent);
+                       animation: shine 1.4s linear infinite; }
+@keyframes shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 
-.progress-bar-container {
-    background: rgba(0, 0, 0, 0.246);
-    height: 0.5vh;
-    position: relative;
-    display: block;
-    border-radius: 2px;
-}
+.hint { margin-top: 0.45rem; font-size: 0.72rem; color: #9aa4aa; display: flex; align-items: center; gap: 0.35rem; }
+.hint.off { visibility: hidden; }
+.cap { font-size: 0.62rem; font-weight: 900; color: #15191c; background: linear-gradient(#fff, #dfe4e7); padding: 0.05rem 0.35rem; border-radius: 0.3rem; box-shadow: 0 2px 0 #8a959b; }
 
-#progress-bar {
-    background-color: #dc143c;
-    width: 0%;
-    height: 0.5vh;
-    border-radius: 2px;
-    transition: width 0.3s;
-    transition-timing-function: ease-out;
-    box-shadow: 0 0 10px rgba(220, 20, 60, 0.6);
-}
+/* 취소 */
+.progress-container.cancel { --c: #ff5b5b; --c2: #d63c3c; }
+.progress-container.cancel #progress-bar::after { display: none; }

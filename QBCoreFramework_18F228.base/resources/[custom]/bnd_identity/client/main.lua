@@ -181,6 +181,39 @@ function visibleFromCamera(ped, me, sid)
     return ok
 end
 
+
+-- 차 · 지하철 안 이름표 자리
+--   지하철처럼 타는 사람 위치가 차량 바닥(가운데)으로 잡히는 탈것이 있어서,
+--   1) 앉은 좌석 뼈 위치 → 2) 지하철이면 운전석(앞쪽) → 3) 머리 뼈 순서로 찾아요
+local SEAT_BONES = { [-1] = 'seat_dside_f', [0] = 'seat_pside_f', [1] = 'seat_dside_r', [2] = 'seat_pside_r' }
+local function seatOf(veh, ped)
+    for i = -1, GetVehicleMaxNumberOfPassengers(veh) - 1 do
+        if GetPedInVehicleSeat(veh, i) == ped then return i end
+    end
+    return -1
+end
+function seatTagPos(ped)
+    local veh = GetVehiclePedIsIn(ped, false)
+    if veh ~= 0 then
+        local seat = seatOf(veh, ped)
+        local isTrain = GetVehicleClass(veh) == 21
+        local bone = SEAT_BONES[seat] and GetEntityBoneIndexByName(veh, SEAT_BONES[seat]) or -1
+        if bone ~= -1 and not isTrain then
+            local p = GetWorldPositionOfEntityBone(veh, bone)
+            return vector3(p.x, p.y, p.z + 0.62 + Config.TagHeadCar)
+        end
+        if isTrain then
+            -- 지하철: 기관사는 맨 앞 운전석 위, 승객은 그 사람 자리 위
+            local mn, mx = GetModelDimensions(GetEntityModel(veh))
+            local y = seat == -1 and (mx.y - 2.2) or 0.0
+            local p = GetOffsetFromEntityInWorldCoords(veh, 0.0, y, mn.z + (mx.z - mn.z) * 0.62)
+            return vector3(p.x, p.y, p.z + Config.TagHeadCar)
+        end
+    end
+    local head = GetPedBoneCoords(ped, 31086, 0.0, 0.0, 0.0)
+    return vector3(head.x, head.y, head.z + Config.TagHeadCar)
+end
+
 local Smooth = {}   -- 이름표 위치 (부드럽게 따라가기)
 
 CreateThread(function()
@@ -213,8 +246,7 @@ CreateThread(function()
                             local cur
                             if IsPedInAnyVehicle(ped, false) then
                                 -- 차 · 지하철 안: 차 위치가 아니라 앉은 사람 머리 위에 (차 안에선 머리가 거의 안 흔들려서 바로 따라가요)
-                                local head = GetPedBoneCoords(ped, 31086, 0.0, 0.0, 0.0)
-                                cur = vector3(head.x, head.y, head.z + Config.TagHeadCar)
+                                cur = seatTagPos(ped)
                                 Smooth[sid] = nil
                             else
                                 local root = GetEntityCoords(ped)
