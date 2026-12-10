@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; }
+  #b { position: absolute; right: 4vw; top: 50%; transform: translate(30px, -50%); opacity: 0; transition: opacity .25s, transform .25s; width: 270px; }
+  #b.on { opacity: 1; transform: translate(0, -50%); }
+  /* 측정기 본체 */
+  .dev { position: relative; background: linear-gradient(160deg, #3a4147, #1f2428 60%); border-radius: 26px 26px 36px 36px; padding: 18px 18px 22px;
+         box-shadow: 0 20px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.12), inset 0 -3px 0 rgba(0,0,0,.35); }
+  .tube { position: absolute; left: 50%; top: -34px; width: 22px; height: 40px; transform: translateX(-50%); background: linear-gradient(90deg, #d9dde0, #fff, #c5cacd); border-radius: 6px 6px 2px 2px; }
+  .brand { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 800; letter-spacing: 1.2px; color: #9aa5a9; margin-bottom: 9px; }
+  .brand b { color: #5aa9ff; }
+  .scr { background: #0b1a12; border-radius: 10px; padding: 12px 14px 12px; box-shadow: inset 0 0 18px rgba(0,0,0,.8); border: 2px solid #11161a; min-height: 128px; position: relative; overflow: hidden; }
+  .scr::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); pointer-events: none; }
+  .lbl { font-size: 11px; font-weight: 700; color: #57d38c; opacity: .8; display: flex; justify-content: space-between; }
+  .num { font-family: 'Consolas', 'Courier New', monospace; font-size: 46px; font-weight: 700; color: #6dff9f; text-shadow: 0 0 12px rgba(80,255,150,.55); text-align: right; line-height: 1.05; margin-top: 6px; letter-spacing: 1px; }
+  .num small { font-size: 18px; margin-left: 3px; }
+  .vd { margin-top: 6px; font-size: 13px; font-weight: 900; text-align: right; color: #6dff9f; }
+  .scr.warn .num, .scr.warn .vd { color: #ffd166; text-shadow: 0 0 12px rgba(255,209,102,.55); }
+  .scr.bad { background: #1d0c0c; } .scr.bad .num, .scr.bad .vd, .scr.bad .lbl { color: #ff6b62; text-shadow: 0 0 12px rgba(255,90,80,.6); }
+  .bars { display: flex; gap: 3px; margin-top: 10px; } .bars i { flex: 1; height: 7px; background: rgba(109,255,159,.12); border-radius: 1px; }
+  .bars i.on { background: #6dff9f; box-shadow: 0 0 6px rgba(109,255,159,.7); }
+  .blink { animation: bl 0.8s steps(2) infinite; } @keyframes bl { 50% { opacity: .25; } }
+  .leds { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+  .leds i { width: 10px; height: 10px; border-radius: 50%; background: #2c3236; box-shadow: inset 0 1px 2px rgba(0,0,0,.6); }
+  .leds i.g { background: #3ddc84; box-shadow: 0 0 8px #3ddc84; } .leds i.y { background: #ffd166; box-shadow: 0 0 8px #ffd166; } .leds i.r { background: #ff4d42; box-shadow: 0 0 8px #ff4d42; }
+  .who { margin-top: 12px; font-size: 12px; color: #c9d1d4; text-align: center; line-height: 1.5; text-shadow: 0 1px 3px #000; }
+  .who b { color: #fff; }
+  .card { margin-top: 10px; background: rgba(20,23,24,.92); border: 1px solid rgba(255,255,255,.08); padding: 10px 12px; font-size: 12px; color: #c9d1d4; line-height: 1.55;
+          clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+  .card .r { display: flex; justify-content: space-between; } .card .r b { color: #fff; }
+</style></head><body>
+<div id="b">
+  <div class="dev">
+    <div class="tube"></div>
+    <div class="brand"><span><b>SND</b> POLICE</span><span>ALCO-TEST</span></div>
+    <div class="scr" id="scr">
+      <div class="lbl"><span id="st">BLOW</span><span>BAC %</span></div>
+      <div class="num" id="num">0.000</div>
+      <div class="vd" id="vd">후~ 불어 주세요</div>
+      <div class="bars" id="bars"></div>
+    </div>
+    <div class="leds"><i id="l1"></i><i id="l2"></i><i id="l3"></i></div>
+  </div>
+  <div class="who" id="who"></div>
+  <div class="card" id="card" style="display:none">
+    <div class="r"><span>면허 정지</span><b>0.030% 이상</b></div>
+    <div class="r"><span>면허 취소</span><b>0.080% 이상</b></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const N = 16; $('bars').innerHTML = '<i></i>'.repeat(N);
+let timer = null, hideT = null, anim = null;
+function bars(k) { [...$('bars').children].forEach((b, i) => b.classList.toggle('on', i < Math.round(k * N))); }
+function leds(c) { $('l1').className = c === 'g' ? 'g' : ''; $('l2').className = c === 'y' ? 'y' : ''; $('l3').className = c === 'r' ? 'r' : ''; }
+function hide() { $('b').classList.remove('on'); clearInterval(timer); cancelAnimationFrame(anim); }
+window.addEventListener('message', e => {
+  const d = e.data; if (d.action !== 'breath') return;
+  clearTimeout(hideT); clearInterval(timer); cancelAnimationFrame(anim);
+  if (d.phase === 'cancel') return hide();
+  $('b').classList.add('on');
+  $('who').innerHTML = d.me === 'subject' ? `<b>${d.officer}</b> 경찰관이 음주 측정 중이에요` : `측정 대상 · <b>${d.subject}</b>`;
+  if (d.phase === 'blow') {
+    $('scr').className = 'scr'; $('st').textContent = 'BLOW'; $('st').className = 'blink';
+    $('vd').textContent = d.me === 'subject' ? '후~ 길게 불어 주세요' : '"후~ 불어 주세요"';
+    $('num').innerHTML = '-.---'; $('card').style.display = 'none'; leds('y');
+    const t0 = Date.now(), ms = (d.seconds || 5) * 1000;
+    timer = setInterval(() => { const k = Math.min(1, (Date.now() - t0) / ms); bars(k); if (k >= 1) { clearInterval(timer); $('st').textContent = 'ANALYZING'; } }, 80);
+  } else if (d.phase === 'result') {
+    $('st').textContent = 'RESULT'; $('st').className = ''; bars(1);
+    const bad = d.bac >= 0.08, warn = !bad && d.bac >= 0.03;
+    const t0 = performance.now(), dur = 900;
+    const step = now => { const k = Math.min(1, (now - t0) / dur); $('num').innerHTML = (d.bac * k).toFixed(3) + '<small>%</small>'; if (k < 1) anim = requestAnimationFrame(step); else {
+      $('scr').className = 'scr' + (bad ? ' bad' : warn ? ' warn' : ''); $('vd').textContent = d.verdict; leds(bad ? 'r' : warn ? 'y' : 'g'); } };
+    $('vd').textContent = '분석 중...'; anim = requestAnimationFrame(step);
+    $('card').style.display = '';
+    hideT = setTimeout(hide, 9000);
+  }
+});
+</script></body></html>

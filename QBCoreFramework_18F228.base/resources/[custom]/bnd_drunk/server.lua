@@ -38,23 +38,65 @@ local function verdict(b)
     return '음주 감지 안 됨', 'success'
 end
 
-RegisterNetEvent('bnd_drunk:server:measure', function(target)
-    local src = source
-    target = tonumber(target)
+local measuring = {}   -- [경찰] = 대상
+
+local function nameOf(P)
+    local ci = P and P.PlayerData.charinfo or {}
+    local n = (ci.lastname or '') .. (ci.firstname or '')
+    return n ~= '' and n or '시민'
+end
+
+local function canMeasure(src, target)
     local P, T = QBCore.Functions.GetPlayer(src), target and QBCore.Functions.GetPlayer(target)
     if not onDutyPolice(P) or not T or target == src then return end
     if not exports['qb-inventory']:HasItem(src, Config.BreathItem, 1) then return end
     local a, b = GetEntityCoords(GetPlayerPed(src)), GetEntityCoords(GetPlayerPed(target))
     if #(a - b) > Config.BreathRange + 1.5 then
-        return TriggerClientEvent('QBCore:Notify', src, '측정할 사람이 너무 멀어요.', 'error')
+        TriggerClientEvent('QBCore:Notify', src, '측정할 사람이 너무 멀어요.', 'error')
+        return
+    end
+    return P, T
+end
+
+-- 측정 시작: 경찰 · 대상 둘 다 측정기 화면이 떠요
+RegisterNetEvent('bnd_drunk:server:measureStart', function(target)
+    local src = source
+    target = tonumber(target)
+    local P, T = canMeasure(src, target)
+    if not P then return end
+    measuring[src] = target
+    local d = { phase = 'blow', seconds = Config.BreathSeconds, subject = nameOf(T), officer = nameOf(P) }
+    d.me = 'officer' TriggerClientEvent('bnd_drunk:client:breathUI', src, d)
+    TriggerClientEvent('bnd_drunk:client:breathUI', target, { phase = 'blow', seconds = Config.BreathSeconds, subject = d.subject, officer = d.officer, me = 'subject' })
+end)
+
+RegisterNetEvent('bnd_drunk:server:measureCancel', function()
+    local src = source
+    local t = measuring[src]
+    measuring[src] = nil
+    TriggerClientEvent('bnd_drunk:client:breathUI', src, { phase = 'cancel' })
+    if t then TriggerClientEvent('bnd_drunk:client:breathUI', t, { phase = 'cancel' }) end
+end)
+
+RegisterNetEvent('bnd_drunk:server:measure', function(target)
+    local src = source
+    target = tonumber(target)
+    if measuring[src] and measuring[src] ~= target then return end
+    measuring[src] = nil
+    local P, T = canMeasure(src, target)
+    if not P then
+        TriggerClientEvent('bnd_drunk:client:breathUI', src, { phase = 'cancel' })
+        if target then TriggerClientEvent('bnd_drunk:client:breathUI', target, { phase = 'cancel' }) end
+        return
     end
     local bac = math.floor(bacOf(target) * 1000 + 0.5) / 1000
     local txt, kind = verdict(bac)
-    local ci = T.PlayerData.charinfo or {}
-    local name = ((ci.lastname or '') .. (ci.firstname or ''))
-    TriggerClientEvent('QBCore:Notify', src, ('🍺 %s 혈중알코올농도 %.3f%% · %s'):format(name ~= '' and name or '대상', bac, txt), kind, 8000)
-    TriggerClientEvent('QBCore:Notify', target, ('경찰이 음주 측정을 했어요: %.3f%% (%s)'):format(bac, txt), kind, 8000)
+    local d = { phase = 'result', bac = bac, verdict = txt, kind = kind, subject = nameOf(T), officer = nameOf(P) }
+    d.me = 'officer' TriggerClientEvent('bnd_drunk:client:breathUI', src, d)
+    TriggerClientEvent('bnd_drunk:client:breathUI', target, { phase = 'result', bac = bac, verdict = txt, kind = kind, subject = d.subject, officer = d.officer, me = 'subject' })
 end)
+
+AddEventHandler('playerDropped', function() measuring[source] = nil end)
 
 -- 음주운전 신고
 RegisterNetEvent('bnd_drunk:server:report', function(info)

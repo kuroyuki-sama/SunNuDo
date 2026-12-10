@@ -205,16 +205,25 @@ RegisterNetEvent('bnd_drunk:client:breath', function()
     if not pl then return QBCore.Functions.Notify('가까이에 측정할 사람이 없어요.', 'error') end
     local target = GetPlayerServerId(pl)
     TaskTurnPedToFaceEntity(PlayerPedId(), GetPlayerPed(pl), 800)
-    QBCore.Functions.Progressbar('bnd_breath', '음주 측정하는 중... "후~ 불어 주세요"', Config.BreathSeconds * 1000, false, true, {
+    TriggerServerEvent('bnd_drunk:server:measureStart', target)
+    QBCore.Functions.Progressbar('bnd_breath', '음주 측정하는 중...', Config.BreathSeconds * 1000, false, true, {
         disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true,
-    }, { animDict = 'amb@code_human_police_investigate@idle_a', anim = 'idle_b', flags = 49 }, {
-    }, {}, function()
+    }, { animDict = 'amb@code_human_police_investigate@idle_a', anim = 'idle_b', flags = 49 }, {}, {}, function()
         ClearPedTasks(PlayerPedId())
         TriggerServerEvent('bnd_drunk:server:measure', target)
     end, function()
         ClearPedTasks(PlayerPedId())
+        TriggerServerEvent('bnd_drunk:server:measureCancel')
         QBCore.Functions.Notify('측정을 그만뒀어요.', 'error')
     end)
+end)
+
+-- 측정기 화면 (경찰 · 측정받는 사람 둘 다)
+RegisterNetEvent('bnd_drunk:client:breathUI', function(d)
+    if d.phase == 'result' then PlaySoundFrontend(-1, d.kind == 'error' and 'CHECKPOINT_MISSED' or 'CHECKPOINT_PERFECT', 'HUD_MINI_GAME_SOUNDSET', false)
+    elseif d.phase == 'blow' then PlaySoundFrontend(-1, 'NAV_UP_DOWN', 'HUD_FRONTEND_DEFAULT_SOUNDSET', false) end
+    d.action = 'breath'
+    SendNUIMessage(d)
 end)
 
 --------------------------------------------------------------------------------
