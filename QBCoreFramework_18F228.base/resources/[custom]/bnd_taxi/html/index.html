@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>택시 미터기</title>
+<style>
+  /* ★ 화면에서 미터기 위치를 옮기고 싶으면 아래 두 값만 바꾸세요 */
+  :root { --pos-right: 28px; --pos-bottom: 240px; --yellow: #f1d36b; --ink: #14161a; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: transparent; overflow: hidden; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; }
+
+  #meter {
+    position: fixed; right: var(--pos-right); bottom: var(--pos-bottom);
+    width: 270px; border-radius: 16px; overflow: hidden;
+    background: var(--ink); color: #fff;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    transform: translateX(340px); opacity: 0;
+    transition: transform .35s ease, opacity .35s ease;
+  }
+  #meter.show { transform: translateX(0); opacity: 1; }
+
+  .head { display: flex; align-items: center; justify-content: space-between;
+          padding: 9px 14px; background: var(--yellow); color: var(--ink); font-weight: 800; letter-spacing: .5px; }
+  .head small { font-weight: 600; font-size: 11px; opacity: .75; }
+
+  .body { padding: 14px 16px 16px; }
+  .label { font-size: 11px; color: #9aa0a8; margin-bottom: 4px; }
+  .fare { font-family: 'Consolas', 'Courier New', monospace; font-size: 40px; font-weight: 700;
+          color: #ffd25a; text-shadow: 0 0 12px rgba(255, 210, 90, .35); text-align: right; line-height: 1.1; }
+  .fare span { font-size: 16px; margin-left: 4px; color: #e8c15a; }
+
+  .row { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 14px; }
+  .km { font-family: 'Consolas', 'Courier New', monospace; font-size: 22px; font-weight: 700; color: #e9edf0; }
+  .km span { font-size: 12px; color: #9aa0a8; margin-left: 3px; }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+          font-size: 12px; font-weight: 700; background: #23262c; color: #9aa0a8; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #9aa0a8; }
+  .pill.run   { color: #7be08f; } .pill.run .dot { background: #4ad66d; animation: blink 1s infinite; }
+  .pill.pause { color: #f0b35a; } .pill.pause .dot { background: #f0b35a; }
+  .pill.end   { color: #8ec5ff; } .pill.end .dot { background: #8ec5ff; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  #result { margin-top: 12px; padding-top: 10px; border-top: 1px solid #2a2e35; font-size: 13px;
+            color: #d6dbe0; line-height: 1.45; display: none; }
+  #result b { color: #ffd25a; }
+</style>
+</head>
+<body>
+<div id="meter">
+  <div class="head"><span>TAXI</span><small>선누도 택시</small></div>
+  <div class="body">
+    <div class="label">요금</div>
+    <div class="fare"><b id="fare">0</b><span>원</span></div>
+    <div class="row">
+      <div>
+        <div class="label">이동 거리</div>
+        <div class="km"><b id="km">0.00</b><span>km</span></div>
+      </div>
+      <div class="pill" id="pill"><i class="dot"></i><em id="state" style="font-style:normal">대기</em></div>
+    </div>
+    <div id="result"></div>
+  </div>
+</div>
+
+<script>
+  const meter = document.getElementById('meter');
+  const el = { fare: fare = document.getElementById('fare'), km: document.getElementById('km'),
+               pill: document.getElementById('pill'), state: document.getElementById('state'),
+               result: document.getElementById('result') };
+  const fmt = n => Math.floor(n).toLocaleString('ko-KR');
+  let hideTimer = null;
+
+  function setState(cls, text) { el.pill.className = 'pill ' + cls; el.state.textContent = text; }
+  function show() { clearTimeout(hideTimer); el.result.style.display = 'none'; meter.classList.add('show'); }
+  function hide() { clearTimeout(hideTimer); meter.classList.remove('show'); }
+
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.action === 'show') {
+      show(); el.fare.textContent = '0'; el.km.textContent = '0.00'; setState('run', '운행 중');
+    } else if (d.action === 'update') {
+      el.fare.textContent = fmt(d.fare);
+      el.km.textContent = Number(d.km).toFixed(2);
+      if (d.state === 'pause') setState('pause', '일시정지'); else setState('run', '운행 중');
+    } else if (d.action === 'end') {
+      setState('end', '정산 중…');
+      hideTimer = setTimeout(hide, 8000);   // 서버 답이 없어도 8초 뒤엔 사라져요
+    } else if (d.action === 'result') {
+      clearTimeout(hideTimer);
+      setState('end', '정산 완료');
+      el.result.style.display = 'block';
+      el.result.innerHTML = d.count > 0
+        ? `미터 요금 <b>${fmt(d.fare)}원</b><br>받은 요금 <b>${fmt(d.paid)}원</b> (승객 ${d.count}명)`
+        : `미터 요금 <b>${fmt(d.fare)}원</b><br>승객이 없어서 요금을 받지 못했어요.`;
+      hideTimer = setTimeout(hide, 6000);
+    } else if (d.action === 'hide') {
+      hide();
+    }
+  });
+</script>
+</body>
+</html>
