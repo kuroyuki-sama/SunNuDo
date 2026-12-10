@@ -1,0 +1,28 @@
+fx_version 'cerulean'
+game 'gta5'
+lua54 'yes'
+
+name 'bnd_phone'
+description '선누도 휴대폰 (전화 · 문자 · 카메라 · 갤러리 · 선스타그램 · 톡톡 · 서비스 · 뉴스 · 은행 · 녹음 · 메모 · 설정)'
+version '1.0.0'
+
+shared_script 'config.lua'
+shared_script '@bnd_dev/cfgsync.lua'   -- 게임 안 설정 (F9 › 설정 탭)
+client_script 'client/main.lua'
+server_script {
+    '@oxmysql/lib/MySQL.lua',
+    'server/main.lua',
+}
+
+ui_page 'html/index.html'
+
+files {
+    'html/index.html',
+    'html/style.css',
+    'html/app.js',
+}
+
+dependencies {
+    'qb-core',
+    'oxmysql',
+}

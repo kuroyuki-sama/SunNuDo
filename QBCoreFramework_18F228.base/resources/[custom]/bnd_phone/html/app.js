@@ -1,0 +1,1685 @@
+'use strict';
+// ─────────────────────────────────────────────────────────────
+// 선누도 휴대폰 화면
+// ─────────────────────────────────────────────────────────────
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const inGame = typeof GetParentResourceName === 'function';
+
+function post(name, data = {}) {
+    if (!inGame) return Promise.resolve(window.__mock ? window.__mock(name, data) : {});
+    return fetch(`https://${GetParentResourceName()}/${name}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(data),
+    }).then(r => r.json()).catch(() => ({}));
+}
+
+function rpc(name, data = {}, quiet = false) {
+    return Promise.resolve(post('rpc', { name, data })).then(r => {
+        r = r || { ok: false, error: '응답이 없어요.' };
+        if (r.ok === false && r.error && !quiet) showError(r.error);
+        return r;
+    });
+}
+
+const S = {
+    open: false, phone: '', contacts: [], badges: { sms: 0, talk: 0, phone: 0, news: 0 },
+    settings: { wallpaper: 'mint', silent: false, lastNews: 0, musicVol: 50 }, wallpapers: [], services: [], radio: [],
+    call: null, // { id, number, state: 'ringing'|'calling'|'talking', started }
+    camera: false, job: '',
+};
+
+// ───────── 도우미 ─────────
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cssUrl = u => `url("${String(u).replace(/["\\\n\r]/g, '')}")`;
+// 사진 · 동영상 (주소 끝이 .webm/.mp4 이거나 #bndvideo 가 붙으면 동영상)
+const isVid = u => /\.(webm|mp4|mov)(\?|#|$)/i.test(String(u || '')) || String(u || '').includes('#bndvideo');
+const MEDIA = '@media ';
+const cell = (u, attrs = '', cls = '') => isVid(u)
+    ? `<div ${attrs} class="${cls} vcell"><video src="${esc(u)}" muted preload="metadata" playsinline></video><i>▶</i></div>`
+    : `<div ${attrs} class="${cls}" style='background-image:${cssUrl(u)}'></div>`;
+const smsPreview = b => String(b || '').startsWith(MEDIA) ? (isVid(String(b).slice(MEDIA.length)) ? '🎬 동영상' : '📷 사진') : b;
+function fmtNum(n) {
+    n = String(n ?? '');
+    if (/^\d{10}$/.test(n)) return `${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6)}`;
+    if (/^\d{11}$/.test(n)) return `${n.slice(0, 3)}-${n.slice(3, 7)}-${n.slice(7)}`;
+    return n;
+}
+function contactOf(num) { return S.contacts.find(c => c.number === String(num)); }
+function nameOf(num) {
+    if (num === S.phone) return '나';
+    const c = contactOf(num);
+    return c ? c.name : fmtNum(num);
+}
+function nameify(t) { return String(t ?? '').replace(/\d{7,15}/g, n => nameOf(n)); }
+function initial(name) { return esc(String(name || '?').trim().charAt(0) || '?'); }
+function ago(ts) {
+    ts = Number(ts) || 0;
+    if (!ts) return '';
+    const d = Math.floor(Date.now() / 1000) - ts;
+    if (d < 60) return '방금';
+    if (d < 3600) return `${Math.floor(d / 60)}분 전`;
+    if (d < 86400) return `${Math.floor(d / 3600)}시간 전`;
+    const t = new Date(ts * 1000);
+    return `${t.getMonth() + 1}월 ${t.getDate()}일`;
+}
+function hm(ts) {
+    const t = new Date((Number(ts) || 0) * 1000);
+    const h = t.getHours();
+    return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(t.getMinutes()).padStart(2, '0')}`;
+}
+function money(n) { return Math.floor(Number(n) || 0).toLocaleString('ko-KR') + '원'; }
+function mmss(s) { s = Math.max(0, Math.floor(s)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+
+// ───────── 아이콘 ─────────
+const ICON = {
+    back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+    user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+    send: '<svg viewBox="0 0 24 24"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>',
+    phoneFill: '<svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1z"/></svg>',
+    heart: '<svg viewBox="0 0 24 24"><path d="M12 20.5s-8-4.9-8-11A4.5 4.5 0 0 1 12 6.6 4.5 4.5 0 0 1 20 9.5c0 6.1-8 11-8 11z"/></svg>',
+    bubble: '<svg viewBox="0 0 24 24"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3.5 20l1.2-4.1A8.5 8.5 0 1 1 20.5 11.5z"/></svg>',
+};
+
+// 앱 아이콘 (선누도 전용으로 직접 그린 그림)
+const APP_ICON = {
+    insta: '<svg viewBox="0 0 40 40"><rect x="7" y="9" width="26" height="22" rx="7" fill="none" stroke="#fff" stroke-width="3"/><circle cx="20" cy="20" r="5.5" fill="none" stroke="#fff" stroke-width="3"/><g stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M20 3.5v2.5M28.5 6l-1.3 2M11.5 6l1.3 2"/></g></svg>',
+    service: '<svg viewBox="0 0 40 40" fill="#fff"><path d="M20 6l14 7H6z"/><rect x="7" y="30" width="26" height="3" rx="1"/><rect x="9.5" y="15" width="3.2" height="13"/><rect x="16" y="15" width="3.2" height="13"/><rect x="21" y="15" width="3.2" height="13"/><rect x="27.3" y="15" width="3.2" height="13"/></svg>',
+    press: '<svg viewBox="0 0 40 40"><rect x="6" y="8" width="28" height="24" rx="4" fill="#1c2b4a"/><rect x="10" y="13" width="12" height="8" rx="1.5" fill="#ffd166"/><rect x="24" y="13" width="6" height="2.2" rx="1" fill="#fff"/><rect x="24" y="17" width="6" height="2.2" rx="1" fill="#fff"/><rect x="10" y="24" width="20" height="2.2" rx="1" fill="#fff" opacity=".8"/><path d="M28 4l3 5" stroke="#ffd166" stroke-width="2" stroke-linecap="round"/></svg>',
+    news: '<svg viewBox="0 0 40 40"><rect x="5" y="9" width="30" height="22" rx="4" fill="#e53935"/><text x="20" y="24.5" font-size="10.5" font-weight="900" fill="#fff" text-anchor="middle" font-family="Arial">NEWS</text></svg>',
+    bank: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="13" fill="#17a673"/><text x="20" y="26" font-size="17" font-weight="900" fill="#fff" text-anchor="middle" font-family="Arial">$</text></svg>',
+    talk: '<svg viewBox="0 0 40 40"><path d="M20 8c8 0 14 5 14 11s-6 11-14 11c-1.3 0-2.6-.1-3.8-.4L9 32l1.8-5.6C7.8 24.4 6 21.8 6 19 6 13 12 8 20 8z" fill="#fff"/><text x="20" y="23.5" font-size="10" font-weight="900" fill="#13a594" text-anchor="middle">톡</text></svg>',
+    rec: '<svg viewBox="0 0 40 40"><rect x="15" y="6" width="10" height="18" rx="5" fill="#3a3a3c"/><path d="M10.5 19a9.5 9.5 0 0 0 19 0M20 28.5V34M15 34h10" fill="none" stroke="#3a3a3c" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    memo: '<svg viewBox="0 0 40 40"><rect x="8" y="7" width="22" height="26" rx="4" fill="#fff"/><path d="M12 14h12M12 19h10M12 24h7" stroke="#ff9f1a" stroke-width="2.4" stroke-linecap="round"/><path d="M33.5 15.5l-9 9-3.5 1 1-3.5 9-9z" fill="#5c3b00"/></svg>',
+    settings: '<svg viewBox="0 0 40 40"><g fill="#e5e5ea"><circle cx="20" cy="20" r="10"/>' +
+        Array.from({ length: 8 }, (_, i) => `<rect x="18" y="5" width="4" height="7" rx="1.5" transform="rotate(${i * 45} 20 20)"/>`).join('') +
+        '</g><circle cx="20" cy="20" r="4.5" fill="#6e6e73"/></svg>',
+    metro: '<svg viewBox="0 0 40 40"><rect x="10" y="6" width="20" height="23" rx="5" fill="#fff"/><rect x="13" y="10" width="14" height="7" rx="1.5" fill="#2b6cd8"/><circle cx="15" cy="23" r="2" fill="#2b6cd8"/><circle cx="25" cy="23" r="2" fill="#2b6cd8"/><path d="M13 29l-3 5M27 29l3 5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    music: '<svg viewBox="0 0 40 40"><circle cx="20" cy="27" r="10" fill="#ffd166" opacity=".95"/><rect x="4" y="26.5" width="32" height="9" fill="url(#none)" opacity="0"/><path d="M6 30h28" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".8"/><path d="M17 8v13.5a3.6 3.6 0 1 1-2.4-3.4V10.5L27 8v11a3.6 3.6 0 1 1-2.4-3.4v-5.2z" fill="#fff"/></svg>',
+    phone: '<svg viewBox="0 0 40 40"><path transform="translate(8 8)" fill="#fff" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1z"/></svg>',
+    sms: '<svg viewBox="0 0 40 40"><path d="M20 9c7.7 0 13 4.6 13 10.3S27.7 29.5 20 29.5c-1.6 0-3.1-.2-4.5-.6L9 31.5l2-4.8c-2.5-1.9-4-4.5-4-7.4C7 13.6 12.3 9 20 9z" fill="#fff"/></svg>',
+    camera: '<svg viewBox="0 0 40 40"><path d="M8 14h5l2.5-3.5h9L27 14h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V16a2 2 0 0 1 2-2z" fill="#2c2c2e"/><circle cx="20" cy="22" r="5.5" fill="#d9d9de"/><circle cx="20" cy="22" r="3.4" fill="#2c2c2e"/></svg>',
+    gallery: '<svg viewBox="0 0 40 40">' +
+        ['#ff9500', '#ffcc00', '#34c759', '#30b0c7', '#007aff', '#af52de', '#ff2d55', '#ff3b30'].map((c, i) =>
+            `<ellipse cx="20" cy="11.5" rx="4.2" ry="8" fill="${c}" opacity=".9" transform="rotate(${i * 45} 20 20)"/>`).join('') + '</svg>',
+};
+
+const APPS = {
+    insta:    { label: '선스타그램', open: () => appInsta() },
+    service:  { label: '서비스', open: () => appService() },
+    news:     { label: '뉴스', open: () => appNews() },
+    press:    { label: '방송국', open: () => post('openPress') },   // 기자(reporter) 만 보여요
+    bank:     { label: '은행', open: () => appBank() },
+    talk:     { label: '톡톡', open: () => appTalk() },
+    rec:      { label: '녹음', open: () => appRec() },
+    memo:     { label: '메모', open: () => appMemo() },
+    metro:    { label: '지하철', open: () => appMetro() },
+    music:    { label: '선포티파이', open: () => appMusic() },
+    settings: { label: '설정', open: () => appSettings() },
+    phone:    { label: '전화', open: () => appPhone() },
+    sms:      { label: '문자', open: () => appSms() },
+    camera:   { label: '카메라', open: () => openCamera() },
+    gallery:  { label: '갤러리', open: () => appGallery() },
+};
+const HOME_APPS = ['insta', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'settings'];
+const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
+const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news' };
+
+// ───────── 홈 화면 ─────────
+function appHtml(id) {
+    const a = APPS[id];
+    const key = BADGE_OF[id];
+    const n = key ? S.badges[key] : 0;
+    return `<button class="app" data-app="${id}"><div class="ic i-${id}">${APP_ICON[id]}</div><span class="lb">${a.label}</span>${n > 0 ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
+}
+function renderHome() {
+    $('#grid').innerHTML = HOME_APPS.concat(S.job === 'reporter' ? ['press'] : []).map(appHtml).join('');
+    $('#dock').innerHTML = DOCK_APPS.map(appHtml).join('');
+    $$('#home .app').forEach(b => b.onclick = () => APPS[b.dataset.app].open());
+}
+function applyWallpaper() {
+    const w = S.wallpapers.find(x => x.id === S.settings.wallpaper) || S.wallpapers[0];
+    $('#screen').style.background = w ? w.css : '#3fa86b';
+}
+
+// ───────── 화면 쌓기 ─────────
+const stack = [];
+function view({ title = '', titleHtml = '', dark = false, cls = '', actions = [], noBody = false, flush = false }) {
+    const v = document.createElement('div');
+    v.className = `view${dark ? ' dark' : ''}${cls ? ' ' + cls : ''}`;
+    v.innerHTML = `<div class="head"><button class="btn back">${ICON.back}</button><h1>${titleHtml || esc(title)}</h1>` +
+        (actions.length ? actions.map((a, i) => `<button class="btn act" data-i="${i}">${a.html}</button>`).join('') : '<span class="btn"></span>') +
+        `</div>${noBody ? '' : `<div class="body${flush ? ' flush' : ''}"></div>`}`;
+    $('.back', v).onclick = back;
+    $$('.act', v).forEach(b => b.onclick = () => actions[+b.dataset.i].fn());
+    $('#apps').appendChild(v);
+    stack.push(v);
+    syncBars();
+    return v;
+}
+function topView() { return stack[stack.length - 1]; }
+function back() {
+    const v = stack.pop();
+    if (v) { if (v.onLeave) v.onLeave(); v.remove(); }
+    syncBars();
+    const t = topView();
+    if (t && t.refresh) t.refresh();
+    if (!t) renderHome();
+}
+function goHome() {
+    while (stack.length) { const v = stack.pop(); if (v.onLeave) v.onLeave(); v.remove(); }
+    closeOverlays();
+    syncBars();
+    renderHome();
+}
+function syncBars() {
+    const t = topView();
+    const darkText = (t && !t.classList.contains('dark')) && $('#call').classList.contains('hidden');
+    $('.statusbar').classList.toggle('dark', !!darkText);
+    $('#homebar').classList.toggle('dark', !!darkText);
+}
+function closeOverlays() { $$('.sheet-wrap, .viewer').forEach(e => e.remove()); }
+
+// ───────── 확인 창 · 입력 창 ─────────
+function sheet({ title, sub = '', ok = '확인', cancel = '취소', red = false, input = null }) {
+    return new Promise(resolve => {
+        const w = document.createElement('div');
+        w.className = 'sheet-wrap';
+        w.innerHTML = `<div class="sheet"><div class="st">${esc(title)}</div>${sub ? `<div class="ss">${esc(sub)}</div>` : ''}` +
+            (input ? `<div style="padding:0 14px 12px"><input class="field" maxlength="${input.max || 400}" placeholder="${esc(input.placeholder || '')}" value="${esc(input.value || '')}"></div>` : '') +
+            `<div class="sb">${cancel ? `<button data-r="0">${esc(cancel)}</button>` : ''}<button data-r="1" class="${red ? 'red' : ''}">${esc(ok)}</button></div></div>`;
+        $('#screen').appendChild(w);
+        const inp = $('input', w);
+        if (inp) setTimeout(() => inp.focus(), 50);
+        const done = r => { w.remove(); resolve(input ? (r ? inp.value.trim() : null) : r); };
+        $$('button', w).forEach(b => b.onclick = () => done(b.dataset.r === '1'));
+        if (inp) inp.onkeydown = e => { if (e.key === 'Enter') done(true); };
+    });
+}
+
+// ───────── 알림 ─────────
+let bannerTimer = null;
+function banner(app, title, body, onClick, isError = false) {
+    if (!S.open) return toast(app, title, body);
+    const b = $('#banner');
+    b.className = 'banner' + (isError ? ' error-banner' : '');
+    b.innerHTML = `${app ? `<div class="mini i-${app}">${APP_ICON[app]}</div>` : ''}<div><div class="bt">${esc(title)}</div><div class="bs">${esc(body)}</div></div>`;
+    b.onclick = () => { b.classList.add('hidden'); if (onClick) onClick(); };
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => b.classList.add('hidden'), isError ? 3200 : 4500);
+}
+function showError(msg) { banner(null, '알림', msg, null, true); }
+// 휴대폰이 닫혀 있을 때 앱 알림: 오른쪽 아래에 휴대폰 윗부분만 쏙 올라와서 알려 줘요 (다이내믹 아일랜드 모양)
+const PEEK = { cur: null, ring: null, timer: null };
+function peekShow(item) {
+    const el = $('#peek');
+    const a = APPS[item.app];
+    const person = item.app === 'phone' || item.app === 'sms';
+    const av = person ? `<div class="pk-av">${initial(item.title)}</div>` : `<div class="pk-av ic i-${item.app}">${APP_ICON[item.app] || ''}</div>`;
+    const w = S.wallpapers.find(x => x.id === S.settings.wallpaper) || S.wallpapers[0];
+    $('.pk-screen', el).style.background = w ? w.css : '#3fa86b';
+    $('.pk-pill', el).innerHTML = av +
+        `<div class="pk-txt"><div class="pk-app">${esc(a ? a.label : '알림')}</div><div class="pk-t">${esc(item.title)}</div>${item.body && !item.ring ? `<div class="pk-b">${esc(item.body)}</div>` : ''}</div>` +
+        (item.ring ? `<div class="pk-btn no">${ICON.phoneFill}</div><div class="pk-btn yes">${ICON.phoneFill}</div>` : '');
+    $('.pk-hint', el).textContent = item.ring ? 'M 키로 휴대폰을 열어 받기' : '';
+    $('.pk-pill', el).classList.toggle('ring', !!item.ring);
+    const d = new Date();
+    $('.pk-clock', el).textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+    el.classList.remove('hidden');
+    el.classList.remove('up'); void el.offsetWidth; el.classList.add('up');
+    PEEK.cur = item;
+}
+function peekHide() {
+    const el = $('#peek');
+    el.classList.remove('up');
+    PEEK.cur = null;
+}
+function toast(app, title, body, ring = false) {
+    if (S.open) return { remove() {} };
+    const item = { app, title, body, ring };
+    clearTimeout(PEEK.timer);
+    if (ring) PEEK.ring = item;
+    peekShow(item);
+    if (!ring) {
+        // 몇 초 뒤 내려가요. 전화가 오는 중이었으면 다시 전화 알림으로
+        PEEK.timer = setTimeout(() => { if (PEEK.ring) peekShow(PEEK.ring); else peekHide(); }, 4800);
+    }
+    return { remove() { if (PEEK.ring === item) PEEK.ring = null; if (PEEK.cur === item) peekHide(); } };
+}
+
+// 게임 알림 (돈 들어옴 · 오류 · 안내 등) → 휴대폰 알림
+const SYS = {
+    success: { t: '완료', c: '#34c759', i: '✓' }, error: { t: '알림', c: '#ff3b30', i: '!' },
+    police: { t: '경찰', c: '#0a84ff', i: '🚓' }, ambulance: { t: 'EMS', c: '#ff453a', i: '🚑' },
+    warning: { t: '주의', c: '#ff9f0a', i: '!' }, primary: { t: '알림', c: '#5e5ce6', i: 'i' },
+};
+function sysNotify(m) {
+    const k = SYS[m.type] || SYS.primary;
+    const title = m.title || k.t;
+    if (S.open && !S.camera) {
+        const b = $('#banner');
+        b.className = 'banner' + (m.type === 'error' ? ' error-banner' : '');
+        b.innerHTML = `<div class="mini sysic" style="background:${k.c}">${k.i}</div><div><div class="bt">${esc(title)}</div><div class="bs" style="white-space:normal">${esc(m.text)}</div></div>`;
+        b.onclick = () => b.classList.add('hidden');
+        clearTimeout(bannerTimer);
+        bannerTimer = setTimeout(() => b.classList.add('hidden'), Math.max(2500, Math.min(10000, m.length || 4500)));
+        return;
+    }
+    const t = document.createElement('div');
+    t.className = 'toast sys';
+    t.innerHTML = `<div class="sysic" style="background:${k.c}">${k.i}</div><div style="min-width:0;flex:1"><div class="bt">${esc(title)}<span class="sysnow">지금</span></div><div class="bs">${esc(m.text)}</div></div>`;
+    const box = $('#systoasts');
+    box.prepend(t);
+    while (box.children.length > 4) box.lastElementChild.remove();
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, Math.max(2500, Math.min(10000, m.length || 5000)));
+}
+
+// ───────── 연락처 고르기 ─────────
+function pickContacts({ title = '사람 고르기', multi = true, okLabel = '완료', exclude = [] }) {
+    return new Promise(resolve => {
+        const chosen = new Set();
+        const v = view({ title, actions: [{ html: okLabel, fn: () => { const r = [...chosen]; back(); resolve(r); } }] });
+        v.onLeave = () => resolve(null);
+        const body = $('.body', v);
+        const draw = () => {
+            const list = S.contacts.filter(c => !exclude.includes(c.number));
+            body.innerHTML = `<div class="label">번호로 추가</div><div style="display:flex;gap:6px"><input class="field" id="pk-num" placeholder="전화번호 숫자" inputmode="numeric"><button class="big" style="width:70px;margin:0 0 9px" id="pk-add">추가</button></div>` +
+                `<div class="label">연락처</div><div class="card">` +
+                (list.length ? list.map(c => `<div class="pick${chosen.has(c.number) ? ' on' : ''}" data-n="${esc(c.number)}">${multi ? '<span class="box"></span>' : ''}<div class="avatar" style="width:34px;height:34px;font-size:14px">${initial(c.name)}</div><div class="main"><div class="t">${esc(c.name)}</div><div class="s">${fmtNum(c.number)}</div></div></div>`).join('') : '<div class="empty">저장된 연락처가 없어요.<br>위에서 번호로 추가할 수 있어요.</div>') +
+                `</div>` + ([...chosen].filter(n => !contactOf(n)).length ? `<div class="label">번호로 추가한 사람</div><div class="card">${[...chosen].filter(n => !contactOf(n)).map(n => `<div class="pick on" data-n="${esc(n)}"><span class="box"></span><div class="main"><div class="t">${fmtNum(n)}</div></div></div>`).join('')}</div>` : '');
+            $$('.pick', body).forEach(p => p.onclick = () => {
+                const n = p.dataset.n;
+                if (!multi) { v.onLeave = null; back(); resolve([n]); return; }
+                chosen.has(n) ? chosen.delete(n) : chosen.add(n);
+                draw();
+            });
+            $('#pk-add', body).onclick = () => {
+                const n = $('#pk-num', body).value.replace(/\D/g, '');
+                if (n.length < 3) return showError('번호를 확인해 주세요.');
+                if (!multi) { v.onLeave = null; back(); resolve([n]); return; }
+                chosen.add(n); draw();
+            };
+        };
+        v.querySelector('.act').onclick = () => { v.onLeave = null; const r = [...chosen]; back(); resolve(r); };
+        draw();
+    });
+}
+
+async function reloadContacts() {
+    const r = await rpc('contacts.list', {}, true);
+    if (r.ok) S.contacts = r.list || [];
+}
+
+// ═════════════════════════════ 전화 ═════════════════════════════
+function appPhone(startTab = 'keypad') {
+    S.badges.phone = 0;
+    const v = view({ title: '전화', noBody: true });
+    const body = document.createElement('div');
+    body.className = 'body';
+    const tabs = document.createElement('div');
+    tabs.className = 'tabs';
+    tabs.innerHTML = [['recent', '최근 기록', '<path d="M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7zm-1 4v6l5 3 .8-1.3-4.3-2.6V7z"/>'],
+        ['contacts', '연락처', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6z"/>'],
+        ['keypad', '키패드', [0, 1, 2].map(r => [0, 1, 2].map(c => `<circle cx="${6 + c * 6}" cy="${5 + r * 6}" r="2.2"/>`).join('')).join('')]]
+        .map(([id, lb, p]) => `<button data-t="${id}"><svg viewBox="0 0 24 24">${p}</svg>${lb}</button>`).join('');
+    v.appendChild(body);
+    v.appendChild(tabs);
+    let tab = startTab, dial = '';
+    const act = $('.head span.btn, .head .act', v);
+
+    const draw = async () => {
+        $$('button', tabs).forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+        $('h1', v).textContent = { recent: '최근 기록', contacts: '연락처', keypad: '키패드' }[tab];
+        act.innerHTML = tab === 'contacts' ? ICON.plus : '';
+        act.onclick = tab === 'contacts' ? () => contactEdit() : null;
+        if (tab === 'keypad') {
+            const keys = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']];
+            body.innerHTML = `<div class="dial-num" id="dn">${fmtNum(dial)}</div><div style="text-align:center;font-size:13px;color:#0a84ff;height:18px">${dial && contactOf(dial) ? esc(contactOf(dial).name) : ''}</div>` +
+                `<div class="keypad">${keys.map(([k, s]) => `<button class="key" data-k="${k}">${k}<small>${s}</small></button>`).join('')}</div>` +
+                `<div class="dial-actions"><span></span><button class="callbtn" id="dial-call">${ICON.phoneFill}</button><button class="key" id="dial-del" style="background:none;font-size:22px">${dial ? '⌫' : ''}</button></div>`;
+            $$('.key[data-k]', body).forEach(k => k.onclick = () => { if (dial.length < 15) { dial += k.dataset.k.replace(/\D/g, ''); draw(); } });
+            $('#dial-del', body).onclick = () => { dial = dial.slice(0, -1); draw(); };
+            $('#dial-call', body).onclick = () => dial && startCall(dial);
+        } else if (tab === 'recent') {
+            body.innerHTML = '<div class="empty">불러오는 중…</div>';
+            const r = await rpc('call.history');
+            if (tab !== 'recent') return;
+            const list = r.list || [];
+            body.innerHTML = list.length ? `<div class="card" style="margin-top:6px">${list.map((c, i) => `<div class="row" data-i="${i}"><div class="main"><div class="t" style="${c.status === 'missed' && !c.out ? 'color:#ff3b30' : ''}">${esc(nameOf(c.number))}</div><div class="s">${c.out ? '발신' : (c.status === 'missed' ? '부재중' : '수신')}</div></div><div class="r">${ago(c.at)}</div></div>`).join('')}</div>` : '<div class="empty">통화 기록이 없어요.</div>';
+            $$('.row', body).forEach(rw => rw.onclick = () => startCall(list[+rw.dataset.i].number));
+        } else {
+            await reloadContacts();
+            if (tab !== 'contacts') return;
+            body.innerHTML = `<div class="card" style="margin-top:6px"><div class="row" style="cursor:default"><div class="avatar">${initial('나')}</div><div class="main"><div class="t">내 번호</div><div class="s">${fmtNum(S.phone)}</div></div></div></div>` +
+                (S.contacts.length ? `<div class="section-title">연락처 ${S.contacts.length}개</div><div class="card">${S.contacts.map((c, i) => `<div class="row" data-i="${i}"><div class="avatar">${initial(c.name)}</div><div class="main"><div class="t">${esc(c.name)}</div><div class="s">${fmtNum(c.number)}</div></div></div>`).join('')}</div>` : '<div class="empty">오른쪽 위 + 를 눌러 연락처를 추가해 보세요.</div>');
+            $$('.row[data-i]', body).forEach(rw => rw.onclick = () => contactDetail(S.contacts[+rw.dataset.i]));
+        }
+    };
+    $$('button', tabs).forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
+    v.refresh = draw;
+    draw();
+}
+
+function contactDetail(c) {
+    const v = view({ title: '', actions: [{ html: '편집', fn: () => contactEdit(c) }] });
+    const body = $('.body', v);
+    body.innerHTML = `<div style="text-align:center;padding:10px 0 18px"><div class="avatar" style="width:90px;height:90px;font-size:36px;margin:0 auto 12px">${initial(c.name)}</div><div style="font-size:24px;font-weight:700">${esc(c.name)}</div><div style="color:#8a8a8e;margin-top:4px">${fmtNum(c.number)}</div></div>` +
+        `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">` +
+        [['call', '전화'], ['sms', '문자'], ['pay', '송금']].map(([k, l]) => `<button class="big gray" data-k="${k}" style="margin:0">${l}</button>`).join('') + `</div>` +
+        `<button class="big gray" id="cd-del" style="margin-top:22px;color:#ff3b30">연락처 삭제</button>`;
+    $('[data-k=call]', body).onclick = () => startCall(c.number);
+    $('[data-k=sms]', body).onclick = () => smsThread(c.number);
+    $('[data-k=pay]', body).onclick = () => bankTransfer(c.number);
+    $('#cd-del', body).onclick = async () => {
+        if (!await sheet({ title: '연락처를 지울까요?', sub: c.name, ok: '삭제', red: true })) return;
+        const r = await rpc('contacts.delete', { id: c.id });
+        if (r.ok) { S.contacts = r.list || []; back(); }
+    };
+}
+
+function contactEdit(c = null, presetNumber = '') {
+    const v = view({ title: c ? '연락처 편집' : '새 연락처' });
+    const body = $('.body', v);
+    body.innerHTML = `<div class="label">이름</div><input class="field" id="ce-name" maxlength="20" value="${esc(c ? c.name : '')}" placeholder="예) 김철수">` +
+        `<div class="label">전화번호</div><input class="field" id="ce-num" maxlength="15" value="${esc(c ? c.number : presetNumber)}" placeholder="숫자만">` +
+        `<button class="big" id="ce-save">저장</button>`;
+    $('#ce-save', body).onclick = async () => {
+        const r = await rpc('contacts.save', { id: c ? c.id : 0, name: $('#ce-name', body).value, number: $('#ce-num', body).value });
+        if (r.ok) { S.contacts = r.list || []; back(); if (c) back(); }
+    };
+}
+
+// ───────── 통화 화면 ─────────
+let callTimer = null;
+async function startCall(number) {
+    if (S.call) return showError('이미 통화 중이에요.');
+    S.call = { id: 0, number, state: 'calling' };
+    renderCall();
+    const r = await rpc('call.start', { number }, true);
+    if (!r.ok) {
+        S.call = null;
+        renderCall();
+        return showError(r.error || '전화를 걸 수 없어요.');
+    }
+    if (S.call) S.call.id = r.id;
+}
+function renderCall() {
+    const el = $('#call');
+    clearInterval(callTimer);
+    if (!S.call) { el.classList.add('hidden'); syncBars(); return; }
+    el.classList.remove('hidden');
+    const c = S.call;
+    const name = c.agency || nameOf(c.number);
+    const stateText = c.state === 'ringing' ? '전화가 왔어요' : c.state === 'calling' ? '연결 중…' : mmss((Date.now() - c.started) / 1000);
+    const hang = `<div><button class="callbtn red" id="cl-end">${ICON.phoneFill}</button>${c.state === 'ringing' ? '거절' : '종료'}</div>`;
+    const accept = c.state === 'ringing' ? `<div><button class="callbtn" id="cl-ok">${ICON.phoneFill}</button>받기</div>` : '';
+    el.innerHTML = `<div class="avatar">${initial(name)}</div><div class="who">${esc(name)}</div><div class="state" id="cl-state">${stateText}</div>` +
+        `${contactOf(c.number) ? `<div class="state" style="font-size:13px">${fmtNum(c.number)}</div>` : ''}<div class="acts">${hang}${accept}</div>`;
+    $('#cl-end', el).onclick = () => { const id = c.id; S.call = null; renderCall(); rpc('call.end', { id }, true); };
+    if (accept) $('#cl-ok', el).onclick = async () => { const r = await rpc('call.accept', { id: c.id }); if (!r.ok) { S.call = null; renderCall(); } };
+    if (c.state === 'talking') callTimer = setInterval(() => { const s = $('#cl-state'); if (s && S.call) s.textContent = mmss((Date.now() - S.call.started) / 1000); }, 1000);
+    syncBars();
+}
+
+// ═════════════════════════════ 문자 ═════════════════════════════
+function appSms() {
+    const v = view({ title: '메시지', actions: [{ html: ICON.plus, fn: async () => { const r = await pickContacts({ title: '받는 사람', multi: false }); if (r && r[0]) smsThread(r[0]); } }] });
+    const body = $('.body', v);
+    const draw = async () => {
+        const r = await rpc('sms.threads');
+        const list = r.list || [];
+        S.badges.sms = list.reduce((a, t) => a + (t.unread || 0), 0);
+        body.innerHTML = list.length ? `<div class="card">${list.map((t, i) => `<div class="row" data-i="${i}"><div class="avatar">${initial(nameOf(t.number))}</div><div class="main"><div class="t">${esc(nameOf(t.number))}</div><div class="s">${esc(smsPreview(t.last))}</div></div><div class="r">${ago(t.at)}${t.unread ? `<br><span class="dot">${t.unread}</span>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">주고받은 문자가 없어요.<br>오른쪽 위 + 로 새 문자를 보내 보세요.</div>';
+        $$('.row', body).forEach(rw => rw.onclick = () => smsThread(list[+rw.dataset.i].number));
+    };
+    v.refresh = draw;
+    draw();
+}
+
+function chatComposer(v, onSend, onAttach) {
+    const box = document.createElement('div');
+    box.className = 'composer';
+    box.innerHTML = (onAttach ? `<button class="attach" title="사진 · 동영상">＋</button>` : '') + `<textarea maxlength="300" placeholder="메시지 입력"></textarea><button class="send">${ICON.send}</button>`;
+    if (onAttach) setTimeout(() => { $('.attach', box).onclick = onAttach; });
+    v.appendChild(box);
+    const ta = $('textarea', box);
+    const send = async () => {
+        const t = ta.value.trim();
+        if (!t) return;
+        ta.value = '';
+        const ok = await onSend(t);
+        if (!ok) ta.value = t;
+        ta.focus();
+    };
+    $('button.send', box).onclick = send;
+    ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+    setTimeout(() => ta.focus(), 60);
+    return box;
+}
+
+function smsThread(number) {
+    const v = view({ title: nameOf(number), noBody: true, actions: /^\d+$/.test(number) ? [{ html: ICON.phoneFill.replace('<svg', '<svg style="fill:#0a84ff;stroke:none"'), fn: () => startCall(number) }] : [] });
+    v.dataset.thread = number;
+    const chat = document.createElement('div');
+    chat.className = 'chat';
+    v.appendChild(chat);
+    let composer = null;
+    const draw = async () => {
+        const r = await rpc('sms.thread', { number });
+        const list = r.list || [];
+        chat.innerHTML = list.length ? list.map(m => {
+            const b = String(m.body || '');
+            let inner;
+            if (b.startsWith(MEDIA)) {
+                const u = b.slice(MEDIA.length);
+                inner = `<div class="msg ${m.mine ? 'me' : 'them'} media">${isVid(u) ? `<video src="${esc(u)}" controls playsinline preload="metadata"></video>` : `<img src="${esc(u)}" data-full="${esc(u)}" onerror="this.replaceWith('사진을 불러오지 못했어요')">`}</div>`;
+            } else inner = `<div class="msg ${m.mine ? 'me' : 'them'}">${esc(b)}</div>`;
+            return inner + `<div class="time-mini ${m.mine ? '' : 'left'}">${hm(m.at)}</div>`;
+        }).join('') : '<div class="empty">첫 문자를 보내 보세요.</div>';
+        $$('img[data-full]', chat).forEach(im => im.onclick = () => photoViewer({ url: im.dataset.full, id: 0 }, () => {}));
+        chat.scrollTop = chat.scrollHeight;
+        if (r.canReply === false && !composer) {
+            composer = document.createElement('div');
+            composer.className = 'note';
+            composer.style.cssText = 'text-align:center;padding:10px 0 26px';
+            composer.textContent = '답장할 수 없는 알림 문자예요.';
+            v.appendChild(composer);
+        } else if (r.canReply !== false && !composer) {
+            composer = chatComposer(v, async t => { const s = await rpc('sms.send', { number, body: t }); if (s.ok) draw(); return s.ok; },
+                async () => { const u = await pickMedia('보낼 사진 · 동영상'); if (!u) return; const s = await rpc('sms.send', { number, media: u }); if (s.ok) draw(); });
+        }
+    };
+    v.refresh = draw;
+    draw();
+}
+
+// ═════════════════════════════ 톡톡 ═════════════════════════════
+function appTalk() {
+    const v = view({ title: '톡톡', actions: [{ html: ICON.plus, fn: talkCreate }] });
+    const body = $('.body', v);
+    const draw = async () => {
+        const r = await rpc('talk.groups');
+        const list = r.list || [];
+        S.badges.talk = list.reduce((a, g) => a + (g.unread || 0), 0);
+        body.innerHTML = list.length ? `<div class="card">${list.map((g, i) => `<div class="row" data-i="${i}"><div class="avatar" style="background:linear-gradient(160deg,#3ad6c2,#13a594);border-radius:15px">${initial(g.name)}</div><div class="main"><div class="t">${esc(g.name)} <span style="color:#8a8a8e;font-weight:500">${g.members}</span></div><div class="s">${esc(g.last || '대화를 시작해 보세요')}</div></div><div class="r">${ago(g.at)}${g.unread ? `<br><span class="dot">${g.unread}</span>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">아직 들어간 방이 없어요.<br>오른쪽 위 + 로 멤버를 초대해서<br>그룹 채팅방을 만들어 보세요.</div>';
+        $$('.row', body).forEach(rw => rw.onclick = () => talkRoom(list[+rw.dataset.i].id));
+    };
+    v.refresh = draw;
+    draw();
+}
+
+async function talkCreate() {
+    const v = view({ title: '새 채팅방' });
+    const body = $('.body', v);
+    let people = [];
+    const draw = () => {
+        body.innerHTML = `<div class="label">방 이름</div><input class="field" id="tc-name" maxlength="20" placeholder="예) 우리 갱단">` +
+            `<div class="label">초대할 멤버 (${people.length}명)</div><div class="card">${people.map(n => `<div class="row" style="cursor:default"><div class="main"><div class="t">${esc(nameOf(n))}</div></div><div class="r" data-n="${esc(n)}" style="color:#ff3b30;cursor:pointer">빼기</div></div>`).join('')}<div class="row" id="tc-pick" style="color:#13a594;font-weight:700">+ 멤버 고르기</div></div>` +
+            `<button class="big" id="tc-ok" style="background:#13a594;margin-top:14px">방 만들기</button>`;
+        $('#tc-pick', body).onclick = async () => {
+            const name = $('#tc-name', body).value;
+            const r = await pickContacts({ title: '멤버 초대', exclude: people });
+            if (r) people = [...new Set([...people, ...r])];
+            draw();
+            $('#tc-name', body).value = name;
+        };
+        $$('[data-n]', body).forEach(x => x.onclick = () => { const name = $('#tc-name', body).value; people = people.filter(p => p !== x.dataset.n); draw(); $('#tc-name', body).value = name; });
+        $('#tc-ok', body).onclick = async () => {
+            const r = await rpc('talk.create', { name: $('#tc-name', body).value, numbers: people });
+            if (!r.ok) return;
+            back();
+            if (r.skipped && r.skipped.length) showError(`없는 번호라서 빠졌어요: ${r.skipped.map(fmtNum).join(', ')}`);
+            talkRoom(r.id);
+        };
+    };
+    draw();
+}
+
+function talkRoom(id) {
+    const v = view({ title: '', cls: 'talk', noBody: true, actions: [{ html: ICON.menu, fn: () => talkInfo(id) }] });
+    v.dataset.room = id;
+    const chat = document.createElement('div');
+    chat.className = 'chat';
+    v.appendChild(chat);
+    chatComposer(v, async t => { const s = await rpc('talk.send', { id, body: t }); if (s.ok) draw(); return s.ok; });
+    const draw = async () => {
+        const r = await rpc('talk.messages', { id });
+        if (!r.ok) { back(); return; }
+        $('h1', v).innerHTML = `${esc(r.name)} <span style="color:#6e6e73;font-weight:500;font-size:15px">${(r.members || []).length}</span>`;
+        let prev = null;
+        chat.innerHTML = (r.list || []).map(m => {
+            if (m.sender === 'system') { prev = null; return `<div class="sys">${esc(nameify(m.body))}</div>`; }
+            const head = !m.mine && prev !== m.sender ? `<div class="sender">${esc(nameOf(m.sender))}</div>` : '';
+            prev = m.sender;
+            return `${head}<div class="msg ${m.mine ? 'me' : 'them'}">${esc(m.body)}</div>`;
+        }).join('') || '<div class="empty">첫 메시지를 보내 보세요.</div>';
+        chat.scrollTop = chat.scrollHeight;
+    };
+    v.refresh = draw;
+    draw();
+}
+
+async function talkInfo(id) {
+    const v = view({ title: '채팅방 정보' });
+    const body = $('.body', v);
+    const draw = async () => {
+        const r = await rpc('talk.messages', { id });
+        if (!r.ok) return;
+        const members = r.members || [];
+        body.innerHTML = `<div class="section-title">방 이름</div><div class="card"><div class="row" id="ti-name"><div class="main"><div class="t">${esc(r.name)}</div></div><div class="r">바꾸기 ›</div></div></div>` +
+            `<div class="section-title">멤버 ${members.length}명</div><div class="card"><div class="row" id="ti-inv" style="color:#13a594;font-weight:700">+ 멤버 초대하기</div>` +
+            members.map(n => `<div class="row" data-n="${esc(n)}"><div class="avatar" style="width:34px;height:34px;font-size:14px">${initial(nameOf(n))}</div><div class="main"><div class="t">${esc(nameOf(n))}</div><div class="s">${n === S.phone ? '나' : (contactOf(n) ? fmtNum(n) : '연락처에 없는 번호')}</div></div></div>`).join('') + `</div>` +
+            `<button class="big gray" id="ti-leave" style="margin-top:20px;color:#ff3b30">채팅방 나가기</button>`;
+        $('#ti-name', body).onclick = async () => {
+            const n = await sheet({ title: '방 이름 바꾸기', input: { value: r.name, max: 20 }, ok: '저장' });
+            if (n) { const s = await rpc('talk.rename', { id, name: n }); if (s.ok) draw(); }
+        };
+        $('#ti-inv', body).onclick = async () => {
+            const picked = await pickContacts({ title: '멤버 초대', exclude: members, okLabel: '초대' });
+            if (picked && picked.length) {
+                const s = await rpc('talk.invite', { id, numbers: picked });
+                if (s.ok) banner('talk', '톡톡', `${s.added}명을 초대했어요.`);
+                draw();
+            }
+        };
+        $$('.row[data-n]', body).forEach(rw => rw.onclick = () => {
+            const n = rw.dataset.n;
+            if (n !== S.phone && !contactOf(n)) contactEdit(null, n);
+        });
+        $('#ti-leave', body).onclick = async () => {
+            if (!await sheet({ title: '채팅방을 나갈까요?', sub: '나가면 대화 내용을 다시 볼 수 없어요.', ok: '나가기', red: true })) return;
+            const s = await rpc('talk.leave', { id });
+            if (s.ok) { back(); back(); }
+        };
+    };
+    v.refresh = draw;
+    draw();
+}
+
+// ═════════════════════════════ 카메라 · 갤러리 ═════════════════════════════
+function openCamera() {
+    if (!S.cameraReady) {
+        return sheet({ title: '카메라를 쓸 수 없어요', sub: '서버 관리자가 사진 저장소를 아직 설정하지 않았어요.\n갤러리에서 사진 주소(https://…)를 붙여 넣어 추가할 수는 있어요.', ok: '갤러리 열기', cancel: '닫기' })
+            .then(ok => { if (ok) appGallery(); });
+    }
+    post('camera');
+}
+
+function appGallery() {
+    const v = view({ title: '갤러리', actions: [{ html: ICON.plus, fn: addByUrl }] });
+    const body = $('.body', v);
+    body.classList.add('flush');
+    async function addByUrl() {
+        const url = await sheet({ title: '사진 주소로 추가', sub: 'https://로 시작하는 사진 주소를 붙여 넣으세요.', input: { placeholder: 'https://…', max: 400 }, ok: '추가' });
+        if (!url) return;
+        const r = await rpc('gallery.add', { url });
+        if (r.ok) draw(r.list);
+    }
+    const draw = async (list) => {
+        if (!list) { const r = await rpc('gallery.list'); list = r.list || []; }
+        body.innerHTML = `<div style="display:flex;gap:8px;padding:0 14px 10px"><button class="big gray" id="g-cam" style="margin:0">📷 촬영하기</button><button class="big gray" id="g-url" style="margin:0">🔗 주소로 추가</button></div>` +
+            (list.length ? `<div class="photos">${list.map((p, i) => cell(p.url, `data-i="${i}"`)).join('')}</div>` : '<div class="empty">사진 · 동영상이 없어요.</div>');
+        $('#g-cam', body).onclick = openCamera;
+        $('#g-url', body).onclick = addByUrl;
+        $$('.photos > div', body).forEach(d => d.onclick = () => photoViewer(list[+d.dataset.i], draw));
+    };
+    v.refresh = () => draw();
+    draw();
+}
+
+function photoViewer(p, after) {
+    const w = document.createElement('div');
+    w.className = 'viewer';
+    const vid = isVid(p.url);
+    w.innerHTML = `<div style="height:50px"></div>` +
+        (vid ? `<video class="vid" src="${esc(p.url)}" controls autoplay loop playsinline></video>` : `<div class="img" style='background-image:${cssUrl(p.url)}'></div>`) +
+        `<div class="bar"><button data-k="close">닫기</button><button data-k="insta">선스타</button><button data-k="sms">문자로 보내기</button><button data-k="del" style="color:#ff453a">삭제</button></div>`;
+    $('#screen').appendChild(w);
+    $('[data-k=close]', w).onclick = () => w.remove();
+    $('[data-k=insta]', w).onclick = () => { w.remove(); instaNewPost(p.url); };
+    $('[data-k=sms]', w).onclick = async () => {
+        const r = await pickContacts({ title: '받는 사람', multi: false });
+        if (!r || !r[0]) return;
+        const s = await rpc('sms.send', { number: r[0], media: p.url });
+        if (s.ok) { w.remove(); banner('sms', '메시지', vid ? '동영상을 보냈어요.' : '사진을 보냈어요.'); }
+    };
+    $('[data-k=del]', w).onclick = async () => {
+        if (!await sheet({ title: vid ? '동영상을 지울까요?' : '사진을 지울까요?', ok: '삭제', red: true })) return;
+        const r = await rpc('gallery.delete', { id: p.id });
+        if (r.ok) { w.remove(); after(r.list); }
+    };
+}
+
+// 갤러리에서 사진 · 동영상 하나 고르기
+function pickMedia(title = '갤러리에서 고르기') {
+    return new Promise(async res => {
+        const r = await rpc('gallery.list');
+        const list = r.list || [];
+        const v = view({ title });
+        const body = $('.body', v);
+        body.classList.add('flush');
+        body.innerHTML = list.length ? `<div class="photos">${list.map((p, i) => cell(p.url, `data-i="${i}"`)).join('')}</div>` : '<div class="empty">갤러리가 비어 있어요.<br>카메라로 먼저 찍어 주세요.</div>';
+        $$('.photos > div', body).forEach(d => d.onclick = () => { back(); res(list[+d.dataset.i].url); });
+    });
+}
+
+// ═════════════════════════════ 선스타그램 ═════════════════════════════
+let instaMe = null;
+async function instaEnsureProfile() {
+    if (instaMe) return true;
+    const r = await rpc('insta.me', {}, true);
+    if (r.ok && r.profile) { instaMe = r.profile; return true; }
+    return false;
+}
+
+function appInsta() {
+    const v = view({ titleHtml: '<span class="insta-logo">선스타그램</span>', flush: true, actions: [
+        { html: ICON.plus, fn: () => instaNewPost() },
+        { html: ICON.user, fn: async () => { if (await instaEnsureProfile()) instaUser(instaMe.handle); else instaProfileEdit(); } },
+    ] });
+    v.querySelectorAll('.head .btn').forEach(b => { if (!b.classList.contains('back')) b.style.color = '#111'; });
+    $('.head', v).style.background = '#fff';
+    v.style.background = '#fafafa';
+    const body = $('.body', v);
+    const draw = async () => {
+        const r = await rpc('insta.feed');
+        const list = r.list || [];
+        body.innerHTML = list.length ? list.map(postHtml).join('') : '<div class="empty">아직 올라온 게시물이 없어요.<br>첫 사진을 올려 보세요!</div>';
+        bindPosts(body, list, draw);
+    };
+    v.refresh = draw;
+    draw();
+    instaEnsureProfile();
+}
+
+function postHtml(p, i) {
+    return `<div class="post" data-i="${i}"><div class="ph"><div class="avatar">${initial(p.handle)}</div><span class="h" data-h="${esc(p.handle)}" style="cursor:pointer">${esc(p.handle)}</span>${p.mine ? '<span class="more" data-del="1">삭제</span>' : ''}</div>` +
+        (isVid(p.image) ? `<video class="pimg" src="${esc(p.image)}" controls loop muted playsinline preload="metadata"></video>` : `<div class="pimg" style='background-image:${cssUrl(p.image)}'></div>`) +
+        `<div class="pa">${ICON.heart.replace('<svg', `<svg data-like="1" class="${p.liked ? 'liked' : ''}"`)}${ICON.bubble.replace('<svg', '<svg data-cm="1"')}</div>` +
+        `<div class="likes">좋아요 ${p.likes}개</div>` +
+        (p.caption ? `<div class="cap"><b>${esc(p.handle)}</b>${esc(p.caption)}</div>` : '') +
+        `<div class="meta" data-cm="1">${p.comments ? `댓글 ${p.comments}개 모두 보기 · ` : ''}${ago(p.at)}</div></div>`;
+}
+
+function bindPosts(root, list, redraw) {
+    $$('.post', root).forEach(el => {
+        const p = list[+el.dataset.i];
+        $('[data-like]', el).onclick = async () => {
+            const r = await rpc('insta.like', { id: p.id });
+            if (!r.ok) return;
+            p.liked = r.liked; p.likes = r.likes;
+            $('[data-like]', el).classList.toggle('liked', r.liked);
+            $('.likes', el).textContent = `좋아요 ${r.likes}개`;
+        };
+        $$('[data-cm]', el).forEach(x => x.onclick = () => instaComments(p));
+        $('[data-h]', el).onclick = () => instaUser(p.handle);
+        const del = $('[data-del]', el);
+        if (del) del.onclick = async () => {
+            if (!await sheet({ title: '게시물을 지울까요?', ok: '삭제', red: true })) return;
+            const r = await rpc('insta.delete', { id: p.id });
+            if (r.ok) redraw();
+        };
+    });
+}
+
+function instaProfileEdit() {
+    const v = view({ title: instaMe ? '프로필 편집' : '선스타그램 가입' });
+    const body = $('.body', v);
+    body.innerHTML = `<div class="note">다른 사람에게 보이는 아이디예요. 본명 대신 별명을 써도 돼요.</div>` +
+        `<div class="label">아이디</div><input class="field" id="ip-h" maxlength="20" placeholder="영어 소문자, 숫자, _ ." value="${esc(instaMe ? instaMe.handle : '')}">` +
+        `<div class="label">소개</div><textarea class="field" id="ip-b" maxlength="100" placeholder="한 줄 소개">${esc(instaMe ? instaMe.bio : '')}</textarea>` +
+        `<button class="big" id="ip-ok" style="background:#ff6a3d">${instaMe ? '저장' : '시작하기'}</button>`;
+    $('#ip-ok', body).onclick = async () => {
+        const r = await rpc('insta.setProfile', { handle: $('#ip-h', body).value, bio: $('#ip-b', body).value });
+        if (r.ok) { instaMe = r.profile; back(); }
+    };
+}
+
+async function instaNewPost(preset = '') {
+    if (!await instaEnsureProfile()) return instaProfileEdit();
+    const g = await rpc('gallery.list');
+    const photos = g.list || [];
+    let chosen = preset || (photos[0] && photos[0].url) || '';
+    const v = view({ title: '새 게시물' });
+    const body = $('.body', v);
+    const draw = () => {
+        body.innerHTML = (chosen ? (isVid(chosen) ? `<video src="${esc(chosen)}" autoplay loop muted playsinline style="width:100%;aspect-ratio:1;border-radius:12px;background:#000;object-fit:cover;margin-bottom:10px"></video>` : `<div style="width:100%;aspect-ratio:1;border-radius:12px;background:#ddd center/cover;background-image:${cssUrl(chosen)};margin-bottom:10px"></div>`) : '') +
+            `<div class="label">갤러리에서 고르기</div>` +
+            (photos.length ? `<div class="pick-photo">${photos.map((p, i) => cell(p.url, `data-i="${i}"`, p.url === chosen ? 'on' : '')).join('')}</div>` : '<div class="note">갤러리에 사진 · 동영상이 없어요. 카메라로 찍거나 갤러리에서 주소로 추가해 주세요.</div>') +
+            `<div class="label">문구</div><textarea class="field" id="np-c" maxlength="300" placeholder="문구를 적어 주세요"></textarea>` +
+            `<button class="big" id="np-ok" style="background:#ff6a3d" ${chosen ? '' : 'disabled'}>공유하기</button>`;
+        $$('.pick-photo > div', body).forEach(d => d.onclick = () => { const c = $('#np-c', body).value; chosen = photos[+d.dataset.i].url; draw(); $('#np-c', body).value = c; });
+        $('#np-ok', body).onclick = async () => {
+            const r = await rpc('insta.post', { image: chosen, caption: $('#np-c', body).value });
+            if (r.ok) { back(); banner('insta', '선스타그램', '게시물을 올렸어요.'); }
+        };
+    };
+    draw();
+}
+
+function instaComments(p) {
+    const v = view({ title: '댓글', noBody: true });
+    const chat = document.createElement('div');
+    chat.className = 'chat';
+    chat.style.background = '#fff';
+    v.appendChild(chat);
+    const draw = (list) => {
+        chat.innerHTML = (p.caption ? `<div style="font-size:13.5px;padding:6px 2px 12px;border-bottom:1px solid #eee;margin-bottom:6px"><b>${esc(p.handle)}</b> ${esc(p.caption)}</div>` : '') +
+            (list.length ? list.map(c => `<div style="font-size:13.5px;padding:5px 2px;line-height:1.45;word-break:break-all"><b>${esc(c.handle)}</b> ${esc(c.body)} <span style="color:#a1a1a6;font-size:11px">${ago(c.at)}</span></div>`).join('') : '<div class="empty">첫 댓글을 남겨 보세요.</div>');
+        chat.scrollTop = chat.scrollHeight;
+    };
+    rpc('insta.comments', { id: p.id }).then(r => draw(r.list || []));
+    chatComposer(v, async t => {
+        if (!await instaEnsureProfile()) { instaProfileEdit(); return false; }
+        const r = await rpc('insta.comment', { id: p.id, body: t });
+        if (r.ok) { draw(r.list || []); p.comments = (r.list || []).length; }
+        return r.ok;
+    });
+}
+
+function instaUser(handle) {
+    const v = view({ title: handle, flush: true });
+    v.style.background = '#fafafa';
+    const body = $('.body', v);
+    const draw = async () => {
+        const r = await rpc('insta.user', { handle });
+        if (!r.ok) { back(); return; }
+        const pr = r.profile, list = r.list || [];
+        body.innerHTML = `<div class="profile-top"><div class="avatar">${initial(pr.handle)}</div><div style="flex:1"><div class="n">${esc(pr.handle)}</div><div style="font-size:13px;color:#555;margin-top:3px">게시물 <b>${pr.posts}</b></div><div class="b">${esc(pr.bio)}</div></div></div>` +
+            (pr.mine ? '<div style="padding:0 14px 10px;background:#fff"><button class="big gray" id="iu-edit" style="margin:0;padding:9px;font-size:14px">프로필 편집</button></div>' : '') +
+            (list.length ? `<div class="photos">${list.map((p, i) => cell(p.image, `data-i="${i}"`)).join('')}</div>` : '<div class="empty">게시물이 없어요.</div>');
+        const e = $('#iu-edit', body);
+        if (e) e.onclick = instaProfileEdit;
+        $$('.photos div', body).forEach(d => d.onclick = () => {
+            const p = list[+d.dataset.i];
+            const pv = view({ title: '게시물', flush: true });
+            const pb = $('.body', pv);
+            pb.innerHTML = postHtml(p, 0);
+            bindPosts(pb, [p], () => { back(); draw(); });
+        });
+    };
+    v.refresh = draw;
+    draw();
+}
+
+// ═════════════════════════════ 통합 서비스 ═════════════════════════════
+function svcPill(online, kind) {
+    if (!online) return '<span class="pill off"><i></i>부재중</span>';
+    return `<span class="pill"><i></i>${kind === 'service' ? '서비스 가능' : '통화 가능'}</span>`;
+}
+const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
+
+function appService(startTab = 'call') {
+    const v = view({ title: '' });
+    v.dataset.service = '1';
+    const body = $('.body', v);
+    let tab = startTab;
+    const draw = async () => {
+        v.dataset.tab = tab;
+        const head = `<div class="svc-title">통합 서비스</div><div class="svc-sub">정부 및 공공기관 핵심 연결을 빠르게 도와드립니다.</div>` +
+            `<div class="seg"><button data-t="call" class="${tab === 'call' ? 'on' : ''}">호출</button><button data-t="manage" class="${tab === 'manage' ? 'on' : ''}">관리</button></div>`;
+        if (tab === 'call') {
+            const r = await rpc('service.list');
+            const list = r.list || [];
+            S.svcList = list;
+            body.innerHTML = head +
+                (r.mine ? `<div class="svc-active" id="sv-mine"><span class="dotlive"></span><div class="main"><div class="t">진행 중인 호출</div><div class="s">${esc(r.mine.label)} · ${esc(r.mine.reasonLabel)} · ${r.mine.status === 'assigned' ? '직원 배정됨' : '배정 중'}</div></div>${CHEV}</div>` : '') +
+                list.map((s, i) => `<div class="svc-card" data-i="${i}"><div class="svc-ic" style="background:${esc(s.color)}">${esc(s.icon)}</div><div class="main"><div class="t">${esc(s.label)}</div><div class="s">${esc(s.sub)}</div></div>${svcPill(s.online, s.kind)}${CHEV}</div>`).join('') +
+                `<div class="svc-foot">선택한 기관의 근무 중인 담당자 전원에게 호출이 전송됩니다.</div>`;
+            if (r.mine) $('#sv-mine', body).onclick = () => serviceWait(r.mine);
+            $$('.svc-card', body).forEach(d => d.onclick = () => serviceAgency(list[+d.dataset.i]));
+        } else {
+            const r = await rpc('service.manage');
+            const list = r.list || [];
+            body.innerHTML = head + (!r.worker ? '<div class="empty">근무 중인 기관 직원만 쓸 수 있어요.<br>(경찰 · EMS · 기자 · 정비 · 택시 · 시청)</div>' :
+                list.length ? list.map((e, i) => `<div class="req-card ${e.mine ? 'mine' : ''}" data-i="${i}">
+                    <div class="req-top"><div class="svc-ic sm">${esc(e.icon)}</div><div class="main"><div class="t">${esc(e.label)} · ${esc(e.reasonLabel)}</div><div class="s">${esc(nameOf(e.number))} · ${ago(e.at)}</div></div>${e.mine ? '<span class="pill">내 담당</span>' : '<span class="pill wait">대기</span>'}</div>
+                    ${e.body ? `<div class="req-body">${esc(e.body)}</div>` : ''}
+                    <div class="req-acts">${e.mine
+                        ? '<button data-k="gps">위치</button><button data-k="call">전화</button><button data-k="sms">문자</button><button data-k="release">넘기기</button><button data-k="done" class="pri">완료</button>'
+                        : '<button data-k="gps">위치 보기</button><button data-k="accept" class="pri">수락</button>'}</div></div>`).join('')
+                    : '<div class="empty">지금 들어온 호출이 없어요.<br>새 호출이 오면 알림이 떠요.</div>');
+            $$('.req-card', body).forEach(c => {
+                const e = list[+c.dataset.i];
+                const on = (k, fn) => { const b = $(`[data-k=${k}]`, c); if (b) b.onclick = fn; };
+                on('gps', () => post('waypoint', { x: e.x, y: e.y }));
+                on('call', () => startCall(e.number));
+                on('sms', () => smsThread(e.number));
+                on('accept', async () => { const s = await rpc('service.accept', { id: e.id }); if (s.ok) { post('waypoint', { x: e.x, y: e.y }); banner('service', '호출 수락', `${nameOf(e.number)} 님 위치를 지도에 표시했어요.`); } draw(); });
+                on('done', async () => { if (!await sheet({ title: '서비스를 완료할까요?', ok: '완료' })) return; await rpc('service.finish', { id: e.id }); draw(); });
+                on('release', async () => { if (!await sheet({ title: '다른 직원에게 넘길까요?', sub: '호출이 다시 대기 상태가 돼요.', ok: '넘기기' })) return; await rpc('service.release', { id: e.id }); draw(); });
+            });
+        }
+        $$('.seg button', body).forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
+    };
+    v.refresh = draw;
+    draw();
+}
+
+function serviceAgency(s) {
+    const v = view({ title: s.label, noBody: true });
+    const body = document.createElement('div');
+    body.className = 'body';
+    const foot = document.createElement('div');
+    foot.className = 'svc-actions';
+    v.append(body, foot);
+    let picked = null;
+    const draw = () => {
+        body.innerHTML = `<div class="section-title" style="margin-top:2px">호출 사유</div>` +
+            s.reasons.map((r, i) => `<div class="reason ${picked === i ? 'on' : ''}" data-i="${i}"><div class="r-ic">${esc(r.icon)}</div><div class="main"><div class="t">${esc(r.label)}</div>${r.online ? '' : '<div class="s">지금 근무자 없음</div>'}</div><span class="radio"></span></div>`).join('') +
+            `<div class="info">ⓘ 호출 사유 중 하나를 선택하고 서비스 호출을 시작하세요.</div>` +
+            (picked !== null ? `<div class="label">추가로 전할 말 (선택)</div><textarea class="field" id="sa-b" maxlength="150" style="height:70px" placeholder="예) 은행 앞 흰색 차 옆에 있어요"></textarea>` : '');
+        foot.innerHTML = `<div class="two"><button class="big" id="sa-call" style="background:#34a853">📞 전화</button><button class="big" id="sa-msg" style="background:#2f80ed">💬 메시지</button></div>` +
+            `<button class="big" id="sa-go" style="background:#34a853" ${picked === null ? 'disabled' : ''}>서비스 호출</button>`;
+        $$('.reason', body).forEach(d => d.onclick = () => { const b = $('#sa-b', body); const keep = b ? b.value : ''; picked = +d.dataset.i; draw(); const nb = $('#sa-b', body); if (nb) nb.value = keep; });
+        $('#sa-call', foot).onclick = async () => {
+            if (S.call) return showError('이미 통화 중이에요.');
+            const r = await rpc('service.callAgency', { id: s.id, reason: picked !== null ? s.reasons[picked].id : '' });
+            if (r.ok) { S.call = { id: r.id, number: r.number, state: 'calling', agency: s.label }; renderCall(); }
+        };
+        $('#sa-msg', foot).onclick = async () => {
+            const t = await sheet({ title: `${s.label}에 메시지`, sub: '근무 중인 직원 모두에게 문자로 가요.', input: { placeholder: '내용', max: 200 }, ok: '보내기' });
+            if (!t) return;
+            const r = await rpc('service.send', { id: s.id, body: t });
+            if (r.ok) banner('service', s.label, `직원 ${r.sent}명에게 보냈어요.`);
+        };
+        $('#sa-go', foot).onclick = async () => {
+            if (picked === null) return;
+            const b = $('#sa-b', body);
+            const r = await rpc('service.request', { id: s.id, reason: s.reasons[picked].id, body: b ? b.value : '' });
+            if (r.ok) { v.onLeave = null; back(); serviceWait(r.request); }
+        };
+    };
+    draw();
+}
+
+function serviceWait(req) {
+    const v = view({ title: req.label, noBody: true });
+    v.dataset.req = req.id;
+    const body = document.createElement('div');
+    body.className = 'body';
+    body.style.display = 'flex'; body.style.flexDirection = 'column';
+    const foot = document.createElement('div');
+    foot.className = 'svc-actions';
+    v.append(body, foot);
+    const draw = (r) => {
+        const st = r.status;
+        const card = `<div class="reason on" style="cursor:default"><div class="r-ic">${esc(r.icon)}</div><div class="main"><div class="t">${esc(r.reasonLabel)}</div><div class="s">${st === 'assigned' ? '직원 이동 중' : st === 'pending' ? '서비스 접수 진행 중' : '종료된 호출'}</div></div><span class="radio"></span></div>`;
+        let mid = '', btn = '';
+        if (st === 'pending') {
+            mid = `<div class="spinner"></div><div class="wait-t">직원을 배정하는 중입니다.<br>잠시 기다려주세요.</div><div class="wait-s">호출은 언제든지 취소할 수 있습니다.</div>`;
+            btn = '<button class="big red" id="sw-x">호출 취소</button>';
+        } else if (st === 'assigned') {
+            mid = `<div class="done-ic ok">✓</div><div class="wait-t">직원이 배정됐어요!</div><div class="wait-s">담당: ${esc(nameOf(r.workerNum))} · 내 위치로 오는 중이에요.</div>` +
+                `<div class="two" style="width:100%;margin-top:16px"><button class="big" id="sw-call" style="background:#34a853">📞 전화</button><button class="big" id="sw-sms" style="background:#2f80ed">💬 문자</button></div>`;
+            btn = '<button class="big red" id="sw-x">호출 취소</button>';
+        } else {
+            const txt = { done: '서비스가 완료됐어요.', cancelled: '호출이 취소됐어요.', expired: '받을 수 있는 직원이 없어서\n호출이 취소됐어요.' }[st] || '종료된 호출이에요.';
+            mid = `<div class="done-ic ${st === 'done' ? 'ok' : ''}">${st === 'done' ? '✓' : '!'}</div><div class="wait-t" style="white-space:pre-line">${txt}</div>`;
+            btn = '<button class="big gray" id="sw-ok">확인</button>';
+        }
+        body.innerHTML = card + `<div class="wait-mid">${mid}</div>`;
+        foot.innerHTML = btn;
+        const on = (sel, root, fn) => { const b = $(sel, root); if (b) b.onclick = fn; };
+        on('#sw-x', foot, async () => { if (!await sheet({ title: '호출을 취소할까요?', ok: '호출 취소', red: true })) return; const x = await rpc('service.cancel'); if (x.ok) { req.status = 'cancelled'; draw(req); } });
+        on('#sw-ok', foot, back);
+        on('#sw-call', body, () => startCall(r.workerNum));
+        on('#sw-sms', body, () => smsThread(r.workerNum));
+    };
+    v.refresh = async () => { const r = await rpc('service.status', { id: req.id }, true); if (r.ok) { req = r.request; draw(req); } };
+    v.show = (r) => { req = r; draw(r); };
+    draw(req);
+}
+
+// ═════════════════════════════ 뉴스 ═════════════════════════════
+function saveSettings() { post('saveSettings', S.settings); }
+
+function appNews() {
+    const v = view({ title: '', dark: true });
+    v.style.background = '#0f0f12';
+    const body = $('.body', v);
+    const draw = async () => {
+        const r = await rpc('news.list');
+        const list = r.list || [];
+        if (list.length && list[0].id > (S.settings.lastNews || 0)) { S.settings.lastNews = list[0].id; saveSettings(); }
+        S.badges.news = 0;
+        body.innerHTML = `<div class="news-mast">선누도 일보</div>` +
+            (r.missing ? '<div class="empty">신문사 모드(bnd_press)가 아직 켜져 있지 않아요.</div>' :
+                list.length ? list.map((a, i) => `<div class="news-card" data-i="${i}">${a.image ? (isVid(a.image) ? `<div class="nimg vcell"><video src="${esc(a.image)}" muted preload="metadata" playsinline></video><i>▶</i></div>` : `<div class="nimg" style='background-image:${cssUrl(a.image)}'></div>`) : ''}<div class="nt">${a.kind === 'scoop' ? '<span class="tag">단독</span>' : ''}${esc(a.title)}</div><div class="np">${esc(a.preview)}${a.preview.length >= 80 ? '…' : ''}</div><div class="nm">${esc(a.author)} 기자 · ${ago(a.at)}</div></div>`).join('') : '<div class="empty">아직 실린 기사가 없어요.</div>');
+        $$('.news-card', body).forEach(d => d.onclick = () => newsArticle(list[+d.dataset.i].id));
+    };
+    v.refresh = draw;
+    draw();
+}
+
+async function newsArticle(id) {
+    const r = await rpc('news.article', { id });
+    if (!r.ok) return;
+    const a = r.article;
+    const v = view({ title: '선누도 일보', dark: true });
+    v.style.background = '#0f0f12';
+    $('.body', v).innerHTML = `<div class="article">${a.kind === 'scoop' ? '<span class="tag">단독</span>' : ''}<h2>${esc(a.title)}</h2><div class="am">${esc(a.author)} 기자 · ${hm(a.at)} · ${ago(a.at)}</div>` +
+        (a.image ? (isVid(a.image) ? `<video class="aimg" src="${esc(a.image)}" controls playsinline preload="metadata"></video>` : `<img class="aimg" src="${esc(a.image)}" onerror="this.remove()">`) : '') + `<div class="ac">${esc(a.content)}</div></div>`;
+}
+
+async function checkNews() {
+    const r = await rpc('news.list', {}, true);
+    if (!r.ok || !r.list) return;
+    const last = S.settings.lastNews || 0;
+    S.badges.news = r.list.filter(a => a.id > last).length;
+    if (!last && r.list.length) { S.settings.lastNews = r.list[0].id; S.badges.news = 0; saveSettings(); }
+    if (!topView()) renderHome();
+}
+
+// ═════════════════════════════ 은행 ═════════════════════════════
+function appBank() {
+    const v = view({ title: '선누도 은행' });
+    const body = $('.body', v);
+    const draw = async (r) => {
+        if (!r) r = await rpc('bank.info');
+        if (!r.ok) return;
+        body.innerHTML = `<div class="bank-card"><div class="bn">입출금 통장 · ${esc(r.name)}</div><div class="bb">${money(r.bank)}</div><div class="bc"><span>현금 ${money(r.cash)}</span><span>계좌 ${esc(r.account)}</span></div></div>` +
+            `<button class="big" id="bk-send" style="background:#17a673">송금하기</button>` +
+            `<div class="section-title">거래 내역</div>` +
+            ((r.log || []).length ? `<div class="card">${r.log.map(l => `<div class="row" style="cursor:default"><div class="main"><div class="t" style="font-weight:500;font-size:14px">${esc(nameify(l.label))}</div><div class="s">${ago(l.created)}</div></div><div class="amount ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '-'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>` : '<div class="empty">휴대폰으로 주고받은 내역이 여기에 나와요.</div>');
+        $('#bk-send', body).onclick = () => bankTransfer('');
+    };
+    v.refresh = () => draw();
+    draw();
+}
+
+function bankTransfer(preset) {
+    const v = view({ title: '송금' });
+    const body = $('.body', v);
+    let number = preset || '';
+    const draw = () => {
+        const amt = $('#bt-a', body) ? $('#bt-a', body).value : '';
+        const memo = $('#bt-m', body) ? $('#bt-m', body).value : '';
+        body.innerHTML = `<div class="label">받는 사람</div><div class="card" style="margin-bottom:9px"><div class="row" id="bt-pick"><div class="main"><div class="t">${number ? esc(nameOf(number)) : '연락처에서 고르기'}</div>${number ? `<div class="s">${fmtNum(number)}</div>` : ''}</div><div class="r">›</div></div></div>` +
+            `<div class="label">보낼 금액 (원)</div><input class="field" id="bt-a" inputmode="numeric" placeholder="0" value="${esc(amt)}">` +
+            `<div class="label">받는 사람에게 보일 메모 (선택)</div><input class="field" id="bt-m" maxlength="20" placeholder="예) 밥값" value="${esc(memo)}">` +
+            `<button class="big" id="bt-ok" style="background:#17a673">보내기</button>`;
+        $('#bt-pick', body).onclick = async () => { const r = await pickContacts({ title: '받는 사람', multi: false }); if (r && r[0]) { number = r[0]; draw(); } };
+        $('#bt-ok', body).onclick = async () => {
+            const amount = Math.floor(Number($('#bt-a', body).value.replace(/[^\d]/g, '')) || 0);
+            if (!number) return showError('받는 사람을 골라 주세요.');
+            if (amount <= 0) return showError('금액을 적어 주세요.');
+            if (!await sheet({ title: `${money(amount)} 보낼까요?`, sub: `${nameOf(number)} (${fmtNum(number)})`, ok: '보내기' })) return;
+            const r = await rpc('bank.transfer', { number, amount, memo: $('#bt-m', body).value });
+            if (r.ok) { back(); banner('bank', '은행', `${money(amount)} 보냈어요.`); }
+        };
+    };
+    draw();
+}
+
+// ═════════════════════════════ 녹음 ═════════════════════════════
+function appRec() {
+    const v = view({ title: '녹음' });
+    const body = $('.body', v);
+    let started = 0, timer = null;
+    v.onLeave = () => clearInterval(timer);
+    const draw = async () => {
+        const r = await rpc('rec.list');
+        const list = r.list || [];
+        body.innerHTML = `<div class="rec-face"><div class="rec-time" id="rc-t">${started ? mmss((Date.now() - started) / 1000) : '00:00'}</div><div class="wave ${started ? 'on' : ''}">${Array.from({ length: 22 }, (_, i) => `<i style="animation-delay:${(i * 0.07) % 0.9}s"></i>`).join('')}</div><button class="rec-btn ${started ? 'on' : ''}" id="rc-b"><span></span></button></div>` +
+            `<div class="note" style="text-align:center">게임에서는 실제 목소리가 저장되지 않아요.<br>녹음을 멈추면 들은 내용을 적어서 기록으로 남겨요.</div>` +
+            (list.length ? `<div class="section-title">녹음 기록</div><div class="card">${list.map((x, i) => `<div class="row" data-i="${i}"><div class="main"><div class="t">${esc(x.title)}</div><div class="s">${esc(x.place || '')} · ${ago(x.created)}</div></div><div class="r">${mmss(x.seconds)}</div></div>`).join('')}</div>` : '');
+        $('#rc-b', body).onclick = toggle;
+        $$('.row[data-i]', body).forEach(d => d.onclick = () => recDetail(list[+d.dataset.i], draw));
+    };
+    const toggle = async () => {
+        if (!started) {
+            started = Date.now();
+            draw();
+            timer = setInterval(() => { const t = $('#rc-t'); if (t) t.textContent = mmss((Date.now() - started) / 1000); }, 500);
+            return;
+        }
+        clearInterval(timer);
+        const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
+        started = 0;
+        const pl = await post('place');
+        recSave(secs, (pl && pl.place) || '', draw);
+        draw();
+    };
+    v.refresh = draw;
+    draw();
+}
+
+function recSave(seconds, place, after) {
+    const v = view({ title: '녹음 저장' });
+    const body = $('.body', v);
+    const d = new Date();
+    body.innerHTML = `<div class="note">녹음 시간 ${mmss(seconds)}${place ? ` · ${esc(place)}` : ''}</div>` +
+        `<div class="label">제목</div><input class="field" id="rs-t" maxlength="30" value="녹음 ${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}">` +
+        `<div class="label">녹음된 내용</div><textarea class="field" id="rs-m" maxlength="500" placeholder="누가 무슨 말을 했는지 적어 두세요"></textarea>` +
+        `<button class="big red" id="rs-ok">저장</button><button class="big gray" id="rs-no">저장 안 함</button>`;
+    $('#rs-ok', body).onclick = async () => {
+        const r = await rpc('rec.save', { title: $('#rs-t', body).value, memo: $('#rs-m', body).value, seconds, place });
+        if (r.ok) back();
+    };
+    $('#rs-no', body).onclick = back;
+}
+
+function recDetail(x, after) {
+    sheet({ title: x.title, sub: `${mmss(x.seconds)} · ${x.place || ''} · ${ago(x.created)}\n\n${x.memo || '(적어 둔 내용 없음)'}`, ok: '삭제', cancel: '닫기', red: true }).then(async del => {
+        if (!del) return;
+        if (!await sheet({ title: '녹음을 지울까요?', ok: '삭제', red: true })) return;
+        const r = await rpc('rec.delete', { id: x.id });
+        if (r.ok) after();
+    });
+}
+
+// ═════════════════════════════ 메모 ═════════════════════════════
+function appMemo() {
+    const v = view({ title: '메모', actions: [{ html: ICON.plus, fn: () => memoEdit(null) }] });
+    v.style.background = '#fffdf6';
+    const body = $('.body', v);
+    const draw = async () => {
+        const r = await rpc('notes.list');
+        const list = r.list || [];
+        body.innerHTML = list.length ? `<div class="card">${list.map((n, i) => `<div class="row" data-i="${i}"><div class="main"><div class="t">${esc(n.title || (n.body || '').split('\n')[0] || '새 메모')}</div><div class="s">${ago(n.updated)} · ${esc((n.body || '').replace(/\n/g, ' '))}</div></div></div>`).join('')}</div>` : '<div class="empty">메모가 없어요.<br>오른쪽 위 + 로 새 메모를 써 보세요.</div>';
+        $$('.row', body).forEach(d => d.onclick = () => memoEdit(list[+d.dataset.i]));
+    };
+    v.refresh = draw;
+    draw();
+}
+
+function memoEdit(n) {
+    let id = n ? n.id : 0;
+    const v = view({ title: '', noBody: true, actions: [{ html: '삭제', fn: async () => {
+        if (!id) { v.onLeave = null; back(); return; }
+        if (!await sheet({ title: '메모를 지울까요?', ok: '삭제', red: true })) return;
+        await rpc('notes.delete', { id });
+        v.onLeave = null; back();
+    } }] });
+    $('.act', v).style.color = '#ff3b30';
+    $('.head', v).style.background = '#fff';
+    const ed = document.createElement('div');
+    ed.className = 'memo-edit';
+    ed.innerHTML = `<input maxlength="40" placeholder="제목" value="${esc(n ? n.title : '')}"><textarea maxlength="2000" placeholder="내용을 적어 주세요">${esc(n ? n.body : '')}</textarea>`;
+    v.appendChild(ed);
+    const [ti, ta] = [$('input', ed), $('textarea', ed)];
+    const orig = ti.value + '\u0000' + ta.value;
+    setTimeout(() => (n ? ta : ti).focus(), 60);
+    // 뒤로 가면 자동 저장
+    v.onLeave = () => {
+        if (ti.value + '\u0000' + ta.value === orig) return;
+        if (!ti.value.trim() && !ta.value.trim()) return;
+        rpc('notes.save', { id, title: ti.value, body: ta.value }).then(() => { const t = topView(); if (t && t.refresh) t.refresh(); });
+    };
+}
+
+// ═════════════════════════════ 선포티파이 ═════════════════════════════
+const M = {
+    audio: new Audio(), list: [], index: -1, radio: null, now: null, loading: false,
+};
+M.audio.preload = 'auto';
+M.audio.addEventListener('ended', () => musicNext());
+M.audio.addEventListener('error', () => {
+    if (M.index < 0) return;
+    M.loading = false;
+    showError('재생할 수 없는 주소예요. 음악 파일(mp3 등) 주소인지 확인해 주세요.');
+    M.index = -1;
+    musicRefresh();
+});
+M.audio.addEventListener('playing', () => { M.loading = false; musicRefresh(); });
+M.audio.addEventListener('pause', () => musicRefresh());
+
+function musicVolume() { return Math.max(0, Math.min(1, (S.settings.musicVol ?? 50) / 100)); }
+function musicRefresh() { const t = topView(); if (t && t.dataset.music) t.refresh(); }
+
+function musicPlay(i) {
+    const t = M.list[i];
+    if (!t) return;
+    if (M.radio) radioStop(true);
+    M.index = i;
+    M.loading = true;
+    M.audio.src = t.url;
+    M.audio.volume = musicVolume();
+    M.audio.play().catch(() => { });
+    musicRefresh();
+}
+function musicToggle() {
+    if (M.index < 0) return musicPlay(0);
+    if (M.audio.paused) M.audio.play().catch(() => { }); else M.audio.pause();
+    musicRefresh();
+}
+function musicNext() { if (M.list.length) musicPlay((M.index + 1) % M.list.length); }
+function musicPrev() { if (M.list.length) musicPlay((M.index - 1 + M.list.length) % M.list.length); }
+function musicStop() { M.audio.pause(); M.audio.removeAttribute('src'); M.index = -1; M.loading = false; }
+
+async function radioPlay(id) {
+    if (M.index >= 0) musicStop();
+    M.radio = id;
+    musicRefresh();
+    const r = await post('radio', { action: 'play', station: id });
+    if (r && r.station !== undefined) M.now = r;
+    musicRefresh();
+}
+async function radioStop(silent) {
+    M.radio = null; M.now = null;
+    await post('radio', { action: 'stop' });
+    if (!silent) musicRefresh();
+}
+async function radioSkip() {
+    const r = await post('radio', { action: 'skip' });
+    if (r && r.station !== undefined) M.now = r;
+    musicRefresh();
+}
+
+function appMusic(startTab = 'radio') {
+    const v = view({ title: '선포티파이', dark: true, noBody: true, actions: [{ html: ICON.plus, fn: musicAdd }] });
+    v.dataset.music = '1';
+    v.style.background = 'linear-gradient(180deg,#2b1745 0%,#121214 45%)';
+    $('.head', v).style.background = 'transparent';
+    const body = document.createElement('div');
+    body.className = 'body';
+    const bar = document.createElement('div');
+    bar.className = 'mbar';
+    const tabs = document.createElement('div');
+    tabs.className = 'tabs mtabs';
+    tabs.innerHTML = '<button data-t="radio">📻<span>GTA 라디오</span></button><button data-t="mine">🎵<span>내 음악</span></button>';
+    v.append(body, bar, tabs);
+    let tab = startTab;
+    const plusBtn = $('.act', v);
+
+    const drawBar = () => {
+        let title = '', sub = '', playing = false, kind = '';
+        if (M.radio) {
+            const st = S.radio.find(s => s.id === M.radio) || { label: M.radio };
+            kind = 'radio'; playing = true;
+            title = M.now && M.now.song ? M.now.song : st.label;
+            sub = M.now && M.now.artist ? `${M.now.artist} · ${st.label}` : '라디오 듣는 중';
+        } else if (M.index >= 0) {
+            const t = M.list[M.index];
+            kind = 'mine'; playing = !M.audio.paused;
+            title = t ? t.title : ''; sub = M.loading ? '불러오는 중…' : '내 음악';
+        }
+        if (!kind) { bar.innerHTML = ''; bar.classList.add('hidden'); return; }
+        bar.classList.remove('hidden');
+        bar.innerHTML = `<div class="art ${playing ? 'spin' : ''}">♪</div><div class="main"><div class="t">${esc(title)}</div><div class="s">${esc(sub)}</div></div>` +
+            (kind === 'mine' ? `<button data-k="prev">⏮</button><button data-k="toggle">${playing ? '⏸' : '▶'}</button><button data-k="next">⏭</button>`
+                : `<button data-k="skip" title="다음 곡">⏭</button><button data-k="stop">⏹</button>`);
+        const on = (k, fn) => { const b = $(`[data-k=${k}]`, bar); if (b) b.onclick = fn; };
+        on('prev', musicPrev); on('toggle', musicToggle); on('next', musicNext);
+        on('skip', radioSkip); on('stop', () => radioStop());
+    };
+
+    const draw = async () => {
+        $$('button', tabs).forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+        plusBtn.style.visibility = tab === 'mine' ? 'visible' : 'hidden';
+        if (tab === 'radio') {
+            body.innerHTML = `<div class="mhero">GTA 라디오</div><div class="note" style="color:#aaa">걸어 다니면서도 들을 수 있어요. 나에게만 들려요.</div>` +
+                `<div class="card">${S.radio.map((s, i) => `<div class="row mrow ${M.radio === s.id ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.radio === s.id ? '<span class="eq"><i></i><i></i><i></i></span>' : esc(s.label.charAt(0))}</div><div class="main"><div class="t">${esc(s.label)}</div><div class="s">${esc(s.genre)}</div></div></div>`).join('')}</div>`;
+            $$('.mrow', body).forEach(r => r.onclick = () => { const s = S.radio[+r.dataset.i]; M.radio === s.id ? radioStop() : radioPlay(s.id); });
+        } else {
+            if (!M.loaded) { const r = await rpc('music.list'); M.list = r.list || []; M.loaded = true; }
+            const vol = S.settings.musicVol ?? 50;
+            body.innerHTML = `<div class="mhero">내 음악</div>` +
+                `<div class="mvol"><span>🔈</span><input type="range" min="0" max="100" value="${vol}" id="m-vol"><span>🔊</span></div>` +
+                (M.list.length ? `<div class="card">${M.list.map((t, i) => `<div class="row mrow ${M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.url.replace(/^https:\/\//, ''))}</div></div><div class="r" data-del="${i}" style="font-size:18px;padding:4px">⋯</div></div>`).join('')}</div>`
+                    : '<div class="empty" style="color:#aaa">저장한 곡이 없어요.<br>오른쪽 위 + 로 음악 파일 주소를 추가해 보세요.</div>') +
+                `<div class="note" style="color:#888">mp3 · ogg 같은 음악 파일 주소만 재생돼요. 유튜브 · 멜론 주소는 안 돼요.<br>저작권이 있는 노래는 피하고 무료 음원을 써 주세요.</div>`;
+            const vr = $('#m-vol', body);
+            vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); };
+            vr.onchange = saveSettings;
+            $$('.mrow', body).forEach(r => r.onclick = e => {
+                if (e.target.dataset.del !== undefined) return;
+                const i = +r.dataset.i; M.index === i ? musicToggle() : musicPlay(i);
+            });
+            $$('[data-del]', body).forEach(d => d.onclick = async () => {
+                const t = M.list[+d.dataset.del];
+                if (!await sheet({ title: '곡을 지울까요?', sub: t.title, ok: '삭제', red: true })) return;
+                if (M.index === +d.dataset.del) musicStop();
+                const r = await rpc('music.delete', { id: t.id });
+                if (r.ok) { const cur = M.index >= 0 ? M.list[M.index].id : null; M.list = r.list || []; M.index = cur ? M.list.findIndex(x => x.id === cur) : -1; draw(); }
+            });
+        }
+        drawBar();
+    };
+    async function musicAdd() {
+        const f = view({ title: '곡 추가' });
+        const b = $('.body', f);
+        b.innerHTML = `<div class="label">곡 이름</div><input class="field" id="ma-t" maxlength="40" placeholder="예) 드라이브 음악">` +
+            `<div class="label">음악 파일 주소</div><input class="field" id="ma-u" maxlength="400" placeholder="https://…/song.mp3">` +
+            `<button class="big gray" id="ma-test">미리 듣기</button><button class="big" id="ma-ok" style="background:#8e44ff">저장</button>` +
+            `<div class="note">인터넷에 올라가 있는 음악 파일 주소를 넣어요. 주소가 .mp3 · .ogg · .m4a 로 끝나면 대부분 돼요.</div>`;
+        const test = new Audio();
+        f.onLeave = () => test.pause();
+        $('#ma-test', b).onclick = () => {
+            const u = $('#ma-u', b).value.trim();
+            if (!/^https:\/\//.test(u)) return showError('https:// 로 시작하는 주소를 넣어 주세요.');
+            test.src = u; test.volume = musicVolume();
+            test.play().then(() => banner('music', '선포티파이', '재생되는 주소예요!')).catch(() => showError('재생할 수 없는 주소예요.'));
+            setTimeout(() => test.pause(), 8000);
+        };
+        $('#ma-ok', b).onclick = async () => {
+            const r = await rpc('music.add', { title: $('#ma-t', b).value, url: $('#ma-u', b).value.trim() });
+            if (r.ok) { test.pause(); f.onLeave = null; M.list = r.list || []; back(); }
+        };
+    }
+    $$('button', tabs).forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
+    v.refresh = draw;
+    draw();
+}
+
+// ═════════════════════════════ 지하철 ═════════════════════════════
+function etaText(t) {
+    if (!t) return '정보 없음';
+    if (t.sec <= 15) return '곧 도착' + (t.sec === 0 ? ' · 정차 중' : '');
+    return `${Math.ceil(t.sec / 60)}분 후`;
+}
+function appMetro() {
+    const v = view({ title: '선누도 지하철' });
+    const body = $('.body', v);
+    let info = null, sel = null, timer = null;
+    const W = 300, H = 380, X = 92, TOP = 22;
+    // 노선도: 역을 위에서 아래로 같은 간격으로 (보기 쉬운 지하철 노선도 모양)
+    const layout = st => st.map((s, i) => ({ ...s, px: X, py: TOP + i * ((H - TOP * 2) / Math.max(1, st.length - 1)) }));
+    const draw = async () => {
+        const r = await rpc('metro.stations');
+        if (!r.ok) { body.innerHTML = `<div class="empty">${esc(r.error || '불러오지 못했어요.')}</div>`; return; }
+        info = r;
+        const pts = layout(r.stations);
+        const at = idx => { const i = Math.floor(idx), f = idx - i, a = pts[Math.min(i, pts.length - 1)], b = pts[Math.min(i + 1, pts.length - 1)]; return [a.px + (b.px - a.px) * f, a.py + (b.py - a.py) * f]; };
+        const line = pts.map(p => `${p.px},${p.py}`).join(' ');
+        const trains = (r.trains || []).map(t => { const [x, y] = at(t.idx); const off = t.dir === 'up' ? -16 : 16; return `<g transform="translate(${x + off},${y})"><circle r="6" fill="${t.driver ? '#ff9500' : '#2b6cd8'}" stroke="#fff" stroke-width="2"/></g>`; }).join('');
+        body.innerHTML = `<div class="metro-map"><svg viewBox="0 0 ${W} ${H}">
+            <polyline points="${line}" fill="none" stroke="#2b6cd8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
+            ${pts.map((p, i) => `<g class="mst${sel === p.name ? ' on' : ''}" data-i="${i}"><circle cx="${p.px}" cy="${p.py}" r="${sel === p.name ? 8 : 6}" fill="#fff" stroke="#1a1a1a" stroke-width="2.5"/>
+              <text x="${p.px + 30}" y="${p.py + 4}">${esc(p.name)}</text><rect x="${p.px - 30}" y="${p.py - 14}" width="190" height="28" fill="transparent"/></g>`).join('')}
+            <text class="dirl" x="${X - 16}" y="10" text-anchor="middle">▼</text><text class="dirl" x="${X + 16}" y="${H - 2}" text-anchor="middle">▲</text>
+            ${trains}</svg>
+            <div class="metro-legend"><span>왼쪽 ▼ ${esc(r.upLabel)} · 오른쪽 ▲ ${esc(r.downLabel)}</span></div><div class="metro-legend"><span><i style="background:#2b6cd8"></i>자동 열차</span><span><i style="background:#ff9500"></i>기관사 운행</span><span>요금 ${money(r.fare)}</span></div></div>
+            <div id="mpanel">${sel ? '' : '<div class="note">역을 누르면 다음 열차가 몇 분 뒤에 오는지 보여 줘요.</div>'}</div>`;
+        $$('.mst', body).forEach(g => g.onclick = () => { sel = pts[+g.dataset.i].name; draw(); });
+        if (sel) panel();
+    };
+    const panel = async () => {
+        const box = $('#mpanel', body);
+        if (!box) return;
+        const r = await rpc('metro.arrivals', { name: sel });
+        if (!r.ok) { box.innerHTML = `<div class="empty">${esc(r.error || '')}</div>`; return; }
+        const row = (label, list) => `<div class="mrow2"><div class="dir">${esc(label)}</div><div class="eta"><b>${etaText(list && list[0])}</b><span>다음 ${etaText(list && list[1])}</span></div></div>`;
+        box.innerHTML = `<div class="card metro-card"><div class="mtitle">🚇 ${esc(sel)}역</div>
+            ${r.upStop ? row(info.upLabel, r.up) : ''}${r.downStop ? row(info.downLabel, r.down) : ''}
+            <div class="req-acts"><button data-k="gps">📍 역까지 길찾기</button></div></div>`;
+        $('[data-k=gps]', box).onclick = () => { const s = info.stations.find(x => x.name === sel); if (s) post('waypoint', { x: s.x, y: s.y }); };
+    };
+    v.refresh = draw;
+    draw();
+    timer = setInterval(() => { if (!document.body.contains(v)) { clearInterval(timer); return; } draw(); }, 10000);
+}
+
+// ═════════════════════════════ 설정 ═════════════════════════════
+function appSettings() {
+    const v = view({ title: '설정' });
+    const body = $('.body', v);
+    const draw = () => {
+        body.innerHTML = `<div class="section-title">내 정보</div><div class="card"><div class="row" id="st-num"><div class="main"><div class="t">내 전화번호</div></div><div class="r" style="font-size:14px">${fmtNum(S.phone)}</div></div></div>` +
+            `<div class="section-title">배경화면</div><div class="card"><div class="walls">${S.wallpapers.map(w => `<div data-w="${esc(w.id)}" class="${w.id === S.settings.wallpaper ? 'on' : ''}" style="background:${w.css}" title="${esc(w.label)}"></div>`).join('')}</div></div>` +
+            `<div class="section-title">소리</div><div class="card"><div class="row" id="st-silent"><div class="main"><div class="t">무음 모드</div><div class="s">알림음과 벨소리를 꺼요</div></div><div class="switch ${S.settings.silent ? 'on' : ''}"></div></div></div>` +
+            `<div class="section-title">정보</div><div class="card"><div class="row" style="cursor:default"><div class="main"><div class="t">기기 이름</div></div><div class="r">선누도폰</div></div><div class="row" style="cursor:default"><div class="main"><div class="t">휴대폰 열기 키</div></div><div class="r">M (키 설정에서 변경)</div></div></div>`;
+        $$('[data-w]', body).forEach(d => d.onclick = () => { S.settings.wallpaper = d.dataset.w; applyWallpaper(); saveSettings(); draw(); });
+        $('#st-silent', body).onclick = () => { S.settings.silent = !S.settings.silent; saveSettings(); draw(); };
+        $('#st-num', body).onclick = () => {
+            const t = document.createElement('textarea');
+            t.value = S.phone; document.body.appendChild(t); t.select();
+            try { document.execCommand('copy'); banner('settings', '설정', '전화번호를 복사했어요.'); } catch (e) { }
+            t.remove();
+        };
+    };
+    draw();
+}
+
+// ═════════════════════════════ 서버 알림 ═════════════════════════════
+function topIs(attr, val) { const t = topView(); return t && String(t.dataset[attr]) === String(val); }
+
+function onPush(kind, d) {
+    d = d || {};
+    switch (kind) {
+        case 'sms':
+            if (S.open && topIs('thread', d.from)) { topView().refresh(); break; }
+            S.badges.sms++;
+            banner('sms', nameOf(d.from), smsPreview(d.body), () => { goHome(); smsThread(d.from); });
+            break;
+        case 'talk':
+            if (S.open && topIs('room', d.id)) { topView().refresh(); break; }
+            S.badges.talk++;
+            banner('talk', d.name, `${nameOf(d.from)}: ${d.body}`, () => { goHome(); talkRoom(d.id); });
+            break;
+        case 'talkInvite':
+            S.badges.talk++;
+            banner('talk', '톡톡', `'${d.name}' 방에 초대됐어요.`, () => { goHome(); talkRoom(d.id); });
+            break;
+        case 'incoming':
+            S.call = { id: d.id, number: d.from, state: 'ringing' };
+            if (S.open) renderCall();
+            else S.ringToast = toast('phone', nameOf(d.from), '전화가 왔어요 · M 키로 휴대폰을 열어 받기', true);
+            break;
+        case 'callStarted':
+            if (S.call) { S.call.state = 'talking'; S.call.started = Date.now(); S.call.id = d.id; }
+            if (S.ringToast) { S.ringToast.remove(); S.ringToast = null; }
+            renderCall();
+            break;
+        case 'callEnded': {
+            const wasRinging = S.call && S.call.state === 'ringing' && !d.reason;
+            const who = S.call ? S.call.number : null;
+            S.call = null;
+            if (S.ringToast) { S.ringToast.remove(); S.ringToast = null; }
+            renderCall();
+            if (d.reason) banner('phone', '전화', d.reason);
+            else if (wasRinging && who) { S.badges.phone++; banner('phone', '부재중 전화', nameOf(who)); }
+            break;
+        }
+        case 'svcNew': {
+            const t = topView();
+            if (S.open && t && t.dataset.service && t.dataset.tab === 'manage') t.refresh();
+            banner('service', `새 호출 · ${d.label}`, `${d.reasonLabel} · ${nameOf(d.number)}`, () => { goHome(); appService('manage'); });
+            break;
+        }
+        case 'svcUpdate': {
+            const r = d.request || {};
+            const t = topView();
+            if (S.open && t && String(t.dataset.req) === String(r.id) && t.show) t.show(r);
+            else if (S.open && t && t.dataset.service) t.refresh();
+            if (d.text) banner('service', r.label || '통합 서비스', d.text, d.worker ? null : () => { goHome(); serviceWait(r); });
+            break;
+        }
+        case 'bank':
+            banner('bank', '은행', nameify(d.text));
+            break;
+        case 'insta':
+            banner('insta', '선스타그램', d.text);
+            break;
+    }
+    if (S.open && !topView()) renderHome();
+}
+
+// ═════════════════════════════ 게임에서 오는 신호 ═════════════════════════════
+function fitScale() { document.documentElement.style.setProperty('--s', Math.min(1.3, Math.max(0.6, window.innerHeight / 1080)).toFixed(3)); }
+window.addEventListener('resize', fitScale);
+fitScale();
+
+async function onOpen(m) {
+    S.open = true;
+    if (m.settings) S.settings = Object.assign({ wallpaper: 'mint', silent: false, lastNews: 0, musicVol: 50 }, m.settings);
+    if (m.wallpapers) S.wallpapers = m.wallpapers;
+    if (m.radio) S.radio = m.radio;
+    if (m.time) $('#clock').textContent = m.time;
+    applyWallpaper();
+    $('#phone').classList.remove('hidden');
+    if (S.ringToast) { S.ringToast.remove(); S.ringToast = null; }
+    PEEK.ring = null; clearTimeout(PEEK.timer); peekHide();
+    renderCall();
+    if (!topView()) renderHome();
+    const r = await rpc('init', {}, true);
+    if (r.ok) {
+        S.phone = r.phone; S.contacts = r.contacts || []; S.job = r.job; S.cameraReady = !!r.camera;
+        Object.assign(S.badges, r.badges || {});
+        if (!topView()) renderHome();
+        checkNews();
+    } else if (r.error) showError(r.error);
+}
+
+window.addEventListener('message', e => {
+    const m = e.data || {};
+    switch (m.action) {
+        case 'open': onOpen(m); break;
+        case 'close':
+            S.open = false;
+            closeOverlays();
+            $('#phone').classList.add('hidden');
+            if (S.call && S.call.state === 'ringing') S.ringToast = toast('phone', nameOf(S.call.number), '전화가 왔어요 · M 키로 휴대폰을 열어 받기', true);
+            break;
+        case 'time': $('#clock').textContent = m.time; break;
+        case 'nowPlaying':
+            if (M.radio && m.data && m.data.station === M.radio) {
+                const changed = !M.now || M.now.song !== m.data.song;
+                M.now = m.data;
+                if (changed) musicRefresh();
+            }
+            break;
+        case 'stopMusic': musicStop(); M.radio = null; M.now = null; break;
+        case 'push': onPush(m.kind, m.data); break;
+        case 'camera':
+            S.camera = !!m.on;
+            $('#camera-hint').classList.toggle('hidden', !m.on);
+            $('#phone').classList.toggle('hidden', !!m.on || !S.open);
+            if (m.on) camOpen(m.cfg || {}, m.max || 15); else camClose();
+            break;
+        case 'cameraHint': $('#camphone').classList.toggle('hidden', !!m.hide); break;
+        case 'camKey': camKey(m.k); break;
+        case 'sysNotify': sysNotify(m); break;
+        case 'appNotify':
+            if (m.app === 'news') S.badges.news = (S.badges.news || 0) + 1;
+            banner(APPS[m.app] ? m.app : 'news', m.title, m.body, APPS[m.app] ? () => { goHome(); APPS[m.app].open(); } : null);
+            break;
+        case 'camAim': CAM.aim = { x: +m.x || 0.5, y: +m.y || 0.5 }; break;
+        case 'camPan': CAM.pan = { x: +m.x || 0, y: +m.y || 0 }; break;
+        case 'openApp': if (m.app === 'gallery') appGallery(); break;
+        case 'camCursor': $('#camphone').classList.toggle('cursor', !!m.on); CAM.cursor = !!m.on; camKeys(); break;
+    }
+});
+
+document.addEventListener('keydown', e => {
+    if (!S.open || S.camera || e.repeat) return;
+    const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName);
+    if (e.key === 'Escape' || ((e.key === 'm' || e.key === 'M') && !typing)) { e.preventDefault(); post('close'); return; }
+    if (e.key === 'Backspace' && !typing) {
+        e.preventDefault();
+        if ($('.sheet-wrap, .viewer')) closeOverlays();
+        else if (topView()) back();
+    }
+});
+
+// ═════════════════════════════ 카메라 (휴대폰 화면 안 미리보기 · 사진 · 동영상) ═════════════════════════════
+// FiveM 전용 three.js (CfxTexture) 로 게임 화면을 휴대폰 화면 안에 그대로 그려요.
+// 사진은 그 화면을 그대로 저장하고, 동영상은 그 화면을 녹화해요. (소리는 안 들어가요)
+const CAM = { aim: { x: 0.5, y: 0.5 }, view: { x: 0.5, y: 0.5 }, pan: { x: 0, y: 0 }, on: false, mode: 'photo', land: false, zoom: 1, cfg: {}, max: 15, ready: false, recOn: false, busy: false, sec: 0, cursor: false };
+const pad2 = n => String(n).padStart(2, '0');
+
+function camKeys() {
+    const k = $('#cam-keys');
+    if (!k) return;
+    const key = (b, t) => `<span class="ck"><b>${b}</b>${t}</span>`;
+    if (CAM.busy) { k.innerHTML = `<span class="ck">${CAM.mode === 'video' ? '동영상' : '사진'}을 올리는 중이에요…</span>`; return; }
+    if (CAM.recOn) { k.innerHTML = key('ENTER', '녹화 멈추기') + key('BACKSPACE', '나가기'); return; }
+    k.innerHTML = key('ENTER', CAM.mode === 'video' ? '녹화' : '촬영') + key('ALT', CAM.cursor ? '커서 끄기' : '커서 전환') + key('SCROLL', '확대/축소') +
+        key('←', CAM.land ? '세로 모드' : '가로 모드') + key('→', '카메라 전환') + key('↑', '사진/동영상') +
+        key('우클릭+드래그', '구도 옮기기') + key('R', '구도 가운데') + key('BACKSPACE', '나가기');
+}
+
+function camLayout() {
+    const ph = $('#camphone');
+    ph.classList.toggle('land', CAM.land);
+    $$('.cp-modes span', ph).forEach(e => e.classList.toggle('on', e.dataset.m === CAM.mode));
+    $('#cp-shutter').classList.toggle('video', CAM.mode === 'video');
+    $('#cp-shutter').classList.toggle('rec', CAM.recOn);
+    $('#cp-zoom').textContent = CAM.zoom.toFixed(1) + '×';
+    $('.cp-rec', ph).classList.toggle('hidden', !CAM.recOn);
+    $('#cp-rec-t').textContent = `${pad2(Math.floor(CAM.sec / 60))}:${pad2(CAM.sec % 60)}`;
+    const d = new Date();
+    $('#cp-clock').textContent = `${d.getHours()}:${pad2(d.getMinutes())}`;
+    camKeys();
+    requestAnimationFrame(camSize);
+}
+
+async function camThumb(url) {
+    if (!url) { const r = await rpc('gallery.list', {}, true); url = r && r.list && r.list[0] && r.list[0].url; }
+    const t = $('#cp-thumb');
+    if (!url) { t.innerHTML = ''; t.style.backgroundImage = ''; return; }
+    if (isVid(url)) { t.style.backgroundImage = ''; t.innerHTML = `<video src="${esc(url)}" muted preload="metadata"></video>`; }
+    else { t.innerHTML = ''; t.style.backgroundImage = cssUrl(url); }
+}
+
+function loadThree() {
+    if (window.THREE && THREE.CfxTexture) return Promise.resolve();
+    return new Promise((ok, no) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdn.jsdelivr.net/npm/@citizenfx/three@0.100.0/build/three.min.js';
+        sc.onload = () => (window.THREE && THREE.CfxTexture) ? ok() : no(new Error('no CfxTexture'));
+        sc.onerror = () => no(new Error('load failed'));
+        document.head.appendChild(sc);
+    });
+}
+
+function camInitGL() {
+    if (CAM.gl) return;
+    const canvas = $('#cp-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+    renderer.autoClear = false;
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 10);
+    cam.position.z = 1;
+    const scene = new THREE.Scene();
+    const tex = new THREE.CfxTexture();
+    tex.needsUpdate = true;
+    const mat = new THREE.ShaderMaterial({
+        uniforms: { tDiffuse: { value: tex }, uScale: { value: new THREE.Vector2(1, 1) }, uCenter: { value: new THREE.Vector2(0.5, 0.5) } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec2 vUv; uniform sampler2D tDiffuse; uniform vec2 uScale; uniform vec2 uCenter; void main() { gl_FragColor = texture2D(tDiffuse, uCenter + (vUv - vec2(0.5)) * uScale); }',
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), mat);
+    scene.add(quad);
+    CAM.gl = { renderer, cam, scene, mat, canvas };
+    camSize();
+}
+
+// 휴대폰 화면 비율에 맞춰 게임 화면 가운데를 잘라서 보여 줘요 (+ 확대)
+function camSize() {
+    if (!CAM.gl) return;
+    const c = CAM.gl.canvas, box = c.parentElement;
+    const w = Math.max(2, Math.round(box.clientWidth * 1.5)), h = Math.max(2, Math.round(box.clientHeight * 1.5));
+    if (c.width !== w || c.height !== h) CAM.gl.renderer.setSize(w, h, false);
+    const sA = window.innerWidth / window.innerHeight, tA = w / h;
+    CAM.gl.mat.uniforms.uScale.value.set(Math.min(1, tA / sA) / CAM.zoom, Math.min(1, sA / tA) / CAM.zoom);
+}
+
+// 구도: 셀카면 얼굴을 따라가고(camAim) + 오른쪽 마우스로 옮긴 만큼(camPan). 화면 밖으로는 안 나가게
+function camCenter() {
+    const sc = CAM.gl.mat.uniforms.uScale.value, c = CAM.gl.mat.uniforms.uCenter.value;
+    const tx = CAM.aim.x + CAM.pan.x * 0.5, ty = (1 - CAM.aim.y) - CAM.pan.y * 0.5;
+    CAM.view.x += (tx - CAM.view.x) * 0.18;
+    CAM.view.y += (ty - CAM.view.y) * 0.18;
+    const hx = sc.x / 2, hy = sc.y / 2;
+    c.set(Math.min(1 - hx, Math.max(hx, CAM.view.x)), Math.min(1 - hy, Math.max(hy, CAM.view.y)));
+}
+function camDraw() { const g = CAM.gl; camCenter(); g.renderer.clear(); g.renderer.render(g.scene, g.cam); }
+function camLoop() { if (!CAM.on || !CAM.ready) return; camDraw(); CAM.raf = requestAnimationFrame(camLoop); }
+
+async function camOpen(cfg, max) {
+    CAM.aim = { x: 0.5, y: 0.5 }; CAM.view = { x: 0.5, y: 0.5 }; CAM.pan = { x: 0, y: 0 };
+    CAM.on = true; CAM.cfg = cfg; CAM.max = max; CAM.mode = 'photo'; CAM.zoom = 1; CAM.land = false; CAM.cursor = false;
+    $('#camphone').classList.remove('hidden', 'cursor');
+    $('.cp-fallback').textContent = '카메라를 켜는 중…';
+    $('.cp-fallback').classList.remove('hidden');
+    camLayout();
+    camThumb();
+    try {
+        await loadThree();
+        camInitGL();
+        CAM.ready = true;
+        $('.cp-fallback').classList.add('hidden');
+        if (CAM.on) camLoop();
+    } catch (e) {
+        CAM.ready = false;
+        $('.cp-fallback').textContent = '미리보기를 쓸 수 없어요.\n사진은 전체 화면으로 찍혀요.';
+    }
+}
+
+function camClose() {
+    CAM.on = false;
+    cancelAnimationFrame(CAM.raf);
+    if (CAM.recOn) recStop();
+}
+
+function camFlash() {
+    const f = $('.cp-flash');
+    f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+}
+
+function camKey(k) {
+    if (!CAM.on) return;
+    if (k === 'shoot') return camShoot();
+    if (CAM.recOn || CAM.busy) return;          // 녹화 · 업로드 중에는 화면을 안 바꿔요
+    if (k === 'mode') {
+        if (CAM.mode === 'photo' && !CAM.cfg.video) return post('vidNotify', { text: '동영상 저장소가 설정되지 않았어요.', type: 'error' });
+        CAM.mode = CAM.mode === 'photo' ? 'video' : 'photo';
+    } else if (k === 'land') CAM.land = !CAM.land;
+    else if (k === 'zoomIn') CAM.zoom = Math.min(3, Math.round((CAM.zoom + 0.1) * 10) / 10);
+    else if (k === 'zoomOut') CAM.zoom = Math.max(1, Math.round((CAM.zoom - 0.1) * 10) / 10);
+    camLayout();
+}
+
+async function uploadBlob(cfg, blob, name) {
+    if (!cfg || !cfg.url) return null;
+    try {
+        const fd = new FormData();
+        fd.append(cfg.field, blob, name);
+        const res = await fetch(cfg.url, { method: 'POST', headers: cfg.headers || {}, body: fd });
+        const j = await res.json();
+        return j.url || (j.attachments && j.attachments[0] && j.attachments[0].url) || (j.data && j.data.url) || null;
+    } catch (e) { return null; }
+}
+
+async function camShoot() {
+    if (CAM.mode === 'video') return CAM.recOn ? recStop() : recStart();
+    if (CAM.busy) return;
+    if (!CAM.ready || !CAM.cfg.image) return post('camFallbackShot');   // 미리보기가 안 되면 예전 방식(전체 화면)으로
+    post('camSound', { k: 'shot' });
+    camDraw();
+    camFlash();
+    const blob = await new Promise(r => CAM.gl.canvas.toBlob(r, 'image/jpeg', 0.9));
+    CAM.busy = true; camKeys();
+    const url = blob ? await uploadBlob(CAM.cfg.image, blob, 'photo.jpg') : null;
+    CAM.busy = false; camKeys();
+    if (!url) return post('vidNotify', { text: '사진을 올리지 못했어요. 저장소 설정을 확인해 주세요.', type: 'error' });
+    const r = await rpc('gallery.add', { url }, true);
+    post('vidNotify', r.ok ? { text: '갤러리에 사진을 저장했어요.', type: 'success' } : { text: r.error || '사진을 저장하지 못했어요.', type: 'error' });
+    if (r.ok) camThumb(url);
+}
+
+function recStart() {
+    if (CAM.recOn || CAM.busy) return;
+    if (!CAM.ready) return post('vidNotify', { text: '동영상 촬영을 준비하지 못했어요. 인터넷 연결을 확인해 주세요.', type: 'error' });
+    if (!CAM.cfg.video) return post('vidNotify', { text: '동영상 저장소가 설정되지 않았어요.', type: 'error' });
+    const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+    if (!mime) return post('vidNotify', { text: '이 PC 에서는 동영상 녹화를 할 수 없어요.', type: 'error' });
+    const chunks = [];
+    const rec = new MediaRecorder(CAM.gl.canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 2000000 });
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+        CAM.busy = true; camLayout();
+        const url = await uploadBlob(CAM.cfg.video, new Blob(chunks, { type: 'video/webm' }), 'video.webm');
+        CAM.busy = false; camLayout();
+        if (!url) return post('vidNotify', { text: '동영상을 올리지 못했어요. 저장소 설정을 확인해 주세요.', type: 'error' });
+        const full = isVid(url) ? url : url + '#bndvideo';
+        const r = await rpc('gallery.add', { url: full }, true);
+        post('vidNotify', r.ok ? { text: '갤러리에 동영상을 저장했어요.', type: 'success' } : { text: r.error || '동영상을 저장하지 못했어요.', type: 'error' });
+        if (r.ok && CAM.on) camThumb(full);
+    };
+    CAM.recOn = true; CAM.sec = 0; CAM.rec = rec;
+    post('camSound', { k: 'rec' });
+    rec.start(1000);
+    CAM.tick = setInterval(() => { CAM.sec++; camLayout(); if (CAM.sec >= CAM.max) recStop(); }, 1000);
+    camLayout();
+}
+
+function recStop() {
+    if (!CAM.recOn) return;
+    CAM.recOn = false;
+    clearInterval(CAM.tick);
+    try { CAM.rec.stop(); } catch (e) {}
+    camLayout();
+}
+
+// 커서(ALT)로 누르는 버튼들
+$('#cp-shutter').onclick = e => { e.stopPropagation(); camShoot(); };
+$('#cp-flip').onclick = e => { e.stopPropagation(); post('camAction', { act: 'flip' }); };
+$('#cp-thumb').onclick = e => { e.stopPropagation(); post('camAction', { act: 'gallery' }); };
+$$('#camphone .cp-modes span').forEach(e => e.onclick = () => { if (e.dataset.m !== CAM.mode) camKey('mode'); });
+window.addEventListener('resize', camSize);
+
+$('#homebar').onclick = goHome;
+renderHome();

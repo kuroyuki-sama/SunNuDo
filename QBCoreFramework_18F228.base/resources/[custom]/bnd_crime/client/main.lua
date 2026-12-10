@@ -1,0 +1,334 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local Shop, ShopPed, ShopBlip = nil, nil, nil
+local Busy = false        -- 진행 막대 / 미니게임 중
+local Hacking = false
+local Current = nil       -- 지금 할 수 있는 행동
+local PromptText = nil
+local BrokenLocal = {}    -- 내가 뺀 바퀴 (같은 바퀴에 또 안내가 안 뜨게)
+
+RegisterNetEvent('QBCore:Client:UpdateObject', function()
+    QBCore = exports['qb-core']:GetCoreObject()
+end)
+
+local function hashes(list)
+    local out = {}
+    for i, name in ipairs(list) do out[i] = joaat(name) end
+    return out
+end
+local MAILBOXES = hashes(Config.Mailbox.Models)
+local ATMS = hashes(Config.Atm.Models)
+local WHEELS = {
+    { bone = 'wheel_lf', index = 0 }, { bone = 'wheel_rf', index = 1 },
+    { bone = 'wheel_lr', index = 4 }, { bone = 'wheel_rr', index = 5 },
+}
+local MECHANIC = { animDict = 'anim@amb@clubhouse@tutorial@bkr_tut_ig3@', anim = 'machinic_loop_mechandplayer', flags = 1 }
+
+-- 가방에 도구가 있는지 (먼저 확인하고, 없으면 시작도 안 해요. 서버가 한 번 더 확인해요)
+local function hasTool(tools)
+    if not tools or #tools == 0 then return true end
+    local pd = QBCore.Functions.GetPlayerData() or {}
+    for _, it in pairs(pd.items or {}) do
+        for _, name in ipairs(tools) do
+            if it and it.name == name and (it.amount or 1) > 0 then return true end
+        end
+    end
+    return false
+end
+
+local function toolLabel(tools)
+    local it = QBCore.Shared.Items[tools[1]]
+    return it and it.label or tools[1]
+end
+
+local PROMPTS = {
+    mailbox = '[E] 우편함 털기',
+    atm = '[E] ATM 털기',
+    tire = '[E] 타이어 빼기',
+    chop = '[E] 차 분해해서 팔기',
+    sell = '[E] 장물아비 (타이어 팔기 · 도구 사기)',
+}
+
+--------------------------------------------------------------------------------
+-- 도우미
+--------------------------------------------------------------------------------
+local function setPrompt(text)
+    if PromptText == text then return end
+    PromptText = text
+    if text then exports['qb-core']:DrawText(text, 'left') else exports['qb-core']:HideText() end
+end
+
+local function coordsOf(entity)
+    local c = GetEntityCoords(entity)
+    return { x = c.x, y = c.y, z = c.z }
+end
+
+local function closestObject(models, pos, radius)
+    local best, bestDist = nil, nil
+    for _, hash in ipairs(models) do
+        local obj = GetClosestObjectOfType(pos.x, pos.y, pos.z, radius, hash, false, false, false)
+        if obj ~= 0 then
+            local d = #(GetEntityCoords(obj) - pos)
+            if not bestDist or d < bestDist then best, bestDist = obj, d end
+        end
+    end
+    return best
+end
+
+local function nearestVehicle(pos, maxDist)
+    local best, bestDist = nil, nil
+    for _, veh in ipairs(GetGamePool('CVehicle')) do
+        local d = #(GetEntityCoords(veh) - pos)
+        if d < maxDist and (not bestDist or d < bestDist) then best, bestDist = veh, d end
+    end
+    return best
+end
+
+local function emptyVehicle(veh)
+    return IsVehicleSeatFree(veh, -1) and GetVehicleNumberOfPassengers(veh) == 0
+end
+
+local function wheelTarget(pos)
+    local veh = nearestVehicle(pos, 5.0)
+    if not veh or not emptyVehicle(veh) or not NetworkGetEntityIsNetworked(veh) then return nil end
+    local class = GetVehicleClass(veh)
+    if class == 8 or class >= 13 then return nil end -- 오토바이, 자전거, 배, 비행기, 긴급차 등은 제외
+    local netId = VehToNet(veh)
+    for _, w in ipairs(WHEELS) do
+        local bone = GetEntityBoneIndexByName(veh, w.bone)
+        if bone ~= -1 and not BrokenLocal[netId .. ':' .. w.index] then
+            if #(GetWorldPositionOfEntityBone(veh, bone) - pos) < 1.3 then
+                return { kind = 'tire', veh = veh, netId = netId, wheel = w.index }
+            end
+        end
+    end
+    return nil
+end
+
+local function chopTarget(pos)
+    if not Shop or #(pos - vector3(Shop.x, Shop.y, Shop.z)) > Config.Shop.radius then return nil end
+    local veh = nearestVehicle(pos, 4.0)
+    if not veh or not emptyVehicle(veh) then return nil end
+    local class = GetVehicleClass(veh)
+    if class > 12 then return nil end
+    return { kind = 'chop', veh = veh, class = class }
+end
+
+local function takeControl(entity)
+    local timeout = GetGameTimer() + 1500
+    NetworkRequestControlOfEntity(entity)
+    while not NetworkHasControlOfEntity(entity) and GetGameTimer() < timeout do
+        Wait(50)
+        NetworkRequestControlOfEntity(entity)
+    end
+    return NetworkHasControlOfEntity(entity)
+end
+
+local function progress(name, label, seconds, animation, onDone, onCancel)
+    Busy = true
+    QBCore.Functions.Progressbar(name, label, seconds * 1000, false, true, {
+        disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true,
+    }, animation, {}, {}, function()
+        ClearPedTasks(PlayerPedId())
+        Busy = false
+        onDone()
+    end, function()
+        ClearPedTasks(PlayerPedId())
+        Busy = false
+        if onCancel then onCancel() end
+    end)
+end
+
+--------------------------------------------------------------------------------
+-- 행동
+--------------------------------------------------------------------------------
+local function doAction(a)
+    if a.kind == 'sell' then
+        local menu = { { header = '🕶️ 장물아비', isMenuHeader = true },
+            { header = '타이어 팔기', txt = '들고 있는 타이어를 전부 팔아요', params = { isServer = true, event = 'bnd_crime:server:sellTires' } } }
+        for i, t in ipairs(Config.ToolShop or {}) do
+            menu[#menu + 1] = { header = t.label, txt = ('현금 %s원'):format(tostring(t.price):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')), params = { isServer = true, event = 'bnd_crime:server:buyTool', args = i } }
+        end
+        exports['qb-menu']:openMenu(menu)
+    elseif a.kind == 'mailbox' then
+        if not hasTool(Config.Mailbox.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Mailbox.Tools) .. ' 가 있어야 우편함을 딸 수 있어요. (장물아비에게서 살 수 있어요)', 'error') end
+        local where = coordsOf(a.obj)
+        progress('bnd_crime_mail', '우편함 뒤지는 중...', Config.Mailbox.Seconds, { task = 'PROP_HUMAN_BUM_BIN' }, function()
+            TriggerServerEvent('bnd_crime:server:mailbox', where)
+        end)
+    elseif a.kind == 'atm' then
+        TriggerServerEvent('bnd_crime:server:atmStart', coordsOf(a.obj))
+    elseif a.kind == 'tire' then
+        if not hasTool(Config.Tire.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Tire.Tools) .. ' 가 있어야 타이어를 뺄 수 있어요. (장물아비에게서 살 수 있어요)', 'error') end
+        progress('bnd_crime_tire', '타이어 빼는 중...', Config.Tire.Seconds, MECHANIC, function()
+            if not DoesEntityExist(a.veh) or not emptyVehicle(a.veh) then
+                return QBCore.Functions.Notify('차가 움직였어요.', 'error')
+            end
+            if not takeControl(a.veh) then
+                return QBCore.Functions.Notify('타이어가 꽉 끼어서 안 빠져요. 다시 해 보세요.', 'error')
+            end
+            BreakOffVehicleWheel(a.veh, a.wheel, false, true, true, false)
+            BrokenLocal[a.netId .. ':' .. a.wheel] = true
+            TriggerServerEvent('bnd_crime:server:tire', a.netId, a.wheel)
+        end)
+    elseif a.kind == 'chop' then
+        progress('bnd_crime_chop', '차 분해하는 중...', Config.CarTheft.Seconds, MECHANIC, function()
+            if not DoesEntityExist(a.veh) then return end
+            TriggerServerEvent('bnd_crime:server:chop', VehToNet(a.veh), a.class)
+        end)
+    end
+end
+
+--------------------------------------------------------------------------------
+-- 주변 살피기 (0.4초마다) + 키 입력 (매 프레임)
+--------------------------------------------------------------------------------
+CreateThread(function()
+    while true do
+        local found = nil
+        local ped = PlayerPedId()
+        if not Busy and not IsPedInAnyVehicle(ped, false) and not IsEntityDead(ped) then
+            local pos = GetEntityCoords(ped)
+            if Shop and #(pos - vector3(Shop.x, Shop.y, Shop.z)) < 2.0 then found = { kind = 'sell' } end
+            if not found and Config.CarTheft.Enabled then found = chopTarget(pos) end
+            if not found and Config.Atm.Enabled then
+                local obj = closestObject(ATMS, pos, 1.2)
+                if obj then found = { kind = 'atm', obj = obj } end
+            end
+            if not found and Config.Mailbox.Enabled then
+                local obj = closestObject(MAILBOXES, pos, 1.3)
+                if obj then found = { kind = 'mailbox', obj = obj } end
+            end
+            if not found and Config.Tire.Enabled then found = wheelTarget(pos) end
+        end
+        Current = found
+        Wait(400)
+    end
+end)
+
+CreateThread(function()
+    while true do
+        if Current and not Busy then
+            setPrompt(PROMPTS[Current.kind])
+            if IsControlJustReleased(0, 38) then
+                local a = Current
+                Current = nil
+                setPrompt(nil)
+                doAction(a)
+                Wait(500)
+            end
+            Wait(0)
+        else
+            setPrompt(nil)
+            Wait(200)
+        end
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- ATM 해킹 미니게임 (html/hack.html)
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_crime:client:atmHack', function(seq, showSeconds, inputSeconds)
+    if Hacking then return end
+    Hacking = true
+    Busy = true
+    TaskStartScenarioInPlace(PlayerPedId(), 'PROP_HUMAN_ATM', 0, true)
+    SetNuiFocus(true, false)
+    SendNUIMessage({ action = 'hack', seq = seq, show = showSeconds, seconds = inputSeconds })
+end)
+
+RegisterNUICallback('hackResult', function(data, cb)
+    if Hacking then
+        Hacking = false
+        Busy = false
+        SetNuiFocus(false, false)
+        ClearPedTasks(PlayerPedId())
+        local inputs = type(data) == 'table' and type(data.inputs) == 'table' and data.inputs or {}
+        TriggerServerEvent('bnd_crime:server:atmHackResult', inputs)
+    end
+    cb({ ok = true })
+end)
+
+RegisterNetEvent('bnd_crime:client:atmLoot', function(seconds)
+    progress('bnd_crime_atm', 'ATM 에서 현금 빼는 중...', seconds, { task = 'PROP_HUMAN_ATM' }, function()
+        TriggerServerEvent('bnd_crime:server:atmLoot')
+    end, function()
+        TriggerServerEvent('bnd_crime:server:atmCancel')
+    end)
+end)
+
+--------------------------------------------------------------------------------
+-- 경찰 신고 알림 (근무 중인 경찰에게만 와요)
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_crime:client:alert', function(title, msg, coords)
+    PlaySoundFrontend(-1, 'Event_Start_Text', 'GTAO_FM_Events_Soundset', true)
+    QBCore.Functions.Notify(('[신고] %s · %s'):format(title, msg), 'error', 10000)
+    local blip = AddBlipForCoord(coords.x, coords.y, coords.z)
+    SetBlipSprite(blip, 161)
+    SetBlipColour(blip, 1)
+    SetBlipScale(blip, 1.1)
+    SetBlipAsShortRange(blip, false)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentSubstringPlayerName('신고: ' .. title)
+    EndTextCommandSetBlipName(blip)
+    SetTimeout(Config.AlertSeconds * 1000, function() RemoveBlip(blip) end)
+end)
+
+--------------------------------------------------------------------------------
+-- 장물아비 NPC
+--------------------------------------------------------------------------------
+local function deleteShopPed()
+    if ShopPed and DoesEntityExist(ShopPed) then DeleteEntity(ShopPed) end
+    ShopPed = nil
+end
+
+local function applyShop(s)
+    deleteShopPed()
+    if ShopBlip then RemoveBlip(ShopBlip) ShopBlip = nil end
+    Shop = s
+    if Shop and Config.Shop.blip then
+        ShopBlip = AddBlipForCoord(Shop.x, Shop.y, Shop.z)
+        SetBlipSprite(ShopBlip, 380)
+        SetBlipColour(ShopBlip, 1)
+        SetBlipScale(ShopBlip, 0.8)
+        SetBlipAsShortRange(ShopBlip, true)
+        BeginTextCommandSetBlipName('STRING')
+        AddTextComponentSubstringPlayerName('폐차장')
+        EndTextCommandSetBlipName(ShopBlip)
+    end
+end
+
+RegisterNetEvent('bnd_crime:client:shop', applyShop)
+
+CreateThread(function()
+    Wait(1500)
+    QBCore.Functions.TriggerCallback('bnd_crime:server:getShop', applyShop)
+    while true do
+        if Shop then
+            local d = #(GetEntityCoords(PlayerPedId()) - vector3(Shop.x, Shop.y, Shop.z))
+            if d < 60.0 and not ShopPed then
+                local model = joaat(Config.Shop.model)
+                RequestModel(model)
+                local timeout = GetGameTimer() + 5000
+                while not HasModelLoaded(model) and GetGameTimer() < timeout do Wait(10) end
+                if HasModelLoaded(model) then
+                    ShopPed = CreatePed(4, model, Shop.x, Shop.y, Shop.z - 1.0, Shop.h or 0.0, false, true)
+                    SetModelAsNoLongerNeeded(model)
+                    FreezeEntityPosition(ShopPed, true)
+                    SetEntityInvincible(ShopPed, true)
+                    SetBlockingOfNonTemporaryEvents(ShopPed, true)
+                    TaskStartScenarioInPlace(ShopPed, 'WORLD_HUMAN_SMOKING', 0, true)
+                end
+            elseif d > 80.0 and ShopPed then
+                deleteShopPed()
+            end
+        end
+        Wait(1000)
+    end
+end)
+
+AddEventHandler('onResourceStop', function(resourceName)
+    if resourceName ~= GetCurrentResourceName() then return end
+    deleteShopPed()
+    setPrompt(nil)
+    if Hacking then SetNuiFocus(false, false) end
+end)

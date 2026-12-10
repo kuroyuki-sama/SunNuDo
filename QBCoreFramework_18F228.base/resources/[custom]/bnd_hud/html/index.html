@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; user-select: none; }
+  #st { position: absolute; display: none; align-items: center; gap: 0; }
+  #hpwrap { display: flex; align-items: center; gap: 6px; }
+  .heart { width: 16px; height: 16px; flex: none; }
+  .bar { position: relative; height: 9px; border-radius: 5px; background: rgba(0,0,0,.45); overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; transition: width .3s; }
+  #hp .fill { background: linear-gradient(180deg, #8dff6a, #4fd84a); }
+  #hp.low .fill { background: linear-gradient(180deg, #ff7a6a, #e8483a); }
+  #ar { height: 4px; margin-top: 3px; display: none; }
+  #ar .fill { background: #5cb6ff; }
+  #icons { position: absolute; display: flex; gap: 12px; align-items: flex-end; }
+  .ic { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 34px; }
+  .ic svg { width: 22px; height: 22px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.7)); }
+  .mini { width: 34px; height: 4px; border-radius: 2px; background: rgba(0,0,0,.5); overflow: hidden; }
+  .mini i { display: block; height: 100%; transition: width .3s; }
+  .ic.warn svg { animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  #mic { width: 15px; height: 15px; opacity: .35; transition: opacity .15s; }
+  #mic.on { opacity: 1; }
+  #clock { position: absolute; right: 1.1vw; top: 1.3vh; font-size: 12.5px; color: rgba(255,255,255,.82); text-shadow: 0 1px 2px rgba(0,0,0,.8); letter-spacing: .3px; display: none; font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; }
+</style></head>
+<body>
+<div id="st">
+  <div style="display:flex;flex-direction:column;flex:1;width:100%">
+    <div id="hpwrap">
+      <svg class="heart" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.1 0 3.5 1.1 4.2 2.4h2c.7-1.3 2.1-2.4 4.2-2.4 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z" fill="#8dff6a"/><path d="M5 12h3l1.5-3 2.5 6 1.6-3H19" stroke="#2c6b2a" stroke-width="1.6" fill="none"/></svg>
+      <div class="bar" id="hp" style="flex:1"><div class="fill"></div></div>
+    </div>
+    <div class="bar" id="ar" style="margin-left:22px"><div class="fill"></div></div>
+  </div>
+</div>
+<div id="icons">
+  <div class="ic" id="hu"><svg viewBox="0 0 24 24"><path d="M3 15l9-9 9 6v5H3z" fill="#f2d35c"/><path d="M3 15h18v3H3z" fill="#d8ac2c"/><circle cx="9" cy="11.5" r="1.3" fill="#c79a22"/><circle cx="14" cy="12.5" r="1.1" fill="#c79a22"/></svg><div class="mini"><i style="background:#f2d35c"></i></div></div>
+  <div class="ic" id="th"><svg viewBox="0 0 24 24"><path d="M6 3h12l-2 16a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z" fill="#9ff0e0" opacity=".9"/><path d="M7.3 9h9.4l-1.2 10H8.5z" fill="#3ccfb4"/></svg><div class="mini"><i style="background:#3ccfb4"></i></div></div>
+  <div class="ic" id="sr"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ff7a5c"/><path d="M8 10l2 1M16 10l-2 1M8.5 16c2-2 5-2 7 0" stroke="#5a1f12" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><div class="mini"><i style="background:#ff7a5c"></i></div></div>
+  <svg id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" stroke="#fff" stroke-width="2" fill="none"/></svg>
+</div>
+<div id="clock"></div>
+<script>
+const $ = id => document.getElementById(id);
+let L = { left: 0.0146, width: 0.162, top: 0.942 }, pid = 0, clockOn = true, vis = true, stShow = true;
+function place() {
+  const st = $('st'), ic = $('icons');
+  st.style.left = (L.left * 100) + 'vw'; st.style.top = (L.top * 100) + 'vh'; st.style.width = (L.width * 100) + 'vw';
+  ic.style.left = ((L.left + L.width) * 100 + 0.8) + 'vw'; ic.style.top = (L.top * 100 - 1.6) + 'vh';
+}
+place();
+function pad(n) { return String(n).padStart(2, '0'); }
+setInterval(() => {
+  if (!clockOn || !vis || !stShow) { $('clock').style.display = 'none'; return; }
+  const d = new Date(); let h = d.getHours(); const ap = h < 12 ? '오전' : '오후'; h = h % 12 || 12;
+  $('clock').textContent = `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${ap} ${pad(h)}:${pad(d.getMinutes())}:${pad(d.getSeconds())}  |  PID: ${pid}`;
+  $('clock').style.display = 'block';
+}, 500);
+function mini(id, v, warnBelow, invert) {
+  v = Math.max(0, Math.min(100, v));
+  $(id).querySelector('.mini i').style.width = v + '%';
+  $(id).classList.toggle('warn', invert ? v > 80 : v < warnBelow);
+}
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (d.action === 'layout') { L = d; clockOn = d.clock !== false; pid = d.pid || 0; place(); return; }
+  if (d.action === 'visible') { vis = d.on; if (!vis) { $('st').style.display = 'none'; $('icons').style.display = 'none'; } return; }
+  if (d.action !== 'status') return;
+  stShow = !!d.show;
+  const show = d.show && vis;
+  $('st').style.display = show ? 'flex' : 'none';
+  $('icons').style.display = show ? 'flex' : 'none';
+  if (!show) return;
+  pid = d.pid || pid;
+  $('hp').querySelector('.fill').style.width = Math.max(0, Math.min(100, d.health)) + '%';
+  $('hp').classList.toggle('low', d.health < 25);
+  $('ar').style.display = d.armor > 0 ? 'block' : 'none';
+  $('ar').querySelector('.fill').style.width = Math.min(100, d.armor) + '%';
+  mini('hu', d.hunger, 20); mini('th', d.thirst, 20); mini('sr', d.stress, 0, true);
+  $('mic').classList.toggle('on', !!d.talking);
+});
+</script>
+</body></html>

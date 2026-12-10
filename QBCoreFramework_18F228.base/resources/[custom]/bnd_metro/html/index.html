@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  body { margin: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; background: transparent; color: #fff; overflow: hidden; }
+  /* 봉누도식 운행표: 미니맵 바로 위, 위 오른쪽 모서리가 잘린 어두운 상자 (트럭 운송 진행표와 같은 자리 · 모양) */
+  #p { position: absolute; left: 1.46vw; bottom: calc(100vh - 75.2vh); width: 17.5vw; min-width: 270px; background: rgba(38,40,40,.9);
+       padding: 0 0 10px; display: none; box-shadow: 0 6px 22px rgba(0,0,0,.35);
+       clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); }
+  .hd { display: flex; justify-content: space-between; align-items: baseline; padding: 11px 14px 9px; background: rgba(20,22,22,.92); }
+  .t { font-size: 15px; font-weight: 800; } .pg { font-size: 11px; color: #9aa; font-variant-numeric: tabular-nums; }
+  .sec { padding: 8px 14px 0; }
+  .lbl { font-size: 10.5px; color: #8d989c; font-weight: 700; letter-spacing: .4px; margin-bottom: 4px; }
+  /* 미터기 */
+  .meter { background: #111416; border: 1px solid #2c3236; padding: 8px 10px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .meter .big { font-size: 26px; font-weight: 900; color: #7dffb0; font-variant-numeric: tabular-nums; letter-spacing: .5px; text-shadow: 0 0 10px rgba(125,255,176,.25); }
+  .meter .big.neg { color: #ff7b7b; text-shadow: 0 0 10px rgba(255,123,123,.25); }
+  .meter .won { font-size: 12px; color: #9aa; margin-left: 3px; }
+  .meter .side { text-align: right; font-size: 11.5px; color: #b9c2c6; line-height: 1.55; font-variant-numeric: tabular-nums; }
+  .meter .side b { color: #fff; } .meter .side .f { color: #ff8b8b; }
+  /* 다음 역 · 속도 */
+  .live { display: flex; gap: 8px; }
+  .box { flex: 1; background: rgba(0,0,0,.25); padding: 6px 9px; }
+  .box .v { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .box .s { font-size: 11px; color: #9aa; margin-top: 1px; }
+  .spd .v .u { font-size: 11px; color: #9aa; font-weight: 600; }
+  #spd { font-size: 19px; font-weight: 900; }
+  .lim { display: inline-block; width: 22px; height: 22px; border-radius: 50%; border: 3px solid #e33; background: #fff; color: #111; font-size: 10px; font-weight: 900;
+         text-align: center; line-height: 16px; vertical-align: middle; margin-left: 4px; }
+  .box.over { background: rgba(200,40,40,.35); animation: blink .5s infinite alternate; }
+  @keyframes blink { to { background: rgba(200,40,40,.12); } }
+  .pens { display: flex; gap: 3px; margin-top: 6px; align-items: center; font-size: 10.5px; color: #9aa; }
+  .pens i { width: 14px; height: 6px; background: #3a4044; display: inline-block; } .pens i.on { background: #ff5b5b; }
+  /* 노선도 */
+  .line { position: relative; height: 76px; margin-top: 2px; }
+  .trk { position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 2px; }
+  .trk.up { top: 21px; background: #4c8df0; } .trk.dn { top: 50px; background: #f0a24c; }
+  .st { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #fff; border: 2px solid #222; transform: translate(-50%, -50%); }
+  .st.next { background: #ffd34d; box-shadow: 0 0 0 3px rgba(255,211,77,.3); }
+  .tr { position: absolute; transform: translate(-50%, -50%); font-size: 13px; transition: left 1.8s linear; filter: drop-shadow(0 1px 2px #000); }
+  .tr.me { font-size: 16px; z-index: 2; }
+  .stn { position: absolute; top: 62px; font-size: 9px; color: #9aa; transform: translateX(-50%); white-space: nowrap; }
+  .dirl { position: absolute; right: 6px; font-size: 9.5px; color: #8d989c; } .dirl.up { top: 0; } .dirl.dn { top: 29px; }
+  .trains { font-size: 11px; color: #c9d0d3; line-height: 1.55; margin-top: 4px; }
+  .trains b { color: #fff; } .trains .me { color: #ffd34d; }
+  /* 기록 */
+  .log { font-size: 11.5px; line-height: 1.65; }
+  .log div { display: flex; justify-content: space-between; color: #cfd6d9; }
+  .log .p { color: #7dffb0; } .log .m { color: #ff8b8b; } .log .z { color: #8d989c; }
+  .ft { padding: 8px 14px 0; font-size: 11px; color: #9aa; display: flex; gap: 10px; flex-wrap: wrap; }
+  .ft b { color: #111; background: #e9e9e9; font-size: 10px; padding: 0 5px; border-radius: 2px; margin-right: 3px; }
+</style></head>
+<body>
+<div id="p">
+  <div class="hd"><span class="t">🚇 지하철 운행표</span><span class="pg" id="clock">00:00</span></div>
+  <div class="sec">
+    <div class="meter">
+      <div><div class="lbl" style="margin:0 0 2px">오늘 순수입</div><span class="big" id="net">0</span><span class="won">원</span></div>
+      <div class="side">정차 <b id="stops">0</b>곳 · 승객 <b id="riders">0</b>명<br>번 돈 <b id="earned">0</b>원<br><span class="f">벌금 <b id="fines" style="color:#ff8b8b">0</b>원</span></div>
+    </div>
+    <div class="pens" id="pens"></div>
+  </div>
+  <div class="sec live">
+    <div class="box"><div class="v" id="next">-</div><div class="s" id="dist">다음 역</div></div>
+    <div class="box spd" id="spdbox"><div class="v"><span id="spd">0</span> <span class="u">km/h</span><span class="lim" id="lim">70</span></div><div class="s" id="zone">일반 구간</div></div>
+  </div>
+  <div class="sec">
+    <div class="lbl">노선 · 운행 중인 열차</div>
+    <div class="line" id="line"></div>
+    <div class="trains" id="trains"></div>
+  </div>
+  <div class="sec"><div class="lbl">운행 기록</div><div class="log" id="log"></div></div>
+  <div class="ft"><span><b>W</b>가속</span><span><b>S</b>감속</span><span><b>Q</b>문</span><span><b>G</b>운행 끝(역에서)</span></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const won = n => Math.round(n || 0).toLocaleString('ko-KR');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mmss = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+let M = { stops: 0, earned: 0, fines: 0, fineCount: 0, maxFines: 5, riders: 0, log: [] }, nextName = '';
+
+function drawMeter() {
+  const net = (M.earned || 0) - (M.fines || 0);
+  $('net').textContent = won(net); $('net').classList.toggle('neg', net < 0);
+  $('stops').textContent = M.stops || 0; $('riders').textContent = M.riders || 0;
+  $('earned').textContent = won(M.earned); $('fines').textContent = won(M.fines);
+  let p = ''; for (let i = 0; i < (M.maxFines || 5); i++) p += `<i class="${i < (M.fineCount || 0) ? 'on' : ''}"></i>`;
+  $('pens').innerHTML = `벌점 ${p} <span style="margin-left:4px">${M.fineCount || 0}/${M.maxFines || 5} · 다 차면 운행 정지</span>`;
+  $('log').innerHTML = (M.log || []).map(l => `<div><span>${esc(l.t)}</span><span class="${l.a > 0 ? 'p' : l.a < 0 ? 'm' : 'z'}">${l.a > 0 ? '+' + won(l.a) : l.a < 0 ? '-' + won(-l.a) : '-'}</span></div>`).join('') || '<div class="z">아직 기록이 없어요</div>';
+}
+
+function drawDots(stations, trains) {
+  const n = stations.length; if (!n) return;
+  const x = i => `calc(6px + (100% - 12px) * ${n > 1 ? i / (n - 1) : 0})`;
+  let h = `<span class="dirl up">▶ ${esc(stations[n - 1].name)} 방면</span><span class="dirl dn">◀ ${esc(stations[0].name)} 방면</span><div class="trk up"></div><div class="trk dn"></div>`;
+  stations.forEach((s, i) => {
+    const nx = s.name === nextName ? 'next' : '';
+    h += `<div class="st ${nx}" style="left:${x(i)};top:22.5px"></div><div class="st ${nx}" style="left:${x(i)};top:51.5px"></div>`;
+    if (i % 3 === 0 || i === n - 1) h += `<div class="stn" style="left:${x(i)}">${esc(s.name)}</div>`;
+  });
+  (trains || []).forEach(t => {
+    h += `<div class="tr ${t.me ? 'me' : ''}" style="left:${x(Math.max(0, Math.min(n - 1, t.idx)))};top:${t.dir === 'up' ? 22 : 51}px">${t.me ? '🟡' : t.driver ? '🚈' : '🚇'}</div>`;
+  });
+  $('line').innerHTML = h;
+  $('trains').innerHTML = (trains || []).map(t => `<div class="${t.me ? 'me' : ''}"><b>${t.me ? '내 열차' : t.driver ? '기관사 열차' : '자동 열차'}</b> · ${esc(t.from)} ${t.stopped ? '정차 중' : '→ ' + esc(t.to)}</div>`).join('');
+}
+
+window.addEventListener('message', e => {
+  const m = e.data;
+  if (m.action === 'show') { $('p').style.display = 'block'; M = { stops: 0, earned: 0, fines: 0, fineCount: 0, maxFines: 5, riders: 0, log: [] }; drawMeter(); }
+  else if (m.action === 'hide') $('p').style.display = 'none';
+  else if (m.action === 'show2') $('p').style.display = 'block';
+  else if (m.action === 'meter') { M = m.meter || M; drawMeter(); }
+  else if (m.action === 'dots') drawDots(m.stations || [], m.trains || []);
+  else if (m.action === 'live') {
+    nextName = m.next;
+    $('next').textContent = m.doors ? `${m.next} · 문 열림` : m.next;
+    $('dist').textContent = `다음 역까지 ${m.dist >= 1000 ? (m.dist / 1000).toFixed(2) + 'km' : m.dist + 'm'}`;
+    $('spd').textContent = m.speed; $('lim').textContent = m.limit;
+    $('zone').textContent = m.station ? '역 근처 · 천천히' : '일반 구간';
+    $('spdbox').classList.toggle('over', !!m.over);
+    $('clock').textContent = mmss(m.elapsed || 0);
+  }
+});
+</script>
+</body></html>

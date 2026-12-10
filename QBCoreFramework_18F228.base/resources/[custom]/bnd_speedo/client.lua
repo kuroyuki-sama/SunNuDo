@@ -1,0 +1,77 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local shown = false
+
+local function started(r) return GetResourceState(r) == 'started' end
+
+local function fuelOf(veh)
+    if started('bnd_fuel') then
+        local ok, f = pcall(function() return exports['bnd_fuel']:GetFuel(veh) end)
+        if ok and f then return f end
+    end
+    return GetVehicleFuelLevel(veh)
+end
+
+-- 아래쪽 키 안내 (업무 중이면 F5, 지게차면 포크 조작)
+local function hints(veh)
+    local list = {}
+    if GetEntityModel(veh) == GetHashKey('forklift') then
+        list[#list + 1] = { label = '지게차 포크 올리기', key = 'L SHIFT' }
+        list[#list + 1] = { label = '지게차 포크 내리기', key = 'L CTRL' }
+    end
+    if started('bnd_quickslot') then
+        local ok, has = pcall(function() return exports['bnd_quickslot']:HasJob() end)
+        if ok and has then list[#list + 1] = { label = '작업 중단', key = 'F5' } end
+    end
+    return list
+end
+
+CreateThread(function()
+    local tick = 0
+    while true do
+        local ped = PlayerPedId()
+        local veh = GetVehiclePedIsIn(ped, false)
+        if veh ~= 0 and GetPedInVehicleSeat(veh, -1) == ped and not IsPauseMenuActive() and LocalPlayer.state.isLoggedIn ~= false then
+            local cls = GetVehicleClass(veh)
+            local isBike = cls == 13
+            tick = tick + 1
+            SendNUIMessage({
+                action = 'car',
+                speed = math.floor(GetEntitySpeed(veh) * 3.6 + 0.5),
+                rpm = isBike and 0.0 or GetVehicleCurrentRpm(veh),
+                gear = GetVehicleCurrentGear(veh),
+                fuel = isBike and -1 or fuelOf(veh),
+                engine = GetVehicleEngineHealth(veh),
+                -- 내구도 = 엔진 · 차체 상태 평균 (0~100%)
+                durability = math.max(0, math.min(100, (math.max(0, GetVehicleEngineHealth(veh)) + math.max(0, GetVehicleBodyHealth(veh))) / 20)),
+                on = GetIsVehicleEngineRunning(veh),
+                hints = (tick % 5 == 0 or not shown) and hints(veh) or nil,
+            })
+            shown = true
+            Wait(80)
+        else
+            if shown then SendNUIMessage({ action = 'hide' }) shown = false end
+            Wait(400)
+        end
+    end
+end)
+
+-- 지게차 포크: L SHIFT 올리기 · L CTRL 내리기
+CreateThread(function()
+    local FORK = GetHashKey('forklift')
+    local h = 0.0
+    while true do
+        local ped = PlayerPedId()
+        local veh = GetVehiclePedIsIn(ped, false)
+        if veh ~= 0 and GetEntityModel(veh) == FORK and GetPedInVehicleSeat(veh, -1) == ped then
+            local dt = GetFrameTime()
+            if IsControlPressed(0, 21) then h = math.min(1.0, h + dt * 0.45) end
+            if IsControlPressed(0, 36) then h = math.max(0.0, h - dt * 0.45) end
+            SetForkliftForkHeight(veh, h)
+            Wait(0)
+        else
+            h = 0.0
+            Wait(500)
+        end
+    end
+end)

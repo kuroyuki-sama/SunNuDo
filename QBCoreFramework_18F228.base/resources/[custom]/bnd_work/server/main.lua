@@ -1,0 +1,259 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+-- 금액 읽기 쉽게: 25000원 → 25,000원
+local function commas(s)
+    return (tostring(s):gsub('(%d+)원', function(n)
+        local r = n:reverse():gsub('(%d%d%d)', '%1,'):reverse()
+        if r:sub(1, 1) == ',' then r = r:sub(2) end
+        return r .. '원'
+    end))
+end
+
+
+RegisterNetEvent('QBCore:Server:UpdateObject', function()
+    if source ~= '' then return false end
+    QBCore = exports['qb-core']:GetCoreObject()
+end)
+
+local Last = {}    -- [citizenid][직업] = 마지막으로 일한 시각 (너무 빠른 반복 막기)
+local Routes = {}  -- [플레이어] = { job, stops, earned, last = {x,y}, lastAt }
+
+--------------------------------------------------------------------------------
+-- 도우미
+--------------------------------------------------------------------------------
+local function notify(src, msg, nType, length)
+    msg = commas(msg)
+    TriggerClientEvent('QBCore:Notify', src, msg, nType or 'primary', length or 5000)
+end
+
+local function rand(range) return math.random(range[1], range[2]) end
+
+local function validCoords(c)
+    return type(c) == 'table' and type(c.x) == 'number' and type(c.y) == 'number' and type(c.z) == 'number'
+end
+
+local function dist(a, b)
+    local dx, dy, dz = a.x - b.x, a.y - b.y, (a.z or 0) - (b.z or 0)
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+local function dist2d(a, b)
+    local dx, dy = a.x - b.x, a.y - b.y
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+local function playerPos(src)
+    local ped = GetPlayerPed(src)
+    if not ped or ped == 0 then return nil end
+    return GetEntityCoords(ped)
+end
+
+local function near(src, c, maxDist)
+    local p = playerPos(src)
+    return p ~= nil and validCoords(c) and dist(p, c) <= maxDist
+end
+
+local function stockOf(P)
+    local s = P.PlayerData.metadata.bnd_work
+    return type(s) == 'table' and s or {}
+end
+
+local function pay(P, amount)
+    if amount <= 0 then return true end
+    return P.Functions.RemoveMoney('cash', amount, 'bnd-work') or P.Functions.RemoveMoney('bank', amount, 'bnd-work')
+end
+
+--------------------------------------------------------------------------------
+-- 위치 (관리자가 옮긴 위치는 저장)
+--------------------------------------------------------------------------------
+do
+    local raw = GetResourceKvpString('places')
+    local ok, data = pcall(json.decode, raw or '')
+    if ok and type(data) == 'table' then WorkOverrides = data end
+end
+
+local function savePlaces()
+    SetResourceKvp('places', json.encode(WorkOverrides))
+    TriggerClientEvent('bnd_work:client:places', -1, WorkOverrides)
+end
+
+QBCore.Functions.CreateCallback('bnd_work:server:places', function(_, cb) cb(WorkOverrides) end)
+
+QBCore.Functions.CreateCallback('bnd_work:server:stock', function(source, cb)
+    local P = QBCore.Functions.GetPlayer(source)
+    cb(P and stockOf(P) or {})
+end)
+
+local function setPlace(src, args, field)
+    local jobId = WorkFindJob(args[1])
+    if not jobId then return notify(src, '직업 이름을 확인해 주세요. (예: 채광, 운송, mining)', 'error') end
+    local ped = GetPlayerPed(src)
+    local c = GetEntityCoords(ped)
+    WorkOverrides[jobId] = WorkOverrides[jobId] or {}
+    WorkOverrides[jobId][field] = { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(ped) }
+    savePlaces()
+    notify(src, ('%s %s 위치를 지금 자리로 옮겼어요.'):format(Config.Jobs[jobId].label, field == 'hub' and '판매소/회사' or '일터'), 'success')
+end
+
+QBCore.Commands.Add('worksethub', '직업 판매소/회사(NPC) 위치를 지금 자리로 (관리자)', { { name = '직업', help = '예: 채광' } }, true, function(source, args)
+    setPlace(source, args, 'hub')
+end, 'admin')
+
+QBCore.Commands.Add('worksetzone', '일터(작업 지점이 생기는 곳) 위치를 지금 자리로 (관리자)', { { name = '직업', help = '예: 채광' } }, true, function(source, args)
+    setPlace(source, args, 'center')
+end, 'admin')
+
+QBCore.Commands.Add('workreset', '옮긴 직업 위치를 처음 위치로 되돌리기 (관리자)', { { name = '직업', help = '예: 채광' } }, true, function(source, args)
+    local jobId = WorkFindJob(args[1])
+    if not jobId then return notify(source, '직업 이름을 확인해 주세요.', 'error') end
+    WorkOverrides[jobId] = nil
+    savePlaces()
+    notify(source, ('%s 위치를 처음대로 되돌렸어요.'):format(Config.Jobs[jobId].label), 'success')
+end, 'admin')
+
+--------------------------------------------------------------------------------
+-- 채취 / 작업 (gather, task)
+--------------------------------------------------------------------------------
+local function inWorkArea(jobId, job, coords)
+    if job.anywhere == 'water' then return true end
+    local place = WorkPlace(jobId)
+    if job.stations then
+        return place.hub ~= nil and dist2d(place.hub, coords) <= 12.0
+    end
+    return place.center ~= nil and dist2d(place.center, coords) <= (job.radius or 30.0) + 15.0
+end
+
+RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
+    local src = source
+    local job = Config.Jobs[jobId]
+    local P = QBCore.Functions.GetPlayer(src)
+    if not job or job.type == 'route' or not P then return end
+    if not near(src, coords, 4.0) or not inWorkArea(jobId, job, coords) then return end
+
+    local cid = P.PlayerData.citizenid
+    Last[cid] = Last[cid] or {}
+    if os.time() - (Last[cid][jobId] or 0) < job.action.seconds - 1 then return end
+    Last[cid][jobId] = os.time()
+
+    if job.type == 'task' then
+        local amount = rand(job.pay)
+        P.Functions.AddMoney('cash', amount, 'bnd-work-' .. jobId)
+        return notify(src, ('%s 일당 %d원'):format(job.label, amount), 'success', 3000)
+    end
+
+    local stock = stockOf(P)
+    local have = tonumber(stock[jobId]) or 0
+    if have >= job.capacity then
+        return notify(src, ('%s 가득 찼어요 (%d/%d). %s에 팔고 오세요.'):format(WorkJosa(job.unit, '이', '가'), have, job.capacity, job.hubLabel), 'error')
+    end
+    if (job.cost or 0) > 0 and not pay(P, job.cost) then
+        return notify(src, ('재료값 %d원이 모자라요.'):format(job.cost), 'error')
+    end
+    if job.emptyChance and math.random(100) <= job.emptyChance then
+        return notify(src, '허탕이에요. 다시 해 보세요.', 'primary', 3000)
+    end
+    local gained = math.min(rand(job.gain), job.capacity - have)
+    stock[jobId] = have + gained
+    P.Functions.SetMetaData('bnd_work', stock)
+    notify(src, ('%s +%d (%d/%d)'):format(job.unit, gained, have + gained, job.capacity), 'success', 3000)
+end)
+
+RegisterNetEvent('bnd_work:server:sell', function(jobId)
+    local src = source
+    local job = Config.Jobs[jobId]
+    local P = QBCore.Functions.GetPlayer(src)
+    if not job or job.type ~= 'gather' or not P then return end
+    local place = WorkPlace(jobId)
+    if not near(src, place.hub, 5.0) then return end
+    local stock = stockOf(P)
+    local n = tonumber(stock[jobId]) or 0
+    if n <= 0 then return notify(src, ('팔 %s 없어요.'):format(WorkJosa(job.unit, '이', '가')), 'error') end
+    local total = 0
+    for _ = 1, n do total = total + rand(job.price) end
+    stock[jobId] = 0
+    P.Functions.SetMetaData('bnd_work', stock)
+    P.Functions.AddMoney('cash', total, 'bnd-work-sell-' .. jobId)
+    notify(src, ('%s %d개를 %d원에 팔았어요.'):format(job.unit, n, total), 'success', 6000)
+end)
+
+--------------------------------------------------------------------------------
+-- 차량 운행 (route): 운송, 환경미화
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_work:server:routeStart', function(jobId)
+    local src = source
+    local job = Config.Jobs[jobId]
+    local P = QBCore.Functions.GetPlayer(src)
+    if not job or job.type ~= 'route' or not P then return end
+    if Routes[src] then return notify(src, '이미 일하는 중이에요. 회사에 와서 일을 끝내세요.', 'error') end
+    local place = WorkPlace(jobId)
+    if not near(src, place.hub, 6.0) then return end
+    if not pay(P, job.deposit) then
+        return notify(src, ('차 보증금 %d원이 모자라요.'):format(job.deposit), 'error')
+    end
+    Routes[src] = { job = jobId, stops = 0, earned = 0, last = { x = place.hub.x, y = place.hub.y }, lastAt = os.time() }
+    TriggerClientEvent('bnd_work:client:routeBegin', src, jobId)
+    notify(src, ('보증금 %d원을 냈어요. 차를 반납하면 돌려받아요.'):format(job.deposit), 'primary', 7000)
+end)
+
+RegisterNetEvent('bnd_work:server:routeStop', function(coords)
+    local src = source
+    local r = Routes[src]
+    local P = QBCore.Functions.GetPlayer(src)
+    if not r or not P or not validCoords(coords) then return end
+    local job = Config.Jobs[r.job]
+    if not near(src, coords, 12.0) then return end
+    local moved = dist2d(r.last, coords)
+    if moved < job.minDist * 0.5 or os.time() - r.lastAt < 20 then return end
+    local amount = rand(job.pay) + math.floor(moved * (job.distanceBonus or 0))
+    P.Functions.AddMoney('cash', amount, 'bnd-work-' .. r.job)
+    r.stops = r.stops + 1
+    r.earned = r.earned + amount
+    r.last = { x = coords.x, y = coords.y }
+    r.lastAt = os.time()
+    notify(src, ('%s %d건째 완료 · %d원 (오늘 %d원)'):format(job.label, r.stops, amount, r.earned), 'success', 5000)
+    TriggerClientEvent('bnd_work:client:routeNext', src)
+end)
+
+RegisterNetEvent('bnd_work:server:routeEnd', function(netId)
+    local src = source
+    local r = Routes[src]
+    if not r then return end
+    local job = Config.Jobs[r.job]
+    local place = WorkPlace(r.job)
+    if not near(src, place.hub, 15.0) then return notify(src, '회사 앞에서 일을 끝낼 수 있어요.', 'error') end
+    Routes[src] = nil
+
+    local refund = false
+    local veh = NetworkGetEntityFromNetworkId(tonumber(netId) or -1)
+    if veh and veh ~= 0 and DoesEntityExist(veh) then
+        if GetEntityModel(veh) == GetHashKey(job.vehicle) and dist(GetEntityCoords(veh), place.hub) <= 40.0 then
+            refund = true
+        end
+        DeleteEntity(veh)
+    end
+    local P = QBCore.Functions.GetPlayer(src)
+    if refund and P then
+        P.Functions.AddMoney('cash', job.deposit, 'bnd-work-deposit')
+        notify(src, ('수고했어요! %d건 · %d원 벌었어요. 보증금 %d원 돌려받았어요.'):format(r.stops, r.earned, job.deposit), 'success', 9000)
+    else
+        notify(src, ('수고했어요! %d건 · %d원 벌었어요. 차를 회사 앞에 가져오지 않아서 보증금은 못 돌려받았어요.'):format(r.stops, r.earned), 'error', 9000)
+    end
+    TriggerClientEvent('bnd_work:client:routeClear', src)
+end)
+
+-- 어디서든 그만두기 (F5): 보증금은 못 돌려받아요
+RegisterNetEvent('bnd_work:server:routeQuit', function(netId)
+    local src = source
+    local r = Routes[src]
+    if not r then return end
+    Routes[src] = nil
+    local veh = NetworkGetEntityFromNetworkId(tonumber(netId) or -1)
+    if veh and veh ~= 0 and DoesEntityExist(veh) then DeleteEntity(veh) end
+    notify(src, ('일을 그만뒀어요. %d건 · %d원 벌었어요. (회사 앞에서 끝내지 않아 보증금은 못 돌려받아요)'):format(r.stops, r.earned), 'primary', 9000)
+    TriggerClientEvent('bnd_work:client:routeClear', src)
+end)
+
+AddEventHandler('playerDropped', function()
+    local src = source
+    if src then Routes[src] = nil end
+end)

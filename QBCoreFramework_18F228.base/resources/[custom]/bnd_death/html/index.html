@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; user-select: none; }
+  #w { position: absolute; inset: 0; display: none; }
+  #w.on { display: block; }
+  #vig { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(60,0,0,.45) 100%); }
+  #box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 34px; }
+  #ring { position: relative; width: 220px; height: 220px; }
+  #ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .bg { fill: rgba(20,22,24,.86); stroke: rgba(255,255,255,.08); stroke-width: 18; }
+  .pg { fill: none; stroke: #39c26b; stroke-width: 16; stroke-linecap: butt; transition: stroke-dashoffset .9s linear; }
+  #ring .in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #ring .l { font-size: 13px; color: #c9d1d5; margin-bottom: 6px; }
+  #ring .t { font-size: 40px; font-weight: 800; color: #fff; font-family: 'Segoe UI', Arial, sans-serif; letter-spacing: 1px; }
+  #info { min-width: 300px; }
+  #title { font-size: 34px; font-weight: 900; color: #fff; display: flex; align-items: center; gap: 14px; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+  #title svg { width: 90px; height: 26px; }
+  #sub { font-size: 13.5px; color: #c4cbcf; line-height: 1.7; margin: 8px 0 16px; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .b { display: flex; align-items: center; gap: 8px; padding: 9px 14px; background: rgba(28,32,34,.88); border: 1px solid rgba(255,255,255,.14); color: #e9eef0; font-size: 14px; font-weight: 700; border-radius: 3px; }
+  .b { cursor: pointer; transition: background .12s, transform .08s; }
+  .b:hover { background: rgba(48,54,58,.95); }
+  .b:active { transform: scale(.97); }
+  .b.off { cursor: default; pointer-events: none; }
+  .b .ic { font-size: 13px; }
+  .b.ems { border-color: #2f8a5c; color: #a9f0c9; }
+  .b.pan { border-color: #7a5ca8; color: #d8c8f5; }
+  .b.give { border-color: #8a3b3b; color: #ffc9c9; }
+  .b.off { opacity: .45; }
+  #note { margin-top: 12px; font-size: 12px; color: #9aa4a9; }
+</style></head>
+<body>
+<div id="w"><div id="vig"></div>
+  <div id="box">
+    <div id="ring"><svg viewBox="0 0 220 220"><circle class="bg" cx="110" cy="110" r="92"/><circle class="pg" id="pg" cx="110" cy="110" r="92"/></svg>
+      <div class="in"><div class="l" id="rl">리스폰 가능까지</div><div class="t" id="rt">15:00</div></div></div>
+    <div id="info">
+      <div id="title">기절 <svg viewBox="0 0 90 26"><path d="M0 13h28l5-9 6 18 5-14 4 5h42" stroke="#39c26b" stroke-width="2" fill="none" opacity=".85"/></svg></div>
+      <div id="sub">현재 소생 가능한 상태입니다.<br>EMS 호출을 통해 구조를 요청할 수 있습니다.</div>
+      <div class="btns" id="btns"></div>
+      <div id="note"></div>
+    </div>
+  </div>
+</div>
+<script>
+const C = 2 * Math.PI * 92;
+const pg = document.getElementById('pg');
+pg.style.strokeDasharray = C;
+const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+window.addEventListener('message', e => {
+  const d = e.data, w = document.getElementById('w');
+  if (d.action === 'hide') { w.classList.remove('on'); return; }
+  if (d.action !== 'show') return;
+  w.classList.add('on');
+  pg.style.strokeDashoffset = C * (1 - d.left / d.total);   // 남은 시간만큼 초록 링
+  document.getElementById('rt').textContent = d.canRespawn ? '00:00' : mmss(d.left);
+  document.getElementById('rl').textContent = d.canRespawn ? '병원에서 깨어날 수 있어요' : '리스폰 가능까지';
+  let b = `<div class="b ems ${d.callLeft > 0 ? 'off' : ''}" data-act="ems"><span class="ic">🚑</span>EMS 호출${d.callLeft > 0 ? ' (' + d.callLeft + '초)' : ''}</div>`;
+  if (d.pandora) b += `<div class="b pan ${d.callLeft > 0 ? 'off' : ''}" data-act="pandora"><span class="ic">🧪</span>판도라 호출</div>`;
+  if (d.canRespawn) b += `<div class="b give" data-act="give"><span class="ic">🏥</span>병원에서 깨어나기</div>`;
+  else if (d.canGiveUp) b += `<div class="b give" data-act="give"><span class="ic">🏳</span>소생 포기</div>`;
+  document.getElementById('btns').innerHTML = b;
+  document.getElementById('note').textContent = d.canRespawn ? '' : d.canGiveUp ? '소생 포기를 하면 병원에서 깨어나지만 한동안 디버프가 걸려요.' : `${mmss(d.giveUpIn)} 뒤에 소생 포기를 할 수 있어요.`;
+});
+document.getElementById('btns').addEventListener('click', e => {
+  const el = e.target.closest('.b');
+  if (!el || el.classList.contains('off')) return;
+  fetch(`https://${GetParentResourceName()}/act`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ act: el.dataset.act }) });
+  el.classList.add('off');
+});
+</script>
+</body></html>

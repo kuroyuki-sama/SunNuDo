@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>bnd_identity</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+    html { font-size: calc(100vh / 1080 * 16); }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 100vw; height: 100vh; overflow: hidden; background: transparent; color: #e9ecef;
+        font-family: 'Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans KR', sans-serif; user-select: none; -webkit-font-smoothing: antialiased; }
+    .hidden { display: none !important; }
+
+    /* 이름표: 초록 배지 + 이름 */
+    .tag { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 0.25em; white-space: nowrap; }
+    /* 배지: 봉누도식 둥근 사각형 · 밝은 테두리 · 굵은 글씨 (색은 config.lua 의 Config.Tags) */
+    .tag { gap: 0.32em; }
+    .tag .badge { font-family: 'Pretendard', 'Malgun Gothic', sans-serif; font-size: 0.86em; font-weight: 800; letter-spacing: -0.01em; color: #fff;
+        background: var(--c, #2ea862); border: 0.11em solid var(--b, #86e0ab); padding: 0.16em 0.62em 0.14em; border-radius: 0.32em; line-height: 1.25;
+        box-shadow: 0 0.08em 0.35em rgba(0,0,0,.45), inset 0 0.08em 0 rgba(255,255,255,.22); text-shadow: 0 0.04em 0.12em rgba(0,0,0,.35); }
+    .tag .badge.dark { color: #2b2418; text-shadow: none; }
+    .tag .nm { display: flex; align-items: center; gap: 0.3em; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; font-weight: 800; font-size: 1.12em;
+        letter-spacing: -0.02em; color: #fff; text-shadow: 0 0 0.22em rgba(0,0,0,.95), 0 0.05em 0.1em #000; }
+    .tag .sid { font-size: 0.75em; color: #7fd7ff; }
+    .tag .spk { width: 0.85em; height: 0.85em; fill: #fff; opacity: .35; filter: drop-shadow(0 0 0.15em #000); }
+    .tag .spk.on { opacity: 1; fill: #5dff9a; }
+
+    /* 신분증 카드 (위쪽) */
+    #cards { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); display: flex; gap: 1.2rem; }
+    .card { width: 25rem; position: relative; background: rgba(14,18,20,.86); border: 1px solid rgba(255,255,255,.25);
+        clip-path: polygon(0 0, 100% 0, 100% calc(100% - 1.2rem), calc(100% - 1.2rem) 100%, 0 100%);
+        animation: drop .3s ease-out; }
+    .card.out { animation: up .3s ease-in forwards; }
+    @keyframes drop { from { opacity: 0; transform: translateY(-1.2rem); } }
+    @keyframes up { to { opacity: 0; transform: translateY(-1.2rem); } }
+    .ch { display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 1rem 0; font-size: 0.62rem; color: #9aa3a8; letter-spacing: 0.06em; }
+    .ch b { font-size: 0.72rem; color: #d7dcdf; letter-spacing: 0.1em; }
+    .ch .cid::before { content: '//// '; color: #6d767b; letter-spacing: -0.06em; margin-right: 0.3rem; }
+    .cb { display: flex; gap: 1rem; padding: 0.6rem 1rem 0.8rem; }
+    .ph { width: 6.4rem; height: 6.4rem; border-radius: 0.5rem; flex-shrink: 0; border: 1px solid rgba(255,255,255,.25);
+        background: #2a3034 center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 2.4rem; font-weight: 800; color: #59636a; }
+    .inf { flex: 1; min-width: 0; }
+    .nmrow { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
+    .nmrow b { font-size: 1.45rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* 신분제 등급: 1등급 금 · 2등급 은 · 3등급 동 */
+    .rk.c1 { color: #ffe29a; border-color: rgba(255,206,92,.75); background: rgba(255,200,70,.12); }
+    .rk.c2 { color: #e3e8ee; border-color: rgba(210,220,230,.6); }
+    .rk.c3 { color: #f0b48a; border-color: rgba(205,127,70,.7); background: rgba(205,127,70,.1); }
+    .rk { font-size: 0.62rem; font-weight: 700; color: #cde9dc; border: 1px solid rgba(61,220,151,.55); border-radius: 0.7rem; padding: 0.08rem 0.5rem; white-space: nowrap; }
+    .f { display: flex; align-items: center; gap: 0.5rem; padding: 0.32rem 0; border-bottom: 1px solid rgba(255,255,255,.14); font-size: 0.72rem; }
+    .f:last-child { border-bottom: none; }
+    .f .ic { width: 1.15rem; height: 1.15rem; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); display: flex; align-items: center; justify-content: center; font-size: 0.55rem; }
+    .f .k { flex: 1; color: #aeb5ba; }
+    .f .v { font-weight: 800; color: #fff; }
+    .f .v.no { color: #8b9499; font-weight: 500; }
+    .cf { border-top: 1px solid rgba(255,255,255,.14); padding: 0.55rem 1rem 0.65rem; display: flex; justify-content: center; align-items: center; gap: 0.7rem; font-size: 0.68rem; color: #cfd4d8; }
+    .seal { width: 1.4rem; height: 1.4rem; border: 2px solid #d23c3c; color: #d23c3c; font-size: 0.42rem; font-weight: 900; line-height: 1.05;
+        display: flex; align-items: center; justify-content: center; text-align: center; transform: rotate(-6deg); border-radius: 2px; }
+    .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: #3ddc97; animation: shrink linear forwards; }
+    @keyframes shrink { from { width: 100%; } to { width: 0; } }
+
+    #closeHint { position: absolute; right: 1.6rem; bottom: 1.6rem; display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.7rem;
+        background: rgba(10,12,13,.75); border: 1px solid rgba(255,255,255,.25); font-size: 0.8rem; font-weight: 700; }
+    #closeHint span { border: 1px solid rgba(255,255,255,.5); border-radius: 3px; padding: 0 0.35rem; font-size: 0.75rem; }
+</style>
+</head>
+<body>
+<div id="tags"></div>
+<div id="cards"></div>
+<div id="closeHint" class="hidden">신분증 닫기 <span id="closeKey">X</span></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SPK = '<svg class="spk{on}" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
+const tagEls = new Map();
+
+function renderTags(list) {
+    const seen = new Set();
+    list.forEach((t) => {
+        seen.add(t.id);
+        let el = tagEls.get(t.id);
+        if (!el) { el = document.createElement('div'); el.className = 'tag'; $('tags').appendChild(el); tagEls.set(t.id, el); }
+        const b = (t.badge && typeof t.badge === 'object') ? t.badge : { t: t.badge || '시민', c: '#2ea862', b: '#86e0ab' };
+        const key = `${t.name}|${b.t}|${b.c}|${t.talk}|${t.showId}`;
+        if (el.dataset.key !== key) {
+            el.dataset.key = key;
+            const sid = t.showId ? `<span class="sid">[${t.id}]</span>` : '';
+            el.innerHTML = t.name
+                ? `<span class="badge ${b.dark ? 'dark' : ''}" style="--c:${esc(b.c)};--b:${esc(b.b || 'rgba(255,255,255,.5)')}">${esc(b.t)}</span><span class="nm">${esc(t.name)}${sid}${SPK.replace('{on}', t.talk ? ' on' : '')}</span>`
+                : `<span class="nm">${sid}${t.talk ? SPK.replace('{on}', ' on') : ''}</span>`;
+        }
+        const scale = Math.max(0.65, 1.15 - t.d * 0.05);
+        el.style.left = (t.x * 100) + 'vw';
+        el.style.top = (t.y * 100) + 'vh';
+        el.style.fontSize = scale + 'rem';
+    });
+    for (const [id, el] of tagEls) if (!seen.has(id)) { el.remove(); tagEls.delete(id); }
+}
+
+function birth(b) { const m = String(b || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[1]}.${m[2]}.${m[3]}` : (b || '-'); }
+function field(ic, k, v, no) { return `<div class="f"><span class="ic">${ic}</span><span class="k">${k}</span><span class="v ${no ? 'no' : ''}">${esc(v)}</span></div>`; }
+
+const timers = new Map();
+function removeCard(id) {
+    id = String(id);
+    const el = document.querySelector(`.card[data-id="${id}"]`);
+    clearTimeout(timers.get(id)); timers.delete(id);
+    if (!el) return;
+    el.classList.add('out');
+    setTimeout(() => { el.remove(); if (!$('cards').children.length) $('closeHint').classList.add('hidden'); }, 300);
+}
+function showCard(m) {
+    const c = m.card || {};
+    removeCard(m.id);
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.id = m.id;
+    el.innerHTML = `<div class="ch"><b>${esc(c.title || 'SUNNUDO ID CARD')}</b><span class="cid">CITIZEN ID: ${esc(c.citizenid || '-')}</span></div>
+        <div class="cb"><div class="ph" style="${m.photo ? `background-image:url('${m.photo}')` : ''}">${m.photo ? '' : esc((c.name || '?').charAt(0))}</div>
+        <div class="inf"><div class="nmrow"><b>${esc(c.name)}</b><span class="rk c${esc(c.cls || 2)}">${c.cls == 1 ? '♛ ' : ''}${esc(c.rank || '2등급')} 시민</span></div>
+        ${field('👤', '소속', c.belong || '시민')}${field('🎂', '생년월일', birth(c.birthdate))}${field('🚗', '운전면허증', c.driver || '미보유', !c.driver)}</div></div>
+        <div class="cf"><span>${esc(c.issued || '')}</span><span>${esc(c.mayor || '선누도 시장')}</span><span class="seal">선누도<br>시장</span></div>
+        <div class="bar" style="animation-duration:${m.seconds || 10}s"></div>`;
+    const box = $('cards');
+    if (m.mine) box.prepend(el); else box.appendChild(el);
+    while (box.children.length > 3) removeCard(box.lastElementChild.dataset.id);
+    $('closeKey').textContent = m.closeKey || 'X';
+    $('closeHint').classList.remove('hidden');
+    timers.set(String(m.id), setTimeout(() => removeCard(m.id), (m.seconds || 10) * 1000));
+}
+
+window.addEventListener('message', (e) => {
+    const m = e.data || {};
+    if (m.action === 'tags') renderTags(m.list || []);
+    else if (m.action === 'card') showCard(m);
+    else if (m.action === 'closeCards') Array.from($('cards').children).forEach(el => removeCard(el.dataset.id));
+});
+</script>
+</body>
+</html>

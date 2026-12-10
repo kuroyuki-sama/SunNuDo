@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>bnd_zones</title>
+<style>
+    html { font-size: calc(100vh / 1080 * 16); }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 100vw; height: 100vh; overflow: hidden; background: transparent; color: #fff; user-select: none;
+        font-family: 'Pretendard', 'Malgun Gothic', '맑은 고딕', sans-serif; -webkit-font-smoothing: antialiased; }
+    .hidden { display: none !important; }
+
+    /* 위쪽 가운데: 📍 구역 · 도로 / 방위 */
+    #hud { position: absolute; top: 0.9rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
+        text-shadow: 0 0 0.3rem rgba(0,0,0,.9), 0 0 0.1rem #000; transition: opacity .3s; }
+    #where { display: flex; align-items: center; gap: 0.45rem; font-size: 1rem; font-weight: 800; }
+    #where svg { width: 0.85rem; height: 1.05rem; fill: #fff; filter: drop-shadow(0 0 0.15rem #000); }
+    #where .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; box-shadow: 0 0 0.3rem rgba(0,0,0,.8); }
+    #where .st { font-weight: 600; color: #d7dcdf; font-size: 0.85rem; }
+    #comp { display: flex; align-items: baseline; gap: 0.35rem; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.05em; }
+    #comp .deg { font-size: 0.7rem; color: #cfd4d8; font-weight: 600; }
+
+    /* 다른 구역에 들어갈 때 */
+    #enter { position: absolute; top: 17%; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; }
+    #enter.show { animation: enter 3.2s ease forwards; }
+    @keyframes enter { 0% { opacity: 0; transform: translate(-50%, 0.6rem); } 12% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; } }
+    #enter b { display: block; font-size: 2.6rem; font-weight: 900; letter-spacing: 0.08em; text-shadow: 0 0 1rem rgba(0,0,0,.8), 0 0.15rem 0.3rem rgba(0,0,0,.8); }
+    #enter span { display: inline-block; margin-top: 0.35rem; padding-top: 0.35rem; font-size: 0.8rem; letter-spacing: 0.45em; font-weight: 800;
+        border-top: 2px solid var(--c, #3ddc97); color: #e9ecef; text-shadow: 0 0 0.4rem #000; }
+</style>
+</head>
+<body>
+<div id="hud" class="hidden">
+    <div id="where"><svg viewBox="0 0 14 18"><path d="M7 0a7 7 0 0 0-7 7c0 5.2 7 11 7 11s7-5.8 7-11a7 7 0 0 0-7-7zm0 9.6A2.6 2.6 0 1 1 7 4.4a2.6 2.6 0 0 1 0 5.2z"/></svg>
+        <span class="dot" id="dot"></span><span id="zone"></span><span class="st" id="street"></span></div>
+    <div id="comp"><span id="dir"></span><span class="deg" id="deg"></span></div>
+</div>
+<div id="enter"><b id="eName"></b><span id="eEn"></span></div>
+<script>
+const $ = (id) => document.getElementById(id);
+window.addEventListener('message', (e) => {
+    const m = e.data || {};
+    if (m.action !== 'hud') return;
+    $('hud').classList.toggle('hidden', !m.show);
+    if (!m.show) return;
+    $('zone').textContent = m.zone || '';
+    $('dot').style.background = m.color || '#3ddc97';
+    $('street').textContent = m.street ? `· ${m.street}` : '';
+    $('comp').classList.toggle('hidden', !m.dir);
+    $('dir').textContent = m.dir || '';
+    $('deg').textContent = m.deg >= 0 ? `${m.deg}°` : '';
+    if (m.enter) {
+        const el = $('enter');
+        $('eName').textContent = m.zone;
+        $('eEn').textContent = m.en || '';
+        el.style.setProperty('--c', m.color || '#3ddc97');
+        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>bnd_fuel</title>
+<style>
+    html { font-size: calc(100vh / 1080 * 16); }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 100vw; height: 100vh; overflow: hidden; background: transparent; color: #e9ecef; user-select: none;
+        font-family: 'Pretendard', 'Malgun Gothic', '맑은 고딕', sans-serif; -webkit-font-smoothing: antialiased; }
+    .hidden { display: none !important; }
+    #box { position: absolute; right: 3rem; top: 50%; transform: translateY(-50%); width: 24rem; padding: 1.2rem 1.3rem 1.3rem;
+        background: linear-gradient(180deg, rgba(28,33,37,.97), rgba(17,20,23,.97)); border: 1px solid rgba(255,255,255,.14); border-radius: .5rem;
+        box-shadow: 0 1.2rem 3rem rgba(0,0,0,.55); animation: in .2s ease-out; }
+    @keyframes in { from { opacity: 0; transform: translate(1rem, -50%); } }
+    .head { display: flex; align-items: center; gap: .6rem; font-size: 1.1rem; font-weight: 800; padding-bottom: .7rem; border-bottom: 1px solid rgba(255,255,255,.1); }
+    .head .ic { width: 2rem; height: 2rem; border-radius: .4rem; background: #c0392b; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+    .head small { margin-left: auto; font-size: .75rem; color: #9aa3a8; font-weight: 600; }
+    .gauge { margin: 1rem 0 .4rem; }
+    .gtop { display: flex; justify-content: space-between; font-size: .8rem; color: #aeb5ba; margin-bottom: .4rem; }
+    .gtop b { color: #fff; font-size: .95rem; }
+    .bar { position: relative; height: .8rem; border-radius: .4rem; background: rgba(255,255,255,.08); overflow: hidden; }
+    .bar .now { position: absolute; left: 0; top: 0; bottom: 0; background: #8b9499; }
+    .bar .add { position: absolute; top: 0; bottom: 0; background: #3ddc97; transition: width .15s; }
+    .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; margin: .9rem 0 .7rem; }
+    .quick button, .pay button { height: 2.3rem; border-radius: .35rem; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04);
+        color: #cfd4d8; font-family: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
+    .quick button.on, .pay button.on, .quick button:hover, .pay button:hover { border-color: rgba(61,220,151,.7); background: rgba(61,220,151,.15); color: #fff; }
+    input[type=range] { width: 100%; accent-color: #3ddc97; }
+    .label { font-size: .75rem; color: #9aa3a8; margin: .8rem 0 .4rem; font-weight: 700; }
+    .pay { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+    .pay button small { display: block; font-size: .65rem; color: #8b9499; font-weight: 600; margin-top: .05rem; }
+    .pay button.lack small { color: #ff7b7b; }
+    .total { display: flex; justify-content: space-between; align-items: baseline; margin: 1rem 0 .8rem; padding-top: .8rem; border-top: 1px solid rgba(255,255,255,.1); font-size: .85rem; color: #aeb5ba; }
+    .total b { font-size: 1.5rem; color: #fff; }
+    .go { width: 100%; height: 2.8rem; border-radius: .4rem; border: none; background: #1f9d6b; color: #fff; font-family: inherit; font-size: 1rem; font-weight: 800; cursor: pointer; }
+    .go:disabled { background: #3a4248; color: #7d868b; cursor: default; }
+    .cancel { display: block; margin: .6rem auto 0; background: none; border: none; color: #8b9499; font-family: inherit; font-size: .8rem; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="box" class="hidden">
+    <div class="head"><span class="ic">⛽</span>주유하기<small id="plate"></small></div>
+    <div class="gauge">
+        <div class="gtop"><span>기름</span><b id="gtxt">0% → 0%</b></div>
+        <div class="bar"><div class="now" id="gnow"></div><div class="add" id="gadd"></div></div>
+    </div>
+    <div class="quick">
+        <button data-p="10">+10%</button><button data-p="25">+25%</button><button data-p="50">+50%</button><button data-p="full">가득</button>
+    </div>
+    <input type="range" id="slider" min="0" max="100" value="0">
+    <div class="label">결제</div>
+    <div class="pay"><button data-m="cash" class="on">💵 현금<small id="cashTxt"></small></button><button data-m="bank">💳 카드 (통장)<small id="bankTxt"></small></button></div>
+    <div class="total"><span>내야 할 돈 <span id="unit"></span></span><b id="total">0원</b></div>
+    <button class="go" id="go">주유하기</button>
+    <button class="cancel" id="cancel">취소 (ESC)</button>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const won = (n) => Math.floor(Number(n) || 0).toLocaleString('ko-KR') + '원';
+const post = (n, d = {}) => fetch(`https://${GetParentResourceName()}/${n}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).catch(() => {});
+const S = { fuel: 0, add: 0, price: 1000, cash: 0, bank: 0, method: 'cash' };
+
+function maxAdd() { return Math.max(0, Math.floor(100 - S.fuel)); }
+function draw() {
+    S.add = Math.max(0, Math.min(maxAdd(), S.add));
+    const cost = S.add * S.price;
+    $('gnow').style.width = S.fuel + '%';
+    $('gadd').style.left = S.fuel + '%';
+    $('gadd').style.width = S.add + '%';
+    $('gtxt').textContent = `${Math.floor(S.fuel)}% → ${Math.floor(S.fuel + S.add)}%`;
+    $('slider').max = maxAdd();
+    $('slider').value = S.add;
+    $('total').textContent = won(cost);
+    $('unit').textContent = `(1% = ${won(S.price)})`;
+    $('cashTxt').textContent = won(S.cash);
+    $('bankTxt').textContent = won(S.bank);
+    document.querySelectorAll('.pay button').forEach(b => {
+        b.classList.toggle('on', b.dataset.m === S.method);
+        b.classList.toggle('lack', (b.dataset.m === 'cash' ? S.cash : S.bank) < cost);
+    });
+    const enough = (S.method === 'cash' ? S.cash : S.bank) >= cost;
+    $('go').disabled = S.add < 1 || !enough;
+    $('go').textContent = S.add < 1 ? (maxAdd() < 1 ? '기름이 가득 차 있어요' : '넣을 양을 골라 주세요') : enough ? `${S.add}% 주유하기` : '돈이 모자라요';
+    document.querySelectorAll('.quick button').forEach(b => b.classList.toggle('on', (b.dataset.p === 'full' ? maxAdd() : +b.dataset.p) === S.add && S.add > 0));
+}
+document.querySelectorAll('.quick button').forEach(b => b.onclick = () => { S.add = b.dataset.p === 'full' ? maxAdd() : Math.min(maxAdd(), +b.dataset.p); draw(); });
+document.querySelectorAll('.pay button').forEach(b => b.onclick = () => { S.method = b.dataset.m; draw(); });
+$('slider').oninput = () => { S.add = +$('slider').value; draw(); };
+$('go').onclick = () => { if (!$('go').disabled) post('fuel', { percent: S.add, method: S.method }); };
+$('cancel').onclick = () => post('close');
+document.addEventListener('keydown', (e) => {
+    if ($('box').classList.contains('hidden')) return;
+    if (e.key === 'Escape') post('close');
+    if (e.key === 'Enter') $('go').click();
+});
+window.addEventListener('message', (e) => {
+    const m = e.data || {};
+    if (m.action === 'open') {
+        Object.assign(S, { fuel: Math.max(0, Math.min(100, m.fuel || 0)), price: m.price || 1000, cash: m.cash || 0, bank: m.bank || 0 });
+        S.method = S.cash >= (maxAdd() * S.price) ? 'cash' : 'bank';
+        S.add = maxAdd();
+        $('plate').textContent = m.plate || '';
+        $('box').classList.remove('hidden');
+        draw();
+    } else if (m.action === 'close') {
+        $('box').classList.add('hidden');
+    }
+});
+</script>
+</body>
+</html>

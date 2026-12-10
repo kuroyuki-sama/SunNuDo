@@ -1,0 +1,249 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+--[[
+    선누도 캐릭터 커스터마이징
+    · 처음 캐릭터를 만들면 bnd_start 가 열어 줘요 (TriggerEvent('bnd_creator:client:open', true))
+    · 관리자는 /creator 로 언제든 열 수 있어요
+    · 저장은 qb-clothing 과 똑같은 모양이라, 접속할 때 옷 · 얼굴이 그대로 불러와져요
+]]
+
+local OPEN, FIRST = false, false
+local skin = nil       -- qb-clothing 모양의 데이터
+local cam, camMode = nil, 'body'
+local heading = 0.0
+
+-- 기본 옷: 겹쳐 입지 않는 깔끔한 조합 (속옷 칸은 "없음")
+local NONE_UNDER = { m = 15, f = 14 }
+local BASE = {
+    m = { arms = 0, ['t-shirt'] = 15, torso2 = 0, pants = 1, shoes = 1, vest = 0, bag = 0, accessory = 0, decals = 0, mask = 0 },
+    f = { arms = 0, ['t-shirt'] = 14, torso2 = 0, pants = 0, shoes = 0, vest = 0, bag = 0, accessory = 0, decals = 0, mask = 0 },
+}
+
+local FEATURES = { 'nose_0', 'nose_1', 'nose_2', 'nose_3', 'nose_4', 'nose_5', 'eyebrown_high', 'eyebrown_forward', 'cheek_1', 'cheek_2', 'cheek_3',
+    'eye_opening', 'lips_thickness', 'jaw_bone_width', 'jaw_bone_back_lenght', 'chimp_bone_lowering', 'chimp_bone_lenght', 'chimp_bone_width', 'chimp_hole', 'neck_thikness' }
+local COMP = { arms = 3, ['t-shirt'] = 8, torso2 = 11, pants = 4, vest = 9, shoes = 6, bag = 5, accessory = 7, decals = 10, mask = 1, hair = 2 }
+local PROP = { hat = 0, glass = 1, ear = 2, watch = 6, bracelet = 7 }
+local OVER = { eyebrows = 2, beard = 1, blush = 5, lipstick = 8, makeup = 4, ageing = 3, moles = 9 }
+
+local function e(item, texture) return { item = item, texture = texture or 0, defaultItem = item, defaultTexture = texture or 0 } end
+
+local function newSkin(g)
+    local s = {
+        face = e(0, 0), face2 = e(21, 0), facemix = { shapeMix = 0.5, skinMix = 0.5, defaultShapeMix = 0.5, defaultSkinMix = 0.5 },
+        hair = e(g == 'f' and 4 or 2, 0), eyebrows = e(0, 1), beard = e(-1, 1), blush = e(-1, 1), lipstick = e(-1, 1), makeup = e(-1, 1),
+        ageing = e(-1, 0), moles = e(0, 0), eye_color = e(-1, 0),
+        hat = e(-1, 0), glass = e(0, 0), ear = e(-1, 0), watch = e(-1, 0), bracelet = e(-1, 0),
+    }
+    for k, v in pairs(BASE[g]) do s[k] = e(v, 0) end
+    for _, f in ipairs(FEATURES) do s[f] = e(0, 0) end
+    return s
+end
+
+local function gender() return GetEntityModel(PlayerPedId()) == GetHashKey('mp_f_freemode_01') and 'f' or 'm' end
+
+-- 지금 데이터를 캐릭터에 입히기 (qb-clothing 이 불러올 때와 같은 방법)
+local function apply()
+    TriggerEvent('qb-clothing:client:loadPlayerClothing', skin, PlayerPedId())
+end
+
+-- 각 칸의 최대 개수 (UI 에 보내요)
+local function limits()
+    local ped = PlayerPedId()
+    local L = {}
+    for k, id in pairs(COMP) do
+        local item = skin[k] and skin[k].item or 0
+        L[k] = { max = GetNumberOfPedDrawableVariations(ped, id) - 1, tmax = math.max(0, GetNumberOfPedTextureVariations(ped, id, item) - 1) }
+    end
+    L.hair.tmax = GetNumHairColors() - 1
+    for k, id in pairs(PROP) do
+        local item = skin[k] and skin[k].item or -1
+        L[k] = { max = GetNumberOfPedPropDrawableVariations(ped, id) - 1, tmax = item >= 0 and math.max(0, GetNumberOfPedPropTextureVariations(ped, id, item) - 1) or 0 }
+    end
+    for k, id in pairs(OVER) do L[k] = { max = GetNumHeadOverlayValues(id) - 1, tmax = 63 } end
+    L.eye_color = { max = 31, tmax = 0 }
+    return L
+end
+
+--------------------------------------------------------------------------------
+-- 카메라
+--------------------------------------------------------------------------------
+local VIEW = {
+    body  = { bone = 0,     dist = 2.7, z = 0.15, fov = 45.0 },
+    face  = { bone = 31086, dist = 0.85, z = 0.02, fov = 35.0 },
+    upper = { bone = 24818, dist = 1.45, z = 0.05, fov = 42.0 },
+    legs  = { bone = 0,     dist = 1.7, z = -0.55, fov = 45.0 },
+}
+
+local function camTo(mode)
+    camMode = mode
+    local ped = PlayerPedId()
+    local v = VIEW[mode] or VIEW.body
+    local at = v.bone ~= 0 and GetPedBoneCoords(ped, v.bone, 0.0, 0.0, 0.0) or GetEntityCoords(ped)
+    at = vector3(at.x, at.y, at.z + v.z)
+    local front = GetOffsetFromEntityInWorldCoords(ped, 0.0, v.dist, 0.0)
+    local newCam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
+    SetCamCoord(newCam, front.x, front.y, at.z + 0.05)
+    PointCamAtCoord(newCam, at.x, at.y, at.z)
+    SetCamFov(newCam, v.fov)
+    if cam then
+        SetCamActiveWithInterp(newCam, cam, 450, 1, 1)
+        local old = cam
+        SetTimeout(500, function() DestroyCam(old, false) end)
+    else
+        SetCamActive(newCam, true)
+        RenderScriptCams(true, true, 600, true, true)
+    end
+    cam = newCam
+end
+
+--------------------------------------------------------------------------------
+-- 열기 · 닫기
+--------------------------------------------------------------------------------
+local function open(first)
+    if OPEN then return end
+    OPEN, FIRST = true, first == true
+    local ped = PlayerPedId()
+    local g = gender()
+    if FIRST or not skin then
+        skin = newSkin(g)
+    end
+    heading = GetEntityHeading(ped)
+    FreezeEntityPosition(ped, true)
+    ClearPedTasksImmediately(ped)
+    SetEntityInvincible(ped, true)
+    apply()
+    Wait(100)
+    camTo('body')
+    DisplayRadar(false)
+    SetNuiFocus(true, true)
+    SendNUIMessage({ action = 'open', first = FIRST, gender = g, skin = skin, limits = limits() })
+end
+
+local function close(save)
+    if not OPEN then return end
+    OPEN = false
+    SetNuiFocus(false, false)
+    SendNUIMessage({ action = 'close' })
+    RenderScriptCams(false, true, 600, true, true)
+    if cam then DestroyCam(cam, false) cam = nil end
+    local ped = PlayerPedId()
+    FreezeEntityPosition(ped, false)
+    SetEntityInvincible(ped, false)
+    DisplayRadar(true)
+    if save then
+        TriggerServerEvent('qb-clothing:saveSkin', GetEntityModel(ped), json.encode(skin))
+        QBCore.Functions.Notify('캐릭터를 저장했어요.', 'success')
+    else
+        -- 취소하면 저장된 모습으로 되돌려요
+        TriggerServerEvent('qb-clothes:loadPlayerSkin')
+    end
+end
+
+RegisterNetEvent('bnd_creator:client:open', function(first) open(first) end)
+
+RegisterCommand('creator', function()
+    if GetResourceState('bnd_dev') ~= 'started' then return QBCore.Functions.Notify('관리자 도구(bnd_dev)가 켜져 있어야 해요.', 'error') end
+    QBCore.Functions.TriggerCallback('bnd_dev:server:allowed', function(ok)
+        if ok then
+            -- 지금 모습에서 시작
+            skin = nil
+            TriggerEvent('bnd_creator:client:useCurrent')
+        else
+            QBCore.Functions.Notify('관리자만 쓸 수 있어요.', 'error')
+        end
+    end)
+end, false)
+
+-- 지금 입은 모습(qb-clothing 이 들고 있는 값)을 몰라서, 저장된 값을 서버에서 다시 받아 시작해요
+AddEventHandler('bnd_creator:client:useCurrent', function()
+    local done = false
+    local h = AddEventHandler('qb-clothes:loadSkin', function(_, model, data)
+        if done then return end
+        done = true
+        local ok, d = pcall(json.decode, data or '')
+        if ok and type(d) == 'table' then
+            skin = newSkin(gender())
+            for k, v in pairs(d) do skin[k] = v end
+        end
+    end)
+    TriggerServerEvent('qb-clothes:loadPlayerSkin')
+    local t = GetGameTimer() + 3000
+    while not done and GetGameTimer() < t do Wait(50) end
+    RemoveEventHandler(h)
+    Wait(300)
+    open(false)
+end)
+
+--------------------------------------------------------------------------------
+-- UI 에서 오는 것
+--------------------------------------------------------------------------------
+RegisterNUICallback('set', function(d, cb)
+    local k = d.key
+    if k == 'facemix' then
+        skin.facemix.shapeMix = tonumber(d.shapeMix) or skin.facemix.shapeMix
+        skin.facemix.skinMix = tonumber(d.skinMix) or skin.facemix.skinMix
+    elseif skin[k] then
+        if d.item ~= nil then skin[k].item = math.floor(tonumber(d.item) or 0) end
+        if d.texture ~= nil then skin[k].texture = tonumber(d.texture) or 0 end
+        -- 옷을 바꾸면 무늬(텍스처)는 처음부터
+        if d.item ~= nil and d.texture == nil and (COMP[k] or PROP[k]) and k ~= 'hair' then skin[k].texture = 0 end
+    end
+    apply()
+    cb({ limits = limits(), skin = skin })
+end)
+
+RegisterNUICallback('preset', function(d, cb)
+    local g = gender()
+    if d.name == 'base' then
+        for k, v in pairs(BASE[g]) do skin[k] = e(v, 0) end
+        skin.hat, skin.glass, skin.ear, skin.watch, skin.bracelet = e(-1, 0), e(0, 0), e(-1, 0), e(-1, 0), e(-1, 0)
+    elseif d.name == 'random' then
+        local L = limits()
+        skin.face.item, skin.face2.item = math.random(0, 45), math.random(0, 45)
+        skin.face.texture, skin.face2.texture = math.random(0, 45), math.random(0, 45)
+        skin.facemix.shapeMix, skin.facemix.skinMix = math.random(), math.random()
+        skin.hair.item = math.random(0, math.max(0, L.hair.max))
+        skin.hair.texture = math.random(0, 20)
+        skin.eyebrows.item, skin.eyebrows.texture = math.random(0, 20), skin.hair.texture
+        for _, f in ipairs(FEATURES) do skin[f].item = math.random(-4, 4) end
+        skin.eye_color.item = math.random(0, 8)
+    elseif d.name == 'noUnder' then
+        skin['t-shirt'] = e(NONE_UNDER[g], 0)
+    end
+    apply()
+    cb({ limits = limits(), skin = skin })
+end)
+
+RegisterNUICallback('camera', function(d, cb) cb('ok') if VIEW[d.mode] then camTo(d.mode) end end)
+
+RegisterNUICallback('rotate', function(d, cb)
+    cb('ok')
+    heading = (heading + (tonumber(d.delta) or 0)) % 360
+    SetEntityHeading(PlayerPedId(), heading)
+end)
+
+RegisterNUICallback('finish', function(d, cb) cb('ok') close(d.save ~= false) end)
+
+-- 커스터마이징 중에는 다른 화면(HUD · 이름표)을 숨겨요
+CreateThread(function()
+    while true do
+        if OPEN then
+            HideHudAndRadarThisFrame()
+            DisableAllControlActions(0)
+            Wait(0)
+        else
+            Wait(500)
+        end
+    end
+end)
+
+exports('IsOpen', function() return OPEN end)
+
+AddEventHandler('onResourceStop', function(res)
+    if res == GetCurrentResourceName() and OPEN then
+        SetNuiFocus(false, false)
+        RenderScriptCams(false, false, 0, true, true)
+        FreezeEntityPosition(PlayerPedId(), false)
+        DisplayRadar(true)
+    end
+end)

@@ -1,0 +1,127 @@
+Config = {}
+
+-- 휴대폰 여는 키 (게임 설정 > 키 설정 > FiveM 에서 바꿀 수 있어요)
+Config.OpenKey = 'M'
+
+-- 휴대폰 아이템이 있어야 열리게 할지 (QBCore 기본 아이템 이름: phone)
+Config.RequireItem = false   -- true 로 바꾸면 가방에 휴대폰(phone)이 있어야 쓸 수 있어요
+Config.ItemName = 'phone'
+
+-- 카메라 사진 업로드
+-- 사진은 게임 안에 저장할 수 없어서 인터넷 사진 저장소에 올려야 해요.
+--   'fivemanage' : https://fivemanage.com 무료 가입 → API 키를 아래에 넣기 (추천, 사진 주소가 사라지지 않음)
+--   'discord'    : 디스코드 채널 웹훅 주소를 넣기 (사진 주소가 하루쯤 지나면 안 열릴 수 있어요)
+--   ''           : 사용 안 함 (카메라 대신 갤러리에서 사진 주소를 붙여 넣을 수만 있어요)
+Config.Camera = {
+    Provider = '',
+    FivemanageKey = '',
+    DiscordWebhook = '',
+    VideoSeconds = 15,   -- 동영상 최대 길이(초). 길수록 파일이 커져서 올리는 데 오래 걸려요
+}
+
+-- 은행 송금
+Config.Bank = {
+    MaxTransfer = 1000000000, -- 한 번에 보낼 수 있는 최대 금액
+    MinTransfer = 1,
+}
+
+-- 통합 서비스 앱 (호출)
+-- 기관마다 호출 사유를 고르면, 근무 중인 직원에게 호출이 가고 직원이 '수락'하면 배정돼요.
+--   jobs    : 이 기관 직원으로 볼 QBCore 직업 이름들
+--   reasons : 호출 사유. 사유에 jobs 를 따로 적으면 그 직업만 호출을 받아요 (예: 택시는 taxi 직업만)
+--   kind    : 'call' 이면 상태가 '통화 가능', 'service' 면 '서비스 가능' 으로 보여요
+Config.Services = {
+    { id = 'police', label = '경찰', sub = '범죄 신고 · 긴급 출동 요청', icon = '🚓', color = '#1f4fa8', kind = 'call', jobs = { 'police' },
+        reasons = {
+            { id = 'crime',    label = '범죄 신고',     icon = '🚨' },
+            { id = 'accident', label = '교통사고 신고', icon = '💥' },
+            { id = 'protect',  label = '신변 보호 요청', icon = '🛡️' },
+        } },
+    { id = 'ems', label = 'EMS', sub = '응급 · 구조 · 의료 지원 요청', icon = '🚑', color = '#d93636', kind = 'call', jobs = { 'ambulance' },
+        reasons = {
+            { id = 'injury',   label = '부상자 구조', icon = '🩹' },
+            { id = 'medical',  label = '의료 지원',   icon = '💊' },
+            { id = 'transfer', label = '병원 이송',   icon = '🏥' },
+        } },
+    { id = 'press', label = '언론', sub = '제보 · 취재 요청', icon = '🎥', color = '#333333', kind = 'call', jobs = { 'reporter' },
+        reasons = {
+            { id = 'tip',       label = '사건 제보', icon = '📰' },
+            { id = 'interview', label = '취재 요청', icon = '🎤' },
+        } },
+    { id = 'traffic', label = '교통정비공사', sub = '도로 및 차량 지원 요청', icon = '🛠️', color = '#c0392b', kind = 'call', jobs = { 'traffic', 'mechanic', 'tow', 'taxi' },
+        reasons = {
+            { id = 'taxi',   label = '택시 서비스', icon = '🚕', jobs = { 'taxi' } },
+            { id = 'repair', label = '차량 수리',   icon = '🔧', jobs = { 'traffic', 'mechanic' } },
+            { id = 'tow',    label = '차량 견인',   icon = '🚛', jobs = { 'traffic', 'tow', 'mechanic' } },
+        } },
+    { id = 'cityhall', label = '시청', sub = '민원 접수 및 운영 문의', icon = '🏛️', color = '#2e8b57', kind = 'service', jobs = { 'cityhall' },
+        reasons = {
+            { id = 'civil',  label = '민원 접수', icon = '📝' },
+            { id = 'ask',    label = '운영 문의', icon = '❓' },
+            { id = 'report', label = '불편 신고', icon = '📢' },
+        } },
+}
+Config.ServiceCooldown = 60      -- 메시지를 다시 보내려면 기다려야 하는 초
+Config.ServiceExpire = 15 * 60   -- 아무도 수락하지 않은 호출이 저절로 취소되는 시간(초)
+
+-- 톡톡 그룹 채팅
+Config.Talk = {
+    MaxMembers = 20,
+    MaxGroups = 30, -- 한 사람이 들어가 있을 수 있는 방 수
+}
+
+-- 선스타그램
+Config.Insta = {
+    FeedSize = 40,
+    CaptionMax = 300,
+    CommentMax = 150,
+}
+
+-- 글자 수 제한
+Config.MessageMax = 300
+Config.NoteMax = 2000
+
+-- 선포티파이 (음악 앱)
+-- 라디오: GTA5 안에 있는 라디오 방송국을 걸어 다니면서도 들을 수 있어요. (나만 들려요)
+-- 이름이 없는 방송국은 서버 게임 버전(sv_enforceGameBuild)이 낮으면 안 나올 수 있어요.
+Config.Radio = {
+    { id = 'RADIO_02_POP',           label = 'Non-Stop-Pop FM',        genre = '팝' },
+    { id = 'RADIO_01_CLASS_ROCK',    label = 'Los Santos Rock Radio',  genre = '클래식 록' },
+    { id = 'RADIO_03_HIPHOP_NEW',    label = 'Radio Los Santos',       genre = '힙합' },
+    { id = 'RADIO_09_HIPHOP_OLD',    label = 'West Coast Classics',    genre = '올드 힙합' },
+    { id = 'RADIO_07_DANCE_01',      label = 'Soulwax FM',             genre = '일렉트로닉' },
+    { id = 'RADIO_14_DANCE_02',      label = 'FlyLo FM',               genre = '일렉트로닉' },
+    { id = 'RADIO_16_SILVERLAKE',    label = 'Radio Mirror Park',      genre = '인디' },
+    { id = 'RADIO_18_90S_ROCK',      label = 'Vinewood Boulevard',     genre = '록' },
+    { id = 'RADIO_04_PUNK',          label = 'Channel X',              genre = '펑크' },
+    { id = 'RADIO_06_COUNTRY',       label = 'Rebel Radio',            genre = '컨트리' },
+    { id = 'RADIO_08_MEXICAN',       label = 'East Los FM',            genre = '라틴' },
+    { id = 'RADIO_12_REGGAE',        label = 'Blue Ark',               genre = '레게' },
+    { id = 'RADIO_13_JAZZ',          label = 'WorldWide FM',           genre = '재즈 · 월드' },
+    { id = 'RADIO_15_MOTOWN',        label = 'The Lowdown 91.1',       genre = '소울' },
+    { id = 'RADIO_17_FUNK',          label = 'Space 103.2',            genre = '펑크(Funk)' },
+    { id = 'RADIO_20_THELAB',        label = 'The Lab',                genre = '힙합' },
+    { id = 'RADIO_21_DLC_XM17',      label = 'Blonded Los Santos',     genre = 'R&B' },
+    { id = 'RADIO_22_DLC_BATTLE_MIX1_RADIO', label = 'LS Underground Radio', genre = '클럽' },
+    { id = 'RADIO_23_DLC_XM19_RADIO', label = 'iFruit Radio',          genre = '힙합 · 팝' },
+    { id = 'RADIO_05_TALK_01',       label = 'WCTR',                   genre = '토크' },
+    { id = 'RADIO_11_TALK_02',       label = 'Blaine County Radio',    genre = '토크' },
+}
+
+-- 내 음악: 인터넷 음악 파일 주소(https://...mp3 등)를 넣어서 들을 수 있어요. (나만 들려요)
+-- 저작권이 있는 노래는 서버에서 틀면 문제가 될 수 있어요. 무료 음원이나 직접 만든 음악을 쓰세요.
+Config.Music = {
+    MaxTracks = 100,  -- 한 사람이 저장할 수 있는 곡 수
+}
+
+-- 배경화면 (설정 앱에서 고를 수 있어요)
+Config.Wallpapers = {
+    { id = 'mint',   label = '민트',   css = 'linear-gradient(160deg,#9fe3b5 0%,#3fa86b 55%,#1f6e48 100%)' },
+    { id = 'sky',    label = '하늘',   css = 'linear-gradient(160deg,#a8d8ff 0%,#4b8be0 60%,#2a4fa8 100%)' },
+    { id = 'sunset', label = '노을',   css = 'linear-gradient(160deg,#ffd3a5 0%,#fd6585 60%,#8b3a8f 100%)' },
+    { id = 'night',  label = '밤',     css = 'linear-gradient(160deg,#41436a 0%,#1e1f3b 60%,#0b0c18 100%)' },
+    { id = 'peach',  label = '복숭아', css = 'linear-gradient(160deg,#ffe5d9 0%,#ffb4a2 60%,#e5989b 100%)' },
+}
+
+-- 전화가 울리는 시간(초). 이 시간 안에 안 받으면 끊기고, 받는 사람에게는 부재중 전화로 남아요
+Config.RingSeconds = 20

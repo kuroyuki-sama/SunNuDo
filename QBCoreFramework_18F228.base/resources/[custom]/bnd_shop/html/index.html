@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; }
+  #w { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.97); width: 540px; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s;
+       background: rgba(30,33,34,.96); box-shadow: 0 24px 70px rgba(0,0,0,.55); clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); }
+  #w.on { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+  .hd { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: rgba(18,20,21,.95); }
+  .logo { width: 38px; height: 38px; border-radius: 9px; background: linear-gradient(160deg, #3ddc84, #1e9c57); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 13px; color: #fff; }
+  .hd .t { font-size: 17px; font-weight: 800; } .hd .s { font-size: 12px; color: #8f9a9e; margin-top: 2px; }
+  .x { margin-left: auto; font-size: 20px; color: #8f9a9e; cursor: pointer; padding: 0 4px; } .x:hover { color: #fff; }
+  .list { padding: 10px 16px 6px; display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow-y: auto; }
+  .list::-webkit-scrollbar { width: 6px; } .list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+  .cat { font-size: 11.5px; font-weight: 800; color: #7dffb0; letter-spacing: .5px; margin: 6px 2px 0; }
+  .it { display: flex; align-items: center; gap: 12px; padding: 7px 12px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.05); }
+  .it.on { border-color: rgba(61,220,132,.55); background: rgba(61,220,132,.07); }
+  .ic { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.25); border-radius: 8px; }
+  .ic svg, .ic img { width: 34px; height: 34px; object-fit: contain; }
+  .nm { flex: 1; } .nm b { font-size: 15.5px; font-weight: 800; display: block; } .nm span { font-size: 12px; color: #8f9a9e; }
+  .pr { font-size: 15px; font-weight: 800; color: #7dffb0; min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+  .qty { display: flex; align-items: center; gap: 6px; }
+  .qty button { width: 28px; height: 28px; border: 0; border-radius: 6px; background: rgba(255,255,255,.1); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; line-height: 1; }
+  .qty button:hover { background: rgba(255,255,255,.2); }
+  .qty span { min-width: 22px; text-align: center; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .ft { padding: 12px 16px 16px; }
+  .sum { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 4px 12px; border-top: 1px solid rgba(255,255,255,.08); }
+  .sum .l { font-size: 13px; color: #8f9a9e; } .sum .v { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; } .sum .v small { font-size: 13px; color: #8f9a9e; margin-left: 2px; }
+  .pay { display: flex; gap: 8px; }
+  .pay button { flex: 1; padding: 12px 0 10px; border: 0; font: inherit; font-weight: 800; font-size: 14.5px; cursor: pointer; color: #fff; }
+  .pay button small { display: block; font-size: 11px; font-weight: 600; opacity: .75; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .pay .cash { background: #2f9e5b; } .pay .cash:hover { background: #36b367; }
+  .pay .bank { background: #3a6fd8; } .pay .bank:hover { background: #4680ee; }
+  .pay button:disabled { background: #3a3f42; color: #889; cursor: default; }
+  .msg { min-height: 18px; font-size: 12.5px; color: #ff8b8b; text-align: center; margin-top: 8px; }
+  .hint { font-size: 11px; color: #6f7a7e; text-align: center; margin-top: 2px; }
+</style></head>
+<body>
+<div id="w">
+  <div class="hd"><div class="logo">24/7</div><div><div class="t" id="store">편의점</div><div class="s">필요한 만큼 골라서 계산하세요</div></div><span class="x" id="x">✕</span></div>
+  <div class="list" id="list"></div>
+  <div class="ft">
+    <div class="sum"><span class="l">합계</span><span class="v"><span id="total">0</span><small>원</small></span></div>
+    <div class="pay"><button class="cash" id="pc">현금 결제<small id="cash">-</small></button><button class="bank" id="pb">카드 결제<small id="bank">-</small></button></div>
+    <div class="msg" id="msg"></div>
+    <div class="hint">ESC 닫기</div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const won = n => Math.round(n || 0).toLocaleString('ko-KR');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const RES = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_shop';
+const post = (n, d = {}) => fetch(`https://${RES}/${n}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).then(r => r.json()).catch(() => ({}));
+const ICON = {
+  sandwich: '<svg viewBox="0 0 48 48"><path d="M8 22c0-8 7.2-13 16-13s16 5 16 13z" fill="#e9a24a"/><circle cx="17" cy="15" r="1.1" fill="#fff5d6"/><circle cx="24" cy="13" r="1.1" fill="#fff5d6"/><circle cx="31" cy="15.5" r="1.1" fill="#fff5d6"/><path d="M7 24h34l-3 3.5-4-2.5-4 3-4-3-4 3-4-3-4 2.5z" fill="#6cc04a"/><rect x="7" y="27" width="34" height="6" rx="3" fill="#7a3f22"/><path d="M7 33.5h34l-2 2H9z" fill="#f4c542"/><path d="M9 35h30c0 3-2 5-5 5H14c-3 0-5-2-5-5z" fill="#e39a43"/></svg>',
+  candy: '<svg viewBox="0 0 48 48"><g transform="rotate(-25 24 24)"><rect x="10" y="17" width="28" height="14" rx="3" fill="#7a3f22"/><rect x="14" y="19" width="20" height="10" rx="2" fill="#e8483f"/><path d="M10 20l-6-3v14l6-3zM38 20l6-3v14l-6-3z" fill="#c9c9c9"/></g></svg>',
+  water: '<svg viewBox="0 0 48 48"><rect x="20" y="4" width="8" height="5" rx="1.5" fill="#2d7fe0"/><path d="M19 9h10l3 6v25a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4V15z" fill="#bfe3ff" opacity=".9"/><path d="M16 24h16v16a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4z" fill="#4aa8ff"/><rect x="16" y="18" width="16" height="6" fill="#fff" opacity=".85"/><path d="M21 28c0 2 1 3 3 3" stroke="#fff" stroke-width="1.5" fill="none" opacity=".7"/></svg>',
+  bandage: '<svg viewBox="0 0 48 48"><g transform="rotate(-35 24 24)"><rect x="4" y="16" width="40" height="16" rx="8" fill="#f2c9a0"/><rect x="17" y="16" width="14" height="16" fill="#fbe7d3"/><g fill="#d9a77a"><circle cx="20" cy="20" r="1"/><circle cx="24" cy="20" r="1"/><circle cx="28" cy="20" r="1"/><circle cx="20" cy="28" r="1"/><circle cx="24" cy="28" r="1"/><circle cx="28" cy="28" r="1"/><circle cx="24" cy="24" r="1"/></g></g></svg>',
+};
+let ITEMS = [], MAX = 20, cart = {}, busy = false;
+
+function draw() {
+  let lastCat = null;
+  $('list').innerHTML = ITEMS.map(it => (it.cat && it.cat !== lastCat ? `<div class="cat">${esc(lastCat = it.cat)}</div>` : '') + `<div class="it ${cart[it.item] ? 'on' : ''}"><div class="ic"><img src="nui://qb-inventory/html/images/${esc(it.item)}.png" onerror="this.replaceWith(document.createRange().createContextualFragment(ICON['${esc(it.icon)}'] || ''))"></div><div class="nm"><b>${esc(it.label)}</b><span>${esc(it.desc || '')}</span></div>
+    <div class="pr">${won(it.price)}원</div><div class="qty"><button data-k="${esc(it.item)}" data-d="-1">−</button><span>${cart[it.item] || 0}</span><button data-k="${esc(it.item)}" data-d="1">+</button></div></div>`).join('');
+  const total = ITEMS.reduce((s, it) => s + it.price * (cart[it.item] || 0), 0);
+  $('total').textContent = won(total);
+  $('pc').disabled = $('pb').disabled = total <= 0 || busy;
+}
+function setWallet(c, b) { $('cash').textContent = `현금 ${won(c)}원`; $('bank').textContent = `통장 ${won(b)}원`; }
+async function buy(method) {
+  if (busy) return;
+  busy = true; draw(); $('msg').textContent = '';
+  const r = await post('buy', { cart, method });
+  busy = false;
+  if (r && r.ok) { cart = {}; setWallet(r.cash, r.bank); draw(); close(); }
+  else { $('msg').textContent = (r && r.error) || '살 수 없어요.'; draw(); }
+}
+function close() { $('w').classList.remove('on'); post('close'); }
+window.addEventListener('message', e => {
+  const m = e.data;
+  if (m.action === 'open') {
+    ITEMS = m.items || []; MAX = m.max || 20; cart = {}; busy = false;
+    $('store').textContent = m.store || '편의점'; $('msg').textContent = '';
+    setWallet(m.cash, m.bank); draw(); $('w').classList.add('on');
+  }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('.qty button');
+  if (!b) return;
+  const k = b.dataset.k;
+  cart[k] = Math.max(0, Math.min(MAX, (cart[k] || 0) + (+b.dataset.d)));
+  if (!cart[k]) delete cart[k];
+  $('msg').textContent = ''; draw();
+});
+$('pc').onclick = () => buy('cash');
+$('pb').onclick = () => buy('bank');
+$('x').onclick = close;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+</script>
+</body></html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  body { margin: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; background: transparent; }
+  /* 봉누도식 진행표: 미니맵 바로 위, 위 오른쪽 모서리가 잘린 어두운 상자 */
+  #p { position: absolute; left: 1.46vw; bottom: calc(100vh - 75.2vh); width: 16.2vw; min-width: 250px; background: rgba(38,40,40,.88);
+       color: #fff; padding: 0 0 10px; display: none; box-shadow: 0 6px 22px rgba(0,0,0,.35);
+       clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); }
+  .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; padding: 11px 14px 9px; background: rgba(20,22,22,.92); }
+  #list, .ft { padding: 0 14px; }
+  .t { font-size: 15px; font-weight: 800; }
+  .pg { font-size: 11px; color: #9aa; }
+  .row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; color: #ddd; }
+  .bx { width: 13px; height: 13px; border: 1.6px solid #888; border-radius: 3px; flex: none; position: relative; }
+  .row.done { color: #7e8a8e; text-decoration: line-through; }
+  .row.done .bx { border-color: #8fd18f; background: #8fd18f; }
+  .row.done .bx::after { content: ''; position: absolute; left: 3px; top: 0px; width: 4px; height: 8px; border: solid #111; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .row.now { color: #fff; font-weight: 700; }
+  .row.now .bx { border-color: #ffd34d; }
+  .ft { margin-top: 7px; font-size: 11.5px; color: #9aa; display: flex; justify-content: space-between; }
+  .ft b { color: #ffd34d; font-weight: 700; }
+  .ft b.late { color: #ff6b6b; }
+  #g { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 780px; min-height: 420px; display: none;
+       background: rgba(17,20,22,.94); border: 1px solid rgba(255,255,255,.08); color: #e8ecef;
+       clip-path: polygon(0 18px, 18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%); box-shadow: 0 10px 40px rgba(0,0,0,.5); user-select: none; }
+  .ghd { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .ghd .ic { width: 26px; height: 26px; border-radius: 6px; background: #2a3034; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .ghd .gt { font-size: 15px; font-weight: 700; flex: 1; }
+  .gx { cursor: pointer; font-size: 20px; color: #aab; padding: 0 6px; }
+  .tabs { display: flex; justify-content: center; gap: 4px; padding: 10px 0 0; }
+  .tabs span { padding: 7px 18px; font-size: 13px; color: #8a949a; border-bottom: 2px solid transparent; }
+  .tabs span.on { color: #fff; border-color: #4fd1a5; background: rgba(79,209,165,.08); }
+  .glist { display: flex; gap: 14px; padding: 18px; }
+  .card { width: 260px; background: #1b2023; border: 1px solid rgba(255,255,255,.08); position: relative; padding: 14px; }
+  .badge { position: absolute; right: 0; top: 0; font-size: 11px; font-weight: 700; padding: 5px 10px; background: #2f6b55; color: #bff3dc; }
+  .badge.busy { background: #6b5a2f; color: #ffe7a8; } .badge.wait { background: #3a3f43; color: #aab; }
+  .pic { height: 110px; display: flex; align-items: center; justify-content: center; margin: 10px 0 8px; }
+  .nm { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .tag { font-size: 10.5px; font-weight: 700; padding: 2px 6px; border: 1px solid #555d62; color: #b8c0c5; }
+  .meta { font-size: 11.5px; color: #8f999f; margin-top: 8px; line-height: 1.75; }
+  .meta b { color: #d9dfe2; font-weight: 600; }
+  .gbtn { width: 100%; margin-top: 12px; padding: 10px 0; font-size: 13.5px; font-weight: 700; color: #cfeee2; background: #203a32; border: 1px solid #2f6b55; cursor: pointer; font-family: inherit; }
+  .gbtn:hover { background: #2a4d42; }
+  .gbtn:disabled { color: #6c767b; background: #23282b; border-color: #333a3e; cursor: default; }
+  .gbtn.red { color: #ffd2d2; background: #3a2222; border-color: #6b2f2f; }
+  .side { flex: 1; font-size: 12.5px; color: #9aa3a8; line-height: 1.8; padding-top: 4px; }
+  .side h4 { margin: 0 0 6px; font-size: 13.5px; color: #e8ecef; }
+  .side ol { margin: 0; padding-left: 18px; }
+</style></head>
+<body>
+<div id="p"><div class="hd"><span class="t" id="t">트럭 운송</span><span class="pg" id="pg"></span></div><div id="list"></div>
+<div class="ft"><span id="lv"></span><span>남은 작업 시간 <b id="tm">--:--</b></span></div></div>
+<div id="g">
+  <div class="ghd"><div class="ic">🚛</div><div class="gt">운송업 주차장</div><div class="gx" id="gx">✕</div></div>
+  <div class="tabs"><span>개인</span><span class="on">현재 업무</span></div>
+  <div class="glist"><div class="card" id="card"></div>
+    <div class="side"><h4>트럭 운송 하는 법</h4><ol><li>출차하기를 누르면 트럭에 바로 타요</li><li>주차장의 트레일러를 연결해요</li><li>지도에 뜨는 배송지까지 운송해요</li><li>배송지에서 트레일러를 내려놓아요</li><li>주차장으로 돌아와 트럭을 반납하면 돈이 들어와요</li></ol>
+    <div style="margin-top:10px">멀리 갈수록, 숙련도가 높을수록 더 받아요. 제한 시간을 넘기면 절반만 받아요. ESC 로 닫기</div></div></div>
+</div>
+<script>
+const TRUCK = `<svg width="190" height="100" viewBox="0 0 190 100"><rect x="62" y="20" width="120" height="52" rx="3" fill="#e9ecef"/><text x="122" y="52" font-size="15" font-weight="800" fill="#b03030" text-anchor="middle" font-family="sans-serif">SUN LOGIS</text><path d="M8 72 V44 l12-22 h30 v50z" fill="#f4f4f4" stroke="#999"/><rect x="22" y="27" width="20" height="14" rx="2" fill="#7aa7c7"/><rect x="6" y="70" width="178" height="6" fill="#444"/><circle cx="28" cy="80" r="10" fill="#222"/><circle cx="28" cy="80" r="4" fill="#888"/><circle cx="140" cy="80" r="10" fill="#222"/><circle cx="162" cy="80" r="10" fill="#222"/><circle cx="140" cy="80" r="4" fill="#888"/><circle cx="162" cy="80" r="4" fill="#888"/></svg>`;
+const post = (n, d) => fetch(`https://${GetParentResourceName()}/${n}`, { method: 'POST', body: JSON.stringify(d || {}) });
+function closeG() { document.getElementById('g').style.display = 'none'; post('close'); }
+document.getElementById('gx').onclick = closeG;
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('g').style.display === 'block') closeG(); });
+function garage(info, model) {
+  const st = info.working ? 'busy' : (info.wait > 0 ? 'wait' : 'ok');
+  const badge = { ok: '출차 가능', busy: '업무 중', wait: '대기 ' + info.wait + '초' }[st];
+  document.getElementById('card').innerHTML = `<div class="badge ${st}">${badge}</div><div class="pic">${TRUCK}</div>
+    <div class="nm">화물 트럭<span class="tag">${model.toUpperCase()}</span></div>
+    <div class="meta">운송업 주차장 <b>현재 위치</b><br>내구도 <b>100%</b> &nbsp; 연료 <b>100%</b><br>숙련도 <b>Lv.${info.level}</b> (돈 +${info.bonus}%) · 제한 시간 <b>${Math.floor(info.timeLimit / 60)}분</b></div>
+    ${info.working ? '<button class="gbtn red" id="gq">업무 그만두기</button>' : `<button class="gbtn" id="gt" ${st === 'ok' ? '' : 'disabled'}>출차하기</button>`}`;
+  const t = document.getElementById('gt'); if (t) t.onclick = () => { document.getElementById('g').style.display = 'none'; post('take'); };
+  const q = document.getElementById('gq'); if (q) q.onclick = () => { document.getElementById('g').style.display = 'none'; post('quit'); };
+  document.getElementById('g').style.display = 'block';
+}
+
+let deadline = 0, offset = 0;
+const $ = id => document.getElementById(id);
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (d.action === 'garage') { garage(d.info, d.truck); return; }
+  if (d.action === 'hide') { $('p').style.display = 'none'; return; }
+  if (d.action !== 'show') return;
+  $('p').style.display = 'block';
+  $('t').textContent = d.title;
+  $('pg').textContent = '진행도 (' + d.progress + ')';
+  $('lv').textContent = d.level ? '숙련도 Lv.' + d.level : '';
+  $('list').innerHTML = d.steps.map(s => `<div class="row ${s.done ? 'done' : ''} ${s.now ? 'now' : ''}"><span class="bx"></span><span>${s.label}</span></div>`).join('');
+  deadline = Math.floor(Date.now() / 1000) + (d.left || 0);  // 남은 초를 받아서 이 컴퓨터 시계로 계산 (시계가 달라도 정확)
+});
+setInterval(() => {
+  if (!deadline) return;
+  const left = deadline - Math.floor(Date.now() / 1000);
+  const el = $('tm');
+  if (left <= 0) { el.textContent = '시간 초과'; el.className = 'late'; return; }
+  el.className = left < 120 ? 'late' : '';
+  el.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+}, 500);
+</script>
+</body></html>

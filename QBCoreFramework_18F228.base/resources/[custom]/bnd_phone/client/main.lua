@@ -1,0 +1,491 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local isOpen = false
+local inCamera = false
+local callState = nil   -- nil | 'ringing' | 'calling' | 'talking'
+local phoneProp = nil
+
+--------------------------------------------------------------------------------
+-- 설정 (내 컴퓨터에 저장)
+--------------------------------------------------------------------------------
+local function loadSettings()
+    local raw = GetResourceKvpString('bnd_phone_settings')
+    local ok, t = pcall(json.decode, raw or '{}')
+    if not ok or type(t) ~= 'table' then t = {} end
+    return t
+end
+
+local function clock()
+    return ('%02d:%02d'):format(GetClockHours(), GetClockMinutes())
+end
+
+--------------------------------------------------------------------------------
+-- 손에 휴대폰 들기
+--------------------------------------------------------------------------------
+local ANIM_DICT = 'cellphone@'
+
+local function loadDict(dict)
+    RequestAnimDict(dict)
+    local t = GetGameTimer() + 3000
+    while not HasAnimDictLoaded(dict) and GetGameTimer() < t do Wait(10) end
+end
+
+local function removeProp()
+    if phoneProp and DoesEntityExist(phoneProp) then DeleteEntity(phoneProp) end
+    phoneProp = nil
+end
+
+local function holdPhone(clip)
+    local ped = PlayerPedId()
+    if IsPedInAnyVehicle(ped, false) then ANIM_DICT = 'anim@cellphone@in_car@ps' else ANIM_DICT = 'cellphone@' end
+    loadDict(ANIM_DICT)
+    if not phoneProp then
+        local model = GetHashKey('prop_npc_phone_02')
+        RequestModel(model)
+        local t = GetGameTimer() + 3000
+        while not HasModelLoaded(model) and GetGameTimer() < t do Wait(10) end
+        local c = GetEntityCoords(ped)
+        phoneProp = CreateObject(model, c.x, c.y, c.z + 0.2, true, true, false)
+        AttachEntityToEntity(phoneProp, ped, GetPedBoneIndex(ped, 28422), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, true, true, false, true, 1, true)
+        SetModelAsNoLongerNeeded(model)
+    end
+    TaskPlayAnim(ped, ANIM_DICT, clip, 3.0, 3.0, -1, 50, 0, false, false, false)
+end
+
+local function putAway()
+    local ped = PlayerPedId()
+    if callState == 'talking' or callState == 'calling' then
+        holdPhone('cellphone_call_listen_base')
+        return
+    end
+    StopAnimTask(ped, ANIM_DICT, 'cellphone_text_read_base', 2.5)
+    StopAnimTask(ped, ANIM_DICT, 'cellphone_call_listen_base', 2.5)
+    removeProp()
+end
+
+local function refreshAnim()
+    if callState == 'talking' or callState == 'calling' then
+        holdPhone('cellphone_call_listen_base')
+    elseif isOpen then
+        holdPhone('cellphone_text_read_base')
+    else
+        putAway()
+    end
+end
+
+--------------------------------------------------------------------------------
+-- 열기 / 닫기
+--------------------------------------------------------------------------------
+local function canUse()
+    local pd = QBCore.Functions.GetPlayerData()
+    if not pd or not pd.citizenid then return false end
+    local meta = pd.metadata or {}
+    if meta.isdead or meta.inlaststand then return false, '지금은 휴대폰을 쓸 수 없어요.' end
+    if meta.ishandcuffed or IsPedCuffed(PlayerPedId()) then return false, '수갑을 차고 있어서 휴대폰을 쓸 수 없어요.' end
+    if Config.RequireItem then
+        local has = false
+        local ok = pcall(function() has = QBCore.Functions.HasItem(Config.ItemName) end)
+        if not ok or not has then return false, '휴대폰이 없어요.' end
+    end
+    return true
+end
+
+local function openPhone()
+    if isOpen or inCamera then return end
+    local ok, why = canUse()
+    if not ok then
+        if why then QBCore.Functions.Notify(why, 'error') end
+        return
+    end
+    isOpen = true
+    SetNuiFocus(true, true)
+    SendNUIMessage({ action = 'open', time = clock(), settings = loadSettings(), wallpapers = Config.Wallpapers, services = Config.Services, radio = Config.Radio })
+    refreshAnim()
+end
+
+local function closePhone()
+    if not isOpen then return end
+    isOpen = false
+    SetNuiFocus(false, false)
+    SendNUIMessage({ action = 'close' })
+    refreshAnim()
+end
+
+RegisterCommand('phone', function()
+    if isOpen then closePhone() else openPhone() end
+end, false)
+RegisterKeyMapping('phone', '휴대폰 열기 (선누도)', 'keyboard', Config.OpenKey)
+
+exports('IsOpen', function() return isOpen end)
+exports('Open', openPhone)
+exports('Close', closePhone)
+
+-- 휴대폰이 열려 있는 동안 시계를 맞춰 줘요
+CreateThread(function()
+    while true do
+        if isOpen then SendNUIMessage({ action = 'time', time = clock() }) end
+        Wait(5000)
+    end
+end)
+
+-- 죽거나 수갑을 차거나 휴대폰을 잃어버리면 닫기
+CreateThread(function()
+    while true do
+        Wait(1000)
+        if isOpen and not canUse() then closePhone() end
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 휴대폰 화면 ↔ 게임
+--------------------------------------------------------------------------------
+RegisterNUICallback('close', function(_, cb)
+    closePhone()
+    cb('ok')
+end)
+
+RegisterNUICallback('rpc', function(data, cb)
+    if type(data) ~= 'table' or type(data.name) ~= 'string' then return cb({ ok = false, error = '잘못된 요청이에요.' }) end
+    QBCore.Functions.TriggerCallback('bnd_phone:server:rpc', function(res)
+        -- 전화 상태는 게임 쪽에서도 알아야 애니메이션을 바꿀 수 있어요
+        if (data.name == 'call.start' or data.name == 'service.callAgency') and res and res.ok then callState = 'calling' refreshAnim() end
+        if data.name == 'call.end' then callState = nil refreshAnim() end
+        cb(res or { ok = false, error = '응답이 없어요.' })
+    end, data.name, data.data or {})
+end)
+
+RegisterNUICallback('saveSettings', function(data, cb)
+    if type(data) == 'table' then
+        local t = { wallpaper = tostring(data.wallpaper or 'mint'):sub(1, 20), silent = data.silent == true, lastNews = math.floor(tonumber(data.lastNews) or 0),
+            musicVol = math.max(0, math.min(100, math.floor(tonumber(data.musicVol) or 50))) }
+        SetResourceKvp('bnd_phone_settings', json.encode(t))
+    end
+    cb('ok')
+end)
+
+RegisterNUICallback('waypoint', function(data, cb)
+    local x, y = tonumber(data and data.x), tonumber(data and data.y)
+    if x and y then
+        SetNewWaypoint(x, y)
+        QBCore.Functions.Notify('지도에 위치를 표시했어요.', 'success')
+    end
+    cb('ok')
+end)
+
+--------------------------------------------------------------------------------
+-- 선포티파이: GTA 라디오를 걸어 다니면서 듣기 (나만 들려요)
+--------------------------------------------------------------------------------
+local radioStation = nil
+
+local function radioOff()
+    radioStation = nil
+    SetMobileRadioEnabledDuringGameplay(false)
+    SetMobilePhoneRadioState(false)
+end
+
+local function nowPlaying()
+    if not radioStation then return { station = false } end
+    local id = GetAudibleMusicTrackTextId()
+    local artist, song = '', ''
+    if id and id ~= 0 and id ~= 1 then
+        artist = GetLabelText(tostring(id) .. 'A')
+        song = GetLabelText(tostring(id) .. 'S')
+        if artist == 'NULL' then artist = '' end
+        if song == 'NULL' then song = '' end
+    end
+    return { station = radioStation, artist = artist, song = song }
+end
+
+RegisterNUICallback('radio', function(data, cb)
+    data = type(data) == 'table' and data or {}
+    if data.action == 'play' and type(data.station) == 'string' then
+        local okStation = false
+        for _, s in ipairs(Config.Radio) do if s.id == data.station then okStation = true end end
+        if okStation then
+            radioStation = data.station
+            SetAudioFlag('MobileRadioInGame', true)
+            SetMobileRadioEnabledDuringGameplay(true)
+            SetMobilePhoneRadioState(true)
+            SetRadioToStationName(radioStation)
+            local veh = GetVehiclePedIsIn(PlayerPedId(), false)
+            if veh ~= 0 then SetVehRadioStation(veh, radioStation) end
+        end
+    elseif data.action == 'stop' then
+        radioOff()
+    elseif data.action == 'skip' and radioStation then
+        SkipRadioForward()
+    end
+    Wait(300)
+    cb(nowPlaying())
+end)
+
+-- 라디오를 켜 두면 다른 소리(차 문 등)에 끊기지 않게 계속 맞춰 줘요
+CreateThread(function()
+    while true do
+        if radioStation then
+            if not IsMobilePhoneRadioActive() then
+                SetMobileRadioEnabledDuringGameplay(true)
+                SetMobilePhoneRadioState(true)
+                SetRadioToStationName(radioStation)
+            end
+            if isOpen then SendNUIMessage({ action = 'nowPlaying', data = nowPlaying() }) end
+            Wait(2000)
+        else
+            Wait(1000)
+        end
+    end
+end)
+
+RegisterNUICallback('place', function(_, cb)
+    local c = GetEntityCoords(PlayerPedId())
+    local s1, s2 = GetStreetNameAtCoord(c.x, c.y, c.z)
+    local name = GetStreetNameFromHashKey(s1)
+    if s2 and s2 ~= 0 then name = name .. ' / ' .. GetStreetNameFromHashKey(s2) end
+    cb({ place = name })
+end)
+
+--------------------------------------------------------------------------------
+-- 서버에서 오는 알림 (문자, 톡톡, 전화 등)
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_phone:client:push', function(kind, data)
+    if kind == 'incoming' then
+        callState = 'ringing'
+    elseif kind == 'callStarted' then
+        callState = 'talking'
+        refreshAnim()
+    elseif kind == 'callEnded' then
+        callState = nil
+        refreshAnim()
+    end
+    local silent = loadSettings().silent == true
+    if not silent and (kind == 'sms' or kind == 'talk' or kind == 'talkInvite' or kind == 'service' or kind == 'bank' or kind == 'insta') then
+        PlaySoundFrontend(-1, 'Text_Arrive_Tone', 'Phone_SoundSet_Default', true)
+    end
+    SendNUIMessage({ action = 'push', kind = kind, data = data, open = isOpen })
+end)
+
+-- 전화가 오면 벨소리 (무음 모드면 진동처럼 짧게)
+CreateThread(function()
+    while true do
+        if callState == 'ringing' then
+            if not loadSettings().silent then
+                PlaySoundFrontend(-1, 'Remote_Ring', 'Phone_SoundSet_Michael', true)
+            end
+            Wait(2500)
+        else
+            Wait(500)
+        end
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 카메라
+--------------------------------------------------------------------------------
+local function upload(cfg, done)
+    if GetResourceState('screenshot-basic') ~= 'started' then
+        QBCore.Functions.Notify('screenshot-basic 모드가 꺼져 있어서 사진을 저장할 수 없어요.', 'error')
+        return done(nil)
+    end
+    exports['screenshot-basic']:requestScreenshotUpload(cfg.url, cfg.field, { headers = cfg.headers or {}, encoding = 'jpg' }, function(raw)
+        local ok, res = pcall(json.decode, raw or '')
+        if not ok or type(res) ~= 'table' then return done(nil) end
+        local url = res.url
+        if not url and type(res.attachments) == 'table' and res.attachments[1] then url = res.attachments[1].url end
+        if not url and type(res.data) == 'table' then url = res.data.url end
+        done(url)
+    end)
+end
+
+-- 미리보기가 안 될 때만 쓰는 예전 방식 (screenshot-basic 으로 전체 화면 찍기)
+local function fallbackShot(cfg)
+    SendNUIMessage({ action = 'cameraHint', hide = true })
+    Wait(50)
+    upload(cfg, function(url)
+        if url then
+            QBCore.Functions.TriggerCallback('bnd_phone:server:rpc', function(res)
+                if res and res.ok then QBCore.Functions.Notify('갤러리에 사진을 저장했어요.', 'success')
+                else QBCore.Functions.Notify((res and res.error) or '사진을 저장하지 못했어요.', 'error') end
+            end, 'gallery.add', { url = url })
+        else
+            QBCore.Functions.Notify('사진을 올리지 못했어요. 저장소 설정을 확인해 주세요.', 'error')
+        end
+        SendNUIMessage({ action = 'cameraHint', hide = false })
+    end)
+    PlaySoundFrontend(-1, 'Camera_Shoot', 'Phone_Soundset_Franklin', true)
+end
+
+local camCfg, selfie, camCursor, openGalleryAfter = nil, false, false, false
+local camPan, nextAim = { x = 0.0, y = 0.0 }, 0
+
+local function setCamCursor(on)
+    camCursor = on
+    SetNuiFocus(on, on)
+    SetNuiFocusKeepInput(on)
+    SendNUIMessage({ action = 'camCursor', on = on })
+end
+
+local function flipCam()
+    selfie = not selfie
+    Citizen.InvokeNative(0x2491A93618B7D838, selfie)
+end
+
+local function cameraLoop()
+    QBCore.Functions.TriggerCallback('bnd_phone:server:camera', function(cfg)
+        if not cfg then
+            QBCore.Functions.Notify('사진 저장소가 설정되지 않았어요. (bnd_phone/config.lua 의 Config.Camera)', 'error', 8000)
+            SendNUIMessage({ action = 'camera', on = false })
+            SetNuiFocus(true, true)
+            inCamera = false
+            return
+        end
+        camCfg, selfie, camCursor, openGalleryAfter = cfg, false, false, false
+        camPan = { x = 0.0, y = 0.0 }
+        DestroyMobilePhone()
+        CreateMobilePhone(0)
+        CellCamActivate(true, true)
+        removeProp()
+        SendNUIMessage({ action = 'camera', on = true, cfg = { image = cfg.image, video = cfg.video }, max = Config.Camera.VideoSeconds or 15 })
+        while inCamera do
+            Wait(0)
+            HideHudComponentThisFrame(7) HideHudComponentThisFrame(8) HideHudComponentThisFrame(9)
+            HideHudComponentThisFrame(6) HideHudComponentThisFrame(19)
+            HideHudAndRadarThisFrame()
+            DisableControlAction(0, 199, true) -- 일시정지 메뉴 막기
+            DisableControlAction(0, 200, true)
+            -- 마우스 휠은 무기 바꾸기 대신 확대/축소
+            for _, c in ipairs({ 14, 15, 16, 17, 37, 99, 100, 261, 262 }) do DisableControlAction(0, c, true) end
+            DisableControlAction(0, 19, true)   -- ALT (커서 전환에 써요)
+            -- 휴대폰 기본 입력(Enter · 마우스 클릭 · 오른쪽 클릭 · 방향키)은 꺼요.
+            -- 클릭할 때마다 사진이 찍히거나 나가지는 문제 때문에, 키보드 키만 따로 읽어요.
+            for _, c in ipairs({ 172, 173, 174, 175, 176, 177, 178, 179, 180, 181 }) do DisableControlAction(0, c, true) end
+            local rmb = not camCursor and IsDisabledControlPressed(0, 25)
+            DisableControlAction(0, 24, true) DisableControlAction(0, 25, true)
+            if camCursor or rmb then
+                DisableControlAction(0, 1, true) DisableControlAction(0, 2, true)   -- 화면 안 돌아가게
+            end
+            -- 오른쪽 마우스를 누른 채 움직이면: 찍히는 구도(화면 안 위치)를 옮겨요
+            if rmb then
+                local dx, dy = GetDisabledControlNormal(0, 1), GetDisabledControlNormal(0, 2)
+                if dx ~= 0.0 or dy ~= 0.0 then
+                    camPan.x = math.max(-1.0, math.min(1.0, camPan.x + dx * 1.6))
+                    camPan.y = math.max(-1.0, math.min(1.0, camPan.y + dy * 1.6))
+                    SendNUIMessage({ action = 'camPan', x = camPan.x, y = camPan.y })
+                end
+            end
+            -- 셀카일 때는 얼굴이 가운데 오게 따라가요
+            if GetGameTimer() > nextAim then
+                nextAim = GetGameTimer() + 40
+                if selfie then
+                    local hp = GetPedBoneCoords(PlayerPedId(), 31086, 0.0, 0.0, 0.0)
+                    local on, sx, sy = GetScreenCoordFromWorldCoord(hp.x, hp.y, hp.z)
+                    if on then SendNUIMessage({ action = 'camAim', x = sx, y = sy + 0.12 }) end
+                else
+                    SendNUIMessage({ action = 'camAim', x = 0.5, y = 0.5 })
+                end
+            end
+            if IsDisabledControlJustPressed(0, 19) then
+                setCamCursor(not camCursor)
+            elseif IsDisabledControlJustPressed(0, 191) or IsDisabledControlJustPressed(0, 201) then   -- Enter: 찍기 / 녹화
+                SendNUIMessage({ action = 'camKey', k = 'shoot' })
+                Wait(250)
+            elseif IsDisabledControlJustPressed(0, 188) then         -- ↑: 사진 / 동영상
+                SendNUIMessage({ action = 'camKey', k = 'mode' })
+            elseif IsDisabledControlJustPressed(0, 189) then         -- ←: 가로 / 세로
+                SendNUIMessage({ action = 'camKey', k = 'land' })
+            elseif IsDisabledControlJustPressed(0, 190) then         -- →: 셀카 / 뒤 카메라
+                flipCam()
+            elseif IsControlJustPressed(0, 45) then                  -- R: 구도 가운데로
+                camPan = { x = 0.0, y = 0.0 }
+                SendNUIMessage({ action = 'camPan', x = 0.0, y = 0.0 })
+            elseif IsDisabledControlJustPressed(0, 15) or IsDisabledControlJustPressed(0, 17) or IsDisabledControlJustPressed(0, 261) then
+                SendNUIMessage({ action = 'camKey', k = 'zoomIn' })
+            elseif IsDisabledControlJustPressed(0, 14) or IsDisabledControlJustPressed(0, 16) or IsDisabledControlJustPressed(0, 262) then
+                SendNUIMessage({ action = 'camKey', k = 'zoomOut' })
+            elseif IsDisabledControlJustPressed(0, 194) or IsDisabledControlJustPressed(0, 200) or IsDisabledControlJustPressed(0, 202) then -- Backspace / ESC: 나가기
+                inCamera = false
+            end
+        end
+        if camCursor then SetNuiFocusKeepInput(false) camCursor = false end
+        CellCamActivate(false, false)
+        DestroyMobilePhone()
+        SendNUIMessage({ action = 'camera', on = false })   -- 녹화 중이었으면 거기까지 저장돼요
+        if isOpen then
+            SetNuiFocus(true, true)
+            refreshAnim()
+            if openGalleryAfter then SendNUIMessage({ action = 'openApp', app = 'gallery' }) end
+        else
+            SetNuiFocus(false, false)
+        end
+    end)
+end
+
+-- 휴대폰 화면 안 버튼 (ALT 로 커서를 켜고 눌러요)
+RegisterNUICallback('camAction', function(d, cb)
+    cb('ok')
+    if not inCamera then return end
+    if d.act == 'flip' then flipCam()
+    elseif d.act == 'gallery' then openGalleryAfter = true inCamera = false
+    elseif d.act == 'exit' then inCamera = false end
+end)
+
+RegisterNUICallback('camFallbackShot', function(_, cb)
+    cb('ok')
+    if inCamera and camCfg then CreateThread(function() fallbackShot(camCfg) end) end
+end)
+
+RegisterNUICallback('camSound', function(d, cb)
+    cb('ok')
+    if d.k == 'shot' then PlaySoundFrontend(-1, 'Camera_Shoot', 'Phone_Soundset_Franklin', true)
+    else PlaySoundFrontend(-1, 'Start', 'DLC_HEIST_HACKING_SNAKE_SOUNDS', true) end
+end)
+
+-- 방송국 앱 (기자만 보여요): 휴대폰을 닫고 신문 창(bnd_press)을 열어요
+RegisterNUICallback('openPress', function(_, cb)
+    cb('ok')
+    if GetResourceState('bnd_press') ~= 'started' then return QBCore.Functions.Notify('신문 모드(bnd_press)가 꺼져 있어요.', 'error') end
+    closePhone()
+    Wait(150)
+    TriggerEvent('bnd_press:client:open')
+end)
+
+RegisterNUICallback('camera', function(_, cb)
+    cb('ok')
+    if inCamera then return end
+    inCamera = true
+    SetNuiFocus(false, false)
+    CreateThread(cameraLoop)
+end)
+
+--------------------------------------------------------------------------------
+-- 정리
+--------------------------------------------------------------------------------
+AddEventHandler('onResourceStop', function(res)
+    if res ~= GetCurrentResourceName() then return end
+    if isOpen then SetNuiFocus(false, false) end
+    if inCamera then CellCamActivate(false, false) DestroyMobilePhone() end
+    if radioStation then radioOff() end
+    removeProp()
+    ClearPedTasks(PlayerPedId())
+end)
+
+RegisterNetEvent('QBCore:Client:OnPlayerUnload', function()
+    closePhone()
+    radioOff()
+    SendNUIMessage({ action = 'stopMusic' })
+    callState = nil
+    removeProp()
+end)
+
+-- 모든 알림(QBCore 알림)을 휴대폰 알림으로: qb-core 의 Notify 가 여기로 보내요
+exports('Notify', function(text, ntype, length)
+    local title, body = nil, text
+    if type(text) == 'table' then title, body = text.caption, text.text end
+    SendNUIMessage({ action = 'sysNotify', text = tostring(body or ''), title = title and tostring(title) or nil, type = ntype or 'primary', length = tonumber(length) or 5000 })
+end)
+
+-- 다른 모드가 휴대폰 앱 알림을 띄울 때 (예: 신문 새 기사 → 뉴스 앱 알림)
+--   exports.bnd_phone:AppNotify('news', '선누도 일보 · 새 기사', '기사 제목')
+exports('AppNotify', function(app, title, body)
+    if not loadSettings().silent then PlaySoundFrontend(-1, 'Text_Arrive_Tone', 'Phone_SoundSet_Default', true) end
+    SendNUIMessage({ action = 'appNotify', app = tostring(app or ''), title = tostring(title or ''), body = tostring(body or '') })
+end)

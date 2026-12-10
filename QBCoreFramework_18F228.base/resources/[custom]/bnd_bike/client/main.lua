@@ -1,0 +1,162 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+-- 금액 읽기 쉽게: 25000원 → 25,000원
+local function commas(s)
+    return (tostring(s):gsub('(%d+)원', function(n)
+        local r = n:reverse():gsub('(%d%d%d)', '%1,'):reverse()
+        if r:sub(1, 1) == ',' then r = r:sub(2) end
+        return r .. '원'
+    end))
+end
+
+
+local Stations = {}
+local Blips, Racks = {}, {}
+local MyBike = nil
+local Current = nil
+local PromptText = nil
+
+RegisterNetEvent('QBCore:Client:UpdateObject', function()
+    QBCore = exports['qb-core']:GetCoreObject()
+end)
+
+local function setPrompt(text)
+    if PromptText == text then return end
+    PromptText = text
+    if text then exports['qb-core']:DrawText(text, 'left') else exports['qb-core']:HideText() end
+end
+
+local function clearWorld()
+    for _, b in ipairs(Blips) do RemoveBlip(b) end
+    for _, r in pairs(Racks) do if DoesEntityExist(r) then DeleteEntity(r) end end
+    Blips, Racks = {}, {}
+end
+
+local function applyStations(list)
+    clearWorld()
+    Stations = type(list) == 'table' and list or {}
+    if not Config.Blips then return end
+    for _, s in ipairs(Stations) do
+        local b = AddBlipForCoord(s.x, s.y, s.z)
+        SetBlipSprite(b, 226)
+        SetBlipColour(b, 3)
+        SetBlipScale(b, 0.7)
+        SetBlipAsShortRange(b, true)
+        BeginTextCommandSetBlipName('STRING')
+        AddTextComponentSubstringPlayerName('자전거 대여소')
+        EndTextCommandSetBlipName(b)
+        Blips[#Blips + 1] = b
+    end
+end
+
+RegisterNetEvent('bnd_bike:client:stations', applyStations)
+
+CreateThread(function()
+    Wait(1500)
+    QBCore.Functions.TriggerCallback('bnd_bike:server:stations', applyStations)
+end)
+
+--------------------------------------------------------------------------------
+-- 빌리기 메뉴 / 자전거 꺼내기
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_bike:client:pick', function(index)
+    TriggerServerEvent('bnd_bike:server:rent', index)
+end)
+
+local function openMenu(station)
+    local menu = { { header = '자전거 대여소 · ' .. (station.label or ''), txt = commas(('보증금 %d원은 아무 대여소에 반납하면 돌려받아요.'):format(Config.Deposit)), isMenuHeader = true } }
+    for i, b in ipairs(Config.Bikes) do
+        menu[#menu + 1] = {
+            header = b.label,
+            txt = commas(('이용료 %d원 + 보증금 %d원'):format(b.fee, Config.Deposit)),
+            params = { event = 'bnd_bike:client:pick', args = i },
+        }
+    end
+    exports['qb-menu']:openMenu(menu)
+end
+
+RegisterNetEvent('bnd_bike:client:spawn', function(model, s)
+    local h = math.rad(s.h or 0.0)
+    local x, y = s.x + math.cos(h) * 1.8, s.y + math.sin(h) * 1.8
+    QBCore.Functions.SpawnVehicle(model, function(veh)
+        SetVehicleNumberPlateText(veh, ('RENT%04d'):format(math.random(0, 9999)))
+        SetEntityAsMissionEntity(veh, true, true)
+        TaskWarpPedIntoVehicle(PlayerPedId(), veh, -1)
+        TriggerEvent('vehiclekeys:client:SetOwner', QBCore.Functions.GetPlate(veh))
+        MyBike = veh
+        TriggerServerEvent('bnd_bike:server:spawned', VehToNet(veh))
+    end, vector4(x, y, s.z, s.h or 0.0), true, false)
+end)
+
+--------------------------------------------------------------------------------
+-- 주변 살피기 + 키 입력
+--------------------------------------------------------------------------------
+CreateThread(function()
+    while true do
+        local found = nil
+        local ped = PlayerPedId()
+        local pos = GetEntityCoords(ped)
+        for i, s in ipairs(Stations) do
+            local d = #(pos - vector3(s.x, s.y, s.z))
+            -- 자전거 거치대 모양 (있을 때만)
+            if d < 60.0 and not Racks[i] then
+                local hash = joaat('prop_bikerack_2')
+                if IsModelInCdimage(hash) then
+                    RequestModel(hash)
+                    local timeout = GetGameTimer() + 3000
+                    while not HasModelLoaded(hash) and GetGameTimer() < timeout do Wait(10) end
+                    if HasModelLoaded(hash) then
+                        Racks[i] = CreateObject(hash, s.x, s.y, s.z - 1.0, false, false, false)
+                        SetEntityHeading(Racks[i], s.h or 0.0)
+                        PlaceObjectOnGroundProperly(Racks[i])
+                        FreezeEntityPosition(Racks[i], true)
+                        SetModelAsNoLongerNeeded(hash)
+                    end
+                end
+            elseif d > 80.0 and Racks[i] then
+                if DoesEntityExist(Racks[i]) then DeleteEntity(Racks[i]) end
+                Racks[i] = nil
+            end
+
+            if not found then
+                local veh = GetVehiclePedIsIn(ped, false)
+                if veh ~= 0 and veh == MyBike and d < 6.0 then
+                    found = { prompt = '[E] 자전거 반납 (보증금 돌려받기)', run = function()
+                        TaskLeaveVehicle(ped, veh, 0)
+                        Wait(1200)
+                        TriggerServerEvent('bnd_bike:server:return')
+                    end }
+                elseif veh == 0 and d < 2.5 then
+                    found = { prompt = '[E] 자전거 빌리기', run = function() openMenu(s) end }
+                end
+            end
+        end
+        Current = found
+        Wait(Current and 100 or 400)
+    end
+end)
+
+CreateThread(function()
+    while true do
+        if Current then
+            setPrompt(Current.prompt)
+            if IsControlJustReleased(0, 38) then
+                local a = Current
+                Current = nil
+                setPrompt(nil)
+                a.run()
+                Wait(500)
+            end
+            Wait(0)
+        else
+            setPrompt(nil)
+            Wait(250)
+        end
+    end
+end)
+
+AddEventHandler('onResourceStop', function(resourceName)
+    if resourceName ~= GetCurrentResourceName() then return end
+    clearWorld()
+    setPrompt(nil)
+end)

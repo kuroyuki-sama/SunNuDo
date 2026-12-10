@@ -1,0 +1,333 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+-- 금액 읽기 쉽게: 25000원 → 25,000원
+local function commas(s)
+    return (tostring(s):gsub('(%d+)원', function(n)
+        local r = n:reverse():gsub('(%d%d%d)', '%1,'):reverse()
+        if r:sub(1, 1) == ',' then r = r:sub(2) end
+        return r .. '원'
+    end))
+end
+
+
+RegisterNetEvent('QBCore:Server:UpdateObject', function()
+    if source ~= '' then return false end
+    QBCore = exports['qb-core']:GetCoreObject()
+end)
+
+local ObjectCd = {}      -- [물건 위치 키] = 다시 가능한 시각 (우편함, ATM)
+local PlayerCd = {}      -- [citizenid][범죄] = 다시 가능한 시각
+local AtmSessions = {}   -- [플레이어] = { seq, startedAt, limit, coords, phase, lootAt }
+local BrokenWheels = {}  -- [차 번호:바퀴] = 뺀 시각 (1시간 지나면 잊어요: 차 번호가 다른 차에 다시 쓰일 수 있어서)
+local Shop = nil
+
+--------------------------------------------------------------------------------
+-- 도우미
+--------------------------------------------------------------------------------
+local function notify(src, msg, nType, length)
+    msg = commas(msg)
+    TriggerClientEvent('QBCore:Notify', src, msg, nType or 'primary', length or 6000)
+end
+
+local function chance(percent) return math.random(100) <= percent end
+
+local function keyOf(c)
+    return ('%d:%d:%d'):format(math.floor(c.x + 0.5), math.floor(c.y + 0.5), math.floor(c.z + 0.5))
+end
+
+local function validCoords(c)
+    return type(c) == 'table' and type(c.x) == 'number' and type(c.y) == 'number' and type(c.z) == 'number'
+end
+
+local function near(src, c, maxDist)
+    local ped = GetPlayerPed(src)
+    if not ped or ped == 0 or not validCoords(c) then return false end
+    local p = GetEntityCoords(ped)
+    local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
+    return math.sqrt(dx * dx + dy * dy + dz * dz) <= maxDist
+end
+
+-- 쿨타임은 캐릭터 기준 (다시 접속해도 안 풀려요)
+local function cdKey(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    return P and P.PlayerData.citizenid or tostring(src)
+end
+
+local function cdLeft(src, name)
+    local box = PlayerCd[cdKey(src)]
+    local t = box and box[name]
+    return t and math.max(0, t - os.time()) or 0
+end
+
+local function setCd(src, name, seconds)
+    local key = cdKey(src)
+    PlayerCd[key] = PlayerCd[key] or {}
+    PlayerCd[key][name] = os.time() + seconds
+end
+
+local function addRep(src, delta)
+    if delta == 0 or GetResourceState(Config.RepResource) ~= 'started' then return end
+    pcall(function() exports[Config.RepResource]:AddRep(src, delta) end)
+end
+
+local function onDutyCops()
+    local list = {}
+    for src, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        local job = P.PlayerData.job
+        if job and job.type == Config.PoliceJobType and job.onduty then list[#list + 1] = src end
+    end
+    return list
+end
+
+local function alertPolice(title, msg, c)
+    local coords = { x = c.x, y = c.y, z = c.z }
+    for _, cop in ipairs(onDutyCops()) do
+        TriggerClientEvent('bnd_crime:client:alert', cop, title, msg, coords)
+    end
+end
+
+--------------------------------------------------------------------------------
+-- 장물아비 위치
+--------------------------------------------------------------------------------
+do
+    local raw = GetResourceKvpString('shop')
+    local ok, data = pcall(json.decode, raw or '')
+    if ok and validCoords(data) then
+        Shop = data
+    else
+        local c = Config.Shop.coords
+        Shop = { x = c.x, y = c.y, z = c.z, h = c.w }
+    end
+end
+
+QBCore.Functions.CreateCallback('bnd_crime:server:getShop', function(_, cb) cb(Shop) end)
+
+QBCore.Commands.Add('crimesetshop', '지금 자리로 장물아비(폐차장)를 옮겨요 (관리자)', {}, false, function(source)
+    local ped = GetPlayerPed(source)
+    local c = GetEntityCoords(ped)
+    Shop = { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(ped) }
+    SetResourceKvp('shop', json.encode(Shop))
+    TriggerClientEvent('bnd_crime:client:shop', -1, Shop)
+    notify(source, '장물아비를 옮겼어요.', 'success')
+end, 'admin')
+
+--------------------------------------------------------------------------------
+-- 우편함 털기
+--------------------------------------------------------------------------------
+-- 도구 확인: 목록 중 하나라도 가방에 있으면 OK
+local function hasTool(P, tools)
+    if not tools or #tools == 0 then return true end
+    for _, name in ipairs(tools) do
+        local it = P.Functions.GetItemByName(name)
+        if it and (it.amount or 1) > 0 then return true end
+    end
+    return false
+end
+
+local function toolName(tools)
+    local it = QBCore.Shared and QBCore.Shared.Items and QBCore.Shared.Items[tools[1]]
+    return it and it.label or tools[1]
+end
+
+RegisterNetEvent('bnd_crime:server:buyTool', function(i)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    local t = Config.ToolShop[tonumber(i) or 0]
+    if not P or not t or not Shop or not near(src, Shop, 4.0) then return end
+    if not P.Functions.RemoveMoney('cash', t.price, 'bnd-crime-tool') then
+        return notify(src, ('현금 %d원이 필요해요.'):format(t.price), 'error')
+    end
+    local ok = exports['qb-inventory']:AddItem(src, t.item, 1, false, false, 'bnd-crime-tool')
+    if not ok then
+        P.Functions.AddMoney('cash', t.price, 'bnd-crime-tool-refund')
+        return notify(src, '가방이 꽉 찼어요.', 'error')
+    end
+    TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[t.item], 'add')
+    notify(src, t.label .. ' 를 샀어요.', 'success')
+end)
+
+RegisterNetEvent('bnd_crime:server:mailbox', function(coords)
+    local src = source
+    local cfg = Config.Mailbox
+    local P = QBCore.Functions.GetPlayer(src)
+    if not cfg.Enabled or not P or not near(src, coords, 3.0) then return end
+    if not hasTool(P, cfg.Tools) then return notify(src, toolName(cfg.Tools) .. ' 가 있어야 우편함을 딸 수 있어요.', 'error') end
+    local left = cdLeft(src, 'mailbox')
+    if left > 0 then return notify(src, ('연달아 털면 눈에 띄어요. %d초 뒤에 하세요.'):format(left), 'error') end
+    local key = 'mail:' .. keyOf(coords)
+    if (ObjectCd[key] or 0) > os.time() then return notify(src, '이미 누가 뒤진 우편함이에요.', 'error') end
+
+    ObjectCd[key] = os.time() + cfg.BoxCooldown * 60
+    setCd(src, 'mailbox', cfg.PlayerCooldown)
+    addRep(src, cfg.Rep)
+    if chance(cfg.EmptyChance) then
+        notify(src, '우편함이 비어 있어요.', 'primary')
+    else
+        local cash = math.random(cfg.Cash[1], cfg.Cash[2])
+        P.Functions.AddMoney('cash', cash, 'bnd-crime-mailbox')
+        notify(src, ('우편함에서 현금 %d원을 찾았어요.'):format(cash), 'success')
+    end
+    if chance(cfg.AlertChance) then
+        alertPolice('우편함 절도 신고', '누군가 남의 우편함을 뒤지고 있다는 신고가 들어왔습니다.', coords)
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 타이어 절도 (바퀴는 손님 쪽에서 실제로 떼어 낸 뒤 알려 와요)
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_crime:server:tire', function(netId, wheel)
+    local src = source
+    local cfg = Config.Tire
+    local P = QBCore.Functions.GetPlayer(src)
+    netId, wheel = tonumber(netId), tonumber(wheel)
+    if not cfg.Enabled or not P or not netId or not wheel then return end
+    if not hasTool(P, cfg.Tools) then return notify(src, toolName(cfg.Tools) .. ' 가 있어야 타이어를 뺄 수 있어요.', 'error') end
+    local veh = NetworkGetEntityFromNetworkId(netId)
+    if not veh or veh == 0 or not DoesEntityExist(veh) then return end
+    local vc = GetEntityCoords(veh)
+    if not near(src, vc, 6.0) then return end
+    local key = netId .. ':' .. wheel
+    if BrokenWheels[key] and os.time() - BrokenWheels[key] < 3600 then return notify(src, '이미 빠진 타이어예요.', 'error') end
+    local carried = tonumber(P.PlayerData.metadata.bnd_tires) or 0
+    if carried >= cfg.MaxCarry then
+        return notify(src, ('타이어는 %d개까지만 들 수 있어요. 장물아비에게 먼저 파세요.'):format(cfg.MaxCarry), 'error')
+    end
+
+    BrokenWheels[key] = os.time()
+    P.Functions.SetMetaData('bnd_tires', carried + 1)
+    addRep(src, cfg.Rep)
+    notify(src, ('타이어를 뺐어요. 들고 있는 타이어 %d개 (장물아비에게 팔 수 있어요)'):format(carried + 1), 'success')
+    if chance(cfg.AlertChance) then
+        alertPolice('타이어 절도 신고', '주차된 차의 타이어를 빼 가는 사람이 있다는 신고입니다.', vc)
+    end
+end)
+
+QBCore.Functions.CreateCallback('bnd_crime:server:tireCount', function(source, cb)
+    local P = QBCore.Functions.GetPlayer(source)
+    cb(P and tonumber(P.PlayerData.metadata.bnd_tires) or 0)
+end)
+
+RegisterNetEvent('bnd_crime:server:sellTires', function()
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P or not near(src, Shop, 4.0) then return end
+    local n = tonumber(P.PlayerData.metadata.bnd_tires) or 0
+    if n <= 0 then return notify(src, '팔 타이어가 없어요.', 'error') end
+    local total = 0
+    for _ = 1, n do total = total + math.random(Config.Tire.Price[1], Config.Tire.Price[2]) end
+    P.Functions.SetMetaData('bnd_tires', 0)
+    P.Functions.AddMoney('cash', total, 'bnd-crime-tires')
+    notify(src, ('타이어 %d개를 %d원에 팔았어요.'):format(n, total), 'success')
+end)
+
+--------------------------------------------------------------------------------
+-- 차량 절도: 폐차장에서 분해해서 팔기
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_crime:server:chop', function(netId, class)
+    local src = source
+    local cfg = Config.CarTheft
+    local P = QBCore.Functions.GetPlayer(src)
+    if not cfg.Enabled or not P then return end
+    local left = cdLeft(src, 'chop')
+    if left > 0 then return notify(src, ('다음 차는 %d분 뒤에 받아 줄게.'):format(math.ceil(left / 60)), 'error') end
+    local veh = NetworkGetEntityFromNetworkId(tonumber(netId) or -1)
+    if not veh or veh == 0 or not DoesEntityExist(veh) then return end
+    local vc = GetEntityCoords(veh)
+    local sx, sy = vc.x - Shop.x, vc.y - Shop.y
+    if math.sqrt(sx * sx + sy * sy) > Config.Shop.radius + 5.0 or not near(src, vc, 8.0) then return end
+    if GetPedInVehicleSeat(veh, -1) ~= 0 then return notify(src, '차에서 다 내린 뒤에 분해할 수 있어요.', 'error') end
+    local price = cfg.Price[tonumber(class) or -1]
+    if not price then return notify(src, '이런 차는 안 받아.', 'error') end
+
+    local plate = (GetVehicleNumberPlateText(veh) or ''):gsub('^%s+', ''):gsub('%s+$', '')
+    if plate ~= '' and MySQL.scalar.await('SELECT 1 FROM player_vehicles WHERE plate = ? LIMIT 1', { plate }) then
+        return notify(src, '주인 있는 차(플레이어 차량)는 위험해서 안 받아.', 'error')
+    end
+
+    setCd(src, 'chop', cfg.Cooldown * 60)
+    DeleteEntity(veh)
+    P.Functions.AddMoney('cash', price, 'bnd-crime-chop')
+    addRep(src, cfg.Rep)
+    notify(src, ('차를 분해해서 %d원을 받았어요.'):format(price), 'success')
+    if chance(cfg.AlertChance) then
+        alertPolice('도난 차량 분해 의심', '폐차장 근처에서 도난 차량이 분해되고 있다는 제보입니다.', vc)
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- ATM 절도: 해킹(서버가 정답 확인) -> 현금 빼기
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_crime:server:atmStart', function(coords)
+    local src = source
+    local cfg = Config.Atm
+    local P = QBCore.Functions.GetPlayer(src)
+    if not cfg.Enabled or not P or AtmSessions[src] or not near(src, coords, 3.0) then return end
+    if #onDutyCops() < cfg.MinPolice then
+        return notify(src, ('근무 중인 경찰이 %d명 이상일 때만 할 수 있어요.'):format(cfg.MinPolice), 'error')
+    end
+    local left = cdLeft(src, 'atm')
+    if left > 0 then return notify(src, ('%d분 뒤에 다시 할 수 있어요.'):format(math.ceil(left / 60)), 'error') end
+    local key = 'atm:' .. keyOf(coords)
+    if (ObjectCd[key] or 0) > os.time() then return notify(src, '이 ATM 은 이미 털려서 보안이 잠겨 있어요.', 'error') end
+
+    ObjectCd[key] = os.time() + cfg.AtmCooldown * 60
+    setCd(src, 'atm', cfg.PlayerCooldown * 60)
+    local seq = {}
+    for i = 1, cfg.HackLength do seq[i] = math.random(1, 4) end
+    AtmSessions[src] = {
+        seq = seq, startedAt = os.time(), coords = coords, phase = 'hack',
+        limit = math.ceil(#seq * cfg.ShowSeconds) + cfg.HackSeconds + 6,
+    }
+    addRep(src, cfg.Rep)
+    alertPolice('ATM 경보', 'ATM 보안 장치가 공격받고 있습니다.', coords)
+    TriggerClientEvent('bnd_crime:client:atmHack', src, seq, cfg.ShowSeconds, cfg.HackSeconds)
+end)
+
+RegisterNetEvent('bnd_crime:server:atmHackResult', function(inputs)
+    local src = source
+    local s = AtmSessions[src]
+    if not s or s.phase ~= 'hack' then return end
+    local ok = type(inputs) == 'table' and #inputs == #s.seq and (os.time() - s.startedAt) <= s.limit
+    if ok then
+        for i, v in ipairs(s.seq) do
+            if tonumber(inputs[i]) ~= v then
+                ok = false
+                break
+            end
+        end
+    end
+    if not ok then
+        AtmSessions[src] = nil
+        return notify(src, 'ATM 해킹 실패! 보안이 잠겼어요.', 'error')
+    end
+    s.phase = 'loot'
+    s.lootAt = os.time()
+    TriggerClientEvent('bnd_crime:client:atmLoot', src, Config.Atm.LootSeconds)
+end)
+
+RegisterNetEvent('bnd_crime:server:atmLoot', function()
+    local src = source
+    local s = AtmSessions[src]
+    if not s or s.phase ~= 'loot' then return end
+    AtmSessions[src] = nil
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P or os.time() - s.lootAt < Config.Atm.LootSeconds - 3 then return end
+    if not near(src, s.coords, 3.5) then return notify(src, 'ATM 에서 너무 멀어져서 돈을 못 챙겼어요.', 'error') end
+    local cash = math.random(Config.Atm.Cash[1], Config.Atm.Cash[2])
+    P.Functions.AddMoney('cash', cash, 'bnd-crime-atm')
+    notify(src, ('ATM 에서 현금 %d원을 빼냈어요! 빨리 자리를 뜨세요.'):format(cash), 'success', 8000)
+end)
+
+RegisterNetEvent('bnd_crime:server:atmCancel', function()
+    local src = source
+    if AtmSessions[src] then
+        AtmSessions[src] = nil
+        notify(src, 'ATM 털기를 멈췄어요.', 'error')
+    end
+end)
+
+AddEventHandler('playerDropped', function()
+    local src = source
+    if not src then return end
+    AtmSessions[src] = nil
+end)

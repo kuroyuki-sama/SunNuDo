@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  body { margin: 0; overflow: hidden; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; background: transparent; user-select: none; }
+  #wrap { position: absolute; inset: 0; display: none; }
+  #wheel { position: absolute; left: 50%; top: 50%; width: 400px; height: 400px; transform: translate(-50%, -50%) scale(.92); opacity: 0; transition: transform .12s, opacity .12s; }
+  #wrap.on #wheel { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  svg { width: 100%; height: 100%; overflow: visible; }
+  .seg { fill: rgba(28,34,36,.80); stroke: rgba(255,255,255,.10); stroke-width: 1.2; transition: fill .08s; }
+  .seg.empty { fill: rgba(28,34,36,.62); }
+  .seg.hover { fill: rgba(60,120,96,.85); }
+  .ring { fill: none; stroke: rgba(255,255,255,.18); stroke-width: 1.5; }
+  .arc { fill: none; stroke: rgba(150,230,190,.55); stroke-width: 3; stroke-linecap: round; }
+  .hole { fill: rgba(16,20,22,.55); stroke: rgba(255,255,255,.55); stroke-width: 5; }
+  .ic { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+  .ic img { width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+  .ic .em { font-size: 34px; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+  .ic .s { font-size: 11px; color: #e6efe9; margin-top: 2px; text-shadow: 0 1px 2px #000; }
+  #center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 120px; text-align: center; pointer-events: none; }
+  #center .l { font-size: 14px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; }
+  #center .d { font-size: 11px; color: #bfe9d4; margin-top: 3px; text-shadow: 0 1px 3px #000; }
+  #hint { position: absolute; left: 50%; top: calc(50% + 225px); transform: translateX(-50%); font-size: 12px; color: rgba(255,255,255,.75); text-shadow: 0 1px 3px #000; white-space: nowrap; }
+</style></head>
+<body>
+<div id="wrap"><div id="wheel"><svg viewBox="-200 -200 400 400" id="svg"></svg><div id="icons"></div><div id="center"><div class="l" id="cl"></div><div class="d" id="cd"></div></div></div><div id="hint"></div></div>
+<script>
+const R = 190, r = 62, ICONS = { car: '🚗', truck: '🚛', forklift: '🚜', park: '🅿️', food: '🍔', drink: '🥤', key: '🔑', door: '🚪', window: '🪟', seat: '💺', flip: '🔄', person: '🧍', hands: '🙌', id: '🪪', phone: '📱', police: '👮', cuff: '⛓️', search: '🔍', alert: '🚨' };
+let title = '', canBack = false;
+let slots = [], N = 8, hover = -1, key = 'F2';
+const $ = id => document.getElementById(id);
+const post = (n, d) => fetch(`https://${GetParentResourceName()}/${n}`, { method: 'POST', body: JSON.stringify(d || {}) });
+const pt = (a, rad) => [Math.cos(a) * rad, Math.sin(a) * rad];
+function arcPath(i) {
+  const step = Math.PI * 2 / N, a0 = -Math.PI / 2 - step / 2 + i * step, a1 = a0 + step;
+  const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R), [x2, y2] = pt(a1, r), [x3, y3] = pt(a0, r);
+  return `M${x0},${y0} A${R},${R} 0 0 1 ${x1},${y1} L${x2},${y2} A${r},${r} 0 0 0 ${x3},${y3} Z`;
+}
+function draw() {
+  let s = '';
+  for (let i = 0; i < N; i++) s += `<path class="seg ${slots[i] ? '' : 'empty'} ${i === hover && slots[i] ? 'hover' : ''}" d="${arcPath(i)}"/>`;
+  s += `<circle class="ring" r="${R + 14}"/><path class="arc" d="M${pt(-2.6, R + 24)} A${R + 24},${R + 24} 0 0 1 ${pt(-1.9, R + 24)}"/><path class="arc" d="M${pt(0.4, R + 24)} A${R + 24},${R + 24} 0 0 1 ${pt(0.9, R + 24)}"/>`;
+  s += `<circle class="hole" r="${r - 8}"/>`;
+  $('svg').innerHTML = s;
+  let h = '';
+  const step = Math.PI * 2 / N;
+  slots.forEach((sl, i) => {
+    if (!sl) return;
+    const [x, y] = pt(-Math.PI / 2 + i * step, (R + r) / 2);
+    const pic = sl.image ? `<img src="${sl.image}" onerror="this.outerHTML='<div class=em>${ICONS[sl.icon] || '❔'}</div>'">` : `<div class="em">${ICONS[sl.icon] || '❔'}</div>`;
+    h += `<div class="ic" style="left:${200 + x}px;top:${200 + y}px">${pic}<div class="s">${sl.sub || ''}</div></div>`;
+  });
+  $('icons').innerHTML = h;
+  const cur = slots[hover];
+  $('cl').textContent = cur ? cur.label : (title || (slots.some(Boolean) ? '' : '쓸 수 있는 게 없어요'));
+  $('cd').textContent = cur ? ((cur.icon === 'food' || cur.icon === 'drink') && cur.sub && cur.sub[0] === 'x' ? '먹기 · ' + cur.sub : (cur.sub || '')) : (canBack ? '우클릭 = 뒤로' : '');
+}
+function close() { $('wrap').classList.remove('on'); $('wrap').style.display = 'none'; post('close'); }
+document.addEventListener('mousemove', e => {
+  if ($('wrap').style.display !== 'block') return;
+  const b = $('wheel').getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+  const dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy);
+  let h = -1;
+  if (d > r * (b.width / 400) && d < (R + 30) * (b.width / 400)) {
+    const step = Math.PI * 2 / N;
+    let a = Math.atan2(dy, dx) + Math.PI / 2 + step / 2;
+    a = (a % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    h = Math.floor(a / step);
+  }
+  if (h !== hover) { hover = h; draw(); }
+});
+document.addEventListener('mousedown', e => {
+  if ($('wrap').style.display !== 'block') return;
+  if (e.button === 2) return canBack ? post('back') : close();
+  if (hover >= 0 && slots[hover]) { post('use', { i: hover }); }
+  else if (hover < 0) { canBack ? post('back') : close(); }
+});
+document.addEventListener('keydown', e => { if ($('wrap').style.display === 'block' && (e.key === 'Escape' || e.key === key || e.key.toUpperCase() === key)) close(); });
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (d.action === 'close') { $('wrap').classList.remove('on'); $('wrap').style.display = 'none'; return; }
+  if (d.action !== 'open') return;
+  N = d.max || 8; key = d.key || 'F2'; hover = -1; title = d.title || ''; canBack = !!d.back;
+  slots = []; (d.slots || []).forEach((s, i) => slots[i] = s);
+  $('hint').textContent = canBack ? `칸을 눌러 사용 · 가운데나 오른쪽 클릭으로 뒤로 · ${key} / ESC 닫기` : `칸을 눌러 사용 · ${key} 또는 ESC 로 닫기`;
+  draw();
+  $('wrap').style.display = 'block';
+  requestAnimationFrame(() => $('wrap').classList.add('on'));
+});
+</script>
+</body></html>

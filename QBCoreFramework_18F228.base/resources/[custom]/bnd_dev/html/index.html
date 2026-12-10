@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: #e8ecef; user-select: none; }
+  #w { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); width: 360px; max-height: 88vh; display: none; flex-direction: column;
+       background: rgba(18,21,24,.94); border: 1px solid rgba(255,255,255,.1); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.5); overflow: hidden; }
+  #w.on { display: flex; }
+  .hd { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .hd b { font-size: 15px; letter-spacing: .3px; } .hd b i { font-style: normal; color: #4fd18b; }
+  .hd span { font-size: 11px; color: #8c969c; }
+  .x { cursor: pointer; font-size: 18px; color: #9aa; padding: 0 4px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 3px; padding: 10px 10px 0; }
+  .tabs button { flex: 1; padding: 7px 0; border: 0; border-radius: 6px; background: transparent; color: #9aa4a9; font: inherit; font-size: 11.5px; white-space: nowrap; font-weight: 700; cursor: pointer; }
+  .tabs button.on { background: rgba(79,209,139,.15); color: #7ee2aa; }
+  .body { padding: 10px 12px 14px; overflow-y: auto; }
+  .sec { display: none; } .sec.on { display: block; }
+  .lb { font-size: 11px; color: #7d878d; margin: 10px 4px 6px; font-weight: 700; letter-spacing: .4px; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 9px 11px; border-radius: 8px; background: rgba(255,255,255,.04); margin-bottom: 5px; cursor: pointer; font-size: 13.5px; }
+  .row:hover { background: rgba(255,255,255,.08); }
+  .row small { color: #7d878d; font-size: 11px; margin-left: 6px; }
+  .tg { width: 34px; height: 19px; border-radius: 10px; background: #3a4146; position: relative; transition: background .15s; flex: none; }
+  .tg::after { content: ''; position: absolute; left: 2px; top: 2px; width: 15px; height: 15px; border-radius: 50%; background: #cfd5d8; transition: left .15s; }
+  .tg.on { background: #2fa866; } .tg.on::after { left: 17px; background: #fff; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .btn { padding: 9px 6px; border-radius: 8px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.06); color: #e8ecef; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: center; }
+  .btn:hover { background: rgba(255,255,255,.11); } .btn.red { color: #ff8e8e; }
+  .in { display: flex; gap: 5px; margin-bottom: 5px; }
+  .in input, .in select { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.35); color: #fff; font: inherit; font-size: 13px; outline: none; }
+  .in input:focus { border-color: #4fd18b; }
+  .in .btn { flex: none; padding: 8px 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+  .chips span { font-size: 11.5px; padding: 4px 8px; border-radius: 12px; background: rgba(255,255,255,.07); cursor: pointer; }
+  .chips span:hover { background: rgba(79,209,139,.2); }
+  #w.wide { width: 680px; }
+  .pl { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.04); margin-bottom: 4px; cursor: pointer; font-size: 12.5px; }
+  .pl:hover { background: rgba(255,255,255,.08); } .pl.on { background: rgba(79,209,139,.13); box-shadow: inset 2px 0 0 #4fd18b; }
+  .pl .id { font-weight: 900; color: #7ee2aa; min-width: 30px; } .pl .nm { flex: 1; font-weight: 700; } .pl .nm small { display: block; color: #7d878d; font-weight: 500; font-size: 10.5px; }
+  .pl .jb { text-align: right; font-size: 11.5px; color: #c9d1d5; } .pl .jb small { display: block; color: #7d878d; font-size: 10.5px; }
+  #pllist { max-height: 30vh; overflow-y: auto; margin-bottom: 8px; }
+  .cfgtop { display: flex; gap: 6px; margin-bottom: 6px; }
+  .cfgtop select, .cfgtop input { flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.35); color: #fff; font: inherit; font-size: 13px; outline: none; }
+  .cfgtop select option { background: #1b1f22; }
+  .cfgdesc { font-size: 11.5px; color: #8c969c; margin: 0 2px 8px; }
+  #cfglist { max-height: 52vh; overflow-y: auto; padding-right: 4px; }
+  #cfglist::-webkit-scrollbar { width: 6px; } #cfglist::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+  .cg { font-size: 11px; font-weight: 800; color: #7ee2aa; margin: 10px 2px 4px; letter-spacing: .3px; }
+  .cf { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; background: rgba(255,255,255,.035); margin-bottom: 3px; }
+  .cf.ch { background: rgba(79,209,139,.09); box-shadow: inset 2px 0 0 #4fd18b; }
+  .cf .nm { flex: 1; min-width: 0; font-size: 12.5px; }
+  .cf .nm b { font-weight: 700; } .cf .nm small { display: block; color: #7d878d; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cf input[type=text], .cf input[type=number] { width: 190px; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.35); color: #fff; font: inherit; font-size: 12.5px; outline: none; }
+  .cf input:focus { border-color: #4fd18b; }
+  .cf input[type=color] { width: 30px; height: 28px; border: 0; padding: 0; background: none; cursor: pointer; }
+  .cf .rs { cursor: pointer; color: #9aa; font-size: 14px; padding: 0 3px; visibility: hidden; } .cf.ch .rs { visibility: visible; } .cf .rs:hover { color: #fff; }
+  .cfgempty { color: #7d878d; font-size: 12.5px; padding: 20px; text-align: center; }
+  .cfgbar { display: flex; gap: 6px; margin-top: 8px; } .cfgbar .btn { flex: 1; }
+  .cfgnote { font-size: 10.5px; color: #7d878d; margin-top: 7px; line-height: 1.5; }
+  .ft { padding: 9px 14px; border-top: 1px solid rgba(255,255,255,.08); font-size: 11px; color: #7d878d; line-height: 1.6; }
+  .ft b { color: #c9d1d5; border: 1px solid rgba(255,255,255,.25); border-radius: 3px; padding: 0 5px; font-size: 10.5px; }
+</style></head>
+<body>
+<div id="w">
+  <div class="hd"><b>🛠 선누도 <i>DEV</i> 도구</b><span>관리자 전용</span><span class="x" id="x">✕</span></div>
+  <div class="tabs">
+    <button data-t="move" class="on">이동</button><button data-t="info">좌표·물체</button><button data-t="car">차량</button><button data-t="me">나</button><button data-t="world">월드</button><button data-t="ply">👥 플레이어</button><button data-t="cfg">⚙ 설정</button>
+  </div>
+  <div class="body">
+    <div class="sec on" data-s="move">
+      <div class="row" data-a="noclip">노클립 <small id="spd"></small><div class="tg" data-k="noclip"></div></div>
+      <div class="lb">순간이동</div>
+      <div class="grid"><button class="btn" data-a="tpwp">📍 웨이포인트로</button><button class="btn" data-a="copy4">📋 지금 위치 복사</button></div>
+      <div class="lb">좌표로 이동</div>
+      <div class="in"><input id="tpv" placeholder="x, y, z  (예: 236.6, -411.2, 48.1)"><button class="btn" data-a="tp" data-v="tpv">이동</button></div>
+      <div class="chips" data-for="tpv">
+        <span data-v="236.6, -411.2, 48.1">시청</span><span data-v="298.6, -584.5, 43.3">필박스 병원</span><span data-v="428.2, -981.3, 30.7">미션로우 경찰서</span>
+        <span data-v="-1037.7, -2737.8, 20.2">공항</span><span data-v="1853.0, 3686.0, 34.3">샌디 해안</span><span data-v="-448.0, 6014.0, 31.7">팔레토</span>
+      </div>
+    </div>
+    <div class="sec" data-s="info">
+      <div class="row" data-a="coords">화면에 내 좌표 보기<div class="tg" data-k="coords"></div></div>
+      <div class="row" data-a="inspect">물체 살펴보기 <small>가리키면 모델 · 좌표</small><div class="tg" data-k="inspect"></div></div>
+      <div class="row" data-a="pools">개체 수 보기 <small>사람 · 차 · 물체</small><div class="tg" data-k="pools"></div></div>
+      <div class="lb">복사 (config 에 붙여 넣기)</div>
+      <div class="grid"><button class="btn" data-a="copy3">vector3</button><button class="btn" data-a="copy4">vector4</button><button class="btn" data-a="copyh">방향(heading)</button><button class="btn" data-a="carinfo">탄 차 정보</button></div>
+    </div>
+    <div class="sec" data-s="car">
+      <div class="lb">차 꺼내기</div>
+      <div class="in"><input id="carv" placeholder="차 이름 (예: sultan)"><button class="btn" data-a="car" data-v="carv">꺼내기</button></div>
+      <div class="chips" data-for="carv"><span data-v="sultan">sultan</span><span data-v="adder">adder</span><span data-v="police">police</span><span data-v="ambulance">ambulance</span><span data-v="hauler">hauler</span><span data-v="forklift">forklift</span><span data-v="bmx">bmx</span><span data-v="buzzard2">buzzard2</span></div>
+      <div class="grid"><button class="btn" data-a="fix">🔧 고치기</button><button class="btn" data-a="flip">↺ 바로 세우기</button><button class="btn red" data-a="dv">🗑 차 지우기</button><button class="btn" data-a="carinfo">📋 차 정보</button></div>
+    </div>
+    <div class="sec" data-s="me">
+      <div class="row" data-a="god">무적<div class="tg" data-k="god"></div></div>
+      <div class="row" data-a="invis">투명 <small>다른 사람에게 안 보여요</small><div class="tg" data-k="invis"></div></div>
+      <div class="grid"><button class="btn" data-a="heal">❤ 체력 · 배고픔 채우기</button><button class="btn" data-a="revive">✚ 되살리기</button></div>
+    </div>
+    <div class="sec" data-s="world">
+      <div class="lb">시간</div>
+      <div class="in"><input id="timev" placeholder="21:30"><button class="btn" data-a="time" data-v="timev">바꾸기</button></div>
+      <div class="chips" data-for="timev"><span data-v="6:00">아침</span><span data-v="12:00">낮</span><span data-v="18:30">저녁</span><span data-v="23:00">밤</span></div>
+      <div class="lb">날씨</div>
+      <div class="chips" id="weather"><span data-w="EXTRASUNNY">맑음</span><span data-w="CLEAR">갬</span><span data-w="CLOUDS">구름</span><span data-w="OVERCAST">흐림</span><span data-w="RAIN">비</span><span data-w="THUNDER">천둥</span><span data-w="FOGGY">안개</span><span data-w="SNOW">눈</span><span data-w="XMAS">폭설</span></div>
+      <div class="grid"><button class="btn" data-a="freeze">⏸ 시간 멈추기/풀기</button><button class="btn red" data-a="cleararea">🧹 주변 50m 정리</button></div>
+    </div>
+    <div class="sec" data-s="ply">
+      <div class="cfgtop"><input id="plq" placeholder="이름 · 번호 찾기"><button class="btn" id="plref" style="flex:none;padding:8px 12px">↻ 새로고침</button></div>
+      <div id="pllist"></div>
+      <div id="pledit" style="display:none">
+        <div class="lb" id="plwho"></div>
+        <div class="lb">직업</div>
+        <div class="in"><select id="pljob"></select><select id="plgrade" style="max-width:150px"></select></div>
+        <div class="grid" style="margin-bottom:6px"><button class="btn" id="plsetjob">✔ 직업 바꾸기</button><button class="btn red" id="plnojob">직업 빼기 (무직)</button></div>
+        <button class="btn" id="plduty" style="width:100%;margin-bottom:4px">출근 · 퇴근 바꾸기</button>
+        <div class="lb">갱</div>
+        <div class="in"><select id="plgang"></select><select id="plggrade" style="max-width:150px"></select></div>
+        <div class="grid"><button class="btn" id="plsetgang">✔ 갱 바꾸기</button><button class="btn red" id="plnogang">갱 빼기</button></div>
+      </div>
+    </div>
+    <div class="sec" data-s="cfg">
+      <div class="cfgtop"><select id="cfgmod"></select><input id="cfgq" placeholder="찾기 (예: 가격, price, 요금)"></div>
+      <div class="cfgdesc" id="cfgdesc"></div>
+      <div id="cfglist"><div class="cfgempty">모드를 고르세요</div></div>
+      <div class="cfgbar"><button class="btn" id="cfgrestart">↻ 이 모드 다시 켜기</button><button class="btn red" id="cfgresetall">모두 원래대로</button></div>
+      <div class="cfgnote">숫자 · 글자는 고치고 Enter (또는 칸 밖을 누르면) 바로 저장되고 모두에게 적용돼요. 지도 표시 · NPC · 차고처럼 켤 때 한 번 만드는 것은 "다시 켜기" 를 눌러야 바뀌어요.</div>
+    </div>
+  </div>
+  <div class="ft"><b>F9</b> 이 창 · <b>F10</b> 노클립 · <b>/coords</b> 위치 복사 · 키는 설정 › 키 설정 › FiveM 에서 바꿀 수 있어요</div>
+</div>
+<textarea id="clip" style="position:absolute;left:-9999px;top:0"></textarea>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const RES = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_dev';
+const post = (n, d = {}) => fetch(`https://${RES}/${n}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).catch(() => {});
+function setState(s) {
+  if (!s) return;
+  $$('.tg').forEach(t => t.classList.toggle('on', !!s[t.dataset.k]));
+  $('#spd').textContent = s.noclip ? `속도 x${(+s.speed || 1).toFixed(1)}` : '';
+}
+window.addEventListener('message', e => {
+  const m = e.data;
+  if (m.action === 'open') { $('#w').classList.add('on'); setState(m.state); }
+  else if (m.action === 'close') $('#w').classList.remove('on');
+  else if (m.action === 'state') setState(m.state);
+  else if (m.action === 'copy') { const c = $('#clip'); c.value = m.text; c.select(); try { document.execCommand('copy'); } catch (err) {} }
+});
+$$('.tabs button').forEach(b => b.onclick = () => {
+  $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.sec').forEach(x => x.classList.toggle('on', x.dataset.s === b.dataset.t));
+  $('#w').classList.toggle('wide', b.dataset.t === 'cfg' || b.dataset.t === 'ply');
+  if (b.dataset.t === 'cfg') cfgLoadMods();
+  if (b.dataset.t === 'ply') plLoad();
+});
+
+// ───────── 게임 안 설정 ─────────
+const call = (n, d = {}) => fetch(`https://${RES}/${n}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).then(r => r.json()).catch(() => null);
+const KO = { price: '가격', label: '이름', name: '이름', desc: '설명', color: '색', border: '테두리 색', boss: '보스 표시', member: '직원 표시', text: '글자', sprite: '지도 아이콘',
+  scale: '크기', Fare: '요금', MaxSpeed: '최고 속도', SpeedLimit: '제한 속도', StationLimit: '역 근처 제한', Tolerance: '봐주는 속도', Grace: '봐주는 시간(초)', SpeedFine: '과속 벌금',
+  HitPedFine: '사람 충돌 벌금', HitCarFine: '차 충돌 벌금', SkipFine: '무정차 벌금', MaxFines: '운행 정지 벌점', PayPerStop: '정차 수당', RiderBonus: '승객 보너스', CarryBonus: '수송 보너스',
+  Rate: '속도', Limit: '최대치', RingSeconds: '전화 울리는 시간', VideoSeconds: '동영상 길이', MaxEach: '한 번에 최대 개수', BandageHeal: '붕대 회복', HospitalFee: '병원비',
+  ReviveReward: '살리면 받는 돈', GiveUpAfter: '소생 포기까지(초)', RespawnAfter: '병원 부활까지(초)', BasePay: '기본 보수', TimeLimit: '제한 시간', Up: '1등급 평판', Down: '3등급 평판',
+  x: 'X', y: 'Y', z: 'Z', w: '방향', heading: '방향', coords: '좌표', c: '좌표', pos: '좌표', model: '모델', item: '아이템', amount: '개수', cat: '분류', icon: '아이콘', min: '최소', max: '최대' };
+let CFG = { res: null, fields: [] };
+async function cfgLoadMods() {
+  const mods = await call('cfgMods') || [];
+  const sel = $('#cfgmod');
+  const keep = CFG.res;
+  sel.innerHTML = '<option value="">— 모드 고르기 —</option>' + mods.map(m => `<option value="${m.res}">${m.res} (${m.count}개${m.changed ? ' · 바꾼 것 ' + m.changed : ''})</option>`).join('');
+  if (!mods.length) $('#cfglist').innerHTML = '<div class="cfgempty">고칠 수 있는 모드가 없어요.<br>모드들을 새 버전으로 바꾸고 서버를 다시 켜 주세요.</div>';
+  if (keep && mods.some(m => m.res === keep)) { sel.value = keep; }
+}
+async function cfgLoad(res) {
+  CFG.res = res;
+  if (!res) { $('#cfglist').innerHTML = '<div class="cfgempty">모드를 고르세요</div>'; $('#cfgdesc').textContent = ''; return; }
+  $('#cfglist').innerHTML = '<div class="cfgempty">불러오는 중…</div>';
+  const r = await call('cfgFields', { res });
+  CFG.fields = (r && r.fields) || [];
+  $('#cfgdesc').textContent = (r && r.desc) || '';
+  cfgDraw();
+}
+const fmtVec = v => v ? ['x', 'y', 'z', 'w'].filter(k => v[k] !== undefined).map(k => (+v[k]).toFixed(2)).join(', ') : '';
+function niceName(f) {
+  const parts = f.nice.split(' › ');
+  const last = parts.pop();
+  return { group: parts.join(' › ') || '기본', name: KO[last] ? `${KO[last]} <small style="display:inline;color:#7d878d">${last}</small>` : esc(last) };
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function cfgDraw() {
+  const q = $('#cfgq').value.trim().toLowerCase();
+  let html = '', lastG = null;
+  CFG.fields.forEach((f, i) => {
+    const nn = niceName(f);
+    const hay = (f.nice + ' ' + (f.hint || '') + ' ' + (KO[f.nice.split(' › ').pop()] || '')).toLowerCase();
+    if (q && !hay.includes(q)) return;
+    if (nn.group !== lastG) { html += `<div class="cg">${esc(nn.group)}</div>`; lastG = nn.group; }
+    const v = f.cur !== undefined && f.cur !== null ? f.cur : f.def;
+    let input;
+    if (f.kind === 'boolean') input = `<div class="tg ${v ? 'on' : ''}" data-i="${i}" data-bool="1"></div>`;
+    else if (f.kind === 'number') input = `<input type="number" step="any" data-i="${i}" value="${esc(v)}">`;
+    else if (f.kind.startsWith('vec')) input = `<input type="text" data-i="${i}" value="${esc(fmtVec(v))}" placeholder="x, y, z">`;
+    else if (/^#[0-9a-fA-F]{6}$/.test(String(v))) input = `<input type="color" data-i="${i}" value="${esc(v)}"><input type="text" data-i="${i}" value="${esc(v)}" style="width:150px">`;
+    else input = `<input type="text" data-i="${i}" value="${esc(f.secret ? '' : v)}" placeholder="${f.secret ? '비밀값 (보이지 않아요) · 새로 넣으려면 입력' : ''}">`;
+    html += `<div class="cf ${f.cur !== undefined && f.cur !== null ? 'ch' : ''}"><div class="nm"><b>${nn.name}</b><small title="${esc(f.hint || '')}">${esc(f.hint || f.path)}</small></div>${input}<span class="rs" data-r="${i}" title="원래 값 (${esc(f.kind.startsWith('vec') ? fmtVec(f.def) : f.def)})">↺</span></div>`;
+  });
+  $('#cfglist').innerHTML = html || '<div class="cfgempty">찾는 값이 없어요</div>';
+}
+function cfgSave(i, raw) {
+  const f = CFG.fields[i];
+  if (!f) return;
+  let v = raw;
+  if (f.kind === 'number') { v = Number(raw); if (raw === '' || isNaN(v)) return cfgDraw(); }
+  else if (f.kind.startsWith('vec')) {
+    const n = String(raw).match(/-?\d+(\.\d+)?/g) || [];
+    const ks = ['x', 'y', 'z', 'w'].slice(0, f.kind === 'vec2' ? 2 : f.kind === 'vec3' ? 3 : 4);
+    if (n.length < ks.length) return cfgDraw();
+    v = {}; ks.forEach((k, j) => v[k] = Number(n[j]));
+  }
+  else if (f.secret && raw === '') return;
+  f.cur = f.secret ? '••••••' : v;
+  call('cfgSet', { res: CFG.res, path: f.path, value: v });
+  cfgDraw();
+}
+$('#cfgmod').onchange = e => cfgLoad(e.target.value);
+$('#cfgq').oninput = () => cfgDraw();
+$('#cfglist').addEventListener('change', e => { const el = e.target; if (el.dataset.i !== undefined && el.tagName === 'INPUT') cfgSave(+el.dataset.i, el.value); });
+$('#cfglist').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });
+$('#cfglist').addEventListener('click', e => {
+  const tg = e.target.closest('[data-bool]');
+  if (tg) { const f = CFG.fields[+tg.dataset.i]; const cur = f.cur !== undefined && f.cur !== null ? f.cur : f.def; cfgSave(+tg.dataset.i, !cur); return; }
+  const rs = e.target.closest('[data-r]');
+  if (rs) { const f = CFG.fields[+rs.dataset.r]; f.cur = undefined; call('cfgReset', { res: CFG.res, path: f.path }); cfgDraw(); }
+});
+$('#cfgresetall').onclick = () => { if (!CFG.res) return; CFG.fields.forEach(f => f.cur = undefined); call('cfgReset', { res: CFG.res }); cfgDraw(); };
+// ───────── 플레이어 직업 · 갱 ─────────
+let PL = { players: [], jobs: [], gangs: [], sel: null };
+async function plLoad() {
+  const r = await call('players');
+  if (!r || !r.players) { $('#pllist').innerHTML = '<div class="cfgempty">불러오지 못했어요</div>'; return; }
+  PL.players = r.players; PL.jobs = r.jobs || []; PL.gangs = r.gangs || [];
+  $('#pljob').innerHTML = PL.jobs.map(j => `<option value="${esc(j.name)}">${esc(j.label)} (${esc(j.name)})</option>`).join('');
+  $('#plgang').innerHTML = PL.gangs.map(g => `<option value="${esc(g.name)}">${esc(g.label)} (${esc(g.name)})</option>`).join('');
+  plDraw();
+  if (PL.sel != null) plPick(PL.sel, true);
+}
+function plDraw() {
+  const q = $('#plq').value.trim().toLowerCase();
+  $('#pllist').innerHTML = PL.players.filter(p => !q || String(p.id).includes(q) || (p.name + p.steam).toLowerCase().includes(q)).map(p =>
+    `<div class="pl ${p.id === PL.sel ? 'on' : ''}" data-id="${p.id}"><span class="id">${p.id}</span><span class="nm">${esc(p.name || '-')}<small>${esc(p.steam)}</small></span>
+     <span class="jb">${esc(p.jobLabel || p.job)} · ${esc(p.gradeName || p.grade)}${p.duty ? ' 🟢' : ''}<small>${p.gang && p.gang !== 'none' ? '갱 ' + esc(p.gangLabel || p.gang) : '갱 없음'}</small></span></div>`).join('') || '<div class="cfgempty">접속한 사람이 없어요</div>';
+}
+function fillGrades(selId, list, name, cur) {
+  const d = list.find(x => x.name === name);
+  $(selId).innerHTML = (d ? d.grades : []).map(g => `<option value="${g.level}" ${g.level === cur ? 'selected' : ''}>${g.level} · ${esc(g.name)}${g.boss ? ' 👑' : ''}</option>`).join('');
+}
+function plPick(id, keep) {
+  const p = PL.players.find(x => x.id === id);
+  if (!p) { $('#pledit').style.display = 'none'; return; }
+  PL.sel = id; plDraw();
+  $('#pledit').style.display = 'block';
+  $('#plwho').textContent = `${p.id}번 · ${p.name} (${p.steam})`;
+  $('#pljob').value = p.job; fillGrades('#plgrade', PL.jobs, p.job, p.grade);
+  $('#plgang').value = p.gang || 'none'; fillGrades('#plggrade', PL.gangs, p.gang || 'none', p.ggrade);
+}
+$('#pllist').addEventListener('click', e => { const r = e.target.closest('.pl'); if (r) plPick(+r.dataset.id); });
+$('#plq').oninput = plDraw;
+$('#plref').onclick = plLoad;
+$('#pljob').onchange = () => fillGrades('#plgrade', PL.jobs, $('#pljob').value, 0);
+$('#plgang').onchange = () => fillGrades('#plggrade', PL.gangs, $('#plgang').value, 0);
+const plAfter = () => setTimeout(plLoad, 400);
+$('#plsetjob').onclick = () => { if (PL.sel == null) return; call('setJob', { id: PL.sel, kind: 'job', name: $('#pljob').value, grade: +$('#plgrade').value || 0 }); plAfter(); };
+$('#plnojob').onclick = () => { if (PL.sel == null) return; call('setJob', { id: PL.sel, kind: 'job', name: 'unemployed', grade: 0 }); plAfter(); };
+$('#plduty').onclick = () => { if (PL.sel == null) return; call('setJob', { id: PL.sel, kind: 'duty' }); plAfter(); };
+$('#plsetgang').onclick = () => { if (PL.sel == null) return; call('setJob', { id: PL.sel, kind: 'gang', name: $('#plgang').value, grade: +$('#plggrade').value || 0 }); plAfter(); };
+$('#plnogang').onclick = () => { if (PL.sel == null) return; call('setJob', { id: PL.sel, kind: 'gang', name: 'none', grade: 0 }); plAfter(); };
+
+$('#cfgrestart').onclick = () => { if (CFG.res) call('cfgRestart', { res: CFG.res }); };
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-a]');
+  if (a) { const v = a.dataset.v ? $('#' + a.dataset.v).value : undefined; post('act', { act: a.dataset.a, value: v }); return; }
+  const chip = e.target.closest('.chips[data-for] span');
+  if (chip) { $('#' + chip.parentElement.dataset.for).value = chip.dataset.v; return; }
+  const w = e.target.closest('#weather span');
+  if (w) post('act', { act: 'weather', value: w.dataset.w });
+});
+$$('.in input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') i.nextElementSibling.click(); }));
+const close = () => { $('#w').classList.remove('on'); post('close'); };
+$('#x').onclick = close;
+document.addEventListener('keydown', e => { if ((e.key === 'Escape' || e.key === 'F9') && !e.repeat) close(); });
+</script>
+</body></html>

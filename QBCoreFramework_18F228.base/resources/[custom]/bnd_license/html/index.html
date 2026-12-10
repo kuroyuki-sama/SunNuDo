@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>bnd_license</title>
+<style>
+    html { font-size: calc(100vh / 1080 * 16); }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 100vw; height: 100vh; overflow: hidden; background: transparent; font-family: 'Malgun Gothic', '맑은 고딕', 'Noto Sans KR', 'Noto Sans CJK KR', sans-serif; color: #1d2733; }
+    .hidden { display: none !important; }
+    button { font-family: inherit; cursor: pointer; }
+
+    .card {
+        position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        width: 42rem; background: #f7f9fb; border-radius: 0.5rem; overflow: hidden;
+        box-shadow: 0 1.4rem 3.5rem rgba(0, 0, 0, 0.5); animation: pop 0.18s ease-out;
+    }
+    @keyframes pop { from { opacity: 0; transform: translate(-50%, -48%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+    .head { display: flex; align-items: center; gap: 0.9rem; padding: 1rem 1.4rem; color: #fff; background: linear-gradient(90deg, #1f4e8c, #2d6cb5); }
+    .emblem { width: 2.4rem; height: 2.4rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #1f4e8c; background: #fff; }
+    .head-title { font-size: 1.1rem; font-weight: 700; }
+    .head-sub { font-size: 0.75rem; opacity: 0.85; }
+    .close { margin-left: auto; width: 2rem; height: 2rem; border: none; font-size: 1.1rem; color: #fff; background: transparent; }
+    .body { padding: 1.5rem 1.6rem 1.6rem; }
+
+    .lead { font-size: 1.15rem; font-weight: 700; margin-bottom: 0.9rem; }
+    .rules { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 1.4rem; }
+    .rules li { position: relative; padding-left: 1.2rem; font-size: 0.92rem; line-height: 1.55; color: #3b4a5c; }
+    .rules li::before { content: ''; position: absolute; left: 0.2rem; top: 0.6rem; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: #2d6cb5; }
+    .actions { display: flex; gap: 0.6rem; }
+    .btn { padding: 0.75rem 1.4rem; font-size: 0.95rem; font-weight: 700; color: #fff; background: #2d6cb5; border: none; border-radius: 0.3rem; }
+    .btn:hover { filter: brightness(1.1); }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .btn-ghost { color: #2d6cb5; background: #e6eef8; }
+    .error { margin-top: 0.9rem; font-size: 0.85rem; color: #c0392b; }
+
+    .progress-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.5rem; font-size: 0.85rem; color: #5b6b7d; }
+    .progress { height: 0.35rem; margin-bottom: 1.3rem; background: #dfe7f0; border-radius: 0.2rem; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0; background: #2d6cb5; transition: width 0.2s; }
+    .question { min-height: 3.6rem; margin-bottom: 1.1rem; font-size: 1.15rem; font-weight: 700; line-height: 1.5; word-break: keep-all; }
+    .choices { display: flex; flex-direction: column; gap: 0.55rem; }
+    .choice {
+        display: flex; align-items: center; gap: 0.8rem; padding: 0.8rem 1rem; text-align: left;
+        font-size: 0.95rem; color: #1d2733; background: #fff; border: 1px solid #d3dce7; border-radius: 0.3rem;
+    }
+    .choice:hover { border-color: #2d6cb5; background: #f1f6fc; }
+    .choice .num { flex-shrink: 0; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700; color: #2d6cb5; background: #e6eef8; }
+
+    .result { text-align: center; padding: 0.4rem 0 0.6rem; }
+    .stamp { display: inline-block; margin-bottom: 0.8rem; padding: 0.3rem 1.4rem; font-size: 2rem; font-weight: 800; letter-spacing: 0.3em; text-indent: 0.3em; border: 0.25rem solid currentColor; border-radius: 0.4rem; transform: rotate(-4deg); }
+    .stamp.pass { color: #1e8449; }
+    .stamp.fail { color: #c0392b; }
+    .score { margin-bottom: 0.4rem; font-size: 1.05rem; font-weight: 700; }
+    .score-sub { margin-bottom: 1.3rem; font-size: 0.85rem; color: #5b6b7d; }
+    .result .actions { justify-content: center; }
+
+    .hud {
+        position: absolute; top: 1.4rem; left: 50%; transform: translateX(-50%);
+        display: flex; align-items: center; gap: 1.3rem; padding: 0.65rem 1.3rem;
+        color: #fff; background: rgba(15, 30, 50, 0.88); border-bottom: 3px solid #f5c400; border-radius: 0.3rem;
+        font-size: 0.9rem; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.4);
+    }
+    .hud b { font-size: 1.05rem; }
+    .hud .tag { padding: 0.15rem 0.5rem; font-size: 0.75rem; font-weight: 800; color: #0f1e32; background: #f5c400; border-radius: 0.2rem; }
+    .hud .warn { color: #ff8a80; }
+</style>
+</head>
+<body>
+<div id="card" class="card hidden">
+    <div class="head">
+        <div class="emblem">선</div>
+        <div><div class="head-title">선누도 교통국 · 운전면허 시험</div><div class="head-sub">필기 → 실기 순서로 봐요</div></div>
+        <button id="closeBtn" class="close">&#10005;</button>
+    </div>
+    <div class="body">
+        <section id="viewIntro">
+            <div class="lead" id="introLead">운전면허 시험</div>
+            <ul class="rules" id="introRules"></ul>
+            <div class="actions">
+                <button id="startBtn" class="btn">필기시험 시작</button>
+                <button class="btn btn-ghost" data-close>닫기</button>
+            </div>
+            <div id="introError" class="error hidden"></div>
+        </section>
+
+        <section id="viewQuiz" class="hidden">
+            <div class="progress-row"><span id="qNum"></span><span>모르면 가장 안전한 답을 고르세요</span></div>
+            <div class="progress"><div id="qBar" class="progress-fill"></div></div>
+            <div id="qText" class="question"></div>
+            <div id="qChoices" class="choices"></div>
+        </section>
+
+        <section id="viewResult" class="hidden">
+            <div class="result">
+                <div id="stamp" class="stamp"></div>
+                <div id="score" class="score"></div>
+                <div id="scoreSub" class="score-sub"></div>
+                <div class="actions" id="resultActions"></div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<div id="hud" class="hud hidden">
+    <span class="tag">실기시험</span>
+    <span>지점 <b id="hudPoint"></b></span>
+    <span>감점 <b id="hudPenalty"></b></span>
+    <span>남은 시간 <b id="hudTime"></b></span>
+    <span id="hudSpeedWrap"><b id="hudSpeed"></b> / <span id="hudLimit"></span> km/h</span>
+</div>
+
+<script>
+const RESOURCE = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_license';
+const $ = (id) => document.getElementById(id);
+const NUMS = ['①', '②', '③', '④'];
+const state = { info: {}, questions: [], answers: [], index: 0, busy: false };
+
+function nui(name, data = {}) {
+    const req = fetch(`https://${RESOURCE}/${name}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify(data),
+    }).then((r) => r.json());
+    const timeout = new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: '서버 응답이 없어요.' }), 10000));
+    return Promise.race([req, timeout]).catch(() => ({ ok: false, error: '서버와 연결하지 못했어요.' }));
+}
+
+function show(view) {
+    ['viewIntro', 'viewQuiz', 'viewResult'].forEach((v) => $(v).classList.toggle('hidden', v !== view));
+}
+
+function li(text) {
+    const el = document.createElement('li');
+    el.textContent = text;
+    return el;
+}
+
+function renderIntro() {
+    const d = state.info;
+    const rules = $('introRules');
+    rules.replaceChildren();
+    $('introError').classList.add('hidden');
+    if (d.state === 'practical') {
+        $('introLead').textContent = '필기시험 합격! 이제 실기시험이에요';
+        rules.append(li('시험 차를 타고 지도에 표시된 노란 지점을 차례로 지나 출발 장소로 돌아오면 끝나요.'), li('과속, 차량 파손은 감점이에요. 차에서 너무 오래 내리면 불합격이에요.'));
+        $('startBtn').textContent = '실기시험 시작';
+    } else {
+        $('introLead').textContent = d.resume ? '보던 필기시험을 이어서 봐요' : '운전면허 시험';
+        rules.append(
+            li(`필기 ${d.count}문제 중 ${d.pass}문제 이상 맞히면 바로 실기시험을 봐요.`),
+            li(`실기: 노란 지점을 따라 ${d.minutes}분 안에 돌아오기 · 제한 속도 ${d.speed}km/h · 감점 ${d.maxPenalty}번까지`),
+            li(d.resume ? '응시료는 이미 냈어요.' : `응시료 ${Number(d.fee).toLocaleString('ko-KR')}원 (현금이 모자라면 은행에서 빠져요)`),
+        );
+        $('startBtn').textContent = d.resume ? '이어서 보기' : `필기시험 시작 (${Number(d.fee).toLocaleString('ko-KR')}원)`;
+    }
+    show('viewIntro');
+}
+
+function renderQuestion() {
+    const q = state.questions[state.index];
+    $('qNum').textContent = `문제 ${state.index + 1} / ${state.questions.length}`;
+    $('qBar').style.width = `${(state.index / state.questions.length) * 100}%`;
+    $('qText').textContent = q.q;
+    const box = $('qChoices');
+    box.replaceChildren();
+    q.a.forEach((text, i) => {
+        const b = document.createElement('button');
+        b.className = 'choice';
+        const num = document.createElement('span');
+        num.className = 'num';
+        num.textContent = NUMS[i];
+        const t = document.createElement('span');
+        t.textContent = text;
+        b.append(num, t);
+        b.addEventListener('click', () => pick(i + 1));
+        box.appendChild(b);
+    });
+    show('viewQuiz');
+}
+
+async function pick(n) {
+    if (state.busy) return;
+    state.answers[state.index] = n;
+    if (state.index < state.questions.length - 1) {
+        state.index += 1;
+        renderQuestion();
+        return;
+    }
+    state.busy = true;
+    $('qBar').style.width = '100%';
+    const res = await nui('submit', { answers: state.answers });
+    state.busy = false;
+    renderResult(res);
+}
+
+function button(text, cls, onClick) {
+    const b = document.createElement('button');
+    b.className = cls;
+    b.textContent = text;
+    b.addEventListener('click', onClick);
+    return b;
+}
+
+function renderResult(res) {
+    const actions = $('resultActions');
+    actions.replaceChildren();
+    if (!res.ok) {
+        $('stamp').className = 'stamp fail';
+        $('stamp').textContent = '오류';
+        $('score').textContent = res.error || '채점하지 못했어요.';
+        $('scoreSub').textContent = '';
+        actions.append(button('닫기', 'btn btn-ghost', () => nui('close')));
+        show('viewResult');
+        return;
+    }
+    $('stamp').className = res.passed ? 'stamp pass' : 'stamp fail';
+    $('stamp').textContent = res.passed ? '합격' : '불합격';
+    $('score').textContent = `${res.total}문제 중 ${res.score}개 정답`;
+    if (res.passed) {
+        $('scoreSub').textContent = `${res.need}개 이상이면 합격이에요. 바로 실기시험을 볼 수 있어요.`;
+        actions.append(button('실기시험 시작', 'btn', () => nui('practical')), button('나중에', 'btn btn-ghost', () => nui('close')));
+    } else {
+        $('scoreSub').textContent = `${res.need}개 이상 맞혀야 해요. ${res.retry}분 뒤에 다시 볼 수 있어요.`;
+        actions.append(button('닫기', 'btn btn-ghost', () => nui('close')));
+    }
+    show('viewResult');
+}
+
+$('startBtn').addEventListener('click', async () => {
+    if (state.info.state === 'practical') {
+        nui('practical');
+        return;
+    }
+    const btn = $('startBtn');
+    btn.disabled = true;
+    const res = await nui('start');
+    btn.disabled = false;
+    if (!res.ok || !Array.isArray(res.questions) || !res.questions.length) {
+        $('introError').textContent = res.error || '시험을 시작하지 못했어요.';
+        $('introError').classList.remove('hidden');
+        return;
+    }
+    state.questions = res.questions;
+    state.answers = [];
+    state.index = 0;
+    renderQuestion();
+});
+
+$('closeBtn').addEventListener('click', () => nui('close'));
+document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => nui('close')));
+
+function fmtTime(sec) {
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.action === 'open') {
+        state.info = d.data || {};
+        $('card').classList.remove('hidden');
+        renderIntro();
+    } else if (d.action === 'close') {
+        $('card').classList.add('hidden');
+    } else if (d.action === 'hud') {
+        $('hud').classList.toggle('hidden', !d.show);
+        if (!d.show) return;
+        $('hudPoint').textContent = `${d.point} / ${d.total}`;
+        $('hudPenalty').textContent = `${d.penalty} / ${d.max}`;
+        $('hudTime').textContent = fmtTime(d.left || 0);
+        $('hudSpeed').textContent = d.speed;
+        $('hudLimit').textContent = d.limit;
+        $('hudSpeedWrap').classList.toggle('warn', d.speed > d.limit);
+    }
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('card').classList.contains('hidden')) nui('close');
+});
+</script>
+</body>
+</html>

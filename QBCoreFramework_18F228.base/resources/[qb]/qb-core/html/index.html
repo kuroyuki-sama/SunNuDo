@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>qb-core</title>
+        <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Material+Icons" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+        <link rel="stylesheet" href="css/style.css" />
+        <link rel="stylesheet" href="css/drawtext.css" />
+        <script type="module" src="js/app.js"></script>
+        <script src="js/drawtext.js" defer></script>
+    </head>
+    <body>
+        <div id="drawtext-container">
+            <div id="text" class="text"></div>
+        </div>
+        <!-- 선누도: 상호작용 안내 (화면 가운데 아래, 키캡 모양 + 부드럽게) -->
+        <style id="bnd-drawtext">
+            #drawtext-container { display: block; }
+            #drawtext-container .text { position: absolute; left: 50% !important; right: auto !important; top: auto !important; bottom: 12.5vh;
+                display: inline-flex; align-items: center; gap: 12px; margin: 0; padding: 9px 20px 9px 9px; white-space: nowrap;
+                background: linear-gradient(180deg, rgba(34,38,40,.93), rgba(20,23,24,.93)); border: 1px solid rgba(255,255,255,.09); border-radius: 14px;
+                box-shadow: 0 10px 28px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.06);
+                font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: #f3f5f6;
+                opacity: 0; transform: translate(-50%, 10px) scale(.96); transition: opacity .14s ease-out, transform .16s cubic-bezier(.2,.9,.3,1.2); pointer-events: none; }
+            #drawtext-container .text:empty { display: none; }
+            #drawtext-container .text.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            #drawtext-container .text .bk { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; box-sizing: border-box;
+                border-radius: 8px; background: linear-gradient(180deg, #ffffff, #e3e7ea); color: #16191b; font-size: 15px; font-weight: 900; letter-spacing: .3px;
+                box-shadow: 0 3px 0 #8f989d, 0 4px 8px rgba(0,0,0,.35); transform: translateY(-1px); transition: transform .08s, box-shadow .08s; }
+            #drawtext-container .text .bt { font-size: 16px; font-weight: 700; letter-spacing: -.2px; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+            #drawtext-container .text.show .bk { animation: bndkey 1.8s ease-in-out .3s infinite; }
+            @keyframes bndkey { 0%, 100% { box-shadow: 0 3px 0 #8f989d, 0 4px 8px rgba(0,0,0,.35); } 50% { box-shadow: 0 3px 0 #8f989d, 0 0 0 4px rgba(61,220,132,.22), 0 4px 8px rgba(0,0,0,.35); } }
+            #drawtext-container .text.pressed { border-color: rgba(61,220,132,.7); }
+            #drawtext-container .text.pressed .bk { transform: translateY(2px); box-shadow: 0 1px 0 #8f989d; background: linear-gradient(180deg, #7dffb0, #3ddc84); }
+            #drawtext-container .text.swap .bt { animation: bndswap .18s ease-out; }
+            @keyframes bndswap { from { opacity: 0; transform: translateY(4px); } }
+        </style>
+    </body>
+</html>

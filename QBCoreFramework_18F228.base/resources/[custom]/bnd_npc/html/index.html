@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #fff; user-select: none; }
+  #w { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  #w.on { opacity: 1; pointer-events: auto; }
+  /* 위 어두운 띠 + 오른쪽 키 안내 */
+  .top { position: absolute; left: 0; right: 0; top: 0; height: 6.6vh; background: linear-gradient(180deg, rgba(10,12,12,.82), rgba(10,12,12,.55) 70%, rgba(10,12,12,0)); }
+  .keys { position: absolute; right: 2.2vw; top: 2.1vh; display: flex; align-items: center; gap: 1.1vw; font-size: 1.32vh; font-weight: 700; color: #e9ecec; }
+  .keys .k { display: flex; align-items: center; gap: .45vw; }
+  .keys .mouse { width: 2.1vw; height: 2.3vh; border: 1px solid rgba(255,255,255,.45); border-radius: .3vh; background: rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; }
+  .keys .mouse svg { width: 1.6vh; height: 1.6vh; fill: #fff; }
+  .keys .esc { padding: .25vh .5vw; border: 1px solid rgba(255,255,255,.55); border-radius: .3vh; background: rgba(255,255,255,.08); font-size: 1.2vh; font-weight: 900; }
+  /* 대사 */
+  .say { position: absolute; left: 50%; top: 64.6vh; transform: translateX(-50%); display: flex; align-items: center; gap: .7vw; padding: .75vh 1.2vw;
+         background: linear-gradient(90deg, rgba(14,16,16,0), rgba(14,16,16,.78) 12%, rgba(14,16,16,.78) 88%, rgba(14,16,16,0)); white-space: nowrap;
+         font-size: 1.62vh; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+  .say .nm { color: #e2b85a; }
+  .say .tx { color: #fff; }
+  .say .tx::after { content: ''; display: inline-block; width: .5ch; }
+  /* 메뉴 */
+  .menu { position: absolute; left: 46.4vw; top: 74.6vh; display: flex; flex-direction: column; gap: .55vh; }
+  .op { position: relative; display: flex; align-items: center; gap: .55vw; width: 10.6vw; min-width: 190px; cursor: pointer; }
+  .op .ic { flex: none; width: 3.3vh; height: 3.3vh; display: flex; align-items: center; justify-content: center; background: rgba(28,32,32,.88);
+            border: 1px solid rgba(255,255,255,.22); }
+  .op .ic svg { width: 2vh; height: 2vh; fill: none; stroke: #dfe5e4; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .op .lb { flex: 1; height: 3.3vh; display: flex; align-items: center; padding: 0 .7vw; font-size: 1.55vh; font-weight: 700; color: rgba(255,255,255,.62);
+            background: linear-gradient(90deg, rgba(24,27,27,.82), rgba(24,27,27,.35) 80%, rgba(24,27,27,0)); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .op.sel .lb { color: #fff; background: linear-gradient(90deg, rgba(58,64,64,.95), rgba(50,56,56,.55) 80%, rgba(50,56,56,0)); }
+  .op.sel .ic { border-color: rgba(255,255,255,.55); background: rgba(48,54,54,.95); }
+  .op.sel::before { content: ''; position: absolute; left: -1.25vw; top: 50%; transform: translateY(-50%); border-left: .8vh solid #fff; border-top: .6vh solid transparent; border-bottom: .6vh solid transparent; }
+  .op.off { opacity: .45; cursor: default; }
+</style></head>
+<body>
+<div id="w">
+  <div class="top"></div>
+  <div class="keys">
+    <span class="k"><span class="mouse"><svg viewBox="0 0 24 24"><path d="M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6zm-1 2.1V9H8V8a4 4 0 0 1 3-3.9z"/></svg></span>선택</span>
+    <span class="k"><span class="esc">ESC</span>닫기</span>
+  </div>
+  <div class="say"><span class="nm" id="nm"></span><span class="tx" id="tx"></span></div>
+  <div class="menu" id="menu"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const RES = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_npc';
+const post = (n, d = {}) => fetch(`https://${RES}/${n}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).catch(() => {});
+const I = {
+  cart: '<path d="M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.4a2 2 0 0 0 1.9-1.4L21 8H6.2"/><circle cx="10" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>',
+  scale: '<path d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
+  donate: '<path d="M3 15h3l4 2h5a2 2 0 0 0 0-4h-3"/><path d="M6 15v5H3M10 17l8-3a2 2 0 0 1 2 3l-7 4H6"/><circle cx="15" cy="6" r="3"/>',
+  store: '<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9a3 3 0 0 0 5 0 3 3 0 0 0 6 0 3 3 0 0 0 5 0"/><path d="M10 20v-5h4v5"/>',
+  exit: '<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  id: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16c.6-1.6 1.8-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"/>',
+  heal: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/><path d="M12 9v5M9.5 11.5h5"/>',
+  car: '<path d="M4 16v-4l2-5h12l2 5v4zM4 16v2h3v-2M17 16v2h3v-2M4 12h16"/><circle cx="7.5" cy="14" r=".8"/><circle cx="16.5" cy="14" r=".8"/>',
+  money: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v.01M18 15v.01"/>',
+  job: '<rect x="3" y="7" width="18" height="13" rx="1.5"/><path d="M9 7V5h6v2M3 12h18"/>',
+  back: '<path d="M10 6l-6 6 6 6M4 12h16"/>',
+};
+let OPTS = [], sel = 0, typing = null;
+function typeText(t) {
+  clearInterval(typing);
+  const el = $('tx'); el.textContent = ''; let i = 0; const s = String(t || '');
+  typing = setInterval(() => { el.textContent = s.slice(0, ++i); if (i >= s.length) clearInterval(typing); }, 22);
+}
+function draw() {
+  $('menu').innerHTML = OPTS.map((o, i) => `<div class="op ${i === sel ? 'sel' : ''} ${o.disabled ? 'off' : ''}" data-i="${i}"><span class="ic"><svg viewBox="0 0 24 24">${I[o.icon] || I.chat}</svg></span><span class="lb">${esc(o.label)}</span></div>`).join('');
+}
+function pick(i) {
+  const o = OPTS[i];
+  if (!o || o.disabled) return;
+  post('pick', { id: o.id });
+}
+function close() { $('w').classList.remove('on'); clearInterval(typing); post('close'); }
+window.addEventListener('message', e => {
+  const m = e.data;
+  if (m.action === 'open') { $('nm').textContent = m.name || ''; OPTS = m.options || []; sel = 0; draw(); typeText(m.text); $('w').classList.add('on'); }
+  else if (m.action === 'say') { typeText(m.text); if (m.options) { OPTS = m.options; sel = 0; draw(); } }
+  else if (m.action === 'close') { $('w').classList.remove('on'); clearInterval(typing); }
+});
+$('menu').addEventListener('mousemove', e => { const o = e.target.closest('.op'); if (o && +o.dataset.i !== sel) { sel = +o.dataset.i; draw(); } });
+$('menu').addEventListener('click', e => { const o = e.target.closest('.op'); if (o) pick(+o.dataset.i); });
+document.addEventListener('keydown', e => {
+  if (!$('w').classList.contains('on')) return;
+  if (e.key === 'Escape' || e.key === 'Backspace') close();
+  else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { sel = (sel + 1) % OPTS.length; draw(); }
+  else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { sel = (sel - 1 + OPTS.length) % OPTS.length; draw(); }
+  else if (e.key === 'Enter' || e.key === 'e' || e.key === 'E') pick(sel);
+});
+</script>
+</body></html>

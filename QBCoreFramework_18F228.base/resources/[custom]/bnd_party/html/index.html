@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>bnd_party</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 파티 창 -->
+    <div id="panel" class="panel hidden">
+        <button id="panelTab" class="panel-tab" title="닫기">&#8250;</button>
+        <div class="panel-head">
+            <div class="panel-title">파티</div>
+            <div id="partyCount" class="party-count"></div>
+        </div>
+
+        <div class="panel-body">
+            <div id="leaderList" class="member-list"></div>
+            <div id="memberDivider" class="divider"><span>멤버</span></div>
+            <div id="memberList" class="member-list"></div>
+            <div id="emptyBox" class="empty-box">
+                <div class="empty-title">아직 파티가 없어요</div>
+                <div class="empty-text">근처 사람 옆 [초대]를 누르거나 번호를 넣어 초대하면<br>상대가 수락하는 순간 파티가 만들어져요.</div>
+            </div>
+        </div>
+
+        <div class="panel-foot">
+            <div id="inviteArea" class="invite-area">
+                <div class="nearby-title">근처 플레이어 <span id="nearbyRange"></span></div>
+                <div id="nearbyList" class="nearby-list"></div>
+                <div class="invite-row">
+                    <input id="inviteInput" type="number" min="1" placeholder="플레이어 번호">
+                    <button id="inviteBtn" class="btn-invite">초대</button>
+                </div>
+            </div>
+            <button id="leaveBtn" class="btn-leave">나가기</button>
+            <div class="foot-hint">ESC 닫기 · 채팅창에 /p 내용 = 파티 채팅</div>
+        </div>
+    </div>
+
+    <!-- 초대 팝업 -->
+    <div id="invite" class="invite hidden">
+        <div class="invite-portrait">
+            <img id="invitePortrait" alt="">
+            <span id="inviteInitial"></span>
+        </div>
+        <div class="invite-info">
+            <div class="invite-title"><span id="inviteName"></span>님의 파티 초대</div>
+            <div class="invite-keys">
+                <button class="key" data-act="accept">Y</button><span class="key-label">수락</span>
+                <button class="key key-wide" data-act="decline">BACKSPACE</button><span class="key-label">거절</span>
+            </div>
+            <div class="invite-bar"><div id="inviteBarFill" class="invite-bar-fill"></div></div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

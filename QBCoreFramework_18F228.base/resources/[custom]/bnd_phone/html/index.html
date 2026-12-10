@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>선누도 휴대폰</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 휴대폰이 닫혀 있을 때 화면 오른쪽 아래에 뜨는 알림 -->
+    <div id="toasts"></div>
+    <!-- 앱 알림: 휴대폰 윗부분만 오른쪽 아래에 올라와요 -->
+    <div id="peek" class="hidden"><div class="pk-frame"><div class="pk-screen">
+        <div class="pk-status"><span class="pk-clock">12:00</span><span class="pk-icons"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><span class="pk-bat"><span></span></span></span></div>
+        <div class="pk-pill"></div><div class="pk-hint"></div>
+    </div></div></div>
+    <!-- 게임 알림 (휴대폰 알림 모양, 오른쪽 위) -->
+    <div id="systoasts"></div>
+
+    <!-- 카메라를 쓰는 동안: 오른쪽 아래 휴대폰 화면에 카메라 미리보기 + 아래 가운데 키 안내 -->
+    <div id="camera-hint" class="hidden">
+        <div id="camphone">
+            <div class="cam-keys" id="cam-keys"></div>
+            <div class="cp-screen">
+                <canvas id="cp-canvas"></canvas>
+                <div class="cp-fallback">카메라를 켜는 중…</div>
+                <div class="cp-flash"></div>
+                <div class="cp-status"><span id="cp-clock">12:00</span><div class="cp-island"></div>
+                    <span class="cp-icons"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><span class="cp-bat"><span></span></span></span></div>
+                <div class="cp-rec hidden"><span class="rec-dot"></span><span id="cp-rec-t">00:00</span></div>
+                <div class="cp-bottom">
+                    <div class="cp-zoom" id="cp-zoom">1.0×</div>
+                    <div class="cp-controls">
+                        <div class="cp-thumb" id="cp-thumb"></div>
+                        <div class="cp-shutter" id="cp-shutter"><i></i></div>
+                        <div class="cp-flip" id="cp-flip"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></div>
+                    </div>
+                    <div class="cp-modes"><span data-m="photo" class="on">사진</span><span data-m="video">동영상</span></div>
+                </div>
+                <div class="cp-homebar"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="phone" class="hidden">
+        <div class="frame">
+            <div class="screen" id="screen">
+                <div class="statusbar">
+                    <span id="clock">12:00</span>
+                    <div class="island"></div>
+                    <span class="status-icons">
+                        <svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                        <svg viewBox="0 0 16 12"><path d="M8 11.5l2.4-2.9a3.6 3.6 0 0 0-4.8 0zM3.4 6.3a7 7 0 0 1 9.2 0l1.5-1.8a9.4 9.4 0 0 0-12.2 0zM.2 2.6a12 12 0 0 1 15.6 0L14.3.8"/></svg>
+                        <span class="battery"><span></span></span>
+                    </span>
+                </div>
+
+                <div id="banner" class="banner hidden"></div>
+
+                <!-- 홈 화면 -->
+                <div id="home">
+                    <div class="grid" id="grid"></div>
+                    <div class="dock" id="dock"></div>
+                </div>
+
+                <!-- 앱 화면이 여기 쌓여요 -->
+                <div id="apps"></div>
+
+                <!-- 전화 화면 (걸기 · 받기 · 통화 중) -->
+                <div id="call" class="hidden"></div>
+
+                <div class="homebar" id="homebar"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

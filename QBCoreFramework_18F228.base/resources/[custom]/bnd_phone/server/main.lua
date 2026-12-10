@@ -1,0 +1,1138 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+-- 금액 읽기 쉽게: 25000원 → 25,000원
+local function commas(s)
+    return (tostring(s):gsub('(%d+)원', function(n)
+        local r = n:reverse():gsub('(%d%d%d)', '%1,'):reverse()
+        if r:sub(1, 1) == ',' then r = r:sub(2) end
+        return r .. '원'
+    end))
+end
+
+
+RegisterNetEvent('QBCore:Server:UpdateObject', function()
+    if source ~= '' then return false end
+    QBCore = exports['qb-core']:GetCoreObject()
+end)
+
+local Ready = false
+local Calls = {}         -- [통화 번호] = { a = 건 사람 src, b = 받는 사람 src, aNum, bNum, state = 'ringing'|'talking', at }
+local InCall = {}        -- [src] = 통화 번호
+local NextCall = 1000
+local ServiceWait = {}   -- [citizenid..서비스] = 마지막 신고 시각
+local Busy = {}          -- [src] = 처리 중인 요청 수 : 한 사람이 요청을 한꺼번에 너무 많이 보내지 못하게
+
+--------------------------------------------------------------------------------
+-- 도우미
+--------------------------------------------------------------------------------
+local function now() return os.time() end
+
+local function trim(s)
+    if type(s) ~= 'string' and type(s) ~= 'number' then return '' end
+    return (tostring(s):gsub('^%s+', ''):gsub('%s+$', ''))
+end
+
+local function ulen(s) return utf8.len(s) or -1 end
+
+-- 글자 수 확인 (빈 글, 깨진 글자, 너무 긴 글은 거절)
+local function text(s, max)
+    s = trim(s)
+    local n = ulen(s)
+    if n <= 0 or n > max then return nil end
+    return s
+end
+
+local function digits(s)
+    return (trim(s):gsub('%D', ''))
+end
+
+local function fail(msg) return { ok = false, error = commas(msg) } end
+
+local function myPhone(P)
+    local ci = P and P.PlayerData.charinfo or {}
+    return digits(ci.phone or '')
+end
+
+local function charName(P)
+    local ci = P and P.PlayerData.charinfo or {}
+    return (ci.lastname or '') .. (ci.firstname or '')
+end
+
+local function onlineByPhone(num)
+    if num == '' then return nil end
+    for src, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        if myPhone(P) == num then return P, src end
+    end
+end
+
+local function onlineByCid(cid)
+    for src, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        if P.PlayerData.citizenid == cid then return P, src end
+    end
+end
+
+-- 전화번호 → citizenid (접속 안 한 사람도 찾음)
+local function cidByPhone(num)
+    if num == '' then return nil end
+    local P = onlineByPhone(num)
+    if P then return P.PlayerData.citizenid end
+    return MySQL.scalar.await(
+        "SELECT citizenid FROM players WHERE JSON_VALID(charinfo) AND JSON_UNQUOTE(JSON_EXTRACT(charinfo, '$.phone')) = ? LIMIT 1",
+        { num })
+end
+
+local function phoneByCid(cid)
+    local P = onlineByCid(cid)
+    if P then return myPhone(P) end
+    local raw = MySQL.scalar.await("SELECT JSON_UNQUOTE(JSON_EXTRACT(charinfo, '$.phone')) FROM players WHERE citizenid = ? AND JSON_VALID(charinfo) LIMIT 1", { cid })
+    return digits(raw or '')
+end
+
+local function push(src, kind, data)
+    TriggerClientEvent('bnd_phone:client:push', src, kind, data or {})
+end
+
+local function goodUrl(u)
+    u = trim(u)
+    if #u < 10 or #u > 400 then return nil end
+    if not u:match('^https://[%w%.%-]+/') then return nil end
+    if u:find('[%s"\'<>]') then return nil end
+    return u
+end
+
+--------------------------------------------------------------------------------
+-- 저장 공간 만들기
+--------------------------------------------------------------------------------
+local TABLES = {
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_contacts` (
+        `id` INT NOT NULL AUTO_INCREMENT, `owner` VARCHAR(64) NOT NULL,
+        `name` VARCHAR(50) NOT NULL, `number` VARCHAR(20) NOT NULL,
+        PRIMARY KEY (`id`), KEY `owner` (`owner`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_messages` (
+        `id` INT NOT NULL AUTO_INCREMENT, `sender` VARCHAR(30) NOT NULL, `receiver` VARCHAR(20) NOT NULL,
+        `body` VARCHAR(1000) NOT NULL, `is_read` TINYINT NOT NULL DEFAULT 0, `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), KEY `sender` (`sender`), KEY `receiver` (`receiver`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_calls` (
+        `id` INT NOT NULL AUTO_INCREMENT, `caller` VARCHAR(20) NOT NULL, `receiver` VARCHAR(20) NOT NULL,
+        `status` VARCHAR(16) NOT NULL DEFAULT 'missed', `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), KEY `caller` (`caller`), KEY `receiver` (`receiver`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_groups` (
+        `id` INT NOT NULL AUTO_INCREMENT, `name` VARCHAR(40) NOT NULL, `owner` VARCHAR(64) NOT NULL,
+        `created` INT NOT NULL DEFAULT 0, PRIMARY KEY (`id`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_group_members` (
+        `group_id` INT NOT NULL, `citizenid` VARCHAR(64) NOT NULL, `number` VARCHAR(20) NOT NULL DEFAULT '',
+        `last_read` INT NOT NULL DEFAULT 0, PRIMARY KEY (`group_id`, `citizenid`), KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_group_msgs` (
+        `id` INT NOT NULL AUTO_INCREMENT, `group_id` INT NOT NULL, `sender` VARCHAR(20) NOT NULL,
+        `body` VARCHAR(1000) NOT NULL, `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), KEY `grp` (`group_id`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_gallery` (
+        `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `url` VARCHAR(400) NOT NULL,
+        `created` INT NOT NULL DEFAULT 0, PRIMARY KEY (`id`), KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_notes` (
+        `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `title` VARCHAR(60) NOT NULL DEFAULT '',
+        `body` TEXT NOT NULL, `updated` INT NOT NULL DEFAULT 0, PRIMARY KEY (`id`), KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_recordings` (
+        `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `title` VARCHAR(60) NOT NULL,
+        `seconds` INT NOT NULL DEFAULT 0, `place` VARCHAR(80) NOT NULL DEFAULT '', `memo` VARCHAR(1000) NOT NULL DEFAULT '',
+        `created` INT NOT NULL DEFAULT 0, PRIMARY KEY (`id`), KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_bank_log` (
+        `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `amount` INT NOT NULL,
+        `label` VARCHAR(120) NOT NULL DEFAULT '', `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_music` (
+        `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `title` VARCHAR(60) NOT NULL,
+        `url` VARCHAR(400) NOT NULL, `created` INT NOT NULL DEFAULT 0, PRIMARY KEY (`id`), KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_insta_profiles` (
+        `citizenid` VARCHAR(64) NOT NULL, `handle` VARCHAR(20) NOT NULL, `bio` VARCHAR(150) NOT NULL DEFAULT '',
+        PRIMARY KEY (`citizenid`), UNIQUE KEY `handle` (`handle`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_insta_posts` (
+        `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `image` VARCHAR(400) NOT NULL,
+        `caption` VARCHAR(1000) NOT NULL DEFAULT '', `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_insta_likes` (
+        `post_id` INT NOT NULL, `citizenid` VARCHAR(64) NOT NULL, PRIMARY KEY (`post_id`, `citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_phone_insta_comments` (
+        `id` INT NOT NULL AUTO_INCREMENT, `post_id` INT NOT NULL, `citizenid` VARCHAR(64) NOT NULL,
+        `body` VARCHAR(500) NOT NULL, `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), KEY `post` (`post_id`)) DEFAULT CHARSET=utf8mb4]],
+}
+
+CreateThread(function()
+    for _, q in ipairs(TABLES) do MySQL.query.await(q) end
+    Ready = true
+    print('^2[bnd_phone] 휴대폰 저장 공간 준비 완료^7')
+end)
+
+local function pressReady()
+    local ok, n = pcall(MySQL.scalar.await, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'bnd_press_articles'")
+    return ok and (tonumber(n) or 0) > 0
+end
+
+--------------------------------------------------------------------------------
+-- 앱 기능들 (휴대폰 화면 → 서버)
+--------------------------------------------------------------------------------
+local H = {}
+
+-- 처음 켤 때
+H.init = function(src, P)
+    local cid, me = P.PlayerData.citizenid, myPhone(P)
+    local unreadSms = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_messages WHERE receiver = ? AND is_read = 0', { me }) or 0
+    local unreadTalk = MySQL.scalar.await([[
+        SELECT COUNT(*) FROM bnd_phone_group_msgs g JOIN bnd_phone_group_members m ON m.group_id = g.group_id
+        WHERE m.citizenid = ? AND g.id > m.last_read AND g.sender <> ?]], { cid, me }) or 0
+    local missed = MySQL.scalar.await("SELECT COUNT(*) FROM bnd_phone_calls WHERE receiver = ? AND status = 'missed' AND created > ?", { me, now() - 86400 }) or 0
+    local jobName = P.PlayerData.job and P.PlayerData.job.name or ''
+    return {
+        ok = true, phone = me, citizenid = cid,
+        contacts = H['contacts.list'](src, P).list,
+        badges = { sms = tonumber(unreadSms) or 0, talk = tonumber(unreadTalk) or 0, phone = tonumber(missed) or 0 },
+        job = jobName,
+        camera = Config.Camera.Provider ~= '',
+    }
+end
+
+------------------------------------------------------------------ 연락처
+H['contacts.list'] = function(_, P)
+    local rows = MySQL.query.await('SELECT id, name, number FROM bnd_phone_contacts WHERE owner = ? ORDER BY name ASC', { P.PlayerData.citizenid }) or {}
+    return { ok = true, list = rows }
+end
+
+H['contacts.save'] = function(src, P, d)
+    local name = text(d.name, 20)
+    local num = digits(d.number)
+    if not name then return fail('이름은 1~20자로 적어 주세요.') end
+    if #num < 3 or #num > 15 then return fail('전화번호를 확인해 주세요.') end
+    local cid = P.PlayerData.citizenid
+    local id = tonumber(d.id) or 0
+    if id > 0 then
+        MySQL.update.await('UPDATE bnd_phone_contacts SET name = ?, number = ? WHERE id = ? AND owner = ?', { name, num, id, cid })
+    else
+        local count = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_contacts WHERE owner = ?', { cid }) or 0
+        if count >= 300 then return fail('연락처가 너무 많아요.') end
+        MySQL.insert.await('INSERT INTO bnd_phone_contacts (owner, name, number) VALUES (?, ?, ?)', { cid, name, num })
+    end
+    return H['contacts.list'](src, P)
+end
+
+H['contacts.delete'] = function(src, P, d)
+    MySQL.update.await('DELETE FROM bnd_phone_contacts WHERE id = ? AND owner = ?', { tonumber(d.id) or 0, P.PlayerData.citizenid })
+    return H['contacts.list'](src, P)
+end
+
+------------------------------------------------------------------ 문자
+H['sms.threads'] = function(_, P)
+    local me = myPhone(P)
+    local rows = MySQL.query.await([[
+        SELECT id, sender, receiver, body, is_read, created FROM bnd_phone_messages
+        WHERE sender = ? OR receiver = ? ORDER BY id DESC LIMIT 500]], { me, me }) or {}
+    local threads, order = {}, {}
+    for _, r in ipairs(rows) do
+        local other = (r.sender == me) and r.receiver or r.sender
+        local t = threads[other]
+        if not t then
+            t = { number = other, last = r.body, at = r.created, unread = 0 }
+            threads[other] = t
+            order[#order + 1] = t
+        end
+        if r.receiver == me and r.sender ~= me and tonumber(r.is_read) == 0 then t.unread = t.unread + 1 end
+    end
+    return { ok = true, list = order }
+end
+
+H['sms.thread'] = function(_, P, d)
+    local me = myPhone(P)
+    local other = trim(d.number)
+    if other == '' or #other > 30 then return fail('잘못된 번호예요.') end
+    local rows = MySQL.query.await([[
+        SELECT id, sender, body, created FROM bnd_phone_messages
+        WHERE (sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?) ORDER BY id DESC LIMIT 100]],
+        { me, other, other, me }) or {}
+    MySQL.update.await('UPDATE bnd_phone_messages SET is_read = 1 WHERE sender = ? AND receiver = ? AND is_read = 0', { other, me })
+    local list = {}
+    for i = #rows, 1, -1 do
+        local r = rows[i]
+        list[#list + 1] = { id = r.id, mine = (r.sender == me), body = r.body, at = r.created }
+    end
+    return { ok = true, list = list, canReply = other:match('^%d+$') ~= nil }
+end
+
+local function deliverSms(fromLabel, toNum, body)
+    MySQL.insert.await('INSERT INTO bnd_phone_messages (sender, receiver, body, created) VALUES (?, ?, ?, ?)', { fromLabel, toNum, body, now() })
+    local _, tsrc = onlineByPhone(toNum)
+    if tsrc then push(tsrc, 'sms', { from = fromLabel, body = body }) end
+end
+
+H['sms.send'] = function(src, P, d)
+    local me = myPhone(P)
+    local to = digits(d.number)
+    local body
+    if d.media ~= nil then
+        -- 갤러리 사진 · 동영상 보내기
+        local url = goodUrl(d.media)
+        if not url then return fail('보낼 사진 · 동영상 주소가 올바르지 않아요.') end
+        body = '@media ' .. url
+    else
+        body = text(d.body, Config.MessageMax)
+        if not body then return fail(('문자는 1~%d자로 써 주세요.'):format(Config.MessageMax)) end
+        if body:sub(1, 7) == '@media ' then body = ' ' .. body end   -- 일반 문자를 사진으로 꾸미지 못하게
+    end
+    if to == '' or #to > 15 then return fail('받는 번호를 확인해 주세요.') end
+    if to == me then return fail('나에게는 보낼 수 없어요.') end
+    if not cidByPhone(to) then return fail('없는 번호예요.') end
+    deliverSms(me, to, body)
+    return { ok = true }
+end
+
+------------------------------------------------------------------ 전화
+local function setVoice(src, channel)
+    if GetResourceState('pma-voice') ~= 'started' then return end
+    pcall(function() exports['pma-voice']:setPlayerCall(src, channel) end)
+end
+
+-- reasonB 가 있으면 받는 사람에게는 그 문구를 보내요 ('' = 부재중 전화로 표시)
+local function endCall(id, reason, reasonB)
+    local c = Calls[id]
+    if not c then return end
+    Calls[id] = nil
+    for _, s in ipairs({ c.a, c.b }) do
+        if InCall[s] == id then InCall[s] = nil end
+        setVoice(s, 0)
+        local r = reason
+        if s == c.b and reasonB ~= nil then r = reasonB end
+        push(s, 'callEnded', { reason = r or '' })
+    end
+    if c.state == 'ringing' then
+        MySQL.insert('INSERT INTO bnd_phone_calls (caller, receiver, status, created) VALUES (?, ?, ?, ?)', { c.aNum, c.bNum, 'missed', c.at })
+    end
+end
+
+H['call.start'] = function(src, P, d)
+    local me = myPhone(P)
+    local to = digits(d.number)
+    if to == '' or to == me then return fail('번호를 확인해 주세요.') end
+    if InCall[src] then return fail('이미 통화 중이에요.') end
+    local TP, tsrc = onlineByPhone(to)
+    if not TP then
+        if cidByPhone(to) then
+            MySQL.insert('INSERT INTO bnd_phone_calls (caller, receiver, status, created) VALUES (?, ?, ?, ?)', { me, to, 'missed', now() })
+            return fail('전화를 받을 수 없어요. (연결 안 됨)')
+        end
+        return fail('없는 번호예요.')
+    end
+    if Config.RequireItem then
+        local has = false
+        pcall(function() has = TP.Functions.GetItemByName(Config.ItemName) ~= nil end)
+        if not has then return fail('상대 휴대폰이 꺼져 있어요.') end
+    end
+    if InCall[tsrc] then return fail('상대가 통화 중이에요.') end
+    NextCall = NextCall + 1
+    local id = NextCall
+    Calls[id] = { a = src, b = tsrc, aNum = me, bNum = to, state = 'ringing', at = now() }
+    InCall[src], InCall[tsrc] = id, id
+    push(tsrc, 'incoming', { id = id, from = me })
+    -- 원래 GTA 휴대폰처럼: 일정 시간 안 받으면 끊겨요 (받는 사람에게는 부재중 전화)
+    SetTimeout((Config.RingSeconds or 20) * 1000, function()
+        if Calls[id] and Calls[id].state == 'ringing' then endCall(id, '상대가 받지 않아요.', '') end
+    end)
+    return { ok = true, id = id }
+end
+
+H['call.accept'] = function(src, _, d)
+    local id = tonumber(d.id) or 0
+    local c = Calls[id]
+    if not c or c.b ~= src or c.state ~= 'ringing' then return fail('끊어진 전화예요.') end
+    c.state = 'talking'
+    c.started = now()
+    MySQL.insert('INSERT INTO bnd_phone_calls (caller, receiver, status, created) VALUES (?, ?, ?, ?)', { c.aNum, c.bNum, 'answered', c.at })
+    setVoice(c.a, id)
+    setVoice(c.b, id)
+    push(c.a, 'callStarted', { id = id })
+    push(c.b, 'callStarted', { id = id })
+    return { ok = true }
+end
+
+H['call.end'] = function(src, _, d)
+    local id = tonumber(d.id) or InCall[src] or 0
+    local c = Calls[id]
+    if not c or (c.a ~= src and c.b ~= src) then return { ok = true } end
+    local reason = ''
+    if c.state == 'ringing' and c.b == src then reason = '상대가 전화를 거절했어요.' end
+    if c.state == 'ringing' and c.a == src then
+        -- 건 사람이 먼저 끊으면 부재중
+    end
+    endCall(id, reason)
+    return { ok = true }
+end
+
+H['call.history'] = function(_, P)
+    local me = myPhone(P)
+    local rows = MySQL.query.await([[
+        SELECT id, caller, receiver, status, created FROM bnd_phone_calls
+        WHERE caller = ? OR receiver = ? ORDER BY id DESC LIMIT 50]], { me, me }) or {}
+    local list = {}
+    for _, r in ipairs(rows) do
+        local out = r.caller == me
+        list[#list + 1] = { number = out and r.receiver or r.caller, out = out, status = r.status, at = r.created }
+    end
+    return { ok = true, list = list }
+end
+
+------------------------------------------------------------------ 톡톡 (그룹 채팅)
+local function isMember(gid, cid)
+    return (MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_group_members WHERE group_id = ? AND citizenid = ?', { gid, cid }) or 0) > 0
+end
+
+local function groupMembers(gid)
+    return MySQL.query.await('SELECT citizenid, number FROM bnd_phone_group_members WHERE group_id = ?', { gid }) or {}
+end
+
+-- 번호 목록 → 실제 사람 목록 (중복 · 없는 번호 빼기)
+local function resolveNumbers(numbers, skipCid)
+    local out, seen, bad = {}, {}, {}
+    if type(numbers) ~= 'table' then return out, bad end
+    for i, n in ipairs(numbers) do
+        if i > 50 then break end
+        local num = digits(n)
+        if num ~= '' and not seen[num] then
+            seen[num] = true
+            local cid = cidByPhone(num)
+            if cid and cid ~= skipCid then out[#out + 1] = { cid = cid, number = num }
+            elseif not cid then bad[#bad + 1] = num end
+        end
+    end
+    return out, bad
+end
+
+H['talk.groups'] = function(_, P)
+    local cid = P.PlayerData.citizenid
+    local rows = MySQL.query.await([[
+        SELECT g.id, g.name, g.owner, m.last_read,
+            (SELECT COUNT(*) FROM bnd_phone_group_members x WHERE x.group_id = g.id) AS members,
+            (SELECT body FROM bnd_phone_group_msgs y WHERE y.group_id = g.id ORDER BY y.id DESC LIMIT 1) AS last,
+            (SELECT MAX(id) FROM bnd_phone_group_msgs z WHERE z.group_id = g.id) AS last_id,
+            (SELECT created FROM bnd_phone_group_msgs w WHERE w.group_id = g.id ORDER BY w.id DESC LIMIT 1) AS last_at,
+            (SELECT COUNT(*) FROM bnd_phone_group_msgs u WHERE u.group_id = g.id AND u.id > m.last_read) AS unread
+        FROM bnd_phone_groups g JOIN bnd_phone_group_members m ON m.group_id = g.id
+        WHERE m.citizenid = ? ORDER BY last_id DESC, g.id DESC]], { cid }) or {}
+    local list = {}
+    for _, r in ipairs(rows) do
+        list[#list + 1] = { id = r.id, name = r.name, members = tonumber(r.members) or 0, last = r.last or '',
+            at = tonumber(r.last_at) or 0, unread = tonumber(r.unread) or 0, mine = r.owner == cid }
+    end
+    return { ok = true, list = list }
+end
+
+H['talk.create'] = function(src, P, d)
+    local cid, me = P.PlayerData.citizenid, myPhone(P)
+    local name = text(d.name, 20)
+    if not name then return fail('방 이름은 1~20자로 적어 주세요.') end
+    local people, bad = resolveNumbers(d.numbers, cid)
+    if #people == 0 then return fail('초대할 사람을 한 명 이상 골라 주세요.') end
+    if #people + 1 > Config.Talk.MaxMembers then return fail(('한 방에는 %d명까지 들어갈 수 있어요.'):format(Config.Talk.MaxMembers)) end
+    local mine = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_group_members WHERE citizenid = ?', { cid }) or 0
+    if mine >= Config.Talk.MaxGroups then return fail('들어가 있는 방이 너무 많아요.') end
+    local gid = MySQL.insert.await('INSERT INTO bnd_phone_groups (name, owner, created) VALUES (?, ?, ?)', { name, cid, now() })
+    if not gid then return fail('방을 만들지 못했어요.') end
+    MySQL.insert.await('INSERT INTO bnd_phone_group_members (group_id, citizenid, number) VALUES (?, ?, ?)', { gid, cid, me })
+    for _, p in ipairs(people) do
+        MySQL.insert.await('INSERT IGNORE INTO bnd_phone_group_members (group_id, citizenid, number) VALUES (?, ?, ?)', { gid, p.cid, p.number })
+        local _, s = onlineByCid(p.cid)
+        if s then push(s, 'talkInvite', { id = gid, name = name, from = me }) end
+    end
+    return { ok = true, id = gid, skipped = bad }
+end
+
+H['talk.messages'] = function(_, P, d)
+    local cid = P.PlayerData.citizenid
+    local gid = tonumber(d.id) or 0
+    if not isMember(gid, cid) then return fail('들어가 있지 않은 방이에요.') end
+    local rows = MySQL.query.await('SELECT id, sender, body, created FROM bnd_phone_group_msgs WHERE group_id = ? ORDER BY id DESC LIMIT 100', { gid }) or {}
+    local list, top = {}, 0
+    local me = myPhone(P)
+    for i = #rows, 1, -1 do
+        local r = rows[i]
+        if r.id > top then top = r.id end
+        list[#list + 1] = { id = r.id, sender = r.sender, mine = r.sender == me, body = r.body, at = r.created }
+    end
+    if top > 0 then MySQL.update.await('UPDATE bnd_phone_group_members SET last_read = ? WHERE group_id = ? AND citizenid = ?', { top, gid, cid }) end
+    local g = MySQL.single.await('SELECT name, owner FROM bnd_phone_groups WHERE id = ?', { gid }) or {}
+    local members = {}
+    for _, m in ipairs(groupMembers(gid)) do members[#members + 1] = m.number end
+    return { ok = true, list = list, name = g.name or '', members = members, owner = g.owner == cid }
+end
+
+H['talk.send'] = function(src, P, d)
+    local cid, me = P.PlayerData.citizenid, myPhone(P)
+    local gid = tonumber(d.id) or 0
+    local body = text(d.body, Config.MessageMax)
+    if not body then return fail(('메시지는 1~%d자로 써 주세요.'):format(Config.MessageMax)) end
+    if not isMember(gid, cid) then return fail('들어가 있지 않은 방이에요.') end
+    local mid = MySQL.insert.await('INSERT INTO bnd_phone_group_msgs (group_id, sender, body, created) VALUES (?, ?, ?, ?)', { gid, me, body, now() })
+    MySQL.update.await('UPDATE bnd_phone_group_members SET last_read = ? WHERE group_id = ? AND citizenid = ?', { mid or 0, gid, cid })
+    local g = MySQL.single.await('SELECT name FROM bnd_phone_groups WHERE id = ?', { gid }) or {}
+    for _, m in ipairs(groupMembers(gid)) do
+        if m.citizenid ~= cid then
+            local _, s = onlineByCid(m.citizenid)
+            if s then push(s, 'talk', { id = gid, name = g.name or '', from = me, body = body }) end
+        end
+    end
+    return { ok = true }
+end
+
+H['talk.invite'] = function(src, P, d)
+    local cid = P.PlayerData.citizenid
+    local gid = tonumber(d.id) or 0
+    if not isMember(gid, cid) then return fail('들어가 있지 않은 방이에요.') end
+    local people, bad = resolveNumbers(d.numbers, cid)
+    if #people == 0 then return fail('초대할 사람을 골라 주세요.') end
+    local count = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_group_members WHERE group_id = ?', { gid }) or 0
+    local g = MySQL.single.await('SELECT name FROM bnd_phone_groups WHERE id = ?', { gid }) or {}
+    local added = 0
+    for _, p in ipairs(people) do
+        if count + added >= Config.Talk.MaxMembers then break end
+        if not isMember(gid, p.cid) then
+            MySQL.insert.await('INSERT IGNORE INTO bnd_phone_group_members (group_id, citizenid, number) VALUES (?, ?, ?)', { gid, p.cid, p.number })
+            added = added + 1
+            local _, s = onlineByCid(p.cid)
+            if s then push(s, 'talkInvite', { id = gid, name = g.name or '', from = myPhone(P) }) end
+        end
+    end
+    if added == 0 then return fail('새로 초대된 사람이 없어요. (이미 있거나 방이 꽉 찼어요)') end
+    MySQL.insert.await('INSERT INTO bnd_phone_group_msgs (group_id, sender, body, created) VALUES (?, ?, ?, ?)',
+        { gid, 'system', ('%s님이 %d명을 초대했어요.'):format(myPhone(P), added), now() })
+    return { ok = true, added = added, skipped = bad }
+end
+
+H['talk.leave'] = function(src, P, d)
+    local cid = P.PlayerData.citizenid
+    local gid = tonumber(d.id) or 0
+    if not isMember(gid, cid) then return { ok = true } end
+    MySQL.update.await('DELETE FROM bnd_phone_group_members WHERE group_id = ? AND citizenid = ?', { gid, cid })
+    local left = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_group_members WHERE group_id = ?', { gid }) or 0
+    if left == 0 then
+        MySQL.update.await('DELETE FROM bnd_phone_group_msgs WHERE group_id = ?', { gid })
+        MySQL.update.await('DELETE FROM bnd_phone_groups WHERE id = ?', { gid })
+    else
+        MySQL.insert.await('INSERT INTO bnd_phone_group_msgs (group_id, sender, body, created) VALUES (?, ?, ?, ?)',
+            { gid, 'system', ('%s님이 나갔어요.'):format(myPhone(P)), now() })
+        -- 방장이 나가면 남은 사람에게 넘기기
+        local owner = MySQL.scalar.await('SELECT owner FROM bnd_phone_groups WHERE id = ?', { gid })
+        if owner == cid then
+            local nextCid = MySQL.scalar.await('SELECT citizenid FROM bnd_phone_group_members WHERE group_id = ? LIMIT 1', { gid })
+            if nextCid then MySQL.update.await('UPDATE bnd_phone_groups SET owner = ? WHERE id = ?', { nextCid, gid }) end
+        end
+    end
+    return { ok = true }
+end
+
+H['talk.rename'] = function(_, P, d)
+    local gid = tonumber(d.id) or 0
+    local name = text(d.name, 20)
+    if not name then return fail('방 이름은 1~20자로 적어 주세요.') end
+    if not isMember(gid, P.PlayerData.citizenid) then return fail('들어가 있지 않은 방이에요.') end
+    MySQL.update.await('UPDATE bnd_phone_groups SET name = ? WHERE id = ?', { name, gid })
+    return { ok = true }
+end
+
+------------------------------------------------------------------ 갤러리
+H['gallery.list'] = function(_, P)
+    local rows = MySQL.query.await('SELECT id, url, created FROM bnd_phone_gallery WHERE citizenid = ? ORDER BY id DESC LIMIT 200', { P.PlayerData.citizenid }) or {}
+    return { ok = true, list = rows }
+end
+
+H['gallery.add'] = function(src, P, d)
+    local url = goodUrl(d.url)
+    if not url then return fail('사진 주소가 올바르지 않아요. (https:// 로 시작해야 해요)') end
+    local count = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_gallery WHERE citizenid = ?', { P.PlayerData.citizenid }) or 0
+    if count >= 200 then return fail('갤러리가 꽉 찼어요. 사진을 지워 주세요.') end
+    MySQL.insert.await('INSERT INTO bnd_phone_gallery (citizenid, url, created) VALUES (?, ?, ?)', { P.PlayerData.citizenid, url, now() })
+    return H['gallery.list'](src, P)
+end
+
+H['gallery.delete'] = function(src, P, d)
+    MySQL.update.await('DELETE FROM bnd_phone_gallery WHERE id = ? AND citizenid = ?', { tonumber(d.id) or 0, P.PlayerData.citizenid })
+    return H['gallery.list'](src, P)
+end
+
+------------------------------------------------------------------ 선스타그램
+local function instaHandle(cid)
+    return MySQL.scalar.await('SELECT handle FROM bnd_phone_insta_profiles WHERE citizenid = ?', { cid })
+end
+
+H['insta.me'] = function(_, P)
+    local row = MySQL.single.await('SELECT handle, bio FROM bnd_phone_insta_profiles WHERE citizenid = ?', { P.PlayerData.citizenid })
+    return { ok = true, profile = row }
+end
+
+H['insta.setProfile'] = function(src, P, d)
+    local handle = trim(d.handle):lower()
+    if not handle:match('^[a-z0-9_%.]+$') or #handle < 3 or #handle > 20 then
+        return fail('아이디는 영어 소문자, 숫자, _ . 로 3~20자예요.')
+    end
+    local bio = trim(d.bio)
+    if ulen(bio) < 0 or ulen(bio) > 100 then return fail('소개는 100자까지 쓸 수 있어요.') end
+    local cid = P.PlayerData.citizenid
+    local owner = MySQL.scalar.await('SELECT citizenid FROM bnd_phone_insta_profiles WHERE handle = ?', { handle })
+    if owner and owner ~= cid then return fail('이미 누가 쓰고 있는 아이디예요.') end
+    MySQL.query.await([[INSERT INTO bnd_phone_insta_profiles (citizenid, handle, bio) VALUES (?, ?, ?)
+        ON DUPLICATE KEY UPDATE handle = VALUES(handle), bio = VALUES(bio)]], { cid, handle, bio })
+    return H['insta.me'](src, P)
+end
+
+local function postRows(where, params, cid)
+    local q = [[
+        SELECT p.id, p.citizenid, p.image, p.caption, p.created, pr.handle,
+            (SELECT COUNT(*) FROM bnd_phone_insta_likes l WHERE l.post_id = p.id) AS likes,
+            (SELECT COUNT(*) FROM bnd_phone_insta_likes l2 WHERE l2.post_id = p.id AND l2.citizenid = ?) AS liked,
+            (SELECT COUNT(*) FROM bnd_phone_insta_comments c WHERE c.post_id = p.id) AS comments
+        FROM bnd_phone_insta_posts p JOIN bnd_phone_insta_profiles pr ON pr.citizenid = p.citizenid
+        ]] .. where .. ' ORDER BY p.id DESC LIMIT ' .. math.floor(Config.Insta.FeedSize)
+    local args = { cid }
+    for _, v in ipairs(params) do args[#args + 1] = v end
+    local rows = MySQL.query.await(q, args) or {}
+    local list = {}
+    for _, r in ipairs(rows) do
+        list[#list + 1] = { id = r.id, handle = r.handle, image = r.image, caption = r.caption, at = r.created,
+            likes = tonumber(r.likes) or 0, liked = (tonumber(r.liked) or 0) > 0, comments = tonumber(r.comments) or 0,
+            mine = r.citizenid == cid }
+    end
+    return list
+end
+
+H['insta.feed'] = function(_, P)
+    return { ok = true, list = postRows('', {}, P.PlayerData.citizenid) }
+end
+
+H['insta.user'] = function(_, P, d)
+    local handle = trim(d.handle):lower()
+    local row = MySQL.single.await('SELECT citizenid, handle, bio FROM bnd_phone_insta_profiles WHERE handle = ?', { handle })
+    if not row then return fail('없는 계정이에요.') end
+    local count = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_insta_posts WHERE citizenid = ?', { row.citizenid }) or 0
+    return { ok = true, profile = { handle = row.handle, bio = row.bio, posts = tonumber(count) or 0, mine = row.citizenid == P.PlayerData.citizenid },
+        list = postRows('WHERE p.citizenid = ?', { row.citizenid }, P.PlayerData.citizenid) }
+end
+
+H['insta.post'] = function(_, P, d)
+    local cid = P.PlayerData.citizenid
+    if not instaHandle(cid) then return fail('먼저 프로필(아이디)을 만들어 주세요.') end
+    local url = goodUrl(d.image)
+    if not url then return fail('올릴 사진을 골라 주세요.') end
+    local caption = trim(d.caption)
+    if ulen(caption) < 0 or ulen(caption) > Config.Insta.CaptionMax then return fail(('글은 %d자까지 쓸 수 있어요.'):format(Config.Insta.CaptionMax)) end
+    MySQL.insert.await('INSERT INTO bnd_phone_insta_posts (citizenid, image, caption, created) VALUES (?, ?, ?, ?)', { cid, url, caption, now() })
+    return { ok = true }
+end
+
+H['insta.like'] = function(_, P, d)
+    local cid, pid = P.PlayerData.citizenid, tonumber(d.id) or 0
+    local owner = MySQL.scalar.await('SELECT citizenid FROM bnd_phone_insta_posts WHERE id = ?', { pid })
+    if not owner then return fail('지워진 게시물이에요.') end
+    local n = MySQL.update.await('DELETE FROM bnd_phone_insta_likes WHERE post_id = ? AND citizenid = ?', { pid, cid })
+    local liked = false
+    if (tonumber(n) or 0) == 0 then
+        MySQL.insert.await('INSERT IGNORE INTO bnd_phone_insta_likes (post_id, citizenid) VALUES (?, ?)', { pid, cid })
+        liked = true
+        if owner ~= cid then
+            local _, s = onlineByCid(owner)
+            if s then push(s, 'insta', { text = ('@%s 님이 내 게시물을 좋아해요.'):format(instaHandle(cid) or '누군가') }) end
+        end
+    end
+    local likes = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_insta_likes WHERE post_id = ?', { pid }) or 0
+    return { ok = true, liked = liked, likes = tonumber(likes) or 0 }
+end
+
+H['insta.comments'] = function(_, P, d)
+    local pid = tonumber(d.id) or 0
+    local rows = MySQL.query.await([[
+        SELECT c.id, c.body, c.created, c.citizenid, pr.handle FROM bnd_phone_insta_comments c
+        LEFT JOIN bnd_phone_insta_profiles pr ON pr.citizenid = c.citizenid
+        WHERE c.post_id = ? ORDER BY c.id ASC LIMIT 100]], { pid }) or {}
+    local list = {}
+    for _, r in ipairs(rows) do
+        list[#list + 1] = { id = r.id, handle = r.handle or '?', body = r.body, at = r.created, mine = r.citizenid == P.PlayerData.citizenid }
+    end
+    return { ok = true, list = list }
+end
+
+H['insta.comment'] = function(src, P, d)
+    local cid, pid = P.PlayerData.citizenid, tonumber(d.id) or 0
+    local me = instaHandle(cid)
+    if not me then return fail('먼저 프로필(아이디)을 만들어 주세요.') end
+    local body = text(d.body, Config.Insta.CommentMax)
+    if not body then return fail(('댓글은 1~%d자로 써 주세요.'):format(Config.Insta.CommentMax)) end
+    local owner = MySQL.scalar.await('SELECT citizenid FROM bnd_phone_insta_posts WHERE id = ?', { pid })
+    if not owner then return fail('지워진 게시물이에요.') end
+    MySQL.insert.await('INSERT INTO bnd_phone_insta_comments (post_id, citizenid, body, created) VALUES (?, ?, ?, ?)', { pid, cid, body, now() })
+    if owner ~= cid then
+        local _, s = onlineByCid(owner)
+        if s then push(s, 'insta', { text = ('@%s: %s'):format(me, body) }) end
+    end
+    return H['insta.comments'](src, P, d)
+end
+
+H['insta.delete'] = function(_, P, d)
+    local pid = tonumber(d.id) or 0
+    local n = MySQL.update.await('DELETE FROM bnd_phone_insta_posts WHERE id = ? AND citizenid = ?', { pid, P.PlayerData.citizenid })
+    if (tonumber(n) or 0) > 0 then
+        MySQL.update.await('DELETE FROM bnd_phone_insta_likes WHERE post_id = ?', { pid })
+        MySQL.update.await('DELETE FROM bnd_phone_insta_comments WHERE post_id = ?', { pid })
+    end
+    return { ok = true }
+end
+
+------------------------------------------------------------------ 뉴스 (bnd_press 기사)
+H['news.list'] = function()
+    if not pressReady() then return { ok = true, list = {}, missing = true } end
+    local rows = MySQL.query.await([[
+        SELECT id, kind, title, image, author_name, published_at, LEFT(content, 80) AS preview
+        FROM bnd_press_articles WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT 40]]) or {}
+    local list = {}
+    for _, r in ipairs(rows) do
+        list[#list + 1] = { id = r.id, kind = r.kind, title = r.title, image = r.image or '', author = r.author_name or '',
+            at = r.published_at, preview = r.preview or '' }
+    end
+    return { ok = true, list = list }
+end
+
+H['news.article'] = function(_, _, d)
+    if not pressReady() then return fail('신문사 모드(bnd_press)가 켜져 있지 않아요.') end
+    local r = MySQL.single.await([[
+        SELECT id, kind, title, content, image, author_name, published_at FROM bnd_press_articles
+        WHERE id = ? AND status = 'published']], { tonumber(d.id) or 0 })
+    if not r then return fail('내려간 기사예요.') end
+    return { ok = true, article = { id = r.id, kind = r.kind, title = r.title, content = r.content, image = r.image or '',
+        author = r.author_name or '', at = r.published_at } }
+end
+
+------------------------------------------------------------------ 은행
+local function bankLog(cid, amount, label)
+    MySQL.insert('INSERT INTO bnd_phone_bank_log (citizenid, amount, label, created) VALUES (?, ?, ?, ?)', { cid, amount, label, now() })
+end
+
+H['bank.info'] = function(_, P)
+    local m = P.PlayerData.money or {}
+    local rows = MySQL.query.await('SELECT amount, label, created FROM bnd_phone_bank_log WHERE citizenid = ? ORDER BY id DESC LIMIT 30', { P.PlayerData.citizenid }) or {}
+    return { ok = true, bank = math.floor(m.bank or 0), cash = math.floor(m.cash or 0), log = rows,
+        name = charName(P), account = P.PlayerData.citizenid }
+end
+
+H['bank.transfer'] = function(src, P, d)
+    local cid, me = P.PlayerData.citizenid, myPhone(P)
+    local to = digits(d.number)
+    local amount = math.floor(tonumber(d.amount) or 0)
+    if amount < Config.Bank.MinTransfer or amount > Config.Bank.MaxTransfer then
+        return fail(('보낼 금액은 %d원 ~ %d원 사이로 적어 주세요.'):format(Config.Bank.MinTransfer, Config.Bank.MaxTransfer))
+    end
+    local memo = trim(d.memo)
+    if ulen(memo) < 0 or ulen(memo) > 20 then return fail('메모는 20자까지예요.') end
+    if to == '' or to == me then return fail('받는 사람 전화번호를 확인해 주세요.') end
+    local tcid = cidByPhone(to)
+    if not tcid then return fail('없는 번호예요.') end
+    if tcid == cid then return fail('나에게는 보낼 수 없어요.') end
+    if (P.PlayerData.money.bank or 0) < amount then return fail('잔액이 모자라요.') end
+    if not P.Functions.RemoveMoney('bank', amount, 'phone-transfer') then return fail('잔액이 모자라요.') end
+    local label = memo ~= '' and (' · ' .. memo) or ''
+    local TP, tsrc = onlineByCid(tcid)
+    if TP then
+        TP.Functions.AddMoney('bank', amount, 'phone-transfer')
+        push(tsrc, 'bank', { text = commas(('%s 님이 %s원 보냈어요.%s'):format(me, amount, label)) })
+    else
+        local n = MySQL.update.await([[UPDATE players SET money = JSON_SET(money, '$.bank', CAST(JSON_EXTRACT(money, '$.bank') AS DECIMAL(20,0)) + ?)
+            WHERE citizenid = ? AND JSON_VALID(money)]], { amount, tcid })
+        if (tonumber(n) or 0) == 0 then
+            P.Functions.AddMoney('bank', amount, 'phone-transfer-refund')
+            return fail('보내지 못했어요. 돈은 돌려 드렸어요.')
+        end
+    end
+    bankLog(cid, -amount, ('%s 에게 송금%s'):format(to, label))
+    bankLog(tcid, amount, ('%s 에게서 받음%s'):format(me, label))
+    return H['bank.info'](src, P)
+end
+
+------------------------------------------------------------------ 통합 서비스 (호출)
+local Requests = {}      -- [호출 번호] = { id, service, reason, label, reasonLabel, src, cid, number, x, y, z, status, worker, workerNum, at }
+local NextRequest = 0
+
+local function serviceById(id)
+    for _, s in ipairs(Config.Services) do if s.id == id then return s end end
+end
+
+local function reasonOf(svc, rid)
+    for _, r in ipairs(svc.reasons or {}) do if r.id == rid then return r end end
+end
+
+local function jobIn(P, jobs)
+    local job = P.PlayerData.job or {}
+    if job.onduty == false then return false end
+    for _, j in ipairs(jobs or {}) do if job.name == j then return true end end
+    return false
+end
+
+-- 이 사람이 이 호출을 받을 수 있는 직원인지 (사유에 따로 정한 직업이 있으면 그걸로)
+local function canHandle(P, req)
+    local svc = serviceById(req.service)
+    if not svc then return false end
+    local r = reasonOf(svc, req.reason)
+    return jobIn(P, (r and r.jobs) or svc.jobs)
+end
+
+local function workersFor(svc, reason)
+    local list = {}
+    local jobs = (reason and reason.jobs) or svc.jobs
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if jobIn(OP, jobs) then list[#list + 1] = { src = osrc, P = OP } end
+    end
+    return list
+end
+
+local function myActiveRequest(cid)
+    for _, r in pairs(Requests) do
+        if r.cid == cid and (r.status == 'pending' or r.status == 'assigned') then return r end
+    end
+end
+
+local function publicRequest(r)
+    return { id = r.id, service = r.service, reason = r.reason, label = r.label, reasonLabel = r.reasonLabel, icon = r.icon,
+        number = r.number, body = r.body, status = r.status, workerNum = r.workerNum or '', at = r.at,
+        x = r.x, y = r.y, z = r.z }
+end
+
+local function finishRequest(r, status, msg)
+    r.status = status
+    r.closedAt = now()
+    push(r.src, 'svcUpdate', { request = publicRequest(r), text = msg })
+    if r.worker and r.worker ~= r.src then push(r.worker, 'svcUpdate', { request = publicRequest(r), text = msg, worker = true }) end
+end
+
+-- 오래된 호출 정리
+CreateThread(function()
+    while true do
+        Wait(30000)
+        local t = now()
+        for id, r in pairs(Requests) do
+            if r.status == 'pending' and t - r.at > Config.ServiceExpire then
+                finishRequest(r, 'expired', '받을 수 있는 직원이 없어서 호출이 취소됐어요.')
+            end
+            if r.closedAt and t - r.closedAt > 600 then Requests[id] = nil end
+        end
+    end
+end)
+
+H['service.list'] = function(_, P)
+    local list, iWork = {}, false
+    for _, s in ipairs(Config.Services) do
+        local online = #workersFor(s)
+        local reasons = {}
+        for _, r in ipairs(s.reasons or {}) do
+            reasons[#reasons + 1] = { id = r.id, label = r.label, icon = r.icon, online = #workersFor(s, r) }
+        end
+        if jobIn(P, s.jobs) then iWork = true end
+        list[#list + 1] = { id = s.id, label = s.label, sub = s.sub or '', icon = s.icon, color = s.color or '#555', kind = s.kind or 'call',
+            online = online, reasons = reasons }
+    end
+    local mine = myActiveRequest(P.PlayerData.citizenid)
+    return { ok = true, list = list, mine = mine and publicRequest(mine) or false, worker = iWork }
+end
+
+H['service.request'] = function(src, P, d)
+    local svc = serviceById(d.id)
+    if not svc then return fail('없는 기관이에요.') end
+    local reason = reasonOf(svc, d.reason)
+    if not reason then return fail('호출 사유를 골라 주세요.') end
+    local body = trim(d.body)
+    if ulen(body) < 0 or ulen(body) > 150 then return fail('추가 내용은 150자까지예요.') end
+    local cid = P.PlayerData.citizenid
+    local cur = myActiveRequest(cid)
+    if cur then return fail(('이미 진행 중인 호출이 있어요. (%s · %s)'):format(cur.label, cur.reasonLabel)) end
+    local workers = workersFor(svc, reason)
+    if #workers == 0 then return fail(('지금 %s 근무자가 없어요.'):format(reason.label)) end
+    local c = GetEntityCoords(GetPlayerPed(src))
+    NextRequest = NextRequest + 1
+    local r = { id = NextRequest, service = svc.id, reason = reason.id, label = svc.label, reasonLabel = reason.label, icon = reason.icon or svc.icon,
+        src = src, cid = cid, number = myPhone(P), body = body, x = c.x + 0.0, y = c.y + 0.0, z = c.z + 0.0,
+        status = 'pending', at = now() }
+    Requests[r.id] = r
+    for _, w in ipairs(workers) do
+        if w.src ~= src then push(w.src, 'svcNew', publicRequest(r)) end
+    end
+    return { ok = true, request = publicRequest(r) }
+end
+
+H['service.cancel'] = function(src, P)
+    local r = myActiveRequest(P.PlayerData.citizenid)
+    if not r then return { ok = true } end
+    finishRequest(r, 'cancelled', '호출을 취소했어요.')
+    return { ok = true }
+end
+
+H['service.status'] = function(_, P, d)
+    local r = Requests[tonumber(d.id) or 0]
+    if not r or r.cid ~= P.PlayerData.citizenid then return fail('없는 호출이에요.') end
+    return { ok = true, request = publicRequest(r) }
+end
+
+-- 직원용: 내가 받을 수 있는 호출 목록
+H['service.manage'] = function(src, P)
+    local list = {}
+    for _, r in pairs(Requests) do
+        if (r.status == 'pending' and canHandle(P, r)) or (r.status == 'assigned' and r.worker == src) then
+            local e = publicRequest(r)
+            e.mine = r.worker == src
+            list[#list + 1] = e
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.mine ~= b.mine then return a.mine end
+        return a.at > b.at
+    end)
+    local iWork = false
+    for _, s in ipairs(Config.Services) do if jobIn(P, s.jobs) then iWork = true end end
+    return { ok = true, list = list, worker = iWork }
+end
+
+H['service.accept'] = function(src, P, d)
+    local r = Requests[tonumber(d.id) or 0]
+    if not r or r.status ~= 'pending' then return fail('이미 다른 직원이 받았거나 취소된 호출이에요.') end
+    if not canHandle(P, r) then return fail('이 호출을 받을 수 있는 직원이 아니에요.') end
+    if r.src == src then return fail('내 호출은 내가 받을 수 없어요.') end
+    r.status = 'assigned'
+    r.worker = src
+    r.workerNum = myPhone(P)
+    push(r.src, 'svcUpdate', { request = publicRequest(r), text = '직원이 배정됐어요. 곧 도착해요.' })
+    return { ok = true, request = publicRequest(r) }
+end
+
+H['service.finish'] = function(src, _, d)
+    local r = Requests[tonumber(d.id) or 0]
+    if not r or r.status ~= 'assigned' or r.worker ~= src then return fail('내가 맡은 호출이 아니에요.') end
+    finishRequest(r, 'done', '서비스가 완료됐어요. 이용해 주셔서 고마워요.')
+    return { ok = true }
+end
+
+-- 직원이 호출을 다시 내려놓기 (다른 직원이 받을 수 있게)
+H['service.release'] = function(src, _, d)
+    local r = Requests[tonumber(d.id) or 0]
+    if not r or r.status ~= 'assigned' or r.worker ~= src then return fail('내가 맡은 호출이 아니에요.') end
+    r.status, r.worker, r.workerNum = 'pending', nil, nil
+    push(r.src, 'svcUpdate', { request = publicRequest(r), text = '담당 직원이 바뀌어요. 다시 배정 중이에요.' })
+    return { ok = true }
+end
+
+-- 기관에 전화: 근무 중이고 통화 중이 아닌 직원에게 연결
+H['service.callAgency'] = function(src, P, d)
+    local svc = serviceById(d.id)
+    if not svc then return fail('없는 기관이에요.') end
+    local reason = reasonOf(svc, d.reason)
+    for _, w in ipairs(workersFor(svc, reason)) do
+        if w.src ~= src and not InCall[w.src] then
+            local res = H['call.start'](src, P, { number = myPhone(w.P) })
+            if res.ok then res.number = myPhone(w.P) end
+            return res
+        end
+    end
+    return fail(('지금 통화할 수 있는 %s 직원이 없어요.'):format(svc.label))
+end
+
+-- 기관에 메시지: 근무 중인 직원 모두에게 (위치 포함)
+H['service.send'] = function(src, P, d)
+    local svc = serviceById(d.id)
+    if not svc then return fail('없는 기관이에요.') end
+    local body = text(d.body, 200)
+    if not body then return fail('내용을 1~200자로 써 주세요.') end
+    local key = P.PlayerData.citizenid .. svc.id
+    if ServiceWait[key] and now() - ServiceWait[key] < Config.ServiceCooldown then
+        return fail(('조금 있다가 다시 보내 주세요. (%d초)'):format(Config.ServiceCooldown - (now() - ServiceWait[key])))
+    end
+    local workers = workersFor(svc)
+    if #workers == 0 then return fail(('지금 %s 근무자가 없어요.'):format(svc.label)) end
+    local from = myPhone(P)
+    for _, w in ipairs(workers) do
+        if w.src ~= src then
+            local wnum = myPhone(w.P)
+            if wnum ~= '' and wnum ~= from then
+                MySQL.insert.await('INSERT INTO bnd_phone_messages (sender, receiver, body, created) VALUES (?, ?, ?, ?)',
+                    { from, wnum, ('[%s 앞 메시지] %s'):format(svc.label, body), now() })
+                push(w.src, 'sms', { from = from, body = ('[%s] %s'):format(svc.label, body) })
+            end
+        end
+    end
+    ServiceWait[key] = now()
+    return { ok = true, sent = #workers }
+end
+
+------------------------------------------------------------------ 메모
+H['notes.list'] = function(_, P)
+    local rows = MySQL.query.await('SELECT id, title, body, updated FROM bnd_phone_notes WHERE citizenid = ? ORDER BY updated DESC LIMIT 100', { P.PlayerData.citizenid }) or {}
+    return { ok = true, list = rows }
+end
+
+H['notes.save'] = function(src, P, d)
+    local cid = P.PlayerData.citizenid
+    local title = trim(d.title)
+    local body = trim(d.body)
+    if ulen(title) < 0 or ulen(title) > 40 then return fail('제목은 40자까지예요.') end
+    if ulen(body) < 0 or ulen(body) > Config.NoteMax then return fail(('메모는 %d자까지예요.'):format(Config.NoteMax)) end
+    if title == '' and body == '' then return fail('빈 메모는 저장하지 않아요.') end
+    local id = tonumber(d.id) or 0
+    if id > 0 then
+        MySQL.update.await('UPDATE bnd_phone_notes SET title = ?, body = ?, updated = ? WHERE id = ? AND citizenid = ?', { title, body, now(), id, cid })
+    else
+        local count = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_notes WHERE citizenid = ?', { cid }) or 0
+        if count >= 100 then return fail('메모가 너무 많아요.') end
+        id = MySQL.insert.await('INSERT INTO bnd_phone_notes (citizenid, title, body, updated) VALUES (?, ?, ?, ?)', { cid, title, body, now() }) or 0
+    end
+    local res = H['notes.list'](src, P)
+    res.id = id
+    return res
+end
+
+H['notes.delete'] = function(src, P, d)
+    MySQL.update.await('DELETE FROM bnd_phone_notes WHERE id = ? AND citizenid = ?', { tonumber(d.id) or 0, P.PlayerData.citizenid })
+    return H['notes.list'](src, P)
+end
+
+------------------------------------------------------------------ 녹음
+H['rec.list'] = function(_, P)
+    local rows = MySQL.query.await('SELECT id, title, seconds, place, memo, created FROM bnd_phone_recordings WHERE citizenid = ? ORDER BY id DESC LIMIT 100', { P.PlayerData.citizenid }) or {}
+    return { ok = true, list = rows }
+end
+
+H['rec.save'] = function(src, P, d)
+    local cid = P.PlayerData.citizenid
+    local title = text(d.title, 30) or os.date('녹음 %m-%d %H:%M')
+    local secs = math.floor(tonumber(d.seconds) or 0)
+    if secs < 1 or secs > 3600 then return fail('녹음 시간이 올바르지 않아요.') end
+    local place = trim(d.place)
+    if ulen(place) < 0 or ulen(place) > 60 then place = '' end
+    local memo = trim(d.memo)
+    if ulen(memo) < 0 or ulen(memo) > 500 then return fail('녹음 내용 메모는 500자까지예요.') end
+    local count = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_recordings WHERE citizenid = ?', { cid }) or 0
+    if count >= 100 then return fail('녹음이 너무 많아요.') end
+    MySQL.insert.await('INSERT INTO bnd_phone_recordings (citizenid, title, seconds, place, memo, created) VALUES (?, ?, ?, ?, ?, ?)',
+        { cid, title, secs, place, memo, now() })
+    return H['rec.list'](src, P)
+end
+
+------------------------------------------------------------------ 선포티파이 (내 음악)
+H['music.list'] = function(_, P)
+    local rows = MySQL.query.await('SELECT id, title, url FROM bnd_phone_music WHERE citizenid = ? ORDER BY id ASC LIMIT 200', { P.PlayerData.citizenid }) or {}
+    return { ok = true, list = rows }
+end
+
+H['music.add'] = function(src, P, d)
+    local cid = P.PlayerData.citizenid
+    local title = text(d.title, 40)
+    if not title then return fail('곡 이름을 1~40자로 적어 주세요.') end
+    local url = goodUrl(d.url)
+    if not url then return fail('음악 주소가 올바르지 않아요. (https:// 로 시작해야 해요)') end
+    local count = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_music WHERE citizenid = ?', { cid }) or 0
+    if count >= Config.Music.MaxTracks then return fail(('곡은 %d개까지 저장할 수 있어요.'):format(Config.Music.MaxTracks)) end
+    MySQL.insert.await('INSERT INTO bnd_phone_music (citizenid, title, url, created) VALUES (?, ?, ?, ?)', { cid, title, url, now() })
+    return H['music.list'](src, P)
+end
+
+H['music.delete'] = function(src, P, d)
+    MySQL.update.await('DELETE FROM bnd_phone_music WHERE id = ? AND citizenid = ?', { tonumber(d.id) or 0, P.PlayerData.citizenid })
+    return H['music.list'](src, P)
+end
+
+------------------------------------------------------------------ 지하철 (bnd_metro)
+local function metro(fn, ...)
+    if GetResourceState('bnd_metro') ~= 'started' then return fail('지하철 모드(bnd_metro)가 켜져 있지 않아요.') end
+    local args = { ... }
+    local ok, res = pcall(function() return exports['bnd_metro'][fn](exports['bnd_metro'], table.unpack(args)) end)
+    if not ok or type(res) ~= 'table' then return fail('지하철 정보를 불러오지 못했어요.') end
+    return res
+end
+H['metro.stations'] = function() return metro('Stations') end
+H['metro.arrivals'] = function(_, _, d) return metro('Arrivals', tostring(d.name or '')) end
+
+H['rec.delete'] = function(src, P, d)
+    MySQL.update.await('DELETE FROM bnd_phone_recordings WHERE id = ? AND citizenid = ?', { tonumber(d.id) or 0, P.PlayerData.citizenid })
+    return H['rec.list'](src, P)
+end
+
+--------------------------------------------------------------------------------
+-- 휴대폰 화면 요청 받기 (모든 앱이 이 한 통로로 들어와요)
+--------------------------------------------------------------------------------
+QBCore.Functions.CreateCallback('bnd_phone:server:rpc', function(src, cb, name, data)
+    if not Ready then return cb(fail('휴대폰 준비 중이에요. 잠시 후 다시 해 주세요.')) end
+    local fn = type(name) == 'string' and H[name]
+    local P = QBCore.Functions.GetPlayer(src)
+    if not fn or not P then return cb(fail('잘못된 요청이에요.')) end
+    if (Busy[src] or 0) >= 4 then return cb(fail('처리 중이에요. 잠시만요.')) end
+    Busy[src] = (Busy[src] or 0) + 1
+    local ok, res = pcall(fn, src, P, type(data) == 'table' and data or {})
+    Busy[src] = math.max(0, (Busy[src] or 1) - 1)
+    if not ok then
+        print(('^1[bnd_phone] %s 처리 중 오류: %s^7'):format(name, tostring(res)))
+        return cb(fail('오류가 났어요. 잠시 후 다시 해 주세요.'))
+    end
+    cb(res or { ok = true })
+end)
+
+-- 카메라 업로드 설정 (키는 사진을 찍는 사람 컴퓨터에서 써야 해서 보내 줘요)
+QBCore.Functions.CreateCallback('bnd_phone:server:camera', function(_, cb)
+    local c = Config.Camera
+    if c.Provider == 'fivemanage' and c.FivemanageKey ~= '' then
+        return cb({ url = 'https://api.fivemanage.com/api/image', field = 'image', headers = { Authorization = c.FivemanageKey }, kind = 'fivemanage',
+            image = { url = 'https://api.fivemanage.com/api/image', field = 'image', headers = { Authorization = c.FivemanageKey } },
+            video = { url = 'https://api.fivemanage.com/api/video', field = 'video', headers = { Authorization = c.FivemanageKey } } })
+    elseif c.Provider == 'discord' and c.DiscordWebhook ~= '' then
+        local hook = c.DiscordWebhook .. (c.DiscordWebhook:find('?', 1, true) and '&' or '?') .. 'wait=true'
+        return cb({ url = c.DiscordWebhook, field = 'files[]', headers = {}, kind = 'discord',
+            image = { url = hook, field = 'files[]', headers = {} },
+            video = { url = hook, field = 'files[]', headers = {} } })
+    end
+    cb(nil)
+end)
+
+AddEventHandler('playerDropped', function()
+    local src = source
+    Busy[src] = nil
+    if InCall[src] then endCall(InCall[src], '상대 연결이 끊겼어요.') end
+    for _, r in pairs(Requests) do
+        if r.src == src and (r.status == 'pending' or r.status == 'assigned') then
+            finishRequest(r, 'cancelled', '호출한 사람이 나가서 호출이 취소됐어요.')
+        elseif r.worker == src and r.status == 'assigned' then
+            r.status, r.worker, r.workerNum = 'pending', nil, nil
+            push(r.src, 'svcUpdate', { request = publicRequest(r), text = '담당 직원 연결이 끊겨서 다시 배정 중이에요.' })
+        end
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- QBCore 기본 휴대폰(qb-phone) 메일을 쓰는 모드들과 호환 (은행, 차량 판매점 등)
+-- 메일은 보낸 곳 이름으로 문자함에 들어가요. 답장은 안 돼요.
+--------------------------------------------------------------------------------
+local function mailToSms(cid, mail)
+    if type(mail) ~= 'table' then return end
+    local from = trim(mail.sender ~= nil and mail.sender or '알림')
+    if ulen(from) <= 0 or ulen(from) > 20 then from = '알림' end
+    local body = trim((mail.subject and (mail.subject .. '\n') or '') .. tostring(mail.message or ''))
+    body = body:gsub('<br%s*/?>', '\n'):gsub('<[^>]+>', '')
+    if ulen(body) <= 0 then return end
+    if ulen(body) > 900 then body = body:sub(1, 900) end
+    local num = phoneByCid(cid)
+    if num == '' then return end
+    deliverSms(from, num, body)
+end
+
+RegisterNetEvent('qb-phone:server:sendNewMail', function(mail)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    if P then mailToSms(P.PlayerData.citizenid, mail) end
+end)
+
+AddEventHandler('qb-phone:server:sendNewMailToOffline', function(cid, mail)
+    if type(cid) == 'string' then mailToSms(cid, mail) end
+end)
+
+-- 다른 모드에서 문자 보내기: exports['bnd_phone']:SendMessage('은행', '01012345678', '내용')
+exports('SendMessage', function(from, toNumber, body)
+    from, toNumber, body = trim(from), digits(toNumber), trim(body)
+    if from == '' or toNumber == '' or body == '' then return false end
+    deliverSms(from, toNumber, body)
+    return true
+end)
