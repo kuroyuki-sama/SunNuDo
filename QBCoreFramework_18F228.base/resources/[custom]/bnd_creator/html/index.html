@@ -85,7 +85,7 @@ const FEAT = [['nose_0', '코 넓이'], ['nose_1', '코 높이'], ['nose_2', '�
   ['eyebrown_high', '눈썹 높이'], ['eyebrown_forward', '눈썹 돌출'], ['cheek_1', '광대 높이'], ['cheek_2', '광대 넓이'], ['cheek_3', '볼살'],
   ['eye_opening', '눈 크기'], ['lips_thickness', '입술 두께'], ['jaw_bone_width', '턱 넓이'], ['jaw_bone_back_lenght', '턱 모양'],
   ['chimp_bone_lowering', '턱끝 높이'], ['chimp_bone_lenght', '턱끝 길이'], ['chimp_bone_width', '턱끝 넓이'], ['chimp_hole', '턱 보조개'], ['neck_thikness', '목 두께']];
-let S = null, L = {}, tab = 'dna', gender = 'm', FIRSTMODE = false;
+let S = null, L = {}, tab = 'dna', gender = 'm', FIRSTMODE = false, SHOPM = null, ORIG = null;
 
 // 한 칸: 번호 고르기 (◀ ▶ + 슬라이더) / 무늬(색) 고르기
 function stepper(key, label, min, maxKey, opt = {}) {
@@ -110,7 +110,8 @@ function slider(key, label, val, min, max, step, left, right, field) {
     ${left ? `<div class="mini"><span>${left}</span><span>${right}</span></div>` : ''}</div>`;
 }
 function draw() {
-  $('tabs').innerHTML = TABS.map(t => `<button data-t="${t.id}" class="${t.id === tab ? 'on' : ''}"><svg viewBox="0 0 24 24">${IC[t.icon]}</svg>${t.label}</button>`).join('');
+  const tabsNow = SHOPM ? TABS.filter(t => SHOPM.tabs.includes(t.id)) : TABS;
+  $('tabs').innerHTML = tabsNow.map(t => `<button data-t="${t.id}" class="${t.id === tab ? 'on' : ''}"><svg viewBox="0 0 24 24">${IC[t.icon]}</svg>${t.label}</button>`).join('');
   let h = '';
   if (tab === 'dna') {
     if (FIRSTMODE) h += `<div class="grp">성별</div><div class="row"><div class="step" style="gap:8px"><button class="pill ${gender === 'm' ? 'on' : ''}" data-g="m" style="width:auto;flex:1">남자</button><button class="pill ${gender === 'f' ? 'on' : ''}" data-g="f" style="width:auto;flex:1">여자</button></div></div>`;
@@ -141,12 +142,29 @@ function draw() {
   $('body').innerHTML = h;
   $('body').scrollTop = sc;
 }
+// 가게: 바꾼 칸 가격 합계 (서버도 똑같이 다시 계산해요)
+function shopTotal() {
+  if (!SHOPM || !ORIG) return { total: 0, n: 0 };
+  let total = 0, n = 0;
+  for (const k of SHOPM.keys) {
+    const a = ORIG[k], b = S[k];
+    if (!b) continue;
+    if (!a || a.item !== b.item || (a.texture || 0) !== (b.texture || 0)) { n++; total += (SHOPM.prices[k] || 0); }
+  }
+  return { total, n };
+}
+function updateTotal() {
+  if (!SHOPM) { $('done').textContent = '완료'; return; }
+  const t = shopTotal();
+  $('done').textContent = t.n ? `결제 · ${t.total.toLocaleString('ko-KR')}원 (${t.n}개)` : '나가기 (바꾼 것 없음)';
+}
 async function setVal(key, field, val) {
   const d = { key };
   if (key === 'facemix') { d[field] = +val; S.facemix[field] = +val; }
   else { d[field] = +val; S[key][field] = +val; if (field === 'item') S[key].texture = 0; }
   const r = await post('set', d);
   if (r && r.limits) { L = r.limits; if (r.skin) S = r.skin; draw(); }
+  updateTotal();
 }
 let pending = null;
 function setSoon(key, field, val) { clearTimeout(pending); pending = setTimeout(() => setVal(key, field, val), 60); }
@@ -155,9 +173,15 @@ window.addEventListener('message', e => {
   const m = e.data;
   if (m.action === 'open') {
     S = m.skin; L = m.limits || {}; gender = m.gender || 'm'; tab = 'dna'; FIRSTMODE = !!m.first;
-    $('sub').textContent = m.first ? '나만의 선누도 시민을 꾸며 보세요 · 다 끝나면 완료' : '모습 바꾸기';
+    SHOPM = m.shop || null; ORIG = JSON.parse(JSON.stringify(S));
+    $('sub').textContent = SHOPM ? '마음에 드는 걸 골라 보세요 · 바꾼 것만 계산해요' : (m.first ? '나만의 선누도 시민을 꾸며 보세요 · 다 끝나면 완료' : '모습 바꾸기');
+    document.querySelector('#p .hd .t').innerHTML = SHOPM ? `선누도 <i>${SHOPM.title}</i>` : '캐릭터 <i>만들기</i>';
     $('cancel').style.display = m.first ? 'none' : '';
-    draw(); $('w').classList.add('on'); post('camera', { mode: 'face' }); camOn('face');
+    $('rand').style.display = SHOPM ? 'none' : '';
+    if (SHOPM) tab = SHOPM.tabs[0];
+    draw(); updateTotal(); $('w').classList.add('on');
+    const cam0 = (TABS.find(x => x.id === tab) || {}).cam || 'face';
+    post('camera', { mode: cam0 }); camOn(cam0);
   } else if (m.action === 'close') $('w').classList.remove('on');
 });
 function camOn(mode) { document.querySelectorAll('#cams button').forEach(b => b.classList.toggle('on', b.dataset.c === mode)); }
@@ -183,7 +207,7 @@ $('body').addEventListener('click', async e => {
   }
   const n = e.target.closest('[data-none]');
   if (n) return setVal(n.dataset.none, 'item', +n.dataset.v);
-  if (e.target.id === 'pbase') post('preset', { name: 'base' }).then(r => { if (r) { L = r.limits; S = r.skin; draw(); } });
+  if (e.target.id === 'pbase') post('preset', { name: 'base' }).then(r => { if (r) { L = r.limits; S = r.skin; draw(); updateTotal(); } });
 });
 $('body').addEventListener('input', e => {
   const el = e.target; if (el.type !== 'range') return;

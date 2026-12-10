@@ -8,6 +8,7 @@ local QBCore = exports['qb-core']:GetCoreObject()
 ]]
 
 local OPEN, FIRST = false, false
+local SHOP = nil      -- 옷가게 · 미용실 { title, tabs }
 local skin = nil       -- qb-clothing 모양의 데이터
 local cam, camMode = nil, 'body'
 local heading = 0.0
@@ -130,9 +131,10 @@ end
 --------------------------------------------------------------------------------
 -- 열기 · 닫기
 --------------------------------------------------------------------------------
-local function open(first)
+local function open(first, shop)
     if OPEN then return end
     OPEN, FIRST = true, first == true
+    SHOP = shop
     -- 처음 만들 때는 신분증 성별에 맞는 기본 캐릭터로, 스토리 캐릭터면 기본 캐릭터로 바꿔요
     local changed = false
     if FIRST then changed = setFreemode(charGender())
@@ -151,7 +153,8 @@ local function open(first)
     camTo('body')
     DisplayRadar(false)
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'open', first = FIRST, gender = g, skin = skin, limits = limits() })
+    SendNUIMessage({ action = 'open', first = FIRST, gender = g, skin = skin, limits = limits(),
+        shop = SHOP and { title = SHOP.title, tabs = SHOP.tabs, keys = SHOP.keys, prices = Config.Prices } or nil })
 end
 
 local function close(save)
@@ -165,7 +168,20 @@ local function close(save)
     FreezeEntityPosition(ped, false)
     SetEntityInvincible(ped, false)
     DisplayRadar(true)
-    if save then
+    local shop = SHOP
+    SHOP = nil
+    if save and shop then
+        -- 가게: 서버가 바뀐 칸을 세서 돈을 받고 저장해요
+        QBCore.Functions.TriggerCallback('bnd_creator:server:buy', function(ok, total, n)
+            if ok then
+                QBCore.Functions.Notify((tonumber(total) or 0) > 0 and ('%d개를 사서 입었어요. %s원'):format(n or 0, tostring(total)) or '바꾼 게 없어서 그대로 나왔어요.', 'success')
+                TriggerServerEvent('qb-clothes:loadPlayerSkin')
+            else
+                QBCore.Functions.Notify(total or '살 수 없어요.', 'error')
+                TriggerServerEvent('qb-clothes:loadPlayerSkin')   -- 원래 옷으로
+            end
+        end, GetEntityModel(ped), json.encode(skin), shop.keys)
+    elseif save then
         TriggerServerEvent('qb-clothing:saveSkin', GetEntityModel(ped), json.encode(skin))
         QBCore.Functions.Notify('캐릭터를 저장했어요.', 'success')
     else
@@ -175,6 +191,35 @@ local function close(save)
 end
 
 RegisterNetEvent('bnd_creator:client:open', function(first) open(first) end)
+
+-- 옷가게 · 미용실 (bnd_clothes 가 열어 줘요)
+--   kind = 'clothing' (옷 · 액세서리) / 'barber' (헤어 · 메이크업)
+local SHOP_KINDS = {
+    clothing = { title = '옷가게', tabs = { 'clothes', 'acc' },
+        keys = { 'torso2', 't-shirt', 'arms', 'vest', 'pants', 'shoes', 'bag', 'accessory', 'mask', 'decals', 'hat', 'glass', 'ear', 'watch', 'bracelet' } },
+    barber = { title = '미용실', tabs = { 'hair', 'makeup' },
+        keys = { 'hair', 'eyebrows', 'beard', 'eye_color', 'makeup', 'blush', 'lipstick' } },
+}
+RegisterNetEvent('bnd_creator:client:shop', function(kind, title)
+    if OPEN then return end
+    local k = SHOP_KINDS[kind] or SHOP_KINDS.clothing
+    local shop = { title = title or k.title, tabs = k.tabs, keys = k.keys }
+    -- 지금 저장된 모습에서 시작해요
+    local done = false
+    local h = AddEventHandler('qb-clothes:loadSkin', function(_, model, data)
+        if done then return end
+        done = true
+        local ok, d = pcall(json.decode, data or '')
+        skin = newSkin(gender())
+        if ok and type(d) == 'table' then for key, v in pairs(d) do skin[key] = v end end
+    end)
+    TriggerServerEvent('qb-clothes:loadPlayerSkin')
+    local t = GetGameTimer() + 3000
+    while not done and GetGameTimer() < t do Wait(50) end
+    RemoveEventHandler(h)
+    Wait(300)
+    open(false, shop)
+end)
 
 RegisterCommand('creator', function()
     if GetResourceState('bnd_dev') ~= 'started' then return QBCore.Functions.Notify('관리자 도구(bnd_dev)가 켜져 있어야 해요.', 'error') end
