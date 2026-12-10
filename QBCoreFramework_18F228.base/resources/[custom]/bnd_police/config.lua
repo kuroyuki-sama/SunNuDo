@@ -1,0 +1,45 @@
+Config = {}
+
+Config.Job = 'police'               -- 경찰 직업 이름
+
+-- 경찰서 사이 이동 (경찰서 안 경찰 데스크에서)
+Config.TeleportNeedDuty = false     -- true 면 출근한 경찰만 이동할 수 있어요
+Config.TeleportCooldown = 10        -- 한 번 이동하고 다시 이동할 수 있을 때까지 (초)
+
+-- 개인 경찰차 (경찰서 주차장에서 꺼내요, 한 사람에 한 대)
+Config.VehicleNeedDuty = true       -- 출근해야 꺼낼 수 있고, 퇴근하면 경찰차가 사라져요
+Config.PlatePrefix = 'POL'          -- 번호판 앞글자 (뒤에 숫자 5자리가 붙어요)
+Config.OwnerOnlyDrive = true        -- 운전석은 주인만 (다른 사람은 조수석 · 뒷자리만)
+Config.ShowGarageBlip = true        -- 경찰에게만 지도에 경찰차 주차장 표시
+
+-- 고를 수 있는 경찰차 (주차장 메뉴에 이 순서로 나와요)
+Config.VehicleModels = {
+    { model = 'police',  label = '순찰차 (스태니어)' },
+    { model = 'police2', label = '순찰차 (버펄로)' },
+    { model = 'police3', label = '순찰차 (인터셉터)' },
+}
+
+-- 경찰서 (게임 안에서 /policepoint 로 내 자리를 바로 저장할 수 있어요)
+--   desk   = 경찰서 안 경찰 데스크 (출근 · 퇴근 · 다른 경찰서로 이동, 이동하면 여기 도착)
+--   garage = 경찰차 꺼내는 곳
+--   spawn  = 경찰차가 나오는 자리 (방향 포함)
+Config.Stations = {
+    {
+        name = '미션로우 경찰서',
+        desk = vector4(441.0, -981.9, 30.69, 90.0),
+        garage = vector3(454.6, -1017.4, 28.43),
+        spawn = vector4(448.16, -1017.41, 28.56, 90.65),
+    },
+    {
+        name = '샌디 해안 경찰서',
+        desk = vector4(1853.0, 3686.7, 34.27, 210.0),
+        garage = vector3(1866.6, 3696.3, 33.75),
+        spawn = vector4(1870.6, 3692.3, 33.6, 210.0),
+    },
+    {
+        name = '팔레토 경찰서',
+        desk = vector4(-448.4, 6012.6, 31.72, 45.0),
+        garage = vector3(-460.8, 6016.1, 31.34),
+        spawn = vector4(-466.2, 6020.8, 31.34, 315.0),
+    },
+}

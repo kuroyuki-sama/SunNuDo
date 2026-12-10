@@ -314,12 +314,7 @@ CreateThread(function()
                 else
                     Drive.overSince = nil
                     if easing and kmh > limit + R.Tolerance then
-                        H.alert, H.kind = ('역 구간 · %d km/h 까지 천천히 감속하세요'):format(R.StationLimit), 'caution'
-                    elseif not nearSt and kmh > R.StationLimit + R.Tolerance then
-                        local _, bd = nearestStop(pos, R.StationZone + (R.ApproachZone or 300.0))
-                        if bd then
-                            H.alert, H.kind = ('역 접근 %dm · 미리 천천히 감속하세요 (%d km/h)'):format(math.max(0, math.floor((bd - R.StationZone) / 10) * 10), R.StationLimit), 'caution'
-                        end
+                        H.alert, H.kind = '역 구간 · 천천히 감속하세요', 'caution'
                     end
                 end
                 -- 역을 서지 않고 지나치면 (가까이 왔다가 멀어짐)

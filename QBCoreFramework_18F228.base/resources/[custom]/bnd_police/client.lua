@@ -1,0 +1,271 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local PD = {}
+local myCar = nil         -- 내 경찰차 네트워크 번호
+local shown = nil         -- 지금 띄운 안내 글
+local busy = false
+local garageBlips = {}
+
+local function notify(m, t) QBCore.Functions.Notify(m, t or 'primary', 5000) end
+local function v3(p) return vector3(p.x, p.y, p.z) end
+
+local function refresh() PD = QBCore.Functions.GetPlayerData() or {} end
+local function isCop() return PD.job and PD.job.name == Config.Job end
+local function onDuty() return PD.job and PD.job.onduty end
+
+RegisterNetEvent('QBCore:Client:OnPlayerLoaded', refresh)
+RegisterNetEvent('QBCore:Client:OnJobUpdate', function(j) PD.job = j end)
+RegisterNetEvent('QBCore:Client:SetDuty', function(d) if PD.job then PD.job.onduty = d end end)
+RegisterNetEvent('QBCore:Player:SetPlayerData', function(d) PD = d end)
+RegisterNetEvent('bnd_police:client:myCar', function(net) myCar = net end)
+RegisterNetEvent('bnd_police:client:point', function(hid, kind, v)
+    local h = Config.Stations[hid]
+    if not h then return end
+    h[kind] = v.w and vector4(v.x, v.y, v.z, v.w) or vector3(v.x, v.y, v.z)
+end)
+CreateThread(function() Wait(500) refresh() end)
+
+local function prompt(text)
+    if shown == text then return end
+    exports['qb-core']:DrawText(text, 'left')
+    shown = text
+end
+local function hidePrompt()
+    if not shown then return end
+    exports['qb-core']:HideText()
+    shown = nil
+end
+
+local function groundAt(p)
+    RequestCollisionAtCoord(p.x, p.y, p.z)
+    local t = GetGameTimer() + 3000
+    while GetGameTimer() < t do
+        for _, h in ipairs({ p.z + 2.0, p.z + 10.0 }) do
+            local ok, gz = GetGroundZFor_3dCoord(p.x, p.y, h, false)
+            if ok and gz > -200.0 and math.abs(gz - p.z) < 6.0 then return gz end
+        end
+        Wait(50)
+    end
+    return p.z - 1.0
+end
+
+--------------------------------------------------------------------------------
+-- 다른 경찰서로 이동
+--------------------------------------------------------------------------------
+local function teleport(from, to)
+    QBCore.Functions.TriggerCallback('bnd_police:server:teleport', function(ok, err)
+        if not ok then return notify(err or '이동할 수 없어요.', 'error') end
+        local h = Config.Stations[to]
+        local ped = PlayerPedId()
+        busy = true
+        DoScreenFadeOut(400)
+        while not IsScreenFadedOut() do Wait(10) end
+        FreezeEntityPosition(ped, true)
+        SetEntityCoordsNoOffset(ped, h.desk.x, h.desk.y, h.desk.z, false, false, false)
+        local t = GetGameTimer() + 5000
+        while not HasCollisionLoadedAroundEntity(ped) and GetGameTimer() < t do
+            RequestCollisionAtCoord(h.desk.x, h.desk.y, h.desk.z)
+            Wait(20)
+        end
+        local gz = groundAt(h.desk)
+        SetEntityCoords(ped, h.desk.x, h.desk.y, gz, false, false, false, false)
+        SetEntityHeading(ped, h.desk.w or 0.0)
+        FreezeEntityPosition(ped, false)
+        Wait(300)
+        DoScreenFadeIn(500)
+        busy = false
+        notify(('%s 에 도착했어요.'):format(h.name), 'success')
+    end, from, to)
+end
+
+local function deskMenu(hid)
+    local opts = {}
+    for i, h in ipairs(Config.Stations) do
+        if i ~= hid then opts[#opts + 1] = { id = 'tp' .. i, label = h.name .. '로 이동', icon = 'car' } end
+    end
+    opts[#opts + 1] = { id = 'duty', label = onDuty() and '퇴근하기' or '출근하기', icon = 'job' }
+    opts[#opts + 1] = { id = 'exit', label = '닫기', icon = 'exit' }
+    local text = onDuty() and '근무 중이에요. 어느 경찰서로 갈까요?' or '아직 출근 전이에요. 출근하면 호출을 받고 경찰차를 받을 수 있어요.'
+    exports.bnd_npc:Talk({ name = Config.Stations[hid].name .. ' · 경찰 데스크', text = text, options = opts }, function(id)
+        if not id then return end
+        if id == 'duty' then return TriggerServerEvent('bnd_police:server:duty', hid) end
+        local to = tonumber(id:match('^tp(%d+)$') or '')
+        if to then teleport(hid, to) end
+    end)
+end
+
+--------------------------------------------------------------------------------
+-- 경찰차
+--------------------------------------------------------------------------------
+local function carEntity()
+    if not myCar or not NetworkDoesNetworkIdExist(myCar) then return nil end
+    local e = NetToVeh(myCar)
+    if e ~= 0 and DoesEntityExist(e) then return e end
+end
+
+local function takeCar(hid, mi)
+    local h = Config.Stations[hid]
+    local s = h.spawn
+    local old = carEntity()
+    if not (old and #(GetEntityCoords(old) - v3(s)) < 4.0) and IsAnyVehicleNearPoint(s.x, s.y, s.z, 3.0) then
+        return notify('경찰차 자리에 다른 차가 있어요. 치운 다음 다시 해 주세요.', 'error')
+    end
+    QBCore.Functions.TriggerCallback('bnd_police:server:take', function(ok, plate, model)
+        if not ok then return notify(plate or '지금은 꺼낼 수 없어요.', 'error') end
+        busy = true
+        local gz = groundAt(s)
+        QBCore.Functions.SpawnVehicle(model, function(veh)
+            SetEntityHeading(veh, s.w or 0.0)
+            SetVehicleNumberPlateText(veh, plate)
+            SetVehicleOnGroundProperly(veh)
+            SetVehicleDoorsLocked(veh, 1)
+            SetVehicleNeedsToBeHotwired(veh, false)
+            SetVehicleDirtLevel(veh, 0.0)
+            SetVehicleEngineOn(veh, false, true, false)
+            if GetResourceState('bnd_fuel') == 'started' then pcall(function() exports['bnd_fuel']:SetFuel(veh, 100) end) end
+            local pl = QBCore.Functions.GetPlate(veh)
+            TriggerEvent('vehiclekeys:client:SetOwner', pl)
+            TriggerServerEvent('qb-vehiclekeys:server:AcquireVehicleKeys', pl)
+            SetEntityAsMissionEntity(veh, true, true)
+            TriggerServerEvent('bnd_police:server:spawned', VehToNet(veh))
+            busy = false
+            notify(('경찰차(%s)를 받았어요. 근무할 때만 쓸 수 있어요.'):format(plate), 'success')
+        end, vector4(s.x, s.y, gz + 0.5, s.w or 0.0), true)
+        SetTimeout(8000, function() busy = false end)
+    end, hid, mi)
+end
+
+local function garageMenu(hid)
+    local has = carEntity() ~= nil
+    local opts = {}
+    for i, m in ipairs(Config.VehicleModels) do
+        opts[#opts + 1] = { id = 'take' .. i, label = m.label .. (has and ' (지금 차는 반납)' or ''), icon = 'car' }
+    end
+    if has then opts[#opts + 1] = { id = 'return', label = '경찰차 반납하기', icon = 'back' } end
+    opts[#opts + 1] = { id = 'exit', label = '닫기', icon = 'exit' }
+    local text = onDuty() and '내 이름으로 된 경찰차예요. 근무할 때만 쓸 수 있어요.' or '출근한 다음 경찰차를 꺼낼 수 있어요. (경찰서 안 경찰 데스크)'
+    exports.bnd_npc:Talk({ name = Config.Stations[hid].name .. ' · 경찰차 주차장', text = text, options = opts }, function(id)
+        local mi = id and tonumber(id:match('^take(%d+)$') or '')
+        if mi then takeCar(hid, mi)
+        elseif id == 'return' then TriggerServerEvent('bnd_police:server:return') end
+    end)
+end
+
+--------------------------------------------------------------------------------
+-- 데스크 · 주차장 표시
+--------------------------------------------------------------------------------
+local function blips()
+    for _, b in ipairs(garageBlips) do RemoveBlip(b) end
+    garageBlips = {}
+    if not (Config.ShowGarageBlip and isCop()) then return end
+    for _, h in ipairs(Config.Stations) do
+        local b = AddBlipForCoord(h.garage.x, h.garage.y, h.garage.z)
+        SetBlipSprite(b, 357)
+        SetBlipColour(b, 1)
+        SetBlipScale(b, 0.6)
+        SetBlipAsShortRange(b, true)
+        BeginTextCommandSetBlipName('STRING')
+        AddTextComponentSubstringPlayerName('경찰 경찰차 주차장')
+        EndTextCommandSetBlipName(b)
+        garageBlips[#garageBlips + 1] = b
+    end
+end
+
+CreateThread(function()
+    local wasEms = nil
+    while true do
+        local sleep = 700
+        local ems = isCop()
+        if ems ~= wasEms then wasEms = ems blips() end
+        local want = nil
+        if ems and not busy and not exports.bnd_npc:IsTalking() then
+            local ped = PlayerPedId()
+            local pos = GetEntityCoords(ped)
+            local inVeh = IsPedInAnyVehicle(ped, false)
+            for i, h in ipairs(Config.Stations) do
+                local dd = #(pos - v3(h.desk))
+                local dg = #(pos - v3(h.garage))
+                if dd < 25.0 or dg < 30.0 then
+                    sleep = 0
+                    if dd < 25.0 then DrawMarker(20, h.desk.x, h.desk.y, h.desk.z - 0.3, 0, 0, 0, 0, 180.0, 0, 0.35, 0.35, 0.25, 230, 60, 60, 160, true, true, 2, false, nil, nil, false) end
+                    if dg < 30.0 then DrawMarker(36, h.garage.x, h.garage.y, h.garage.z + 0.1, 0, 0, 0, 0, 0, 0, 0.8, 0.8, 0.8, 230, 60, 60, 160, true, true, 2, false, nil, nil, false) end
+                    if not inVeh and dd < 1.6 then
+                        want = { '[E] 경찰 데스크 (출근 · 다른 경찰서로 이동)', function() deskMenu(i) end }
+                    elseif dg < (inVeh and 8.0 or 2.0) then
+                        local veh = GetVehiclePedIsIn(ped, false)
+                        if inVeh and veh == carEntity() then
+                            want = { '[E] 경찰차 반납하기', function()
+                                TaskLeaveVehicle(ped, veh, 0)
+                                SetTimeout(1500, function() TriggerServerEvent('bnd_police:server:return') end)
+                            end }
+                        elseif not inVeh then
+                            want = { '[E] 경찰차 주차장', function() garageMenu(i) end }
+                        end
+                    end
+                end
+            end
+        end
+        if want then
+            -- 다른 모드의 안내가 떠 있으면 양보해요
+            local okc, cur = pcall(function() return exports['qb-core']:CurrentText() end)
+            if not okc then cur = nil end
+            if type(cur) == 'string' and cur and cur ~= '' and cur ~= shown then
+                hidePrompt()
+            else
+                prompt(want[1])
+                if IsControlJustPressed(0, 38) then hidePrompt() want[2]() end
+            end
+        else
+            hidePrompt()
+        end
+        Wait(sleep)
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 내 경찰차가 아니면 운전석에 못 타요 (근무 안 할 때는 주인도 못 타요)
+--------------------------------------------------------------------------------
+local lastWarn = 0
+local function warn(m)
+    if GetGameTimer() - lastWarn < 3000 then return end
+    lastWarn = GetGameTimer()
+    notify(m, 'error')
+end
+
+local function blocked(veh)
+    local owner = Entity(veh).state.policeOwner
+    if not owner then return nil end
+    if Config.OwnerOnlyDrive and owner ~= PD.citizenid then return '다른 경찰관에게 지급된 경찰차예요. 운전석에는 탈 수 없어요.' end
+    if owner == PD.citizenid and Config.VehicleNeedDuty and not (isCop() and onDuty()) then return '근무할 때만 쓸 수 있는 경찰차예요.' end
+    return nil
+end
+
+CreateThread(function()
+    while true do
+        local sleep = 400
+        local ped = PlayerPedId()
+        local trying = GetVehiclePedIsTryingToEnter(ped)
+        if trying ~= 0 and GetSeatPedIsTryingToEnter(ped) == -1 then
+            sleep = 0
+            local why = blocked(trying)
+            if why then ClearPedTasks(ped) warn(why) end
+        end
+        local veh = GetVehiclePedIsIn(ped, false)
+        if veh ~= 0 and GetPedInVehicleSeat(veh, -1) == ped then
+            local why = blocked(veh)
+            if why then
+                SetVehicleEngineOn(veh, false, true, true)
+                TaskLeaveVehicle(ped, veh, 0)
+                warn(why)
+                sleep = 1500
+            end
+        end
+        Wait(sleep)
+    end
+end)
+
+AddEventHandler('onResourceStop', function(r)
+    if r ~= GetCurrentResourceName() then return end
+    hidePrompt()
+    for _, b in ipairs(garageBlips) do RemoveBlip(b) end
+end)
