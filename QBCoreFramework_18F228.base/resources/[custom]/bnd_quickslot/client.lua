@@ -344,6 +344,8 @@ CreateThread(function()
         local ped = PlayerPedId()
         if IsPedInAnyVehicle(ped, false) then
             sleep = 0
+            -- R 키 시네마틱 카메라 끄기 (R 은 재장전 키로 써요)
+            DisableControlAction(0, 80, true)
             local belt = false
             pcall(function() belt = exports['qb-smallresources']:HasSeatbeltOn() or exports['qb-smallresources']:HasHarness() end)
             local metroDriving = started('bnd_metro') and try('bnd_metro', 'Driving')

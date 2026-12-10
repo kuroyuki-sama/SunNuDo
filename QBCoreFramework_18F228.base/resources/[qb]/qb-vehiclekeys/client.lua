@@ -175,8 +175,10 @@ RegisterCommand('togglelocks', function()
     end
 end)
 
-RegisterKeyMapping('engine', Lang:t('info.engine'), 'keyboard', 'G')
-RegisterCommand('engine', function()
+-- 선누도: G 는 지도 키라서 시동 단축키를 뺐어요.
+--   (명령어 이름도 바꿔서, 예전에 G 로 저장된 단축키가 더 이상 시동을 끄지 않아요)
+--   시동은 F2 퀵메뉴 › 차량 › 시동 이나 /carengine 으로 켜고 꺼요
+RegisterCommand('carengine', function()
     local vehicle = GetVehicle()
     if not vehicle then return end
     if not IsPedInVehicle(PlayerPedId(), vehicle) then return end
