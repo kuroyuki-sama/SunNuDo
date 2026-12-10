@@ -1227,10 +1227,47 @@ end
 
 H['police.close'] = function(src, P, d)
     if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
-    if d.kind == 'svc' then return H['service.finish'](src, P, d) end
-    local ok, why = polApi('CloseIncident', tonumber(d.id), src)
+    local chief = isChief(P)
+    if d.kind == 'svc' then
+        local r = Requests[tonumber(d.id) or 0]
+        if chief and r and r.service == 'police' and (r.status == 'pending' or r.status == 'assigned') then
+            finishRequest(r, 'done', '경찰청에서 신고를 종결했어요.')
+            return { ok = true }
+        end
+        return H['service.finish'](src, P, d)
+    end
+    local ok, why = polApi('CloseIncident', tonumber(d.id), src, chief)
     if not ok then return fail(why or '종결할 수 없어요.') end
     return { ok = true }
+end
+
+------------------------------------------------------------------ 내 정보 (스탯)
+H['stats.me'] = function(src, P)
+    local pd = P.PlayerData
+    local md, ci, j = pd.metadata or {}, pd.charinfo or {}, pd.job or {}
+    local ped = GetPlayerPed(src)
+    local maxH = math.max(1, GetEntityMaxHealth(ped) - 100)
+    local out = {
+        ok = true,
+        name = charName(P), cid = pd.citizenid, phone = myPhone(P), birth = tostring(ci.birthdate or ''), gender = tonumber(ci.gender) == 1 and '여' or '남',
+        nationality = tostring(ci.nationality or ''),
+        job = j.label or j.name or '', grade = j.grade and j.grade.name or '', onduty = j.onduty == true, jobName = j.name or '',
+        cash = (pd.money or {}).cash or 0, bank = (pd.money or {}).bank or 0,
+        health = math.max(0, math.min(100, math.floor((GetEntityHealth(ped) - 100) / maxH * 100 + 0.5))), armor = GetPedArmour(ped),
+        hunger = math.floor(tonumber(md.hunger) or 100), thirst = math.floor(tonumber(md.thirst) or 100), stress = math.floor(tonumber(md.stress) or 0),
+        bac = tonumber(Player(src).state.bac) or 0,
+        license = type(md.licences) == 'table' and md.licences.driver == true, licenseState = tostring(md.bnd_lic or ''),
+        body = {}, skills = {},
+    }
+    local gym = type(md.bnd_gym) == 'table' and md.bnd_gym or {}
+    for _, k in ipairs({ { 'stamina', '체력', '🏃' }, { 'strength', '근력', '💪' }, { 'lung', '폐활량', '🫁' } }) do
+        out.body[#out.body + 1] = { label = k[2], icon = k[3], value = math.floor(tonumber(gym[k[1]]) or 0), max = 100 }
+    end
+    if GetResourceState('bnd_skill') == 'started' then
+        local ok, list = pcall(function() return exports.bnd_skill:All(src) end)
+        if ok and type(list) == 'table' then out.skills = list end
+    end
+    return out
 end
 
 -- 기관에 전화: 근무 중이고 통화 중이 아닌 직원에게 연결

@@ -6,9 +6,15 @@ local KVP = 'bnd_drunk_bac'
 --------------------------------------------------------------------------------
 local bac = 0.0
 do  -- 다시 접속해도 이어져요 (나가 있던 시간만큼은 깨요)
-    local raw = GetResourceKvpString(KVP)
-    local v, t = raw and raw:match('^([%d%.]+):(%d+)$')
-    if v then bac = math.max(0.0, tonumber(v) - (GetCloudTimeAsInt() - tonumber(t)) / 60 * Config.SoberPerMinute) end
+    -- (예전에는 여기서 오류가 나서 담배 · 음주측정기 같은 아래 기능이 전부 멈췄어요)
+    local ok = pcall(function()
+        local raw = GetResourceKvpString(KVP)
+        if not raw then return end
+        local v, t = raw:match('^([%d%.]+):(%d+)$')
+        v, t = tonumber(v), tonumber(t)
+        if v and t then bac = math.max(0.0, v - math.max(0, GetCloudTimeAsInt() - t) / 60 * Config.SoberPerMinute) end
+    end)
+    if not ok then bac = 0.0 DeleteResourceKvp(KVP) end
 end
 
 local function publish()

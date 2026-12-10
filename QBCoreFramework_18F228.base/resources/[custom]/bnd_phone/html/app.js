@@ -99,6 +99,7 @@ const APP_ICON = {
         '</g><circle cx="20" cy="20" r="4.5" fill="#6e6e73"/></svg>',
     metro: '<svg viewBox="0 0 40 40"><rect x="10" y="6" width="20" height="23" rx="5" fill="#fff"/><rect x="13" y="10" width="14" height="7" rx="1.5" fill="#2b6cd8"/><circle cx="15" cy="23" r="2" fill="#2b6cd8"/><circle cx="25" cy="23" r="2" fill="#2b6cd8"/><path d="M13 29l-3 5M27 29l3 5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>',
     music: '<svg viewBox="0 0 40 40"><circle cx="20" cy="27" r="10" fill="#ffd166" opacity=".95"/><rect x="4" y="26.5" width="32" height="9" fill="url(#none)" opacity="0"/><path d="M6 30h28" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".8"/><path d="M17 8v13.5a3.6 3.6 0 1 1-2.4-3.4V10.5L27 8v11a3.6 3.6 0 1 1-2.4-3.4v-5.2z" fill="#fff"/></svg>',
+    stats: '<svg viewBox="0 0 40 40"><circle cx="20" cy="14" r="6" fill="#fff"/><path d="M9 32c1-6.5 5.4-10 11-10s10 3.5 11 10z" fill="#fff"/><path d="M27 9h7M30.5 5.5v7" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round"/></svg>',
     police: '<svg viewBox="0 0 40 40"><path d="M20 6l11 4v8c0 7.5-4.7 13.2-11 16-6.3-2.8-11-8.5-11-16v-8z" fill="#fff"/><path d="M20 12.5l2 4.1 4.5.6-3.3 3.1.8 4.5-4-2.2-4 2.2.8-4.5-3.3-3.1 4.5-.6z" fill="#1d4fb3"/></svg>',
     phone: '<svg viewBox="0 0 40 40"><path transform="translate(8 8)" fill="#fff" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1z"/></svg>',
     sms: '<svg viewBox="0 0 40 40"><path d="M20 9c7.7 0 13 4.6 13 10.3S27.7 29.5 20 29.5c-1.6 0-3.1-.2-4.5-.6L9 31.5l2-4.8c-2.5-1.9-4-4.5-4-7.4C7 13.6 12.3 9 20 9z" fill="#fff"/></svg>',
@@ -113,6 +114,7 @@ const APPS = {
     service:  { label: '서비스', open: () => appService() },
     news:     { label: '뉴스', open: () => appNews() },
     press:    { label: '방송국', open: () => post('openPress') },   // 기자(reporter) 만 보여요
+    stats:    { label: '내 정보', open: () => appStats() },
     police:   { label: '경찰청', open: () => appPolice() },           // 경찰(police) 만 보여요
     bank:     { label: '은행', open: () => appBank() },
     talk:     { label: '톡톡', open: () => appTalk() },
@@ -127,7 +129,7 @@ const APPS = {
     camera:   { label: '카메라', open: () => openCamera() },
     gallery:  { label: '갤러리', open: () => appGallery() },
 };
-const HOME_APPS = ['insta', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'unstuck', 'settings'];
+const HOME_APPS = ['insta', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'stats', 'unstuck', 'settings'];
 const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
 const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news', insta: 'insta', service: 'service', bank: 'bank', police: 'police' };
 const CLEAR_ON_OPEN = ['insta', 'service', 'bank', 'police'];   // 앱을 열면 빨간 숫자를 지워요
@@ -875,6 +877,43 @@ function appService(startTab = 'call') {
     draw();
 }
 
+// ───────── 내 정보 (스탯) ─────────
+function appStats() {
+    const v = view({ title: '' });
+    const body = $('.body', v);
+    let timer = null;
+    const money = n => (n || 0).toLocaleString('ko-KR') + '원';
+    const bar = (label, icon, val, max, color, txt) => `<div class="st-row"><div class="st-l"><span>${icon}</span>${label}</div><div class="st-bar"><i style="width:${Math.max(0, Math.min(100, val / max * 100))}%;background:${color}"></i></div><b>${txt ?? Math.round(val)}</b></div>`;
+    const draw = async () => {
+        const r = await rpc('stats.me', {}, true);
+        if (!r.ok) { body.innerHTML = `<div class="empty">${esc(r.error || '불러오지 못했어요.')}</div>`; return; }
+        const bacTxt = r.bac >= 0.08 ? '만취' : r.bac >= 0.03 ? '취함' : r.bac > 0 ? '살짝' : '맑음';
+        const lic = r.license ? '<span class="pill"><i></i>보유</span>' : r.licenseState === 'revoked' ? '<span class="pill red"><i></i>취소</span>' : '<span class="pill off"><i></i>없음</span>';
+        const sc = body.scrollTop;
+        body.innerHTML =
+            `<div class="st-prof"><div class="st-av">${esc((r.name || '?').slice(0, 1))}</div><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${esc(r.job)}${r.grade ? ' · ' + esc(r.grade) : ''}${r.jobName && r.jobName !== 'unemployed' ? (r.onduty ? ' · 근무 중' : ' · 퇴근') : ''}</div></div></div>` +
+            `<div class="pol-card">` +
+                `<div class="pol-kv"><span>시민번호</span><b>${esc(r.cid)}</b></div><div class="pol-kv"><span>전화번호</span><b>${esc(r.phone)}</b></div>` +
+                `<div class="pol-kv"><span>생년월일 · 성별</span><b>${esc(r.birth)} · ${esc(r.gender)}</b></div><div class="pol-kv"><span>운전면허</span><b>${lic}</b></div></div>` +
+            `<div class="section-title">상태</div><div class="pol-card st-card">` +
+                bar('체력', '❤️', r.health, 100, '#ff375f') + bar('방탄', '🛡️', r.armor, 100, '#0a84ff') +
+                bar('배고픔', '🍔', r.hunger, 100, '#ff9f0a') + bar('목마름', '💧', r.thirst, 100, '#32ade6') +
+                bar('스트레스', '😣', r.stress, 100, '#af52de') + bar('취기', '🍺', r.bac, 0.25, '#ffcc00', `${r.bac.toFixed(3)}% <small>${bacTxt}</small>`) + `</div>` +
+            `<div class="section-title">신체 능력 (헬스장에서 올려요)</div><div class="pol-card st-card">` +
+                r.body.map(b => bar(b.label, b.icon, b.value, b.max, '#34c759', `${b.value}/${b.max}`)).join('') + `</div>` +
+            (r.skills.length ? `<div class="section-title">직업 숙련도</div><div class="pol-card st-card">` + r.skills.map(k => {
+                const span = k.next ? (k.next - k.cur) : 1, got = k.next ? (k.xp - k.cur) : 1;
+                return bar(k.label, k.icon, got, span, '#5e5ce6', `Lv.${k.level}${k.next ? '' : ' MAX'}`) + `<div class="st-sub">${k.next ? `다음 레벨까지 ${(k.next - k.xp).toLocaleString('ko-KR')} XP` : '최고 레벨'} · 돈 +${Math.round(k.bonus * 100)}%</div>`;
+            }).join('') + `</div>` : '') +
+            `<div class="section-title">돈</div><div class="pol-card"><div class="pol-kv"><span>💵 현금</span><b>${money(r.cash)}</b></div><div class="pol-kv"><span>🏦 은행</span><b>${money(r.bank)}</b></div></div>`;
+        body.scrollTop = sc;
+    };
+    v.refresh = draw;
+    v.onLeave = () => clearInterval(timer);
+    timer = setInterval(() => { if (topView() === v) draw(); }, 4000);
+    draw();
+}
+
 // ───────── 경찰청 (경찰 전용) ─────────
 function polDist(m) { return m == null ? '' : m >= 1000 ? (m / 1000).toFixed(1) + 'km' : m + 'm'; }
 function polPlace(o) { return [o.zone, o.street].filter(Boolean).join(' · ') || '위치 확인 중'; }
@@ -908,7 +947,7 @@ function appPolice(startTab = 'inc') {
                     ${closed ? '<span class="pill off"><i></i>종결</span>' : e.mine ? '<span class="pill blue"><i></i>내 출동</span>' : who.length ? '<span class="pill blue"><i></i>출동 중</span>' : '<span class="pill wait">대기</span>'}</div>
                     ${e.msg ? `<div class="req-body">${esc(e.msg)}</div>` : ''}
                     <div class="pol-meta">${e.tracking ? `<span>📡 위치 추적 중 ${Math.floor(e.left / 60)}:${String(e.left % 60).padStart(2, '0')}</span>` : ''}${who.length ? `<span>👮 ${esc(who.join(', '))}</span>` : ''}${e.number ? `<span>📞 ${esc(nameOf(e.number))}</span>` : ''}${closed && e.closedBy ? `<span>종결 · ${esc(e.closedBy)}</span>` : ''}</div>
-                    ${closed ? '' : `<div class="req-acts"><button data-k="gps">위치</button>${e.number ? '<button data-k="call">전화</button>' : ''}${e.mine ? '<button data-k="close" class="pri red">종결</button>' : '<button data-k="go" class="pri blue">출동</button>'}</div>`}</div>`;
+                    ${closed ? '' : `<div class="req-acts"><button data-k="gps">위치</button>${e.number ? '<button data-k="call">전화</button>' : ''}${e.mine ? '<button data-k="close" class="pri red">종결</button>' : `${r.chief ? '<button data-k="close" class="red-t">종결</button>' : ''}<button data-k="go" class="pri blue">출동</button>`}</div>`}</div>`;
             }).join('') : '<div class="empty">들어온 출동 요청이 없어요.<br>신고가 오면 알림이 떠요.</div>';
         } else if (tab === 'crew') {
             const list = r.roster.filter(o => o.onduty || r.chief);
@@ -927,7 +966,7 @@ function appPolice(startTab = 'inc') {
             on('gps', () => post('waypoint', { x: e.x, y: e.y }));
             on('call', () => startCall(e.number));
             on('go', async () => { const s = await rpc('police.respond', { kind: e.kind, id: e.id }); if (s.ok) { post('waypoint', { x: e.x, y: e.y }); banner('police', '출동', `${e.title} · 지도에 위치를 표시했어요.`); } draw(); });
-            on('close', async () => { if (!await sheet({ title: '이 출동을 종결할까요?', sub: '추적 아이콘도 함께 사라져요.', ok: '종결', red: true })) return; await rpc('police.close', { kind: e.kind, id: e.id }); draw(); });
+            on('close', async () => { if (!await sheet({ title: '이 출동을 종결할까요?', sub: e.mine ? '추적 아이콘도 함께 사라져요.' : '청장 권한으로 종결해요. 추적 아이콘도 함께 사라져요.', ok: '종결', red: true })) return; const x = await rpc('police.close', { kind: e.kind, id: e.id }); if (x.ok && !e.mine) banner('police', '출동 종결', `${e.title} · 청장 권한으로 종결했어요.`); draw(); });
         });
         $$('.pol-row[data-i]', body).forEach(c => c.onclick = () => {
             const o = r.roster[+c.dataset.i];

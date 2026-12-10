@@ -420,9 +420,10 @@ exports('Respond', function(id, cop)
     return true, i
 end)
 
-exports('CloseIncident', function(id, cop)
+exports('CloseIncident', function(id, cop, force)
     local i = Incidents[tonumber(id) or 0]
     if not i or i.status ~= 'open' then return false, '이미 종결된 출동이에요.' end
+    if not force and not i.responders[cop] then return false, '출동한 경찰이나 청장만 종결할 수 있어요.' end
     i.status = 'closed'
     i.closedBy = officerName(cop)
     i.closedAt = os.time()
