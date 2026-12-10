@@ -72,6 +72,7 @@ function mmss(s) { s = Math.max(0, Math.floor(s)); return `${String(Math.floor(s
 
 // ───────── 아이콘 ─────────
 const ICON = {
+    speaker: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>',
     back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
     menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
@@ -392,6 +393,7 @@ function contactEdit(c = null, presetNumber = '') {
 
 // ───────── 통화 화면 ─────────
 let callTimer = null;
+const ENDED = new Set();   // 이미 끝난 통화 번호 (늦게 온 응답 때문에 화면이 다시 뜨지 않게)
 async function startCall(number) {
     if (S.call) return showError('이미 통화 중이에요.');
     S.call = { id: 0, number, state: 'calling' };
@@ -402,6 +404,7 @@ async function startCall(number) {
         renderCall();
         return showError(r.error || '전화를 걸 수 없어요.');
     }
+    if (ENDED.has(r.id)) { if (S.call && S.call.state === 'calling') { S.call = null; renderCall(); } return; }
     if (S.call) S.call.id = r.id;
 }
 function renderCall() {
@@ -414,9 +417,15 @@ function renderCall() {
     const stateText = c.state === 'ringing' ? '전화가 왔어요' : c.state === 'calling' ? '연결 중…' : mmss((Date.now() - c.started) / 1000);
     const hang = `<div><button class="callbtn red" id="cl-end">${ICON.phoneFill}</button>${c.state === 'ringing' ? '거절' : '종료'}</div>`;
     const accept = c.state === 'ringing' ? `<div><button class="callbtn" id="cl-ok">${ICON.phoneFill}</button>받기</div>` : '';
+    const spk = c.state === 'talking' ? `<div><button class="callbtn gray${c.speaker ? ' on' : ''}" id="cl-spk">${ICON.speaker}</button>스피커</div>` : '';
+    const note = c.state === 'talking' && c.otherSpeaker ? `<div class="state" style="font-size:13px">🔊 상대가 스피커폰으로 통화 중 · 옆 사람도 들어요</div>` : '';
     el.innerHTML = `<div class="avatar">${initial(name)}</div><div class="who">${esc(name)}</div><div class="state" id="cl-state">${stateText}</div>` +
-        `${contactOf(c.number) ? `<div class="state" style="font-size:13px">${fmtNum(c.number)}</div>` : ''}<div class="acts">${hang}${accept}</div>`;
+        `${contactOf(c.number) ? `<div class="state" style="font-size:13px">${fmtNum(c.number)}</div>` : ''}${note}<div class="acts">${spk}${hang}${accept}</div>`;
     $('#cl-end', el).onclick = () => { const id = c.id; S.call = null; renderCall(); rpc('call.end', { id }, true); };
+    if (spk) $('#cl-spk', el).onclick = async () => {
+        const r = await rpc('call.speaker', { on: !c.speaker });
+        if (r.ok && S.call) { S.call.speaker = r.on; renderCall(); banner('phone', '스피커폰', r.on ? `켰어요 · 주변 사람도 듣고 말할 수 있어요` : '껐어요'); }
+    };
     if (accept) $('#cl-ok', el).onclick = async () => { const r = await rpc('call.accept', { id: c.id }); if (!r.ok) { S.call = null; renderCall(); } };
     if (c.state === 'talking') callTimer = setInterval(() => { const s = $('#cl-state'); if (s && S.call) s.textContent = mmss((Date.now() - S.call.started) / 1000); }, 1000);
     syncBars();
@@ -876,7 +885,7 @@ function serviceAgency(s) {
         $('#sa-call', foot).onclick = async () => {
             if (S.call) return showError('이미 통화 중이에요.');
             const r = await rpc('service.callAgency', { id: s.id, reason: picked !== null ? s.reasons[picked].id : '' });
-            if (r.ok) { S.call = { id: r.id, number: r.number, state: 'calling', agency: s.label }; renderCall(); }
+            if (r.ok && !ENDED.has(r.id)) { S.call = { id: r.id, number: r.number, state: 'calling', agency: s.label }; renderCall(); }
         };
         $('#sa-msg', foot).onclick = async () => {
             const t = await sheet({ title: `${s.label}에 메시지`, sub: '근무 중인 직원 모두에게 문자로 가요.', input: { placeholder: '내용', max: 200 }, ok: '보내기' });
@@ -1358,12 +1367,22 @@ function onPush(kind, d) {
             if (S.open) renderCall();
             else S.ringToast = toast('phone', nameOf(d.from), '전화가 왔어요 · M 키로 휴대폰을 열어 받기', true);
             break;
+        case 'outgoing':
+            if (!S.call) S.call = { id: d.id, number: d.to, state: 'calling' };
+            else if (S.call.state === 'calling') S.call.id = d.id;
+            renderCall();
+            break;
+        case 'speakerOther':
+            if (S.call) { S.call.otherSpeaker = !!d.on; renderCall(); }
+            break;
         case 'callStarted':
             if (S.call) { S.call.state = 'talking'; S.call.started = Date.now(); S.call.id = d.id; }
             if (S.ringToast) { S.ringToast.remove(); S.ringToast = null; }
             renderCall();
             break;
         case 'callEnded': {
+            if (d.id) ENDED.add(d.id);
+            if (S.call && S.call.id && d.id && S.call.id !== d.id) break;   // 다른(새) 통화는 그대로
             const wasRinging = S.call && S.call.state === 'ringing' && !d.reason;
             const who = S.call ? S.call.number : null;
             S.call = null;

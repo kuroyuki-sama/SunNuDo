@@ -7,6 +7,7 @@ local Shots = {}        -- [보여준 사람 번호] = 얼굴 사진 핸들
 local LastSent = false
 local CardProp = nil
 local Holding = false
+local ActiveCards = {}  -- [보여준 사람 번호] = 사라지는 시각 (머리 위 신분증)
 
 RegisterNetEvent('QBCore:Client:UpdateObject', function()
     QBCore = exports['qb-core']:GetCoreObject()
@@ -120,6 +121,7 @@ end
 
 local function closeCards()
     SendNUIMessage({ action = 'closeCards' })
+    ActiveCards = {}
     for id in pairs(Shots) do dropShot(id) end
     if Holding then putAwayCard() end
 end
@@ -142,8 +144,9 @@ RegisterNetEvent('bnd_id:client:card', function(card, fromId)
         end
     end
     PlaySoundFrontend(-1, 'Highlight_Accept', 'DLC_HEIST_PLANNING_BOARD_SOUNDS', true)
+    ActiveCards[fromId] = GetGameTimer() + Config.CardSeconds * 1000
     SendNUIMessage({ action = 'card', id = fromId, card = card, photo = photo, seconds = Config.CardSeconds,
-        mine = fromId == GetPlayerServerId(PlayerId()), closeKey = Config.CloseKey })
+        mine = fromId == GetPlayerServerId(PlayerId()), closeKey = Config.CloseKey, scale = Config.CardScale })
     SetTimeout((Config.CardSeconds + 1) * 1000, function() dropShot(fromId) end)
 end)
 
@@ -199,19 +202,29 @@ CreateThread(function()
                         local ci = pd.charinfo or {}
                         k = { name = (ci.lastname or '') .. (ci.firstname or ''), badge = Config.TagFor(pd.job, pd.gang) }
                     end
-                    if k or (Config.AdminSeeIds and IsAdmin) then
+                    local cardOn = ActiveCards[sid] and ActiveCards[sid] > now
+                    if ActiveCards[sid] and not cardOn then ActiveCards[sid] = nil end
+                    if k or cardOn or (Config.AdminSeeIds and IsAdmin) then
                         local ped = GetPlayerPed(player)
                         local d = #(GetEntityCoords(ped) - myPos)
-                        if d <= Config.Distance and IsEntityVisible(ped) and visibleFromCamera(ped, me, sid) then
+                        if d <= math.max(Config.Distance, cardOn and Config.CardDistance or 0) and IsEntityVisible(ped) and visibleFromCamera(ped, me, sid) then
                             -- 머리 뼈 대신 몸 중심 + 고정 높이에 붙여요 (걷거나 고개를 돌려도 안 흔들려요)
                             -- 그리고 위치를 부드럽게 따라가게 해요
-                            local root = GetEntityCoords(ped)
-                            local h = IsPedInAnyVehicle(ped, false) and Config.TagHeightCar or Config.TagHeight
-                            if IsPedDucking(ped) or GetPedStealthMovement(ped) then h = h - 0.25 end
-                            local target = vector3(root.x, root.y, root.z + h)
-                            local prev = Smooth[sid]
-                            local cur = (prev and #(prev - target) < 3.0) and (prev + (target - prev) * Config.TagSmooth) or target
-                            Smooth[sid] = cur
+                            local cur
+                            if IsPedInAnyVehicle(ped, false) then
+                                -- 차 · 지하철 안: 차 위치가 아니라 앉은 사람 머리 위에 (차 안에선 머리가 거의 안 흔들려서 바로 따라가요)
+                                local head = GetPedBoneCoords(ped, 31086, 0.0, 0.0, 0.0)
+                                cur = vector3(head.x, head.y, head.z + Config.TagHeadCar)
+                                Smooth[sid] = nil
+                            else
+                                local root = GetEntityCoords(ped)
+                                local h = Config.TagHeight
+                                if IsPedDucking(ped) or GetPedStealthMovement(ped) then h = h - 0.25 end
+                                local target = vector3(root.x, root.y, root.z + h)
+                                local prev = Smooth[sid]
+                                cur = (prev and #(prev - target) < 3.0) and (prev + (target - prev) * Config.TagSmooth) or target
+                                Smooth[sid] = cur
+                            end
                             local onScreen, sx, sy = GetScreenCoordFromWorldCoord(cur.x, cur.y, cur.z)
                             if onScreen then
                                 list[#list + 1] = {
@@ -219,6 +232,7 @@ CreateThread(function()
                                     name = k and k.name or nil, badge = k and k.badge or nil,
                                     talk = Config.ShowTalking and NetworkIsPlayerTalking(player) or false,
                                     showId = Config.AdminSeeIds and IsAdmin,
+                                    card = cardOn or nil,
                                 }
                             end
                         end

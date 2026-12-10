@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
   body { margin: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; background: transparent; color: #fff; overflow: hidden; }
   /* 봉누도식 운행표: 미니맵 바로 위, 위 오른쪽 모서리가 잘린 어두운 상자 (트럭 운송 진행표와 같은 자리 · 모양) */
@@ -48,6 +49,27 @@
   .log .p { color: #7dffb0; } .log .m { color: #ff8b8b; } .log .z { color: #8d989c; }
   .ft { padding: 8px 14px 0; font-size: 11px; color: #9aa; display: flex; gap: 10px; flex-wrap: wrap; }
   .ft b { color: #111; background: #e9e9e9; font-size: 10px; padding: 0 5px; border-radius: 2px; margin-right: 3px; }
+  /* 아래쪽 운행 안내 바 */
+  #hud > div:empty { display: none; }
+  #hud { position: absolute; left: 50%; bottom: 10.5vh; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 9px;
+         font-family: 'Pretendard', 'Malgun Gothic', sans-serif; pointer-events: none; }
+  #hud.hidden { display: none; }
+  .al { display: flex; align-items: center; gap: 11px; padding: 8px 20px 8px 9px; border-radius: 999px; background: rgba(14,16,18,.84);
+        border: 1px solid rgba(255,255,255,.12); box-shadow: 0 8px 26px rgba(0,0,0,.4); backdrop-filter: blur(6px);
+        font-size: 16.5px; font-weight: 800; letter-spacing: -.2px; white-space: nowrap; animation: pop .22s ease-out; }
+  .al .ic { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 900; color: #111; flex-shrink: 0; }
+  .al.danger { border-color: rgba(255,82,82,.75); animation: pop .22s ease-out, glow .55s ease-in-out infinite alternate; }
+  .al.danger .ic { background: #ff5252; color: #fff; }
+  .al.caution { border-color: rgba(255,196,64,.6); } .al.caution .ic { background: #ffc440; }
+  .al.info .ic { background: #6ab4ff; } .al.ok { border-color: rgba(92,230,150,.5); } .al.ok .ic { background: #5ce696; }
+  .al .bar { width: 64px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; margin-left: 4px; }
+  @keyframes glow { from { box-shadow: 0 0 0 rgba(255,82,82,0), 0 8px 26px rgba(0,0,0,.4); } to { box-shadow: 0 0 22px rgba(255,82,82,.55), 0 8px 26px rgba(0,0,0,.4); } }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+  .ks { display: flex; gap: 14px; padding: 7px 14px; border-radius: 12px; background: rgba(14,16,18,.7); border: 1px solid rgba(255,255,255,.1);
+        box-shadow: 0 6px 20px rgba(0,0,0,.35); animation: pop .22s ease-out; }
+  .ks .k { display: flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 700; color: #e9eef0; }
+  .ks .cap { min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px; background: linear-gradient(#fff, #dfe4e7); color: #15191c;
+             font-size: 13.5px; font-weight: 900; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 0 #8a959b, 0 4px 8px rgba(0,0,0,.4); }
 </style></head>
 <body>
 <div id="p">
@@ -71,6 +93,7 @@
   <div class="sec"><div class="lbl">운행 기록</div><div class="log" id="log"></div></div>
   <div class="ft"><span><b>W</b>가속</span><span><b>S</b>감속</span><span><b>Q</b>문</span><span><b>G</b>운행 끝(역에서)</span></div>
 </div>
+<div id="hud" class="hidden"></div>
 <script>
 const $ = id => document.getElementById(id);
 const won = n => Math.round(n || 0).toLocaleString('ko-KR');
@@ -104,8 +127,29 @@ function drawDots(stations, trains) {
   $('trains').innerHTML = (trains || []).map(t => `<div class="${t.me ? 'me' : ''}"><b>${t.me ? '내 열차' : t.driver ? '기관사 열차' : '자동 열차'}</b> · ${esc(t.from)} ${t.stopped ? '정차 중' : '→ ' + esc(t.to)}</div>`).join('');
 }
 
+const ICONS = { danger: '!', caution: '▼', info: 'i', ok: '✓' };
+let hudAl = '', hudKs = '';
+function drawHud(h) {
+  const el = $('hud');
+  if (!h || (!h.alert && !(h.keys || []).length)) { el.classList.add('hidden'); el.innerHTML = '<div id="hal"></div><div id="hks"></div>'; hudAl = hudKs = ''; return; }
+  if (!$('hal')) el.innerHTML = '<div id="hal"></div><div id="hks"></div>';
+  el.classList.remove('hidden');
+  const kind = h.kind || 'info';
+  // 알림: 종류가 같으면 글자만 바꿔요 (애니메이션이 다시 시작되지 않게)
+  const box = $('hal');
+  if (!h.alert) { box.innerHTML = ''; hudAl = ''; }
+  else if (hudAl === kind && box.querySelector('.tx')) box.querySelector('.tx').textContent = h.alert;
+  else { box.innerHTML = `<div class="al ${kind}"><span class="ic">${ICONS[kind] || 'i'}</span><span class="tx">${esc(h.alert)}</span></div>`; hudAl = kind; }
+  const ksKey = JSON.stringify(h.keys || []);
+  if (ksKey !== hudKs) {
+    hudKs = ksKey;
+    $('hks').innerHTML = (h.keys || []).length ? `<div class="ks">${h.keys.map(k => `<span class="k"><span class="cap">${esc(k[0])}</span>${esc(k[1])}</span>`).join('')}</div>` : '';
+  }
+}
+
 window.addEventListener('message', e => {
   const m = e.data;
+  if (m.action === 'hud') return drawHud(m.hud);
   if (m.action === 'show') { $('p').style.display = 'block'; M = { stops: 0, earned: 0, fines: 0, fineCount: 0, maxFines: 5, riders: 0, log: [] }; drawMeter(); }
   else if (m.action === 'hide') $('p').style.display = 'none';
   else if (m.action === 'show2') $('p').style.display = 'block';

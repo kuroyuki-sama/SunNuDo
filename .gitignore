@@ -1,0 +1,11 @@
+# 비밀 값 (절대 올리지 않기)
+server.cfg
+secret.cfg
+*.bkp
+
+# 서버가 자동으로 만드는 것
+cache/
+db/
+logs/
+txData/
+.replxx_history

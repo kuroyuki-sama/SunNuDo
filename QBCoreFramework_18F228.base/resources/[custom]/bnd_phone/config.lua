@@ -125,3 +125,4 @@ Config.Wallpapers = {
 
 -- 전화가 울리는 시간(초). 이 시간 안에 안 받으면 끊기고, 받는 사람에게는 부재중 전화로 남아요
 Config.RingSeconds = 20
+Config.SpeakerRange = 3.0        -- 스피커폰을 켜면 이 거리(m) 안 사람도 통화를 듣고 말할 수 있어요

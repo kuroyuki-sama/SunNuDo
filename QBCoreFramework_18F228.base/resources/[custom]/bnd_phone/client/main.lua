@@ -3,6 +3,7 @@ local QBCore = exports['qb-core']:GetCoreObject()
 local isOpen = false
 local inCamera = false
 local callState = nil   -- nil | 'ringing' | 'calling' | 'talking'
+local speakerOn = false -- 스피커폰 켬 (전화를 귀에 안 대고 손에 들어요)
 local phoneProp = nil
 
 --------------------------------------------------------------------------------
@@ -55,7 +56,7 @@ end
 local function putAway()
     local ped = PlayerPedId()
     if callState == 'talking' or callState == 'calling' then
-        holdPhone('cellphone_call_listen_base')
+        holdPhone(speakerOn and 'cellphone_text_read_base' or 'cellphone_call_listen_base')
         return
     end
     StopAnimTask(ped, ANIM_DICT, 'cellphone_text_read_base', 2.5)
@@ -65,7 +66,8 @@ end
 
 local function refreshAnim()
     if callState == 'talking' or callState == 'calling' then
-        holdPhone('cellphone_call_listen_base')
+        if speakerOn then StopAnimTask(PlayerPedId(), ANIM_DICT, 'cellphone_call_listen_base', 2.5) end
+        holdPhone(speakerOn and 'cellphone_text_read_base' or 'cellphone_call_listen_base')
     elseif isOpen then
         holdPhone('cellphone_text_read_base')
     else
@@ -148,8 +150,12 @@ RegisterNUICallback('rpc', function(data, cb)
     if type(data) ~= 'table' or type(data.name) ~= 'string' then return cb({ ok = false, error = '잘못된 요청이에요.' }) end
     QBCore.Functions.TriggerCallback('bnd_phone:server:rpc', function(res)
         -- 전화 상태는 게임 쪽에서도 알아야 애니메이션을 바꿀 수 있어요
-        if (data.name == 'call.start' or data.name == 'service.callAgency') and res and res.ok then callState = 'calling' refreshAnim() end
-        if data.name == 'call.end' then callState = nil refreshAnim() end
+        -- (거는 중 상태는 서버가 보내는 'outgoing' 알림으로 바꿔요: 순서가 꼬이지 않게)
+        if data.name == 'call.end' then callState = nil speakerOn = false refreshAnim() end
+        if data.name == 'call.speaker' and res and res.ok then speakerOn = res.on == true refreshAnim() end
+        if (data.name == 'call.start' or data.name == 'service.callAgency') and res and res.code == 'busy' then
+            PlaySoundFrontend(-1, 'Hang_Up', 'Phone_SoundSet_Michael', true)
+        end
         cb(res or { ok = false, error = '응답이 없어요.' })
     end, data.name, data.data or {})
 end)
@@ -250,12 +256,20 @@ end)
 RegisterNetEvent('bnd_phone:client:push', function(kind, data)
     if kind == 'incoming' then
         callState = 'ringing'
+    elseif kind == 'outgoing' then
+        callState = 'calling'
+        refreshAnim()
     elseif kind == 'callStarted' then
         callState = 'talking'
+        speakerOn = false
         refreshAnim()
     elseif kind == 'callEnded' then
         callState = nil
+        speakerOn = false
         refreshAnim()
+        PlaySoundFrontend(-1, 'Hang_Up', 'Phone_SoundSet_Michael', true)
+    elseif kind == 'speakerNear' then
+        if data and data.on then QBCore.Functions.Notify('옆 사람 스피커폰 통화가 들려요. 말하면 상대에게도 들려요.', 'primary', 4000) end
     end
     local silent = loadSettings().silent == true
     if not silent and (kind == 'sms' or kind == 'talk' or kind == 'talkInvite' or kind == 'service' or kind == 'bank' or kind == 'insta') then
@@ -264,19 +278,42 @@ RegisterNetEvent('bnd_phone:client:push', function(kind, data)
     SendNUIMessage({ action = 'push', kind = kind, data = data, open = isOpen })
 end)
 
--- 전화가 오면 벨소리 (무음 모드면 진동처럼 짧게)
+-- 벨소리 (받는 사람) · 신호음 (거는 사람)
+--   소리마다 번호를 받아서, 상태가 바뀌면 바로 멈춰요 (예전엔 2.5초마다 새로 틀어서 소리가 겹치고 안 멈췄어요)
+local tone = { id = nil, kind = nil }
+local function stopTone()
+    if tone.id then
+        StopSound(tone.id)
+        ReleaseSoundId(tone.id)
+    end
+    tone.id, tone.kind = nil, nil
+end
+local function playTone(kind)
+    stopTone()
+    tone.id = GetSoundId()
+    tone.kind = kind
+    if kind == 'ring' then
+        PlaySoundFrontend(tone.id, 'Remote_Ring', 'Phone_SoundSet_Michael', true)
+    else
+        PlaySoundFrontend(tone.id, 'Dial_and_Remote_Ring', 'Phone_SoundSet_Default', true)
+    end
+end
+
 CreateThread(function()
     while true do
-        if callState == 'ringing' then
-            if not loadSettings().silent then
-                PlaySoundFrontend(-1, 'Remote_Ring', 'Phone_SoundSet_Michael', true)
-            end
-            Wait(2500)
-        else
-            Wait(500)
+        local want = nil
+        if callState == 'ringing' and not loadSettings().silent then want = 'ring'
+        elseif callState == 'calling' then want = 'dial' end
+        if want ~= tone.kind then
+            if want then playTone(want) else stopTone() end
+        elseif want and tone.id and HasSoundFinished(tone.id) then
+            playTone(want)           -- 한 번 끝나면 다시 (겹치지 않게)
         end
+        Wait(200)
     end
 end)
+
+AddEventHandler('onResourceStop', function(r) if r == GetCurrentResourceName() then stopTone() end end)
 
 --------------------------------------------------------------------------------
 -- 카메라
@@ -473,6 +510,7 @@ RegisterNetEvent('QBCore:Client:OnPlayerUnload', function()
     radioOff()
     SendNUIMessage({ action = 'stopMusic' })
     callState = nil
+    speakerOn = false
     removeProp()
 end)
 

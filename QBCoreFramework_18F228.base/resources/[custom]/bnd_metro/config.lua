@@ -80,8 +80,10 @@ Config.MetroSeat = { x = 1.0, z = -0.32 }
 --   한 번 운행에서 벌금이 MaxFines 번 쌓이면 운행 정지 (열차를 회수해요)
 Config.Rules = {
     SpeedLimit = 70,         -- 일반 구간 제한 속도 (km/h)
-    StationLimit = 30,       -- 역 근처 제한 속도 (km/h)
+    StationLimit = 45,       -- 역 근처 제한 속도 (km/h)
     StationZone = 150.0,     -- 역에서 이 거리(m) 안이 "역 근처"
+    ApproachZone = 300.0,    -- 역 근처 들어가기 전 이 거리(m)부터 "미리 감속하세요" 안내
+    EnterGrace = 6,          -- 역 근처에 막 들어오면 이 시간(초) 동안은 감속 중이라 과속으로 안 쳐요
     Tolerance = 5,           -- 제한 속도보다 이만큼은 봐줘요
     Grace = 3,               -- 이 시간(초) 넘게 계속 과속하면 벌금
     WarnFirst = true,        -- 운행마다 첫 과속은 경고만

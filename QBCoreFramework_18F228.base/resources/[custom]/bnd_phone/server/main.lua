@@ -46,7 +46,7 @@ local function digits(s)
     return (trim(s):gsub('%D', ''))
 end
 
-local function fail(msg) return { ok = false, error = commas(msg) } end
+local function fail(msg, code) return { ok = false, error = commas(msg), code = code } end
 
 local function myPhone(P)
     local ci = P and P.PlayerData.charinfo or {}
@@ -285,9 +285,40 @@ H['sms.send'] = function(src, P, d)
 end
 
 ------------------------------------------------------------------ 전화
+local voiceWarned = false
 local function setVoice(src, channel)
-    if GetResourceState('pma-voice') ~= 'started' then return end
-    pcall(function() exports['pma-voice']:setPlayerCall(src, channel) end)
+    if GetResourceState('pma-voice') ~= 'started' then
+        if not voiceWarned then
+            voiceWarned = true
+            print('^1[bnd_phone] pma-voice 가 꺼져 있어서 전화 목소리가 안 들려요. server.cfg 에 ensure pma-voice 를 넣어 주세요.^7')
+        end
+        return
+    end
+    local ok, err = pcall(function() exports['pma-voice']:setPlayerCall(src, channel) end)
+    if not ok then print(('^1[bnd_phone] 전화 음성 연결 실패: %s^7'):format(tostring(err))) end
+end
+
+CreateThread(function()
+    Wait(3000)
+    if GetResourceState('pma-voice') ~= 'started' then
+        print('^1[bnd_phone] pma-voice 가 켜져 있지 않아요 → 전화 목소리가 안 들려요.^7')
+    elseif GetConvarInt('voice_enableCalls', 1) ~= 1 then
+        print('^1[bnd_phone] server.cfg 의 voice_enableCalls 가 0 이에요 → setr voice_enableCalls 1 로 바꿔 주세요.^7')
+    end
+end)
+
+-- 스피커폰: 켜 둔 사람 근처에 있는 사람도 통화를 듣고 말할 수 있어요
+local Speaker = {}      -- [통화 번호] = { [src] = true }  스피커를 켠 사람
+local Extra = {}        -- [통화 번호] = { [src] = true }  근처라서 같이 듣는 사람
+local ExtraOf = {}      -- [src] = 통화 번호
+
+local function dropExtra(src, quiet)
+    local id = ExtraOf[src]
+    if not id then return end
+    ExtraOf[src] = nil
+    if Extra[id] then Extra[id][src] = nil end
+    if not InCall[src] then setVoice(src, 0) end
+    if not quiet then push(src, 'speakerNear', { on = false }) end
 end
 
 -- reasonB 가 있으면 받는 사람에게는 그 문구를 보내요 ('' = 부재중 전화로 표시)
@@ -295,12 +326,14 @@ local function endCall(id, reason, reasonB)
     local c = Calls[id]
     if not c then return end
     Calls[id] = nil
+    for s in pairs(Extra[id] or {}) do dropExtra(s) end
+    Extra[id], Speaker[id] = nil, nil
     for _, s in ipairs({ c.a, c.b }) do
         if InCall[s] == id then InCall[s] = nil end
         setVoice(s, 0)
         local r = reason
         if s == c.b and reasonB ~= nil then r = reasonB end
-        push(s, 'callEnded', { reason = r or '' })
+        push(s, 'callEnded', { reason = r or '', id = id })
     end
     if c.state == 'ringing' then
         MySQL.insert('INSERT INTO bnd_phone_calls (caller, receiver, status, created) VALUES (?, ?, ?, ?)', { c.aNum, c.bNum, 'missed', c.at })
@@ -311,7 +344,7 @@ H['call.start'] = function(src, P, d)
     local me = myPhone(P)
     local to = digits(d.number)
     if to == '' or to == me then return fail('번호를 확인해 주세요.') end
-    if InCall[src] then return fail('이미 통화 중이에요.') end
+    if InCall[src] then return fail('이미 통화 중이에요. 지금 통화를 끊고 다시 걸어 주세요.') end
     local TP, tsrc = onlineByPhone(to)
     if not TP then
         if cidByPhone(to) then
@@ -325,11 +358,14 @@ H['call.start'] = function(src, P, d)
         pcall(function() has = TP.Functions.GetItemByName(Config.ItemName) ~= nil end)
         if not has then return fail('상대 휴대폰이 꺼져 있어요.') end
     end
-    if InCall[tsrc] then return fail('상대가 통화 중이에요.') end
+    if tsrc == src then return fail('번호를 확인해 주세요.') end
+    if InCall[tsrc] then return fail('상대가 통화 중이에요. 잠시 뒤에 다시 걸어 주세요.', 'busy') end
+    dropExtra(src) dropExtra(tsrc)
     NextCall = NextCall + 1
     local id = NextCall
     Calls[id] = { a = src, b = tsrc, aNum = me, bNum = to, state = 'ringing', at = now() }
     InCall[src], InCall[tsrc] = id, id
+    push(src, 'outgoing', { id = id, to = to })
     push(tsrc, 'incoming', { id = id, from = me })
     -- 원래 GTA 휴대폰처럼: 일정 시간 안 받으면 끊겨요 (받는 사람에게는 부재중 전화)
     SetTimeout((Config.RingSeconds or 20) * 1000, function()
@@ -364,6 +400,59 @@ H['call.end'] = function(src, _, d)
     endCall(id, reason)
     return { ok = true }
 end
+
+-- 스피커폰 켜기 · 끄기
+H['call.speaker'] = function(src, _, d)
+    local id = InCall[src]
+    local c = id and Calls[id]
+    if not c or c.state ~= 'talking' then return fail('통화 중일 때만 쓸 수 있어요.') end
+    Speaker[id] = Speaker[id] or {}
+    local on = d.on == true
+    Speaker[id][src] = on or nil
+    if not next(Speaker[id]) then
+        for s in pairs(Extra[id] or {}) do dropExtra(s) end
+    end
+    local other = c.a == src and c.b or c.a
+    push(other, 'speakerOther', { on = on })
+    return { ok = true, on = on }
+end
+
+-- 스피커 근처 사람 정하기 (1초마다)
+CreateThread(function()
+    while true do
+        Wait(1000)
+        for id, owners in pairs(Speaker) do
+            local c = Calls[id]
+            if not c or c.state ~= 'talking' or not next(owners) then goto nextCall end
+            local spots = {}
+            for o in pairs(owners) do
+                local ped = GetPlayerPed(o)
+                if ped ~= 0 then spots[#spots + 1] = GetEntityCoords(ped) end
+            end
+            Extra[id] = Extra[id] or {}
+            for _, pid in ipairs(GetPlayers()) do
+                local s = tonumber(pid)
+                if s and not InCall[s] then
+                    local ped = GetPlayerPed(s)
+                    local best = 9999.0
+                    if ped ~= 0 then
+                        local p = GetEntityCoords(ped)
+                        for _, q in ipairs(spots) do best = math.min(best, #(p - q)) end
+                    end
+                    local range = Config.SpeakerRange or 3.0
+                    if Extra[id][s] then
+                        if best > range * 1.6 then dropExtra(s) end
+                    elseif best <= range and not ExtraOf[s] then
+                        Extra[id][s], ExtraOf[s] = true, id
+                        setVoice(s, id)
+                        push(s, 'speakerNear', { on = true })
+                    end
+                end
+            end
+            ::nextCall::
+        end
+    end
+end)
 
 H['call.history'] = function(_, P)
     local me = myPhone(P)
@@ -1092,6 +1181,7 @@ AddEventHandler('playerDropped', function()
     local src = source
     Busy[src] = nil
     if InCall[src] then endCall(InCall[src], '상대 연결이 끊겼어요.') end
+    dropExtra(src, true)
     for _, r in pairs(Requests) do
         if r.src == src and (r.status == 'pending' or r.status == 'assigned') then
             finishRequest(r, 'cancelled', '호출한 사람이 나가서 호출이 취소됐어요.')

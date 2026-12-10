@@ -4,7 +4,9 @@ Config.Distance = 10.0         -- 이름표가 보이는 거리 (m)
 Config.ShowKey = 'K'           -- 신분증 꺼내기 키 (게임 설정 > 키 설정 > FiveM 에서 바꿀 수 있어요)
 Config.CloseKey = 'X'          -- 화면에 뜬 신분증 닫기 키
 Config.ShowDistance = 3.0      -- 신분증을 꺼냈을 때 보이는 거리 (m) — 이 안에 있는 사람 모두에게 보여요
-Config.CardSeconds = 10        -- 신분증이 화면에 떠 있는 시간 (초)
+Config.CardSeconds = 10        -- 신분증이 머리 위에 떠 있는 시간 (초)
+Config.CardDistance = 15.0     -- 머리 위 신분증이 보이는 최대 거리 (m)
+Config.CardScale = 0.75        -- 머리 위 신분증 크기 (가까이 있을 때, 멀어지면 작아져요)
 Config.CardTitle = 'SUNNUDO ID CARD'
 Config.Mayor = '선누도 시장'
 Config.ShowSelf = true         -- 내 머리 위에도 내 이름표 보이기 (다른 사람 이름은 신분증을 서로 보여 준 뒤에만 보여요)
@@ -43,5 +45,5 @@ end
 
 -- 이름표 위치: 몸 중심에서 이만큼(m) 위 (머리 위에 고정, 흔들림 없이)
 Config.TagHeight = 1.22        -- 걸을 때
-Config.TagHeightCar = 1.05     -- 차 안
+Config.TagHeadCar = 0.42       -- 차 · 지하철 안 (앉은 사람 머리 위로 이만큼)
 Config.TagSmooth = 0.35        -- 따라가는 부드러움 (0.1 = 아주 부드럽게 · 1.0 = 바로바로)

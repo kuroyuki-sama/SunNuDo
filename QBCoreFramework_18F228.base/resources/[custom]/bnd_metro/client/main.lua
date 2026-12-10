@@ -37,6 +37,15 @@ local function myJob()
     return pd.job or {}
 end
 
+-- 아래쪽 안내 (예쁜 NUI 바): 바뀔 때만 보내요
+local lastHud = ''
+local function pushHud(h)
+    local key = json.encode(h or {})
+    if key == lastHud then return end
+    lastHud = key
+    SendNUIMessage({ action = 'hud', hud = h })
+end
+
 local function text2d(str, x, y, scale, r, g, b)
     SetTextFont(0)
     SetTextScale(scale, scale)
@@ -227,6 +236,7 @@ local function endDrive()
     local t = Drive.train
     Drive = nil
     SendNUIMessage({ action = 'hide' })
+    pushHud(nil)
     local ped = PlayerPedId()
     local pos = GetEntityCoords(ped)
     TaskLeaveVehicle(ped, t, 16)
@@ -250,6 +260,7 @@ CreateThread(function()
             if not DoesEntityExist(t) or IsEntityDead(ped) then
                 Drive = nil
                 SendNUIMessage({ action = 'hide' })
+                pushHud(nil)
                 TriggerServerEvent('bnd_metro:server:finish')
             else
                 if GetVehiclePedIsIn(ped, false) ~= t then TaskWarpPedIntoVehicle(ped, t, -1) end
@@ -282,18 +293,34 @@ CreateThread(function()
                 local kmh = GetEntitySpeed(t) * 3.6
                 -- 제한 속도: 역 근처면 낮게
                 local R = Config.Rules
+                local H = { keys = {} }
                 local nearSt = nearestStop(pos, R.StationZone)
+                -- 역 구간에 막 들어왔으면 몇 초 동안은 천천히 줄일 시간을 줘요
+                if nearSt then
+                    if Drive.zoneStop ~= nearSt then Drive.zoneStop, Drive.zoneAt = nearSt, GetGameTimer() end
+                else
+                    Drive.zoneStop, Drive.zoneAt = nil, nil
+                end
+                local easing = nearSt and Drive.zoneAt and GetGameTimer() - Drive.zoneAt < (R.EnterGrace or 6) * 1000
                 local limit = nearSt and R.StationLimit or R.SpeedLimit
-                local over = kmh > limit + R.Tolerance
+                local over = kmh > limit + R.Tolerance and not easing
                 if over then
                     Drive.overSince = Drive.overSince or GetGameTimer()
                     if GetGameTimer() - Drive.overSince > R.Grace * 1000 then
                         TriggerServerEvent('bnd_metro:server:violation', 'speed', { speed = kmh, limit = limit })
                         Drive.overSince = GetGameTimer()
                     end
-                    if (GetGameTimer() // 400) % 2 == 0 then text2d(('과속! 제한 %d km/h'):format(limit), 0.5, 0.79, 0.5, 255, 80, 80) end
+                    H.alert, H.kind = ('과속 · 제한 %d km/h 까지 줄이세요'):format(limit), 'danger'
                 else
                     Drive.overSince = nil
+                    if easing and kmh > limit + R.Tolerance then
+                        H.alert, H.kind = ('역 구간 · %d km/h 까지 천천히 감속하세요'):format(R.StationLimit), 'caution'
+                    elseif not nearSt and kmh > R.StationLimit + R.Tolerance then
+                        local _, bd = nearestStop(pos, R.StationZone + (R.ApproachZone or 300.0))
+                        if bd then
+                            H.alert, H.kind = ('역 접근 %dm · 미리 천천히 감속하세요 (%d km/h)'):format(math.max(0, math.floor((bd - R.StationZone) / 10) * 10), R.StationLimit), 'caution'
+                        end
+                    end
                 end
                 -- 역을 서지 않고 지나치면 (가까이 왔다가 멀어짐)
                 if not Drive.arrived and Drive.best and Drive.best < Config.StopRange + 12.0 and d > Drive.best + 45.0 then
@@ -312,15 +339,17 @@ CreateThread(function()
                         for _, v in ipairs(GetGamePool('CVehicle')) do
                             if v ~= t and GetEntityModel(v) == METRO and Entity(v).state.bndMetroAuto ~= nil and #(GetEntityCoords(v) - stop.c) < 60.0 then other = true end
                         end
-                        if other then text2d('앞 역에 다른 열차가 있어요 · 천천히', 0.5, 0.79, 0.42, 255, 120, 120) end
+                        if other and not H.alert then H.alert, H.kind = '앞 역에 다른 열차가 있어요 · 천천히', 'caution' end
                     end
                 end
 
                 if Drive.doors and d > Config.StopRange then
-                    text2d('[Q] 문 닫기', 0.5, 0.825, 0.42, 120, 255, 140)
+                    H.keys = { { 'Q', '문 닫기' } }
+                    if not H.alert then H.alert, H.kind = '문이 열려 있어요 · 닫아야 출발해요', 'info' end
                 end
                 if d <= Config.StopRange and stopped then
-                    text2d(Drive.doors and '[Q] 문 닫기   [G] 운행 끝' or '[Q] 문 열기   [G] 운행 끝', 0.5, 0.825, 0.42, 120, 255, 140)
+                    H.keys = { { 'Q', Drive.doors and '문 닫기' or '문 열기' }, { 'G', '운행 끝' } }
+                    if not H.alert then H.alert, H.kind = stop.name .. ' 도착', 'ok' end
                     if IsControlJustReleased(0, 44) then
                         Drive.doors = not Drive.doors
                         setDoors(t, Drive.doors)
@@ -340,6 +369,8 @@ CreateThread(function()
                     Drive.doors = false
                     setDoors(t, false)
                 end
+                if #H.keys == 0 and not H.alert then H = nil end
+                pushHud(H)
                 -- 지나온 역(문 닫힌 채로 지나간 역)에서도 G 로 끝낼 수 있게
                 local near = nearestStop(pos, Config.StopRange + 4.0)
                 if near and stopped and IsControlJustReleased(0, 47) then
@@ -563,7 +594,7 @@ CreateThread(function()
                     if s then notify(Config.Stops[s].name .. ' 역이에요. 걸어서 내리면 돼요.') end
                 else
                     showPrompt(Ride.seated and '[E] 일어나기' or '[E] 앉기')
-                    text2d('다음 역에서 문이 열리면 걸어서 내리세요', 0.5, 0.80, 0.34, 220, 220, 220)
+                    pushHud({ alert = '다음 역에서 문이 열리면 걸어서 내리세요', kind = 'info', keys = {} })
                     if IsControlJustReleased(0, 38) then
                         Ride.seated = not Ride.seated
                         if Ride.seated then
@@ -771,5 +802,13 @@ CreateThread(function()
             hidden = false
             Wait(1000)
         end
+    end
+end)
+
+-- 승객 안내 지우기 (내렸거나 문이 열렸을 때)
+CreateThread(function()
+    while true do
+        Wait(400)
+        if not Drive and not (Ride and Ride.attached) then pushHud(nil) end
     end
 end)

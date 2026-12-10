@@ -133,6 +133,9 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 .callbtn { width: 66px; height: 66px; border-radius: 50%; background: #34c759; display: flex; align-items: center; justify-content: center; }
 .callbtn svg { width: 32px; height: 32px; fill: #fff; }
 .callbtn.red { background: #ff3b30; }
+.callbtn.gray { background: rgba(255,255,255,.18); }
+.callbtn.gray.on { background: #fff; }
+.callbtn.gray.on svg { fill: #1c1c1e; }
 .callbtn.red svg { transform: rotate(135deg); }
 #call { position: absolute; inset: 0; z-index: 65; background: linear-gradient(180deg, #3a3a40, #121214); color: #fff;
     display: flex; flex-direction: column; align-items: center; padding-top: 110px; }
