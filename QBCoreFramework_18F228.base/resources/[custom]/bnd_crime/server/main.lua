@@ -79,7 +79,12 @@ local function onDutyCops()
     return list
 end
 
-local function alertPolice(title, msg, c)
+local function alertPolice(title, msg, c, src)
+    -- bnd_police 가 있으면 지도 아이콘이 범인을 따라다녀요
+    if src and GetResourceState('bnd_police') == 'started' then
+        local ok, id = pcall(function() return exports.bnd_police:TrackSuspect(src, title, msg, Config.AlertSeconds) end)
+        if ok and id then return end
+    end
     local coords = { x = c.x, y = c.y, z = c.z }
     for _, cop in ipairs(onDutyCops()) do
         TriggerClientEvent('bnd_crime:client:alert', cop, title, msg, coords)
@@ -174,7 +179,7 @@ RegisterNetEvent('bnd_crime:server:mailbox', function(coords)
         notify(src, ('우편함에서 현금 %d원을 찾았어요.'):format(cash), 'success')
     end
     if chance(cfg.AlertChance) then
-        alertPolice('우편함 절도 신고', '누군가 남의 우편함을 뒤지고 있다는 신고가 들어왔습니다.', coords)
+        alertPolice('우편함 절도 신고', '누군가 남의 우편함을 뒤지고 있다는 신고가 들어왔습니다.', coords, src)
     end
 end)
 
@@ -204,7 +209,7 @@ RegisterNetEvent('bnd_crime:server:tire', function(netId, wheel)
     addRep(src, cfg.Rep)
     notify(src, ('타이어를 뺐어요. 들고 있는 타이어 %d개 (장물아비에게 팔 수 있어요)'):format(carried + 1), 'success')
     if chance(cfg.AlertChance) then
-        alertPolice('타이어 절도 신고', '주차된 차의 타이어를 빼 가는 사람이 있다는 신고입니다.', vc)
+        alertPolice('타이어 절도 신고', '주차된 차의 타이어를 빼 가는 사람이 있다는 신고입니다.', vc, src)
     end
 end)
 
@@ -256,7 +261,7 @@ RegisterNetEvent('bnd_crime:server:chop', function(netId, class)
     addRep(src, cfg.Rep)
     notify(src, ('차를 분해해서 %d원을 받았어요.'):format(price), 'success')
     if chance(cfg.AlertChance) then
-        alertPolice('도난 차량 분해 의심', '폐차장 근처에서 도난 차량이 분해되고 있다는 제보입니다.', vc)
+        alertPolice('도난 차량 분해 의심', '폐차장 근처에서 도난 차량이 분해되고 있다는 제보입니다.', vc, src)
     end
 end)
 
@@ -285,7 +290,7 @@ RegisterNetEvent('bnd_crime:server:atmStart', function(coords)
         limit = math.ceil(#seq * cfg.ShowSeconds) + cfg.HackSeconds + 6,
     }
     addRep(src, cfg.Rep)
-    alertPolice('ATM 경보', 'ATM 보안 장치가 공격받고 있습니다.', coords)
+    alertPolice('ATM 경보', 'ATM 보안 장치가 공격받고 있습니다.', coords, src)
     TriggerClientEvent('bnd_crime:client:atmHack', src, seq, cfg.ShowSeconds, cfg.HackSeconds)
 end)
 

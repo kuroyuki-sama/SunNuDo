@@ -203,6 +203,7 @@ RegisterNetEvent('police:client:policeAlert', function(coords, text)
         SetBlipAlpha(blip2, transG)
         if transG == 0 then
             RemoveBlip(blip)
+            RemoveBlip(blip2)   -- 선누도: 빨간 원이 안 지워지던 문제
             return
         end
     end

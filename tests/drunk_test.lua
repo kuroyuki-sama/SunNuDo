@@ -21,6 +21,7 @@ local veh = { [2] = 99 }
 function GetVehiclePedIsIn(p) return veh[p] or 0 end
 function GetPedInVehicleSeat(v) return 2 end
 function GetVehicleNumberPlateText() return 'AB12CD34' end
+function GetResourceState() return 'missing' end
 dofile('bnd_drunk/config.lua'); dofile('bnd_drunk/server.lua')
 local pass, fail = 0, 0
 local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 print('FAIL ' .. l) end end

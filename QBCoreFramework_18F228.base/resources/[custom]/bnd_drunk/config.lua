@@ -27,8 +27,7 @@ Config.AlertBase = 0.03          -- 처음 확률 3%
 Config.AlertPerMinute = 0.03     -- 음주운전 1분마다 +3%
 Config.AlertMax = 0.6            -- 최대 60%
 Config.AlertCooldown = 120       -- 한 번 신고되면 이 시간(초) 동안 다시 안 돼요
-Config.AlertBlipSeconds = 90     -- 경찰 지도에 표시되는 시간
-Config.AlertBlipRadius = 150.0   -- 정확한 위치 대신 이 범위(m) 원으로 표시
+Config.AlertBlipSeconds = 90     -- 경찰 지도에서 운전자를 따라다니는 시간 (bnd_police 필요)
 
 --------------------------------------------------------------------------------
 -- 음주측정기 (경찰 · 출근 중만)

@@ -295,3 +295,59 @@ AddEventHandler('onResourceStop', function(r)
     hidePrompt()
     for _, b in ipairs(garageBlips) do RemoveBlip(b) end
 end)
+
+--------------------------------------------------------------------------------
+-- 신고 추적: 아이콘이 용의자를 따라다녀요 (차 = 차 아이콘 · 걸어가면 사람 아이콘)
+--------------------------------------------------------------------------------
+local TrackBlips, lastTrack = {}, 0
+
+local function blipName(b, txt)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentSubstringPlayerName(txt)
+    EndTextCommandSetBlipName(b)
+end
+
+RegisterNetEvent('bnd_police:client:alert', function(d)
+    PlaySoundFrontend(-1, 'Event_Start_Text', 'GTAO_FM_Events_Soundset', false)
+    local s1, s2 = GetStreetNameAtCoord(d.x, d.y, d.z)
+    local street = GetStreetNameFromHashKey(s1) .. (s2 ~= 0 and (' / ' .. GetStreetNameFromHashKey(s2)) or '')
+    QBCore.Functions.Notify(('🚨 %s · %s%s'):format(d.title, street, d.msg ~= '' and ('\n' .. d.msg) or ''), 'error', 10000)
+end)
+
+RegisterNetEvent('bnd_police:client:tracks', function(list)
+    lastTrack = GetGameTimer()
+    local seen = {}
+    for _, t in ipairs(list) do
+        seen[t.id] = true
+        local b = TrackBlips[t.id]
+        local sprite = t.car and 225 or 280
+        if not b or not DoesBlipExist(b.blip) then
+            local blip = AddBlipForCoord(t.x, t.y, t.z)
+            SetBlipColour(blip, 1)
+            SetBlipScale(blip, 1.0)
+            SetBlipFlashes(blip, true)
+            SetBlipAsShortRange(blip, false)
+            SetBlipSprite(blip, sprite)
+            SetBlipColour(blip, 1)
+            b = { blip = blip, sprite = sprite }
+            TrackBlips[t.id] = b
+        else
+            SetBlipCoords(b.blip, t.x, t.y, t.z)
+            if b.sprite ~= sprite then SetBlipSprite(b.blip, sprite) SetBlipColour(b.blip, 1) b.sprite = sprite end
+        end
+        blipName(b.blip, ('%s (%d:%02d)'):format(t.title, math.floor(t.left / 60), t.left % 60))
+    end
+    for id, b in pairs(TrackBlips) do
+        if not seen[id] then RemoveBlip(b.blip) TrackBlips[id] = nil end
+    end
+end)
+
+-- 갱신이 끊기면 (퇴근 · 추적 끝) 아이콘 지우기
+CreateThread(function()
+    while true do
+        Wait(2000)
+        if next(TrackBlips) and GetGameTimer() - lastTrack > 6000 then
+            for id, b in pairs(TrackBlips) do RemoveBlip(b.blip) TrackBlips[id] = nil end
+        end
+    end
+end)

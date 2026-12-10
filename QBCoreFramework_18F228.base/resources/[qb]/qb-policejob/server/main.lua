@@ -150,12 +150,14 @@ RegisterNetEvent('police:server:policeAlert', function(text)
     local src = source
     local ped = GetPlayerPed(src)
     local coords = GetEntityCoords(ped)
+    -- 선누도: bnd_police 가 있으면 빨간 원 대신 지도 아이콘이 신고 대상을 따라다녀요
+    local tracked = GetResourceState('bnd_police') == 'started' and pcall(function() return exports.bnd_police:TrackSuspect(src, tostring(text or '신고'), '', 120) end)
     local players = QBCore.Functions.GetQBPlayers()
     for _, v in pairs(players) do
         if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
             local alertData = { title = Lang:t('info.new_call'), coords = { x = coords.x, y = coords.y, z = coords.z }, description = text }
             TriggerClientEvent('qb-phone:client:addPoliceAlert', v.PlayerData.source, alertData)
-            TriggerClientEvent('police:client:policeAlert', v.PlayerData.source, coords, text)
+            if not tracked then TriggerClientEvent('police:client:policeAlert', v.PlayerData.source, coords, text) end
         end
     end
 end)

@@ -62,3 +62,7 @@ Config.Stations = {
         spawn = vector4(-466.2, 6020.8, 31.34, 315.0),
     },
 }
+
+-- 신고 추적: 범죄 · 음주운전 신고가 오면 지도 아이콘이 용의자를 따라다녀요 (차에 타면 차 아이콘)
+Config.TrackSeconds = 120         -- 기본 추적 시간 (초)
+Config.TrackUpdateMs = 1500       -- 위치 갱신 간격

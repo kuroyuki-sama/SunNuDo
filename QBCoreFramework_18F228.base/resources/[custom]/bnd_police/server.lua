@@ -313,3 +313,68 @@ QBCore.Commands.Add('policepoint', '경찰서 자리를 내 위치로 저장 (�
     notify(src, ('%s · %s 를 지금 자리로 바꿨어요.'):format(station(hid).name, KNAME[kind]), 'success')
     print(('[bnd_police] %s 님이 %s = %.2f, %.2f, %.2f, %.1f'):format(GetPlayerName(src), path, val.x, val.y, val.z, val.w or 0))
 end, 'admin')
+
+--------------------------------------------------------------------------------
+-- 신고 추적 (지도 아이콘이 용의자를 따라다녀요)
+--   exports.bnd_police:TrackSuspect(용의자src, 제목, 내용, 초)
+--------------------------------------------------------------------------------
+local Tracks, NextTrack = {}, 0
+
+local function dutyCops()
+    local list = {}
+    for s, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        local j = P.PlayerData.job or {}
+        if j.onduty and (j.name == Config.Job or j.type == 'leo') then list[#list + 1] = s end
+    end
+    return list
+end
+
+local function trackSuspect(src, title, msg, seconds)
+    src = tonumber(src)
+    if not src or not GetPlayerName(src) then return false end
+    title = tostring(title or '신고')
+    seconds = tonumber(seconds) or Config.TrackSeconds
+    local now = os.time()
+    local found
+    for id, t in pairs(Tracks) do
+        if t.src == src and t.title == title then found = id t.untilT = math.max(t.untilT, now + seconds) end
+    end
+    if not found then
+        NextTrack = NextTrack + 1
+        found = NextTrack
+        Tracks[found] = { src = src, title = title, untilT = now + seconds }
+    end
+    local c = GetEntityCoords(GetPlayerPed(src))
+    for _, cop in ipairs(dutyCops()) do
+        if cop ~= src then TriggerClientEvent('bnd_police:client:alert', cop, { id = found, title = title, msg = tostring(msg or ''), x = c.x, y = c.y, z = c.z }) end
+    end
+    return found
+end
+exports('TrackSuspect', trackSuspect)
+exports('StopTrack', function(src)
+    for id, t in pairs(Tracks) do if t.src == tonumber(src) then Tracks[id] = nil end end
+end)
+
+CreateThread(function()
+    while true do
+        Wait(Config.TrackUpdateMs or 1500)
+        if next(Tracks) then
+            local now, list = os.time(), {}
+            for id, t in pairs(Tracks) do
+                local ped = GetPlayerName(t.src) and GetPlayerPed(t.src) or 0
+                if now >= t.untilT or ped == 0 then
+                    Tracks[id] = nil
+                else
+                    local c = GetEntityCoords(ped)
+                    list[#list + 1] = { id = id, title = t.title, x = c.x, y = c.y, z = c.z, left = t.untilT - now, car = GetVehiclePedIsIn(ped, false) ~= 0 }
+                end
+            end
+            for _, cop in ipairs(dutyCops()) do TriggerClientEvent('bnd_police:client:tracks', cop, list) end
+        end
+    end
+end)
+
+AddEventHandler('playerDropped', function()
+    local s = source
+    for id, t in pairs(Tracks) do if t.src == s then Tracks[id] = nil end end
+end)

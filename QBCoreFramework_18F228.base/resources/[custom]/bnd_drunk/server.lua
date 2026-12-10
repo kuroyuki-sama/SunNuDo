@@ -116,6 +116,13 @@ RegisterNetEvent('bnd_drunk:server:report', function(info)
         x = c.x + math.random(-60, 60), y = c.y + math.random(-60, 60), z = c.z,
         street = tostring(info.street or ''):sub(1, 60), car = tostring(info.car or ''):sub(1, 40), color = tostring(info.color or ''):sub(1, 20), plate = hint,
     }
+    -- bnd_police 가 있으면 지도 아이콘이 운전자를 따라다녀요 (차에서 내리면 사람을 따라가요)
+    if GetResourceState('bnd_police') == 'started' then
+        local ok = pcall(function()
+            exports.bnd_police:TrackSuspect(src, '음주운전 의심', ('%s %s · 번호판 %s'):format(data.color, data.car, data.plate), Config.AlertBlipSeconds)
+        end)
+        if ok then return end
+    end
     for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
         if onDutyPolice(OP) then TriggerClientEvent('bnd_drunk:client:alert', osrc, data) end
     end
