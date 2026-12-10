@@ -40,6 +40,7 @@
   .pill.run   { color: #7be08f; } .pill.run .dot { background: #4ad66d; animation: blink 1s infinite; }
   .pill.pause { color: #f0b35a; } .pill.pause .dot { background: #f0b35a; }
   .pill.end   { color: #8ec5ff; } .pill.end .dot { background: #8ec5ff; }
+  .pill.idle  { color: #b8bec6; } .pill.idle .dot { background: #8a9199; }
   @keyframes blink { 50% { opacity: .25; } }
   .keys { margin-top: 10px; font-size: 11.5px; color: #9aa0a8; display: flex; align-items: center; gap: 6px; }
   .cap { font-size: 10.5px; font-weight: 900; color: #15191c; background: linear-gradient(#fff, #dfe4e7); padding: 1px 6px; border-radius: 4px; box-shadow: 0 2px 0 #8a959b; }
@@ -63,7 +64,7 @@
       <div class="pill" id="pill"><i class="dot"></i><em id="state" style="font-style:normal">대기</em></div>
     </div>
     <div id="result"></div>
-    <div class="keys"><span class="cap" id="kStop">F10</span> 운행 정지 · 정산</div>
+    <div class="keys" id="keys"><span class="cap" id="kCap">F6</span><span id="kTxt">운행 시작</span></div>
   </div>
 </div>
 
@@ -83,7 +84,28 @@
     const d = e.data || {};
     if (d.action === 'show') {
       show(); el.fare.textContent = '0'; el.km.textContent = '0.00'; setState('run', '운행 중');
-      if (d.stopKey) document.getElementById('kStop').textContent = d.stopKey;
+
+    } else if (d.action === 'view') {
+      // 택시에 타 있는 동안 계속 보이는 미터기 (기사 · 손님)
+      if (d.show === false) { if (!el.result.style.display || el.result.style.display === 'none') hide(); return; }
+      if (!meter.classList.contains('show')) show();
+      el.fare.textContent = fmt(d.fare || 0);
+      el.km.textContent = Number(d.km || 0).toFixed(2);
+      const st = d.state;
+      if (st !== 'end') el.result.style.display = 'none';
+      if (st === 'idle') setState('idle', '대기');
+      else if (st === 'pause') setState('pause', '일시정지');
+      else if (st === 'end') setState('end', '정산 완료');
+      else setState('run', '운행 중');
+      const keys = document.getElementById('keys'), cap = document.getElementById('kCap'), txt = document.getElementById('kTxt');
+      if (d.mode === 'passenger') {
+        cap.style.display = 'none';
+        txt.textContent = d.on ? '손님 · 운행을 마치면 요금이 나가요' : '손님 · 미터기 대기 중';
+      } else {
+        cap.style.display = '';
+        cap.textContent = d.on ? (d.stopKey || 'F10') : (d.startKey || 'F6');
+        txt.textContent = d.on ? '운행 정지 · 정산' : '운행 시작';
+      }
     } else if (d.action === 'update') {
       el.fare.textContent = fmt(d.fare);
       el.km.textContent = Number(d.km).toFixed(2);
