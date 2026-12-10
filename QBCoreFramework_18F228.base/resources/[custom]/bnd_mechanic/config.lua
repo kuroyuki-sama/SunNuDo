@@ -1,20 +1,12 @@
 Config = {}
 Config.Job = 'traffic'     -- 도로교통공사 직원만
 Config.MinGrade = 0        -- 이 등급 이상만 (0 기사부터)
-Config.NeedDuty = true     -- 출근(근무 중)이어야 사용, 퇴근하면 렉카가 사라져요
+Config.NeedDuty = true     -- 출근(근무 중)이어야 수리할 수 있어요
 
 --------------------------------------------------------------------------------
--- 렉카 차고 (bnd_traffic 의 Hayes 정비소 좌표와 같은 자리예요)
+-- 작업차 (픽업트럭)는 bnd_traffic 의 기지 주차장에서 꺼내고 반납해요 (경찰 · EMS 와 같은 방식)
+--   차 종류는 bnd_traffic/config.lua 의 Stations › vehicles 에서 바꿔요
 --------------------------------------------------------------------------------
-Config.PlatePrefix = 'MEC'       -- 번호판 앞글자 (뒤에 숫자 5자리가 붙어요)
-Config.Models = {                -- 꺼낼 수 있는 작업차
-    { model = 'towtruck', label = '렉카' },
-}
-Config.OwnerOnlyDrive = true     -- 운전석은 주인만 (다른 사람은 조수석 · 뒷자리)
-Config.Garage = vector3(-363.11, -108.89, 38.70)
-Config.Spawn = vector4(-372.62, -108.04, 38.68, 69.27)     -- 렉카가 나오는 자리 (방향 포함)
-Config.MarkerColor = { 245, 200, 60 }                       -- 바닥 표시 색
-Config.Blip = { sprite = 477, colour = 5, scale = 0.8, name = '렉카 차고' }   -- 지도 표시 (직원에게만)
 
 --------------------------------------------------------------------------------
 -- 수리
@@ -40,25 +32,9 @@ Config.PayerRange = 8.0          -- 차에 탄 사람이 없을 때, 차 주인�
 Config.FreeIfNoPayer = true      -- true 면 근처에 손님이 없을 때 무료 수리, false 면 손님이 없으면 수리 불가
 
 --------------------------------------------------------------------------------
--- 견인 (렉카로 차를 걸어서 옮기기)
+-- 휴대폰 서비스 앱 연동: '교통정비공사 › 차량 수리' 호출을 받은 수리기사가 고치면
+--   그 호출을 한 손님이 수리비를 내고, 호출은 자동으로 완료돼요
 --------------------------------------------------------------------------------
-Config.TowKey = 'J'              -- 견인 걸기/풀기 키 (G 는 지도 키라서 J · 게임 설정 > 키 설정 > FiveM 에서 각자 바꿀 수 있어요)
-Config.TowModels = { 'towtruck', 'towtruck2' }   -- 견인에 쓸 수 있는 렉카 모델 (갈고리형만). 위 Config.Models 의 렉카와 맞추세요
-Config.TowAttachRear = true      -- 차가 이상한 방향으로 걸리면 true/false 를 바꿔 보세요
-Config.TowBehind = 6.0           -- 렉카 뒤쪽 이 거리(m) 지점을 중심으로 걸 차를 찾아요
-Config.TowRange = 5.0            -- 그 지점에서 이 반경(m) 안의 차를 걸 수 있어요
-Config.TowPayerRange = 0         -- 견인비는 차 주인(접속 중)이 내요. 0 = 거리 상관없이 · 숫자 = 이 거리(m) 안에 있을 때만
-Config.MaxTowSpeed = 40          -- 안전 장치: 서버가 믿는 최대 이동 속도 (m/초). 이보다 빠르게 쌓인 거리는 잘라내요
-Config.TowBlockStates = {        -- 이 표시가 붙은 차(직원 작업차)는 견인할 수 없어요
-    'taxiOwner', 'trafficOwner', 'mechanicOwner', 'policeOwner', 'emsOwner',
-}
-
--- ★★★ 견인비(금액)를 바꾸고 싶으면 여기 숫자만 고치면 돼요 ★★★
---   (계산 방식 자체를 바꾸고 싶을 때만 price.lua 의 BndTowCost 를 고치세요)
---   금액은 원화예요 (달러의 1000배 단위). 아래 값은 모두 임시 값이에요
-Config.TowFee = {
-    Base  = 8000,     -- 기본 견인비: 걸었다 풀면 무조건 붙는 금액
-    PerKm = 3000,     -- 1km 옮길 때마다 올라가는 금액
-    Min   = 8000,     -- 최저 견인비
-    Round = 100,      -- 이 단위로 반올림 (100 = 백 원 단위)
-}
+Config.ServiceId = 'traffic'     -- bnd_phone Config.Services 의 기관 id
+Config.ServiceReason = 'repair'  -- 그 기관의 호출 사유 id
+Config.CallerRange = 20.0        -- 호출한 손님이 수리하는 차에서 이 거리(m) 안에 있으면 손님이 수리비를 내요

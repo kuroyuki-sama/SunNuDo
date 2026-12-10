@@ -18,14 +18,3 @@ function BndMechanicCost(engine, body, tires)
     local total = c.Base + eDmg * c.Engine + bDmg * c.Body + tires * c.Tire
     return math.floor(total / c.Round + 0.5) * c.Round
 end
-
--- 견인비 계산 공식
--- ★ 숫자(기본요금, km당 금액)를 바꾸려면 → config.lua 의 Config.TowFee 를 고치세요
--- ★ 계산 방식(예: 야간 할증)을 바꾸려면 → 이 함수를 고치세요
-function BndTowCost(meters)
-    local f = Config.TowFee
-    local km = (tonumber(meters) or 0) / 1000.0
-    local fee = f.Base + km * f.PerKm
-    if fee < f.Min then fee = f.Min end
-    return math.floor(fee / f.Round + 0.5) * f.Round
-end

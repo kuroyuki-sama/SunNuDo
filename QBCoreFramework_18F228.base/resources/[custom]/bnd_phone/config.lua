@@ -52,8 +52,7 @@ Config.Services = {
     { id = 'traffic', label = '교통정비공사', sub = '도로 및 차량 지원 요청', icon = '🛠️', color = '#c0392b', kind = 'call', jobs = { 'traffic' },
         reasons = {
             { id = 'taxi',   label = '택시 서비스', icon = '🚕', jobs = { 'traffic' }, done = 'board' },   -- 택시 기사 = 교통정비공사 (bnd_taxi) · 손님이 기사 차에 타면 완료
-            { id = 'repair', label = '차량 수리',   icon = '🔧', jobs = { 'traffic' } },
-            { id = 'tow',    label = '차량 견인',   icon = '🚛', jobs = { 'traffic' } },
+            { id = 'repair', label = '차량 수리',   icon = '🔧', jobs = { 'traffic' }, done = 'manual', hint = '손님 차를 고치면 자동으로 완료돼요' },   -- 수리기사가 차를 고치면 완료 (bnd_mechanic)
         } },
     { id = 'cityhall', label = '시청', sub = '민원 접수 및 운영 문의', icon = '🏛️', color = '#2e8b57', kind = 'service', jobs = { 'cityhall' },
         reasons = {

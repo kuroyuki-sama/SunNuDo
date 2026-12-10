@@ -3,7 +3,7 @@ game 'gta5'
 lua54 'yes'
 
 name 'bnd_mechanic'
-description '선누도 수리기사: 교통정비공사 렉카 지급 · 차량 수리'
+description '선누도 수리기사: 교통정비공사 출동 수리 (서비스 앱 호출 → 픽업트럭으로 가서 수리 → 수리비)'
 version '1.0.0'
 
 shared_script 'config.lua'

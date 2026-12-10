@@ -23,7 +23,8 @@ Config.RadioChannel = 0             -- 출근하면 자동으로 들어갈 무�
 -- 기지 (게임 안에서 /trafficpoint 로 내 자리를 바로 저장할 수 있어요)
 --   desk = 건물 안 데스크 (출근 · 퇴근 · 다른 기지로 이동) · garage = 작업차 꺼내는 곳 · spawn = 작업차가 나오는 자리
 --   vehicles = 그 기지 주차장에서 고를 수 있는 차 (비우면 주차장이 없어요)
---   ※ 택시는 bnd_taxi (택시 차고 · 미터기), 렉카 · 수리는 bnd_mechanic 이 맡아요. 여기서는 기지 데스크(출근 · 이동)만 해요
+--   ※ 작업차(택시 · 픽업트럭)는 여기 주차장에서 꺼내고 반납해요 (경찰 · EMS 와 같은 방식)
+--     택시 미터기는 bnd_taxi, 출동 수리는 bnd_mechanic 이 맡아요
 Config.Stations = {
     {
         name = '다운타운 택시 회사',
@@ -31,14 +32,19 @@ Config.Stations = {
         desk = vector4(-355.06, -128.21, 39.43, 46.36),
         garage = vector3(-358.08, -122.25, 38.70),
         spawn = vector4(-357.14, -116.14, 38.70, 74.75),
-        vehicles = {},
+        vehicles = {
+            { model = 'taxi', label = '택시' },
+        },
     },
     {
         name = 'Hayes 정비소',
-        blip = { sprite = 68, colour = 5, label = 'Hayes 정비소 · 렉카 (교통정비공사)' },
+        blip = { sprite = 68, colour = 5, label = '정비소 · 출동 수리 (교통정비공사)' },
         desk = vector4(-369.09, -102.87, 39.54, 60.31),
         garage = vector3(-363.11, -108.89, 38.70),
         spawn = vector4(-374.71, -105.96, 38.68, 155.64),
-        vehicles = {},
+        vehicles = {
+            { model = 'utillitruck3', label = '정비 픽업트럭' },
+            { model = 'bison',        label = '픽업트럭' },
+        },
     },
 }

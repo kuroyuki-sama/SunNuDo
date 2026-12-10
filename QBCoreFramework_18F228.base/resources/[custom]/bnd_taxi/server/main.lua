@@ -5,7 +5,6 @@ RegisterNetEvent('QBCore:Server:UpdateObject', function()
     QBCore = exports['qb-core']:GetCoreObject()
 end)
 
-local Cars = {}   -- [citizenid] = { src, plate, net }
 
 local function notify(src, m, t) TriggerClientEvent('QBCore:Notify', src, m, t or 'primary', 5000) end
 
@@ -17,99 +16,17 @@ local function isDriver(P, needDuty)
     return true
 end
 
-local function plateFor(cid)
-    local n = 0
-    for i = 1, #cid do n = (n * 31 + cid:byte(i)) % 100000 end
-    return (Config.PlatePrefix .. ('%05d'):format(n)):sub(1, 8)
+-- 내 택시 = bnd_traffic 기지 주차장에서 꺼낸 내 작업차 중 택시 모델 (경찰 · EMS 와 같은 출고 · 반납 방식)
+local function isTaxiModelName(name)
+    for _, t in ipairs(Config.Models) do if t.model == name then return true end end
+    return false
 end
-
-local function removeCar(cid, why)
-    local c = Cars[cid]
-    if not c then return end
-    Cars[cid] = nil
-    if c.net then
-        local e = NetworkGetEntityFromNetworkId(c.net)
-        if e and e ~= 0 and DoesEntityExist(e) then DeleteEntity(e) end
-    end
-    if why and c.src and GetPlayerName(c.src) then notify(c.src, why, 'error') end
-    if c.src then TriggerClientEvent('bnd_taxi:client:myCar', c.src, nil) end
+local function taxiOf(cid)
+    if not cid or GetResourceState('bnd_traffic') ~= 'started' then return nil end
+    local ok, c = pcall(function() return exports.bnd_traffic:GetCar(cid) end)
+    if not ok or type(c) ~= 'table' or not c.net or not isTaxiModelName(c.model) then return nil end
+    return c
 end
-
--- 택시 꺼내기 (한 사람에 한 대)
-QBCore.Functions.CreateCallback('bnd_taxi:server:take', function(src, cb, mi)
-    local P = QBCore.Functions.GetPlayer(src)
-    if not isDriver(P, Config.NeedDuty) then
-        return cb(false, '출근한 교통정비공사 직원만 택시를 꺼낼 수 있어요.')
-    end
-    local ped = GetPlayerPed(src)
-    if ped == 0 or #(GetEntityCoords(ped) - Config.Garage) > 12.0 then
-        return cb(false, '택시 차고에서만 꺼낼 수 있어요.')
-    end
-    local m = Config.Models[tonumber(mi) or 1] or Config.Models[1]
-    if not m then return cb(false, '꺼낼 수 있는 택시가 없어요. (config.lua)') end
-    local cid = P.PlayerData.citizenid
-    if Cars[cid] then removeCar(cid) end
-    local plate = plateFor(cid)
-    Cars[cid] = { src = src, plate = plate }
-    cb(true, plate, m.model)
-end)
-
--- 클라이언트가 택시를 만든 뒤: 키 지급, 주인 표시
-RegisterNetEvent('bnd_taxi:server:spawned', function(net)
-    local src = source
-    local P = QBCore.Functions.GetPlayer(src)
-    local cid = P and P.PlayerData.citizenid
-    local c = cid and Cars[cid]
-    if not c or c.src ~= src or type(net) ~= 'number' then return end
-    c.net = net
-    CreateThread(function()
-        local t = GetGameTimer() + 5000
-        local e = NetworkGetEntityFromNetworkId(net)
-        while (not e or e == 0 or not DoesEntityExist(e)) and GetGameTimer() < t do
-            Wait(100)
-            e = NetworkGetEntityFromNetworkId(net)
-        end
-        if e and e ~= 0 and DoesEntityExist(e) then
-            if GetResourceState('qb-vehiclekeys') == 'started' then
-                pcall(function() exports['qb-vehiclekeys']:GiveKeys(src, c.plate) end)
-            end
-            Entity(e).state:set('taxiOwner', cid, true)
-            Entity(e).state:set('taxiPlate', c.plate, true)
-        end
-    end)
-    TriggerClientEvent('bnd_taxi:client:myCar', src, net)
-end)
-
--- 반납
-RegisterNetEvent('bnd_taxi:server:return', function()
-    local src = source
-    local P = QBCore.Functions.GetPlayer(src)
-    local cid = P and P.PlayerData.citizenid
-    if cid and Cars[cid] then
-        removeCar(cid)
-        notify(src, '택시를 반납했어요.', 'success')
-    end
-end)
-
--- 퇴근하거나 직업이 바뀌면 택시가 사라져요
-local function check(src)
-    local P = QBCore.Functions.GetPlayer(src)
-    if not P then return end
-    local cid = P.PlayerData.citizenid
-    if Cars[cid] and not isDriver(P, Config.NeedDuty) then
-        removeCar(cid, '근무가 끝나서 택시를 차고에 반납했어요.')
-    end
-end
-AddEventHandler('QBCore:Server:SetDuty', function(src) check(src) end)
-AddEventHandler('QBCore:Server:OnJobUpdate', function(src) check(src) end)
-
--- 접속을 끊으면 택시도 치워요
-AddEventHandler('playerDropped', function()
-    local src = source
-    for cid, c in pairs(Cars) do
-        if c.src == src then removeCar(cid) end
-    end
-end)
 
 --------------------------------------------------------------------------------
 -- 미터기 정산  ·  요금 계산은 fare.lua 의 BndTaxiFare, 금액은 config.lua 의 Config.Fare
@@ -137,8 +54,8 @@ end
 local function setMeter(src, data)
     local P = QBCore.Functions.GetPlayer(src)
     local cid = P and P.PlayerData.citizenid
-    local c = cid and Cars[cid]
-    if not c or not c.net then return end
+    local c = taxiOf(cid)
+    if not c then return end
     local e = NetworkGetEntityFromNetworkId(c.net)
     if e and e ~= 0 and DoesEntityExist(e) then Entity(e).state:set('taxiMeter', data, true) end
 end
@@ -170,7 +87,8 @@ RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids)
     local P = QBCore.Functions.GetPlayer(src)
     if not isDriver(P, Config.NeedDuty) then return end
     local cid = P.PlayerData.citizenid
-    if not Cars[cid] then return end                  -- 내 택시가 있어야 정산해요
+    local car = taxiOf(cid)
+    if not car then return end                         -- 내 택시가 있어야 정산해요
 
     -- 거리 검증: 켠 시간 동안 갈 수 있는 거리보다 많으면 잘라내요
     local elapsed = math.max(os.time() - startedAt, 1)
@@ -179,7 +97,7 @@ RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids)
 
     -- 승객 확인: 실제 접속한 사람 · 기사 근처 · 중복 없음 · 내 택시에 타 있는 사람만
     local driverPed = GetPlayerPed(src)
-    local taxi = Cars[cid].net and NetworkGetEntityFromNetworkId(Cars[cid].net) or 0
+    local taxi = NetworkGetEntityFromNetworkId(car.net) or 0
     local valid, seen = {}, { [src] = true }
     for _, id in ipairs(type(ids) == 'table' and ids or {}) do
         id = tonumber(id)

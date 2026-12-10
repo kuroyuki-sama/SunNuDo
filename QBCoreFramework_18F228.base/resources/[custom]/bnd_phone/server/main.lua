@@ -893,10 +893,16 @@ local function doneOf(r)
     return (rs and rs.done) or (svc and svc.done) or 'arrive'
 end
 
+local function hintOf(r)
+    local svc = serviceById(r.service)
+    local rs = svc and reasonOf(svc, r.reason)
+    return (rs and rs.hint) or DONE_HINT[doneOf(r)] or ''
+end
+
 local function publicRequest(r)
     return { id = r.id, service = r.service, reason = r.reason, label = r.label, reasonLabel = r.reasonLabel, icon = r.icon,
         number = r.number, body = r.body, status = r.status, workerNum = r.workerNum or '', at = r.at,
-        x = r.x, y = r.y, z = r.z, doneHint = DONE_HINT[doneOf(r)] or '' }
+        x = r.x, y = r.y, z = r.z, doneHint = hintOf(r) }
 end
 
 local function finishRequest(r, status, msg)
@@ -1010,6 +1016,24 @@ H['service.finish'] = function(src, _, d)
     finishRequest(r, 'done', '서비스가 완료됐어요. 이용해 주셔서 고마워요.')
     return { ok = true }
 end
+
+-- 다른 모드에서 쓰는 것 (예: bnd_mechanic 이 수리를 마치면 호출 완료)
+--   exports.bnd_phone:GetAssignedRequest(직원 src, 기관 id, 사유 id) → { id, src = 호출한 사람 src } 또는 nil
+--   exports.bnd_phone:FinishRequest(호출 번호, 안내 문구)
+exports('GetAssignedRequest', function(workerSrc, serviceId, reasonId)
+    for _, r in pairs(Requests) do
+        if r.status == 'assigned' and r.worker == workerSrc and (not serviceId or r.service == serviceId) and (not reasonId or r.reason == reasonId) then
+            return { id = r.id, src = r.src, x = r.x, y = r.y, z = r.z }
+        end
+    end
+    return nil
+end)
+exports('FinishRequest', function(id, msg)
+    local r = Requests[tonumber(id) or 0]
+    if not r or r.status ~= 'assigned' then return false end
+    finishRequest(r, 'done', msg or '서비스가 완료됐어요. 이용해 주셔서 고마워요.')
+    return true
+end)
 
 -- 직원이 호출을 거부 (내 목록에서 빠지고, 근무 중인 직원이 모두 거부하면 호출이 끝나요)
 H['service.decline'] = function(src, P, d)

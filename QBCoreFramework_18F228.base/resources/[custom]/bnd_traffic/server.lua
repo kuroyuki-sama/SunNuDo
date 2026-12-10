@@ -95,7 +95,7 @@ QBCore.Functions.CreateCallback('bnd_traffic:server:take', function(src, cb, hid
     local m = list[tonumber(mi) or 1] or list[1]
     if not m then return cb(false, '고를 수 있는 작업차가 없어요. (config.lua)') end
     local plate = plateFor(cid)
-    Cars[cid] = { src = src, plate = plate }
+    Cars[cid] = { src = src, plate = plate, model = m.model }
     cb(true, plate, m.model)
 end)
 
@@ -240,6 +240,14 @@ local function syncKit(src)
     elseif not on and had then takeKit(src, P) end
 end
 exports('SyncKit', syncKit)
+
+-- 다른 모드에서 쓰는 것 (bnd_taxi: 내 택시인지 확인)
+--   exports.bnd_traffic:GetCar(citizenid) → { net, model, plate, src } 또는 nil
+exports('GetCar', function(cid)
+    local c = Cars[cid]
+    if not c then return nil end
+    return { net = c.net, model = c.model, plate = c.plate, src = c.src }
+end)
 
 AddEventHandler('QBCore:Server:SetDuty', function(src) check(src) SetTimeout(300, function() syncKit(src) end) end)
 AddEventHandler('QBCore:Server:OnJobUpdate', function(src) check(src) SetTimeout(300, function() syncKit(src) end) end)

@@ -2,20 +2,13 @@ Config = {}
 
 Config.Job = 'traffic'          -- 도로교통공사 직원만
 Config.MinGrade = 0             -- 이 등급 이상만 (0 기사부터)
-Config.NeedDuty = true          -- 출근(근무 중)이어야 택시를 꺼낼 수 있고, 퇴근하면 택시가 사라져요
+Config.NeedDuty = true          -- 출근(근무 중)이어야 미터기를 쓸 수 있어요
 
-Config.PlatePrefix = 'TAX'      -- 번호판 앞글자 (뒤에 숫자 5자리가 붙어요)
-Config.Models = {               -- 꺼낼 수 있는 택시 (주차장 메뉴 순서)
+-- 택시는 bnd_traffic 기지(다운타운 택시 회사) 주차장에서 꺼내고 반납해요 (경찰 · EMS 와 같은 방식)
+--   아래는 "미터기를 쓸 수 있는 택시 모델" 목록이에요. 주차장에서 고를 차는 bnd_traffic/config.lua 에서 바꿔요
+Config.Models = {
     { model = 'taxi', label = '택시' },
 }
-
--- 택시 차고. 아래 좌표는 qb-taxijob 기본 위치를 가져온 임시 값이에요 (게임 안에서 맞추세요)
---   garage = 택시 꺼내는 곳 / spawn = 택시가 나오는 자리 (방향 포함)
-Config.Garage = vector3(-358.08, -122.25, 38.70)
-Config.Spawn  = vector4(-357.14, -116.14, 38.70, 74.75)   -- 임시 값: 막히지 않는 자리로 고치세요
-
-Config.MarkerColor = { 241, 211, 107 }   -- 바닥 표시 색 (교통정비공사 연노랑)
-Config.Blip = { sprite = 56, colour = 5, scale = 0.8, name = '택시 차고' }   -- 지도 표시 (직원에게만)
 
 --------------------------------------------------------------------------------
 -- 미터기 · 요금

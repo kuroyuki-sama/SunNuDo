@@ -18,6 +18,7 @@ RegisterNetEvent('QBCore:Client:OnJobUpdate', function(j) PD.job = j end)
 RegisterNetEvent('QBCore:Client:SetDuty', function(d) if PD.job then PD.job.onduty = d end end)
 RegisterNetEvent('QBCore:Player:SetPlayerData', function(d) PD = d end)
 RegisterNetEvent('bnd_traffic:client:myCar', function(net) myCar = net end)
+exports('MyCar', function() return myCar end)   -- bnd_taxi 가 내 택시를 찾을 때 써요
 RegisterNetEvent('bnd_traffic:client:point', function(hid, kind, v)
     local h = Config.Stations[hid]
     if not h then return end

@@ -1,13 +1,11 @@
 local QBCore = exports['qb-core']:GetCoreObject()
 local PD = QBCore.Functions.GetPlayerData()
-local myCar = nil       -- 내 택시 네트워크 번호
 local shown = false     -- 내가 안내 문구를 띄웠는지
 
 RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() PD = QBCore.Functions.GetPlayerData() end)
 RegisterNetEvent('QBCore:Client:OnJobUpdate', function(j) if PD then PD.job = j end end)
 RegisterNetEvent('QBCore:Client:SetDuty', function(d) if PD and PD.job then PD.job.onduty = d end end)
 RegisterNetEvent('QBCore:Player:SetPlayerData', function(d) PD = d end)
-RegisterNetEvent('bnd_taxi:client:myCar', function(net) myCar = net end)
 
 local function isDriver()
     local j = PD and PD.job
@@ -28,92 +26,25 @@ local function hideText()
     shown = false
 end
 
--- 지도 표시 (직원에게만)
-CreateThread(function()
-    local blip
-    while true do
-        local want = PD and PD.job and PD.job.name == Config.Job
-        if want and not blip then
-            local b = Config.Blip
-            blip = AddBlipForCoord(Config.Garage.x, Config.Garage.y, Config.Garage.z)
-            SetBlipSprite(blip, b.sprite) SetBlipColour(blip, b.colour) SetBlipScale(blip, b.scale)
-            SetBlipAsShortRange(blip, true)
-            BeginTextCommandSetBlipName('STRING') AddTextComponentString(b.name) EndTextCommandSetBlipName(blip)
-        elseif not want and blip then
-            RemoveBlip(blip) blip = nil
-        end
-        Wait(3000)
-    end
-end)
-
-local function inMyCar()
-    if not myCar or not NetworkDoesNetworkIdExist(myCar) then return false end
-    local veh = NetToVeh(myCar)
-    return veh ~= 0 and GetVehiclePedIsIn(PlayerPedId(), false) == veh
-end
-
-local function takeCar()
-    QBCore.Functions.TriggerCallback('bnd_taxi:server:take', function(ok, plate, model)
-        if not ok then return QBCore.Functions.Notify(plate or '택시를 꺼낼 수 없어요.', 'error') end
-        local hash = joaat(model)
-        RequestModel(hash)
-        local t = GetGameTimer() + 5000
-        while not HasModelLoaded(hash) and GetGameTimer() < t do Wait(50) end
-        if not HasModelLoaded(hash) then return QBCore.Functions.Notify('택시 모델을 불러오지 못했어요.', 'error') end
-        local s = Config.Spawn
-        local veh = CreateVehicle(hash, s.x, s.y, s.z, s.w, true, false)
-        SetVehicleNumberPlateText(veh, plate)
-        SetVehicleDoorsLocked(veh, 1)
-        SetVehicleOnGroundProperly(veh)
-        if GetResourceState('bnd_fuel') == 'started' then
-            pcall(function() exports['bnd_fuel']:SetFuel(veh, 100) end)
-        end
-        TaskWarpPedIntoVehicle(PlayerPedId(), veh, -1)
-        TriggerServerEvent('bnd_taxi:server:spawned', NetworkGetNetworkIdFromEntity(veh))
-        SetModelAsNoLongerNeeded(hash)
-    end, 1)
-end
-
--- 차고 앞: 바닥 표시 + E 로 꺼내기/반납
-CreateThread(function()
-    while true do
-        local wait = 1000
-        if isDriver() then
-            local d = #(GetEntityCoords(PlayerPedId()) - Config.Garage)
-            if d < 20.0 then
-                wait = 0
-                local c = Config.MarkerColor
-                DrawMarker(27, Config.Garage.x, Config.Garage.y, Config.Garage.z - 0.97, 0, 0, 0, 0, 0, 0,
-                    2.4, 2.4, 1.0, c[1], c[2], c[3], 140, false, false, 2, true, nil, nil, false)
-                if d < 3.0 then
-                    local back = inMyCar()
-                    showText(back and '[E] 택시 반납' or '[E] 택시 꺼내기')
-                    if IsControlJustReleased(0, 38) then
-                        if back then TriggerServerEvent('bnd_taxi:server:return') else takeCar() end
-                    end
-                else
-                    hideText()
-                end
-            else
-                hideText()
-            end
-        else
-            hideText()
-        end
-        Wait(wait)
-    end
-end)
-
 --------------------------------------------------------------------------------
 -- 미터기 (이동 거리 기준)  ·  요금 계산은 fare.lua 의 BndTaxiFare, 금액은 config.lua 의 Config.Fare
 --------------------------------------------------------------------------------
 local meter = { on = false, meters = 0.0, last = nil }
 local resultUntil = 0   -- 정산 결과를 보여 주는 동안 (이때는 미터기 화면을 덮어쓰지 않아요)
 
+-- 택시는 bnd_traffic 기지 주차장에서 꺼내요 (경찰 · EMS 와 같은 방식). 내가 꺼낸 작업차가 택시면 그게 내 택시예요
+local function isTaxiModel(veh)
+    local m = GetEntityModel(veh)
+    for _, t in ipairs(Config.Models) do if m == GetHashKey(t.model) then return true end end
+    return false
+end
+
 local function myTaxi()
-    if not myCar or not NetworkDoesNetworkIdExist(myCar) then return nil end
-    local veh = NetToVeh(myCar)
-    if veh == 0 or not DoesEntityExist(veh) then return nil end
+    if GetResourceState('bnd_traffic') ~= 'started' then return nil end
+    local ok, net = pcall(function() return exports.bnd_traffic:MyCar() end)
+    if not ok or not net or not NetworkDoesNetworkIdExist(net) then return nil end
+    local veh = NetToVeh(net)
+    if veh == 0 or not DoesEntityExist(veh) or not isTaxiModel(veh) then return nil end
     return veh
 end
 
@@ -147,7 +78,7 @@ end
 local function startMeter()
     local veh = myTaxi()
     if not veh or not isDriverSeat(veh) then
-        return QBCore.Functions.Notify('내 택시의 운전석에서만 미터기를 켤 수 있어요.', 'error')
+        return QBCore.Functions.Notify('기지 주차장에서 꺼낸 내 택시의 운전석에서만 미터기를 켤 수 있어요.', 'error')
     end
     meter.on, meter.meters, meter.last = true, 0.0, GetEntityCoords(veh)
     TriggerServerEvent('bnd_taxi:server:startTrip')
@@ -218,7 +149,7 @@ CreateThread(function()
         local ped = PlayerPedId()
         local veh = GetVehiclePedIsIn(ped, false)
         local st = veh ~= 0 and Entity(veh).state or nil
-        local isTaxi = st and st.taxiOwner ~= nil
+        local isTaxi = st and (st.taxiMeter ~= nil or (st.trafficOwner ~= nil and isTaxiModel(veh)))
         local busyResult = GetGameTimer() < resultUntil
         if meter.on then
             shownMode = 'driver'          -- 운행 중: 미터기 스레드가 그려요 (내려도 일시정지로 보여요)
