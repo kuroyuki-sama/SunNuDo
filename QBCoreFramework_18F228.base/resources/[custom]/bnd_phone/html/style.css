@@ -393,6 +393,7 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 .svc-card .s { white-space: normal; line-height: 1.35; }
 
 /* ───────── 지하철 ───────── */
+.i-unstuck { background: linear-gradient(150deg, #ffb347 0%, #ff7a1a 60%, #e0520c 100%); }
 .i-metro { background: linear-gradient(150deg, #4c8df0 0%, #2b6cd8 60%, #1b4ea6 100%); }
 .metro-map { background: #fff; border-radius: 16px; padding: 6px 6px 8px; margin-bottom: 10px; }
 .metro-map svg { width: 100%; display: block; }

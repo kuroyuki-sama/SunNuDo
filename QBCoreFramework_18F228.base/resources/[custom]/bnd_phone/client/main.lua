@@ -477,6 +477,59 @@ RegisterNUICallback('camSound', function(d, cb)
 end)
 
 -- 방송국 앱 (기자만 보여요): 휴대폰을 닫고 신문 창(bnd_press)을 열어요
+-- 끼임 탈출: 차 · 벽 · 물건에 끼었을 때 가까운 안전한 자리로 빼 줘요
+local function safeSpotNear(p)
+    local ok, c = GetSafeCoordForPed(p.x, p.y, p.z, true, 16)
+    if ok and #(c - p) < 60.0 then return c end
+    ok, c = GetSafeCoordForPed(p.x, p.y, p.z, false, 0)
+    if ok and #(c - p) < 60.0 then return c end
+    local ok2, node = GetClosestVehicleNode(p.x, p.y, p.z, 1, 3.0, 0)
+    if ok2 and #(node - p) < 80.0 then return node + vector3(1.5, 1.5, 0.0) end
+    return p + vector3(0.0, 0.0, 1.0)
+end
+
+RegisterNUICallback('unstuck', function(d, cb)
+    cb('ok')
+    closePhone()
+    local waitS = tonumber(d.wait) or 3
+    CreateThread(function()
+        local ped = PlayerPedId()
+        local start = GetEntityCoords(ped)
+        local hp = GetEntityHealth(ped)
+        QBCore.Functions.Notify(('%d초 동안 움직이지 마세요. 끼인 곳에서 빼 드릴게요.'):format(waitS), 'primary', waitS * 1000)
+        local untilAt = GetGameTimer() + waitS * 1000
+        while GetGameTimer() < untilAt do
+            Wait(100)
+            ped = PlayerPedId()
+            if IsEntityDead(ped) or GetEntityHealth(ped) < hp - 5 or #(GetEntityCoords(ped) - start) > 2.5 then
+                return QBCore.Functions.Notify('움직이거나 다쳐서 끼임 탈출을 멈췄어요.', 'error')
+            end
+        end
+        ped = PlayerPedId()
+        -- 안전벨트 풀기
+        local belt = false
+        pcall(function() belt = exports['qb-smallresources']:HasSeatbeltOn() end)
+        if belt then ExecuteCommand('toggleseatbelt') end
+        local veh = GetVehiclePedIsIn(ped, false)
+        if veh ~= 0 then
+            TaskLeaveVehicle(ped, veh, 16)
+            Wait(300)
+        end
+        ClearPedTasksImmediately(ped)
+        DetachEntity(ped, true, false)
+        FreezeEntityPosition(ped, false)
+        local p = safeSpotNear(GetEntityCoords(ped))
+        DoScreenFadeOut(250)
+        while not IsScreenFadedOut() do Wait(10) end
+        SetEntityCoords(ped, p.x, p.y, p.z, false, false, false, false)
+        local t = GetGameTimer() + 3000
+        while not HasCollisionLoadedAroundEntity(ped) and GetGameTimer() < t do Wait(20) end
+        Wait(200)
+        DoScreenFadeIn(300)
+        QBCore.Functions.Notify('빠져나왔어요.', 'success')
+    end)
+end)
+
 RegisterNUICallback('openPress', function(_, cb)
     cb('ok')
     if GetResourceState('bnd_press') ~= 'started' then return QBCore.Functions.Notify('신문 모드(bnd_press)가 꺼져 있어요.', 'error') end

@@ -125,4 +125,6 @@ Config.Wallpapers = {
 
 -- 전화가 울리는 시간(초). 이 시간 안에 안 받으면 끊기고, 받는 사람에게는 부재중 전화로 남아요
 Config.RingSeconds = 20
+Config.UnstuckCooldown = 180      -- 끼임 탈출 앱을 다시 쓸 수 있을 때까지 (초)
+Config.UnstuckWait = 3            -- 끼임 탈출: 이 시간(초) 동안 가만히 있으면 빠져나와요
 Config.SpeakerRange = 3.0        -- 스피커폰을 켜면 이 거리(m) 안 사람도 통화를 듣고 말할 수 있어요
