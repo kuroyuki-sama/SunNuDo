@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>선누도 PVE 습격</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 보안 단말기 해킹 미니게임 -->
+  <div id="hack-overlay" class="overlay hidden">
+    <div class="panel hack-panel">
+      <div class="panel-header">
+        <div>
+          <div class="badge">SECURITY OVERRIDE</div>
+          <h2 id="hack-title">보안 단말기 해킹</h2>
+        </div>
+        <div class="timer-box">
+          <span class="timer-label">남은 시간</span>
+          <span id="hack-timer" class="timer-val">25.0s</span>
+        </div>
+      </div>
+
+      <p class="desc">위쪽 <strong>목표 보안 코드</strong> 순서대로 아래 보안 노드를 눌러 잠금을 해제해요. (ESC 취소)</p>
+
+      <div class="target-strip" id="target-strip"></div>
+      <div class="node-grid" id="node-grid"></div>
+
+      <div class="panel-footer">
+        <span id="hack-status" class="status-text">첫 번째 코드부터 순서대로 입력해 주세요.</span>
+        <button id="btn-cancel" class="btn-cancel">중단하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 우측 상단 GTA5 스토리모드식 습격 목표 & 경찰 추격 HUD -->
+  <div class="hud-stack">
+    <div id="objective-hud" class="panel hud-card hidden">
+      <div class="hud-phase" id="obj-phase">HEIST APPROACH · 작전 이동</div>
+      <div class="hud-row">
+        <span class="dot green"></span>
+        <span id="obj-title" class="hud-title">작전 목표</span>
+      </div>
+      <div id="obj-detail" class="hud-sub">GPS 경로를 따라 목표 지점으로 이동하십시오.</div>
+    </div>
+
+    <div id="pursuit-hud" class="panel hud-card danger hidden">
+      <div class="hud-phase danger-text">WANTED PURSUIT · 경찰 실시간 추적</div>
+      <div class="hud-row">
+        <span class="dot red"></span>
+        <span id="pursuit-site" class="hud-title">거점</span>
+      </div>
+      <div class="hud-sub">
+        추적 이탈까지 남은 시간 <strong id="pursuit-time">10:00</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- GTA5 스토리모드 스타일 습격 완료 / 실패 배너 -->
+  <div id="heist-result" class="result-banner hidden">
+    <div class="panel result-panel" id="result-panel">
+      <div class="result-kicker" id="result-kicker">HEIST PASSED</div>
+      <h2 class="result-heading" id="result-heading">습격 작전 성공</h2>
+      <div class="result-site" id="result-site">휴메인 연구소 외곽 보안구역</div>
+      <div class="result-rows" id="result-rows"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

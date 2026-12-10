@@ -937,7 +937,7 @@ function appPolice(startTab = 'inc') {
         const wn = (r.wantedCount || 0), rq = (r.reqCount || 0);
         const tabs = [['inc', `출동 ${open.length ? `<b class="cnt">${open.length}</b>` : ''}`], ['wanted', `수배 ${wn ? `<b class="cnt">${wn}</b>` : ''}${rq ? `<b class="cnt y">${rq}</b>` : ''}`], ['crew', `인원 <b class="cnt g">${r.onCount}</b>`]].concat(r.chief ? [['chief', '청장']] : []);
         if (!tabs.some(t => t[0] === tab)) tab = 'inc';
-        let h = `<div class="pol-head"><div class="pol-badge">${APP_ICON.police}</div><div class="main"><div class="t">선누도 경찰청</div><div class="s">${esc(r.me.grade)} ${esc(r.me.name)} · ${r.me.onduty ? '근무 중' : '퇴근 상태'}</div></div></div>` +
+        let h = `<div class="pol-head"><div class="pol-badge">${APP_ICON.police}</div><div class="main"><div class="t">선누도 경찰청</div><div class="s">${esc(r.me.grade)} ${esc(r.me.name)} · ${r.me.onduty ? '근무 중' : '퇴근 상태'}</div></div><button class="pol-cs" id="pcs">${r.me.callsign ? `#${esc(r.me.callsign)}` : '호출부호 정하기'}</button></div>` +
             `<div class="seg">${tabs.map(t => `<button data-t="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
         if (tab === 'inc') {
             h += r.incidents.length ? r.incidents.map((e, i) => {
@@ -983,6 +983,7 @@ function appPolice(startTab = 'inc') {
             on('go', async () => { const s = await rpc('police.respond', { kind: e.kind, id: e.id }); if (s.ok) { post('waypoint', { x: e.x, y: e.y }); banner('police', '출동', `${e.title} · 지도에 위치를 표시했어요.`); } draw(); });
             on('close', async () => { if (!await sheet({ title: '이 출동을 종결할까요?', sub: e.mine ? '추적 아이콘도 함께 사라져요.' : '청장 권한으로 종결해요. 추적 아이콘도 함께 사라져요.', ok: '종결', red: true })) return; const x = await rpc('police.close', { kind: e.kind, id: e.id }); if (x.ok && !e.mine) banner('police', '출동 종결', `${e.title} · 청장 권한으로 종결했어요.`); draw(); });
         });
+        const cs = $('#pcs', body); if (cs) cs.onclick = () => editCallsign(r.me.callsign, null, draw);
         const wr = $('#wreq', body); if (wr) wr.onclick = () => wantedForm(r.chief, R.W ? R.W.minutes : [10, 30, 60, 120], draw);
         $$('[data-q]', body).forEach(c => {
             const q = R.W.requests[+c.dataset.q];
@@ -1042,6 +1043,15 @@ function polRow(o, i, detail) {
         <div class="main"><div class="t">${esc(o.grade)} ${esc(o.name)}${o.callsign ? ` <small>#${esc(o.callsign)}</small>` : ''}</div>
         <div class="s">${o.task ? `🚨 ${esc(o.task)} · ` : ''}${o.inCar ? '🚓 ' : '🚶 '}${esc(polPlace(o))} · ${polDist(o.dist)}</div></div>${polState(o)}</div>`;
 }
+// 호출부호 바꾸기 (target 이 있으면 청장이 다른 경찰 것을 바꿔요)
+async function editCallsign(cur, target, after) {
+    const v = await sheet({ title: '호출부호', sub: '지도 표시와 경찰청 앱에 보여요. 비우면 지워져요. (10글자까지)', ok: '저장', input: { max: 10, placeholder: '예: 1-A, 강력1', value: cur || '' } });
+    if (v === null) return;
+    const r = await rpc('police.callsign', { value: v, target });
+    if (!r.ok) return showError(r.error);
+    banner('police', '호출부호', r.callsign ? `#${r.callsign} 로 정했어요.` : '호출부호를 지웠어요.');
+    if (after) after();
+}
 function polDetail(o) {
     const v = view({ title: `${o.grade} ${o.name}` });
     const row = (k, val) => `<div class="pol-kv"><span>${k}</span><b>${val}</b></div>`;
@@ -1052,11 +1062,12 @@ function polDetail(o) {
         `<div class="pol-card">` + row('체력', `${o.health ?? '-'}`) + bar(o.health, '#34c759') + row('방탄복', `${o.armor ?? 0}`) + bar(o.armor, '#0a84ff') +
         row('들고 있는 것', esc(o.weapon || '맨손')) + row('무전 채널', o.radio ? `CH ${o.radio}` : '꺼짐') + (o.cuffed ? row('주의', '수갑 찬 상태') : '') + `</div>` +
         `<div class="pol-card">` + (o.inCar ? row('이동', `🚓 ${esc(o.vehicle || '차량')} ${o.driver ? '운전 중' : '탑승'}`) + row('번호판', esc(o.plate || '-')) + row('속도', `${o.speed || 0} km/h`) : row('이동', '🚶 걷는 중')) + `</div>` +
-        `<div class="req-acts" style="padding:0 2px"><button data-k="gps" class="pri blue">위치 표시</button>${o.number ? '<button data-k="call">전화</button><button data-k="sms">문자</button>' : ''}</div>`;
+        `<div class="req-acts" style="padding:0 2px"><button data-k="gps" class="pri blue">위치 표시</button>${o.number ? '<button data-k="call">전화</button><button data-k="sms">문자</button>' : ''}<button data-k="cs">호출부호</button></div>`;
     const b = k => $(`[data-k=${k}]`, v);
     b('gps').onclick = () => post('waypoint', { x: o.x, y: o.y });
     if (b('call')) b('call').onclick = () => startCall(o.number);
     if (b('sms')) b('sms').onclick = () => smsThread(o.number);
+    b('cs').onclick = () => editCallsign(o.callsign, o.src, () => { back(); });
 }
 
 function serviceAgency(s) {

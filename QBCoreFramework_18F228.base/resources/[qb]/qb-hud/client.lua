@@ -921,8 +921,9 @@ if not config.DisableStress then
         while true do
             if LocalPlayer.state.isLoggedIn then
                 local ped = PlayerPedId()
-                if IsPedInAnyVehicle(ped, false) then
-                    local veh = GetVehiclePedIsIn(ped, false)
+                local veh = GetVehiclePedIsIn(ped, false)
+                -- 선누도: 같이 타기만 한 사람은 스트레스가 오르지 않아요 (운전자만)
+                if veh ~= 0 and GetPedInVehicleSeat(veh, -1) == ped then
                     local vehClass = GetVehicleClass(veh)
                     local speed = GetEntitySpeed(veh) * speedMultiplier
                     local vehHash = GetEntityModel(veh)

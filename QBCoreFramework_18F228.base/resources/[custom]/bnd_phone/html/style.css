@@ -509,6 +509,7 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 .st-row b { min-width: 52px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; } .st-row b small { color: #8a8a8e; font-weight: 600; }
 .st-sub { font-size: 11px; color: #8a8a8e; margin: -3px 0 4px 87px; }
 .seg .cnt.y { background: #ff9f0a; }
+.pol-cs { flex: none; padding: 6px 10px; border-radius: 999px; background: rgba(10,132,255,.16); color: #4da3ff; font-size: 12px; font-weight: 800; }
 .pol-big { width: 100%; padding: 13px 0; border-radius: 14px; background: #ff3b30; color: #fff; font-size: 15px; font-weight: 800; margin-bottom: 4px; }
 .req-card.wanted { border-color: #ff3b30; }
 .pol-av.red { background: linear-gradient(160deg, #ff5a4f, #b3140b); }

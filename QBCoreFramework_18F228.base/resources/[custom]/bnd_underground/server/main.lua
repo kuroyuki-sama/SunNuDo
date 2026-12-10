@@ -585,11 +585,10 @@ local function finishFounding(Player, label, reporterName, articleText)
     return true
 end
 
-RegisterNetEvent('bnd_ug:server:applyGang', function(label)
-    local src = source
+-- 갱단 창설 신청 (브로커 NPC · 범죄자 소굴 한실장 둘 다 여기로 와요)
+local function applyGang(src, label)
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return end
-    if not BND.NearBroker(src) then return end
     expireApplications()
 
     if type(label) ~= 'string' then return end
@@ -653,6 +652,18 @@ RegisterNetEvent('bnd_ug:server:applyGang', function(label)
     if #reporters == 0 then
         BND.Notify(src, '지금 접속한 기자가 없어요. 기자가 들어오면 /gangapps 로 신청을 볼 수 있어요.', 'primary', 8000)
     end
+end
+
+RegisterNetEvent('bnd_ug:server:applyGang', function(label)
+    local src = source
+    if not BND.NearBroker(src) then return end
+    applyGang(src, label)
+end)
+
+-- 다른 모드(bnd_hideout)에서 신청할 때: 그 모드가 NPC 거리를 확인해요
+exports('ApplyGang', function(src, label) return applyGang(src, label) end)
+exports('GetGangRules', function()
+    return { maxRep = Config.Gang.MaxRep, requireArticle = Config.Gang.RequireArticle, cost = Config.Gang.Cost, maxMembers = Config.Gang.MaxMembers, nameMin = Config.Gang.NameMin, nameMax = Config.Gang.NameMax }
 end)
 
 QBCore.Commands.Add('gangapps', '기다리는 갱단 창설 신청 보기 (기자)', {}, false, function(source)

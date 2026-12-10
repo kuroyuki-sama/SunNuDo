@@ -134,11 +134,31 @@ end
 --------------------------------------------------------------------------------
 -- 서버에서 오는 이벤트
 --------------------------------------------------------------------------------
+-- 일 차 나올 자리: 관리자가 정한 곳(/worksetcar) → 없으면 회사 근처 길 중에서
+--   NPC 와 너무 가깝지 않고(6m 이상) 다른 차가 없는 곳
+local function findCarSpot(place)
+    local c = place.car
+    if c then return vector4(c.x, c.y, c.z, c.h or 0.0) end
+    local hub = place.hub
+    local hubV = vector3(hub.x, hub.y, hub.z)
+    for n = 1, 15 do
+        local ok, node, heading = GetNthClosestVehicleNodeWithHeading(hub.x, hub.y, hub.z, n, 1, 3.0, 0)
+        if ok and node then
+            local d = #(vector3(node.x, node.y, node.z) - hubV)
+            if d >= 6.0 and d <= 80.0 and not IsAnyVehicleNearPoint(node.x, node.y, node.z, 3.5) then
+                return vector4(node.x, node.y, node.z, heading)
+            end
+        end
+    end
+    -- 그래도 없으면 NPC 앞 8m
+    local r = math.rad(hub.h or 0.0)
+    return vector4(hub.x - math.sin(r) * 8.0, hub.y + math.cos(r) * 8.0, hub.z, hub.h or 0.0)
+end
+
 RegisterNetEvent('bnd_work:client:routeBegin', function(jobId)
     local job = Config.Jobs[jobId]
-    local hub = WorkPlace(jobId).hub
-    local ok, node, heading = GetClosestVehicleNodeWithHeading(hub.x, hub.y, hub.z, 1, 3.0, 0)
-    local at = ok and vector4(node.x, node.y, node.z, heading) or vector4(hub.x + 4.0, hub.y, hub.z, hub.h or 0.0)
+    local place = WorkPlace(jobId)
+    local at = findCarSpot(place)
     QBCore.Functions.SpawnVehicle(job.vehicle, function(veh)
         SetVehicleNumberPlateText(veh, ('WORK%04d'):format(math.random(0, 9999)))
         SetEntityAsMissionEntity(veh, true, true)

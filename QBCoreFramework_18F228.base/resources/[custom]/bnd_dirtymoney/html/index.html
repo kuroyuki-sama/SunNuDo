@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>선누도 검은돈 시스템</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 우측 상단 검은돈 소지 HUD (1원 이상 보유 시 표시) -->
+  <div id="dirty-hud" class="dirty-hud hidden">
+    <span class="hud-dot"></span>
+    <span class="hud-label">검은돈</span>
+    <span id="hud-amount" class="hud-amount">0원</span>
+  </div>
+
+  <!-- 전달 / 세탁기 모달 -->
+  <div id="modal-wrap" class="modal-wrap hidden">
+    <div class="panel">
+      <header class="panel-header">
+        <div>
+          <span id="modal-badge" class="badge">DIRTY MONEY · 검은돈</span>
+          <h1 id="modal-title">검은돈 전달하기</h1>
+        </div>
+        <button id="btn-close" class="btn-close" title="닫기 (ESC)">✕</button>
+      </header>
+      <main id="modal-body" class="panel-body"></main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

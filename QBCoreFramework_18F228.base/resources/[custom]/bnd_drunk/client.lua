@@ -26,6 +26,8 @@ local function addDrink(item)
     local before = bac
     bac = math.min(Config.MaxBac, bac + (Config.Drinks[item] or Config.DefaultDrink))
     publish()
+    -- 취기가 올라간 다음에 서버에 알려요 (서버가 state bag 'bac' 로 확인해요)
+    SetTimeout(300, function() TriggerServerEvent('bnd_drunk:server:calm', 'drink') end)
     if before < Config.Drunk and bac >= Config.Drunk then QBCore.Functions.Notify('술기운이 확 올라와요... 운전은 하지 마세요.', 'error')
     elseif before < Config.Tipsy and bac >= Config.Tipsy then QBCore.Functions.Notify('살짝 취기가 올라요.', 'primary') end
 end
@@ -316,6 +318,30 @@ RegisterNetEvent('bnd_drunk:client:smokeStart', function()
         end
         QBCore.Functions.Notify('담배를 다 피웠어요.', 'primary')
     end)
+end)
+
+-- 가만히 쉬면 스트레스가 조금씩 풀려요 (서 있기 · 앉기, 차 안 · 싸우는 중은 빼고)
+CreateThread(function()
+    local still, last = 0, nil
+    while true do
+        Wait(1000)
+        local ped = PlayerPedId()
+        local pos = GetEntityCoords(ped)
+        local calm = LocalPlayer.state.isLoggedIn and not IsEntityDead(ped) and not IsPedInAnyVehicle(ped, false)
+            and not IsPedRagdoll(ped) and not IsPedShooting(ped) and not IsPlayerFreeAiming(PlayerId())
+            and not IsPedInMeleeCombat(ped) and not IsPedSwimming(ped)
+            and last and #(pos - last) < 0.3
+        last = pos
+        if calm then
+            still = still + 1
+            if still >= Config.RestSeconds then
+                still = 0
+                TriggerServerEvent('bnd_drunk:server:calm', 'rest')
+            end
+        else
+            still = 0
+        end
+    end
 end)
 
 AddEventHandler('onResourceStop', function(r) if r == GetCurrentResourceName() then clearEffects() end end)

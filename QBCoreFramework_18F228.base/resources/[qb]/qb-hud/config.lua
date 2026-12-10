@@ -3,8 +3,8 @@ Config.OpenMenu = 'I'             -- https://docs.fivem.net/docs/game-references
 Config.StressChance = 0.1         -- Default: 10% -- Percentage Stress Chance When Shooting (0-1)
 Config.UseMPH = true              -- If true speed math will be done as MPH, if false KPH will be used (YOU HAVE TO CHANGE CONTENT IN STYLES.CSS TO DISPLAY THE CORRECT TEXT)
 Config.MinimumStress = 50         -- Minimum Stress Level For Screen Shaking
-Config.MinimumSpeedUnbuckled = 50 -- Going Over This Speed Unbuckled Will Cause Stress
-Config.MinimumSpeed = 100         -- Going Over This Speed While Buckled Will Cause Stress
+Config.MinimumSpeedUnbuckled = 75 -- 선누도: mph 기준 (약 120km/h). 안전벨트 없이 이 속도를 넘으면 운전자만 스트레스
+Config.MinimumSpeed = 110         -- 선누도: mph 기준 (약 177km/h). 안전벨트를 매고 이 속도를 넘으면 운전자만 스트레스
 Config.DisableStress = false      -- If true will disable stress completely for all players
 
 -- Stress

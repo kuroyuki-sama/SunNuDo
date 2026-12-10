@@ -8,7 +8,7 @@ Config.Blips = true       -- 일터를 지도에 표시
 --   gather : 일하면 가방에 쌓이고, 판매소 NPC 에게 팔아요 (채광, 벌목, 낚시, 요리)
 --   task   : 작업 지점을 끝낼 때마다 바로 돈이 들어와요 (노가다, 청소)
 --   route  : 보증금을 내고 일 차를 받아 지도에 뜨는 곳을 돌아요 (운송, 환경미화)
--- 위치는 관리자가 게임 안에서 /worksethub, /worksetzone 으로 옮길 수 있어요.
+-- 위치는 관리자가 게임 안에서 /worksethub, /worksetzone, /worksetcar(일 차 나오는 곳) 로 옮길 수 있어요.
 --------------------------------------------------------------------------------
 Config.Jobs = {
     delivery = {
@@ -108,7 +108,9 @@ function WorkPlace(jobId)
     if not hub and job.hub then hub = { x = job.hub.x, y = job.hub.y, z = job.hub.z, h = job.hub.w } end
     local center = o.center
     if not center and job.center then center = { x = job.center.x, y = job.center.y, z = job.center.z } end
-    return { hub = hub, center = center or hub }
+    local car = o.car
+    if not car and job.carSpawn then car = { x = job.carSpawn.x, y = job.carSpawn.y, z = job.carSpawn.z, h = job.carSpawn.w } end
+    return { hub = hub, center = center or hub, car = car }
 end
 
 -- 받침에 맞춰 조사 붙이기: WorkJosa('광석', '이', '가') -> '광석이', WorkJosa('목재', '이', '가') -> '목재가'

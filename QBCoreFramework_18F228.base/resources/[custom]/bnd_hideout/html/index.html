@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>선누도 범죄자 소굴 네트워크</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <div id="app" class="hidden">
+        <div class="glass-shell">
+            <header class="top-bar">
+                <div class="brand">
+                    <span class="badge-security">3등급 시민 · 조직원 전용</span>
+                    <h1>라 메사 범죄자 소굴</h1>
+                </div>
+                <div class="hud-stats">
+                    <div class="stat-pill">
+                        <span class="stat-label">소속 조직</span>
+                        <span id="stat-gang" class="stat-value">무소속</span>
+                    </div>
+                    <div class="stat-pill">
+                        <span class="stat-label">보유 현금</span>
+                        <span id="stat-cash" class="stat-value cash">0원</span>
+                    </div>
+                    <div class="stat-pill">
+                        <span class="stat-label">검은돈</span>
+                        <span id="stat-dirty" class="stat-value dirty">0원</span>
+                    </div>
+                    <button id="btn-close" class="close-btn" title="닫기 (ESC)">✕</button>
+                </div>
+            </header>
+
+            <nav class="tab-nav">
+                <button class="tab-btn active" data-tab="gang">갱단 관리 (한실장)</button>
+                <button class="tab-btn" data-tab="briefing">PVE 작전 브리핑 (강실장)</button>
+                <button class="tab-btn" data-tab="launder">검은돈 세탁 (진사장)</button>
+                <button class="tab-btn" data-tab="market">암시장 거래소 (장씨)</button>
+            </nav>
+
+            <main class="content-area">
+                <section id="tab-gang" class="tab-panel active">
+                    <div class="grid-2">
+                        <div class="glass-card">
+                            <h2>갱단 창설 신청</h2>
+                            <p class="desc">한실장에게 조직 이름을 알려 주면 창설 신청이 들어가요.</p>
+                            <div class="form-group">
+                                <label>조직 이름</label>
+                                <input type="text" id="input-gang-label" placeholder="예: 선누도 신디케이트" maxlength="12" />
+                            </div>
+                            <div class="info-row">
+                                <span id="gang-create-cost">조건을 불러오는 중이에요.</span>
+                            </div>
+                            <button id="btn-create-gang" class="primary-btn">창설 신청</button>
+                        </div>
+
+                        <div class="glass-card">
+                            <h2>조직원 영입 및 현황</h2>
+                            <p class="desc">간부나 보스는 서버 번호로 초대를 보낼 수 있어요. 상대가 /gangaccept 로 수락하면 들어와요.</p>
+                            <div class="status-box">
+                                <div><span>현재 소속:</span> <strong id="gang-detail-name">무소속</strong></div>
+                                <div><span>직책 등급:</span> <strong id="gang-detail-rank">없음</strong></div>
+                            </div>
+                            <div class="form-group">
+                                <label>영입 대상 시민 ID (서버 번호)</label>
+                                <input type="number" id="input-invite-id" placeholder="예: 12" min="1" />
+                            </div>
+                            <button id="btn-invite-member" class="secondary-btn">초대 보내기</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="tab-briefing" class="tab-panel">
+                    <div class="section-header">
+                        <h2>PVE 습격 작전 브리핑</h2>
+                        <p class="desc">작전을 받으면 보안 단말기 위치가 지도에 표시돼요.</p>
+                    </div>
+                    <div id="operations-list" class="card-grid"></div>
+                </section>
+
+                <section id="tab-launder" class="tab-panel">
+                    <div class="glass-card wide-card">
+                        <h2>불법 자금 정밀 세탁</h2>
+                        <p class="desc">수수료를 떼고 검은돈을 깨끗한 현금으로 바꿔 줘요.</p>
+
+                        <div class="launder-box">
+                            <div class="form-group">
+                                <label>세탁할 검은돈 (원)</label>
+                                <div class="input-with-btn">
+                                    <input type="number" id="input-launder-amount" placeholder="금액 입력" min="10000" step="1000" />
+                                    <button id="btn-launder-max" class="ghost-btn">전액 입력</button>
+                                </div>
+                            </div>
+
+                            <div class="calc-summary">
+                                <div class="info-row">
+                                    <span>적용 수수료율</span>
+                                    <strong id="launder-fee-rate">15%</strong>
+                                </div>
+                                <div class="info-row">
+                                    <span>차감 수수료</span>
+                                    <strong id="launder-fee-amount" class="text-red">0원</strong>
+                                </div>
+                                <div class="info-row total">
+                                    <span>예상 현금 수령액</span>
+                                    <strong id="launder-net-amount" class="text-green">0원</strong>
+                                </div>
+                            </div>
+
+                            <button id="btn-launder-submit" class="primary-btn">자금 세탁 실행</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="tab-market" class="tab-panel">
+                    <div class="section-header">
+                        <h2>지하 암시장 특수 장비</h2>
+                        <p class="desc">검은돈이나 현금으로 작전에 쓸 장비를 살 수 있어요.</p>
+                    </div>
+                    <div id="market-list" class="card-grid"></div>
+                </section>
+            </main>
+        </div>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>
