@@ -27,7 +27,11 @@ Config.Stores = {
     { kind = 'barber',   name = '팔레토 미용실',         c = vector3(-278.10, 6228.50, 30.70) },
 }
 
-Config.Range = 2.0              -- 이 거리(m) 안에서 E
+Config.Range = 2.5              -- 점원과 이 거리(m) 안에서 E
+-- 점원 NPC (편의점처럼 말 걸면 메뉴가 떠요). 각 가게에 clerk = vector4(x, y, z, 방향) 을 넣으면 그 자리에 서요
+--   (안 넣으면 위 c 자리에 서서 다가오는 손님 쪽으로 몸을 돌려요)
+Config.ClerkModel = { clothing = 's_f_y_shop_mid', barber = 's_f_m_fembarber' }
+Config.ClerkSpawnDistance = 60.0   -- 이 거리 안에 들어오면 점원이 나타나요
 Config.ShowBlips = true
 Config.Blip = { clothing = { sprite = 73, colour = 47, label = '옷가게' }, barber = { sprite = 71, colour = 0, label = '미용실' } }
 Config.UniformJobs = { police = true, ambulance = true }   -- 근무복을 입는 직업은 퇴근한 다음 쓸 수 있어요
