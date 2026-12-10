@@ -28,9 +28,7 @@ Config.Jobs = {
         blip = { sprite = 618, colour = 5 },
         action = { prompt = '[E] 광석 캐기', label = '광석 캐는 중...', seconds = 10, scenario = 'WORLD_HUMAN_CONST_DRILL' },
         prop = 'prop_rock_1_a',
-        gain = { 1, 2 }, capacity = 40, unit = '광석', 
-        
-        -- ★ 광석 종류 세분화 (확률 및 가격 설정, 원화 단위)
+        gain = { 1, 2 }, capacity = 40, unit = '광석',
         ores = {
             { name = '돌멩이', chance = 50, price = { 5000, 8000 } },
             { name = '구리광석', chance = 30, price = { 10000, 15000 } },

@@ -1,0 +1,64 @@
+body {
+    user-select: none;
+    margin: 0;
+    padding: 0;
+}
+
+.game-container {
+    position: absolute;
+    bottom: 15%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Pretendard', sans-serif;
+    color: white;
+}
+
+.mining-box, .cooking-box, .task-box {
+    background: rgba(0, 0, 0, 0.85);
+    padding: 20px 30px;
+    border-radius: 12px;
+    box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+    text-align: center;
+    min-width: 320px;
+}
+
+.title {
+    font-size: 16px;
+    font-weight: bold;
+    margin-bottom: 15px;
+    color: #ffd700;
+}
+
+.progress-bar-bg {
+    position: relative;
+    width: 300px;
+    height: 20px;
+    background: #333;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 2px solid #555;
+    margin: 0 auto 10px;
+}
+
+.success-zone {
+    position: absolute;
+    left: 120px;
+    width: 60px;
+    height: 100%;
+    background: rgba(46, 204, 113, 0.6);
+}
+
+.moving-bar {
+    position: absolute;
+    top: 0;
+    left: 0px;
+    width: 10px;
+    height: 100%;
+    background: #e74c3c;
+    border-radius: 5px;
+}
+
+.info {
+    font-size: 14px;
+    color: #ccc;
+}

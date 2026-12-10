@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>선누도 시민 직업</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- 채광 미니게임 -->
+    <div id="mining-game" class="game-container" style="display: none;">
+        <div class="mining-box">
+            <div class="title">⛏️ 채광 중... (스페이스바 타이밍!)</div>
+            <div class="progress-bar-bg">
+                <div class="success-zone"></div>
+                <div class="moving-bar" id="mining-bar"></div>
+            </div>
+            <div class="info">성공: <span id="mining-count">0</span> / <span id="mining-target">3</span></div>
+        </div>
+    </div>
+
+    <!-- 요리 미니게임 (향후 추가) -->
+    <div id="cooking-game" class="game-container" style="display: none;">
+        <div class="cooking-box">
+            <div class="title">🍳 요리 중...</div>
+            <!-- 요리 전용 UI 여기에 -->
+        </div>
+    </div>
+
+    <!-- 노가다 미니게임 (향후 추가) -->
+    <div id="task-game" class="game-container" style="display: none;">
+        <div class="task-box">
+            <div class="title">🔨 작업 중...</div>
+            <!-- 노가다 전용 UI 여기에 -->
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
