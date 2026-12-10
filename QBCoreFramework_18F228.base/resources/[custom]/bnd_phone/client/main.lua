@@ -99,6 +99,12 @@ local function openPhone()
         if why then QBCore.Functions.Notify(why, 'error') end
         return
     end
+    -- 손에 총 · 물건을 들고 있으면 먼저 넣어요 (휴대폰이랑 같이 들리지 않게)
+    local ped = PlayerPedId()
+    if GetSelectedPedWeapon(ped) ~= GetHashKey('WEAPON_UNARMED') then
+        if GetResourceState('qb-weapons') == 'started' then TriggerEvent('qb-weapons:client:Holster') end
+        SetCurrentPedWeapon(ped, GetHashKey('WEAPON_UNARMED'), true)
+    end
     isOpen = true
     SetNuiFocus(true, true)
     SendNUIMessage({ action = 'open', time = clock(), settings = loadSettings(), wallpapers = Config.Wallpapers, services = Config.Services, radio = Config.Radio })

@@ -28,7 +28,7 @@ Config.Bank = {
 -- 통합 서비스 앱 (호출)
 -- 기관마다 호출 사유를 고르면, 근무 중인 직원에게 호출이 가고 직원이 '수락'하면 배정돼요.
 --   jobs    : 이 기관 직원으로 볼 QBCore 직업 이름들
---   reasons : 호출 사유. 사유에 jobs 를 따로 적으면 그 직업만 호출을 받아요 (예: 택시는 taxi 직업만)
+--   reasons : 호출 사유. 사유에 jobs 를 따로 적으면 그 직업만 호출을 받아요 (예: 택시는 traffic 직업만)
 --   kind    : 'call' 이면 상태가 '통화 가능', 'service' 면 '서비스 가능' 으로 보여요
 Config.Services = {
     { id = 'police', label = '경찰', sub = '범죄 신고 · 긴급 출동 요청', icon = '🚓', color = '#1f4fa8', kind = 'call', jobs = { 'police' },
@@ -48,11 +48,11 @@ Config.Services = {
             { id = 'tip',       label = '사건 제보', icon = '📰' },
             { id = 'interview', label = '취재 요청', icon = '🎤' },
         } },
-    { id = 'traffic', label = '교통정비공사', sub = '도로 및 차량 지원 요청', icon = '🛠️', color = '#c0392b', kind = 'call', jobs = { 'traffic', 'mechanic', 'tow', 'taxi' },
+    { id = 'traffic', label = '교통정비공사', sub = '도로 및 차량 지원 요청', icon = '🛠️', color = '#c0392b', kind = 'call', jobs = { 'traffic' },
         reasons = {
-            { id = 'taxi',   label = '택시 서비스', icon = '🚕', jobs = { 'taxi' } },
-            { id = 'repair', label = '차량 수리',   icon = '🔧', jobs = { 'traffic', 'mechanic' } },
-            { id = 'tow',    label = '차량 견인',   icon = '🚛', jobs = { 'traffic', 'tow', 'mechanic' } },
+            { id = 'taxi',   label = '택시 서비스', icon = '🚕', jobs = { 'traffic' } },   -- 택시 기사 = 교통정비공사 (bnd_taxi)
+            { id = 'repair', label = '차량 수리',   icon = '🔧', jobs = { 'traffic' } },
+            { id = 'tow',    label = '차량 견인',   icon = '🚛', jobs = { 'traffic' } },
         } },
     { id = 'cityhall', label = '시청', sub = '민원 접수 및 운영 문의', icon = '🏛️', color = '#2e8b57', kind = 'service', jobs = { 'cityhall' },
         reasons = {
