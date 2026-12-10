@@ -22,7 +22,7 @@ function rpc(name, data = {}, quiet = false) {
 }
 
 const S = {
-    open: false, phone: '', contacts: [], badges: { sms: 0, talk: 0, phone: 0, news: 0, insta: 0, service: 0, bank: 0 },
+    open: false, phone: '', contacts: [], badges: { sms: 0, talk: 0, phone: 0, news: 0, insta: 0, service: 0, bank: 0, police: 0 },
     settings: { wallpaper: 'mint', silent: false, lastNews: 0, musicVol: 50 }, wallpapers: [], services: [], radio: [],
     call: null, // { id, number, state: 'ringing'|'calling'|'talking', started }
     camera: false, job: '',
@@ -99,6 +99,7 @@ const APP_ICON = {
         '</g><circle cx="20" cy="20" r="4.5" fill="#6e6e73"/></svg>',
     metro: '<svg viewBox="0 0 40 40"><rect x="10" y="6" width="20" height="23" rx="5" fill="#fff"/><rect x="13" y="10" width="14" height="7" rx="1.5" fill="#2b6cd8"/><circle cx="15" cy="23" r="2" fill="#2b6cd8"/><circle cx="25" cy="23" r="2" fill="#2b6cd8"/><path d="M13 29l-3 5M27 29l3 5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>',
     music: '<svg viewBox="0 0 40 40"><circle cx="20" cy="27" r="10" fill="#ffd166" opacity=".95"/><rect x="4" y="26.5" width="32" height="9" fill="url(#none)" opacity="0"/><path d="M6 30h28" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".8"/><path d="M17 8v13.5a3.6 3.6 0 1 1-2.4-3.4V10.5L27 8v11a3.6 3.6 0 1 1-2.4-3.4v-5.2z" fill="#fff"/></svg>',
+    police: '<svg viewBox="0 0 40 40"><path d="M20 6l11 4v8c0 7.5-4.7 13.2-11 16-6.3-2.8-11-8.5-11-16v-8z" fill="#fff"/><path d="M20 12.5l2 4.1 4.5.6-3.3 3.1.8 4.5-4-2.2-4 2.2.8-4.5-3.3-3.1 4.5-.6z" fill="#1d4fb3"/></svg>',
     phone: '<svg viewBox="0 0 40 40"><path transform="translate(8 8)" fill="#fff" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1z"/></svg>',
     sms: '<svg viewBox="0 0 40 40"><path d="M20 9c7.7 0 13 4.6 13 10.3S27.7 29.5 20 29.5c-1.6 0-3.1-.2-4.5-.6L9 31.5l2-4.8c-2.5-1.9-4-4.5-4-7.4C7 13.6 12.3 9 20 9z" fill="#fff"/></svg>',
     camera: '<svg viewBox="0 0 40 40"><path d="M8 14h5l2.5-3.5h9L27 14h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V16a2 2 0 0 1 2-2z" fill="#2c2c2e"/><circle cx="20" cy="22" r="5.5" fill="#d9d9de"/><circle cx="20" cy="22" r="3.4" fill="#2c2c2e"/></svg>',
@@ -112,6 +113,7 @@ const APPS = {
     service:  { label: '서비스', open: () => appService() },
     news:     { label: '뉴스', open: () => appNews() },
     press:    { label: '방송국', open: () => post('openPress') },   // 기자(reporter) 만 보여요
+    police:   { label: '경찰청', open: () => appPolice() },           // 경찰(police) 만 보여요
     bank:     { label: '은행', open: () => appBank() },
     talk:     { label: '톡톡', open: () => appTalk() },
     rec:      { label: '녹음', open: () => appRec() },
@@ -127,8 +129,8 @@ const APPS = {
 };
 const HOME_APPS = ['insta', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'unstuck', 'settings'];
 const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
-const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news', insta: 'insta', service: 'service', bank: 'bank' };
-const CLEAR_ON_OPEN = ['insta', 'service', 'bank'];   // 앱을 열면 빨간 숫자를 지워요
+const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news', insta: 'insta', service: 'service', bank: 'bank', police: 'police' };
+const CLEAR_ON_OPEN = ['insta', 'service', 'bank', 'police'];   // 앱을 열면 빨간 숫자를 지워요
 
 // ───────── 홈 화면 ─────────
 function appHtml(id) {
@@ -138,7 +140,7 @@ function appHtml(id) {
     return `<button class="app" data-app="${id}"><div class="ic i-${id}">${APP_ICON[id]}</div><span class="lb">${a.label}</span>${n > 0 ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
 }
 function renderHome() {
-    $('#grid').innerHTML = HOME_APPS.concat(S.job === 'reporter' ? ['press'] : []).map(appHtml).join('');
+    $('#grid').innerHTML = HOME_APPS.concat(S.job === 'reporter' ? ['press'] : []).concat(S.job === 'police' ? ['police'] : []).map(appHtml).join('');
     $('#dock').innerHTML = DOCK_APPS.map(appHtml).join('');
     $$('#home .app').forEach(b => b.onclick = () => { const id = b.dataset.app; if (CLEAR_ON_OPEN.includes(id)) S.badges[id] = 0; APPS[id].open(); });
 }
@@ -873,6 +875,92 @@ function appService(startTab = 'call') {
     draw();
 }
 
+// ───────── 경찰청 (경찰 전용) ─────────
+function polDist(m) { return m == null ? '' : m >= 1000 ? (m / 1000).toFixed(1) + 'km' : m + 'm'; }
+function polPlace(o) { return [o.zone, o.street].filter(Boolean).join(' · ') || '위치 확인 중'; }
+function polState(o) {
+    if (!o.onduty) return '<span class="pill off"><i></i>퇴근</span>';
+    if (o.down) return '<span class="pill red"><i></i>부상</span>';
+    if (o.task) return '<span class="pill blue"><i></i>출동 중</span>';
+    return '<span class="pill"><i></i>대기</span>';
+}
+function appPolice(startTab = 'inc') {
+    S.badges.police = 0;
+    const v = view({ title: '' });
+    v.dataset.police = '1';
+    const body = $('.body', v);
+    let tab = startTab, R = null, timer = null;
+    const draw = async () => {
+        const r = await rpc('police.home', {}, true);
+        if (!r.ok) { body.innerHTML = `<div class="empty">${esc(r.error || '불러오지 못했어요.')}</div>`; return; }
+        R = r;
+        const open = r.incidents.filter(i => i.status === 'open');
+        const tabs = [['inc', `출동 ${open.length ? `<b class="cnt">${open.length}</b>` : ''}`], ['crew', `인원 <b class="cnt g">${r.onCount}</b>`]].concat(r.chief ? [['chief', '청장']] : []);
+        if (!tabs.some(t => t[0] === tab)) tab = 'inc';
+        let h = `<div class="pol-head"><div class="pol-badge">${APP_ICON.police}</div><div class="main"><div class="t">선누도 경찰청</div><div class="s">${esc(r.me.grade)} ${esc(r.me.name)} · ${r.me.onduty ? '근무 중' : '퇴근 상태'}</div></div></div>` +
+            `<div class="seg">${tabs.map(t => `<button data-t="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
+        if (tab === 'inc') {
+            h += r.incidents.length ? r.incidents.map((e, i) => {
+                const closed = e.status !== 'open';
+                const who = (e.responders || []).map(x => x.name).filter(Boolean);
+                return `<div class="req-card pol-inc ${e.mine ? 'mine' : ''} ${closed ? 'closed' : ''}" data-i="${i}">
+                    <div class="req-top"><div class="svc-ic sm">${esc(e.icon || '🚨')}</div><div class="main"><div class="t">${esc(e.title)}</div><div class="s">${esc(polPlace(e))} · ${polDist(e.dist)} · ${ago(e.at)}</div></div>
+                    ${closed ? '<span class="pill off"><i></i>종결</span>' : e.mine ? '<span class="pill blue"><i></i>내 출동</span>' : who.length ? '<span class="pill blue"><i></i>출동 중</span>' : '<span class="pill wait">대기</span>'}</div>
+                    ${e.msg ? `<div class="req-body">${esc(e.msg)}</div>` : ''}
+                    <div class="pol-meta">${e.tracking ? `<span>📡 위치 추적 중 ${Math.floor(e.left / 60)}:${String(e.left % 60).padStart(2, '0')}</span>` : ''}${who.length ? `<span>👮 ${esc(who.join(', '))}</span>` : ''}${e.number ? `<span>📞 ${esc(nameOf(e.number))}</span>` : ''}${closed && e.closedBy ? `<span>종결 · ${esc(e.closedBy)}</span>` : ''}</div>
+                    ${closed ? '' : `<div class="req-acts"><button data-k="gps">위치</button>${e.number ? '<button data-k="call">전화</button>' : ''}${e.mine ? '<button data-k="close" class="pri red">종결</button>' : '<button data-k="go" class="pri blue">출동</button>'}</div>`}</div>`;
+            }).join('') : '<div class="empty">들어온 출동 요청이 없어요.<br>신고가 오면 알림이 떠요.</div>';
+        } else if (tab === 'crew') {
+            const list = r.roster.filter(o => o.onduty || r.chief);
+            h += `<div class="section-title" style="margin-top:2px">근무 중 ${r.onCount}명</div>` + (list.filter(o => o.onduty).map((o, i) => polRow(o, r.roster.indexOf(o), false)).join('') || '<div class="empty">근무 중인 경찰이 없어요.</div>');
+        } else {
+            const on = r.roster.filter(o => o.onduty), off = r.roster.filter(o => !o.onduty);
+            h += `<div class="pol-stats"><div><b>${on.length}</b><span>근무</span></div><div><b>${on.filter(o => o.task).length}</b><span>출동 중</span></div><div><b>${off.length}</b><span>접속 · 퇴근</span></div><div><b>${(r.offline || []).length}</b><span>미접속</span></div></div>` +
+                `<div class="section-title">접속 중인 경찰 (눌러서 상세)</div>` + (r.roster.map((o, i) => polRow(o, i, true)).join('') || '<div class="empty">접속한 경찰이 없어요.</div>') +
+                ((r.offline || []).length ? `<div class="section-title">미접속</div>` + r.offline.map(o => `<div class="pol-row off"><div class="pol-av">${esc((o.name || '?').slice(0, 1))}</div><div class="main"><div class="t">${esc(o.grade)} ${esc(o.name)}</div><div class="s">마지막 접속 ${esc(o.last.slice(0, 16))}</div></div></div>`).join('') : '');
+        }
+        const sc = body.scrollTop; body.innerHTML = h; body.scrollTop = sc;
+        $$('.seg button', body).forEach(b => b.onclick = () => { tab = b.dataset.t; body.scrollTop = 0; draw(); });
+        $$('.pol-inc', body).forEach(c => {
+            const e = r.incidents[+c.dataset.i];
+            const on = (k, fn) => { const b = $(`[data-k=${k}]`, c); if (b) b.onclick = ev => { ev.stopPropagation(); fn(); }; };
+            on('gps', () => post('waypoint', { x: e.x, y: e.y }));
+            on('call', () => startCall(e.number));
+            on('go', async () => { const s = await rpc('police.respond', { kind: e.kind, id: e.id }); if (s.ok) { post('waypoint', { x: e.x, y: e.y }); banner('police', '출동', `${e.title} · 지도에 위치를 표시했어요.`); } draw(); });
+            on('close', async () => { if (!await sheet({ title: '이 출동을 종결할까요?', sub: '추적 아이콘도 함께 사라져요.', ok: '종결', red: true })) return; await rpc('police.close', { kind: e.kind, id: e.id }); draw(); });
+        });
+        $$('.pol-row[data-i]', body).forEach(c => c.onclick = () => {
+            const o = r.roster[+c.dataset.i];
+            if (c.dataset.d === '1') polDetail(o); else post('waypoint', { x: o.x, y: o.y });
+        });
+    };
+    v.refresh = draw;
+    v.onLeave = () => clearInterval(timer);
+    timer = setInterval(() => { if (topView() === v) draw(); }, 5000);   // 5초마다 위치 · 상태 새로고침
+    draw();
+}
+function polRow(o, i, detail) {
+    return `<div class="pol-row ${o.onduty ? '' : 'off'}" data-i="${i}" data-d="${detail ? 1 : 0}"><div class="pol-av">${esc((o.name || '?').slice(0, 1))}</div>
+        <div class="main"><div class="t">${esc(o.grade)} ${esc(o.name)}${o.callsign ? ` <small>#${esc(o.callsign)}</small>` : ''}</div>
+        <div class="s">${o.task ? `🚨 ${esc(o.task)} · ` : ''}${o.inCar ? '🚓 ' : '🚶 '}${esc(polPlace(o))} · ${polDist(o.dist)}</div></div>${polState(o)}</div>`;
+}
+function polDetail(o) {
+    const v = view({ title: `${o.grade} ${o.name}` });
+    const row = (k, val) => `<div class="pol-kv"><span>${k}</span><b>${val}</b></div>`;
+    const bar = (n, c) => `<div class="pol-bar"><i style="width:${Math.max(0, Math.min(100, n))}%;background:${c}"></i></div>`;
+    $('.body', v).innerHTML = `<div class="pol-card">` +
+        row('상태', polState(o)) + row('계급', esc(o.grade) + (o.callsign ? ` · #${esc(o.callsign)}` : '')) + row('전화', esc(o.number || '-')) +
+        row('현재 업무', esc(o.task || (o.onduty ? '대기' : '퇴근'))) + row('위치', esc(polPlace(o))) + row('거리', polDist(o.dist)) + `</div>` +
+        `<div class="pol-card">` + row('체력', `${o.health ?? '-'}`) + bar(o.health, '#34c759') + row('방탄복', `${o.armor ?? 0}`) + bar(o.armor, '#0a84ff') +
+        row('들고 있는 것', esc(o.weapon || '맨손')) + row('무전 채널', o.radio ? `CH ${o.radio}` : '꺼짐') + (o.cuffed ? row('주의', '수갑 찬 상태') : '') + `</div>` +
+        `<div class="pol-card">` + (o.inCar ? row('이동', `🚓 ${esc(o.vehicle || '차량')} ${o.driver ? '운전 중' : '탑승'}`) + row('번호판', esc(o.plate || '-')) + row('속도', `${o.speed || 0} km/h`) : row('이동', '🚶 걷는 중')) + `</div>` +
+        `<div class="req-acts" style="padding:0 2px"><button data-k="gps" class="pri blue">위치 표시</button>${o.number ? '<button data-k="call">전화</button><button data-k="sms">문자</button>' : ''}</div>`;
+    const b = k => $(`[data-k=${k}]`, v);
+    b('gps').onclick = () => post('waypoint', { x: o.x, y: o.y });
+    if (b('call')) b('call').onclick = () => startCall(o.number);
+    if (b('sms')) b('sms').onclick = () => smsThread(o.number);
+}
+
 function serviceAgency(s) {
     const v = view({ title: s.label, noBody: true });
     const body = document.createElement('div');
@@ -1417,6 +1505,7 @@ function onPush(kind, d) {
             break;
         }
         case 'svcNew': {
+            if (d.service === 'police' && S.job === 'police') { const pt = topView(); if (S.open && pt && pt.dataset.police) pt.refresh(); else S.badges.police++; }
             if (!(S.open && topView() && topView().dataset.service)) S.badges.service++;
             const t = topView();
             if (S.open && t && t.dataset.service && t.dataset.tab === 'manage') t.refresh();
@@ -1430,6 +1519,18 @@ function onPush(kind, d) {
             else if (S.open && t && t.dataset.service) t.refresh();
             if (d.text && !(S.open && t && t.dataset.service)) S.badges.service++;
             if (d.text) banner('service', r.label || '통합 서비스', d.text, d.worker ? null : () => { goHome(); serviceWait(r); });
+            break;
+        }
+        case 'policeNew': {
+            const t = topView();
+            if (S.open && t && t.dataset.police) t.refresh(); else S.badges.police++;
+            banner('police', '🚨 새 출동 · ' + (d.title || '신고'), d.msg || '경찰청 앱에서 확인하세요', () => { goHome(); S.badges.police = 0; appPolice(); });
+            break;
+        }
+        case 'policeInfo': {
+            const t = topView();
+            if (S.open && t && t.dataset.police) t.refresh();
+            banner('police', '경찰청', d.text || '');
             break;
         }
         case 'bank':

@@ -152,6 +152,32 @@ RegisterNUICallback('close', function(_, cb)
     cb('ok')
 end)
 
+-- 경찰 앱: 위치를 도로 이름 · 동네 · 내 거리로, 차 모델을 이름으로 바꿔요 (게임 쪽에서만 알 수 있어요)
+local function placeOf(x, y, z)
+    local s1, s2 = GetStreetNameAtCoord(x, y, z)
+    local st = GetStreetNameFromHashKey(s1)
+    if s2 ~= 0 then st = st .. ' / ' .. GetStreetNameFromHashKey(s2) end
+    local zone = GetLabelText(GetNameOfZone(x, y, z))
+    if zone == 'NULL' then zone = '' end
+    return st, zone
+end
+function annotatePolice(res)
+    local my = GetEntityCoords(PlayerPedId())
+    local function fill(o)
+        if not (o and o.x and o.y) then return end
+        o.street, o.zone = placeOf(o.x, o.y, o.z or 0.0)
+        o.dist = math.floor(#(my - vector3(o.x, o.y, o.z or my.z)) + 0.5)
+        if o.vmodel then
+            local m = GetDisplayNameFromVehicleModel(o.vmodel)
+            local l = GetLabelText(m)
+            o.vehicle = (l ~= 'NULL' and l) or m
+            o.vmodel = nil
+        end
+    end
+    for _, i in ipairs(res.incidents or {}) do fill(i) end
+    for _, o in ipairs(res.roster or {}) do fill(o) end
+end
+
 RegisterNUICallback('rpc', function(data, cb)
     if type(data) ~= 'table' or type(data.name) ~= 'string' then return cb({ ok = false, error = '잘못된 요청이에요.' }) end
     QBCore.Functions.TriggerCallback('bnd_phone:server:rpc', function(res)
@@ -162,6 +188,7 @@ RegisterNUICallback('rpc', function(data, cb)
         if (data.name == 'call.start' or data.name == 'service.callAgency') and res and res.code == 'busy' then
             PlaySoundFrontend(-1, 'Hang_Up', 'Phone_SoundSet_Michael', true)
         end
+        if data.name == 'police.home' and res and res.ok then annotatePolice(res) end
         cb(res or { ok = false, error = '응답이 없어요.' })
     end, data.name, data.data or {})
 end)

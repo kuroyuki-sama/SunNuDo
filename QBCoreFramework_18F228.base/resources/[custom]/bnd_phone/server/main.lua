@@ -1092,6 +1092,147 @@ H['service.release'] = function(src, _, d)
     return { ok = true }
 end
 
+------------------------------------------------------------------ 경찰 업무 앱
+local function PA() return Config.PoliceApp or { Job = 'police', ChiefGrade = 4 } end
+local function isPolice(P) local j = P and P.PlayerData.job or {} return j.name == PA().Job end
+local function isChief(P)
+    local j = P and P.PlayerData.job or {}
+    local g = j.grade or {}
+    return isPolice(P) and (j.isboss or g.isboss or (tonumber(g.level) or 0) >= (PA().ChiefGrade or 4))
+end
+local function polApi(fn, ...)
+    if GetResourceState('bnd_police') ~= 'started' then return nil end
+    local args = { ... }
+    local ok, a, b = pcall(function() return exports.bnd_police[fn](exports.bnd_police, table.unpack(args)) end)
+    if ok then return a, b end
+end
+
+local WEAPON_NAMES = {}
+local function weaponLabel(hash)
+    if not hash or hash == 0 or hash == GetHashKey('WEAPON_UNARMED') then return '' end
+    if WEAPON_NAMES[hash] == nil then
+        local w = QBCore.Shared.Weapons and QBCore.Shared.Weapons[hash]
+        WEAPON_NAMES[hash] = w and (w.label or w.name) or '무기'
+    end
+    return WEAPON_NAMES[hash]
+end
+
+local function officerInfo(osrc, OP, detail)
+    local j = OP.PlayerData.job or {}
+    local md = OP.PlayerData.metadata or {}
+    local ped = GetPlayerPed(osrc)
+    local c = GetEntityCoords(ped)
+    local veh = GetVehiclePedIsIn(ped, false)
+    local incTitle = polApi('OfficerIncident', osrc)
+    local svcTitle
+    for _, r in pairs(Requests) do
+        if r.status == 'assigned' and r.worker == osrc then svcTitle = r.label .. ' · ' .. r.reasonLabel end
+    end
+    local o = {
+        src = osrc, name = charName(OP), grade = (j.grade and j.grade.name) or '', level = tonumber(j.grade and j.grade.level) or 0,
+        callsign = tostring(md.callsign or ''), onduty = j.onduty == true, number = myPhone(OP),
+        x = c.x + 0.0, y = c.y + 0.0, z = c.z + 0.0,
+        task = incTitle or svcTitle or '', inCar = veh ~= 0,
+        down = (md.isdead or md.inlaststand) and true or false, cuffed = md.ishandcuffed and true or false,
+    }
+    if detail then
+        o.health = math.max(0, GetEntityHealth(ped) - 100)
+        o.armor = GetPedArmour(ped)
+        o.radio = tonumber(Player(osrc).state.radioChannel) or 0
+        o.weapon = weaponLabel(GetSelectedPedWeapon(ped))
+        if veh ~= 0 then
+            o.vmodel = GetEntityModel(veh)
+            o.plate = (GetVehicleNumberPlateText(veh) or ''):gsub('%s+', '')
+            o.speed = math.floor(GetEntitySpeed(veh) * 3.6 + 0.5)
+            o.driver = GetPedInVehicleSeat(veh, -1) == ped
+        end
+        o.cid = OP.PlayerData.citizenid
+    end
+    return o
+end
+
+H['police.home'] = function(src, P)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있는 앱이에요.') end
+    local chief = isChief(P)
+    -- 출동: 자동 신고 (bnd_police) + 시민 호출 (서비스 앱 · 경찰)
+    local inc = {}
+    for _, i in ipairs(polApi('GetIncidents') or {}) do
+        local mine = false
+        for _, r in ipairs(i.responders or {}) do if r.src == src then mine = true end end
+        i.kind, i.mine, i.icon = 'inc', mine, '🚨'
+        inc[#inc + 1] = i
+    end
+    for _, r in pairs(Requests) do
+        if r.service == 'police' and (r.status == 'pending' or r.status == 'assigned' or (r.closedAt and now() - r.closedAt < 600)) then
+            local wname
+            if r.worker then wname = charName(QBCore.Functions.GetPlayer(r.worker)) end
+            inc[#inc + 1] = { kind = 'svc', id = r.id, title = '시민 신고 · ' .. r.reasonLabel, msg = r.body or '', icon = r.icon or '📞',
+                x = r.x, y = r.y, z = r.z, at = r.at, number = r.number,
+                status = (r.status == 'pending' and 'open') or (r.status == 'assigned' and 'open') or 'closed',
+                responders = r.worker and { { src = r.worker, name = wname or '' } } or {}, mine = r.worker == src, pending = r.status == 'pending' }
+        end
+    end
+    table.sort(inc, function(a, b)
+        if (a.status == 'open') ~= (b.status == 'open') then return a.status == 'open' end
+        return a.at > b.at
+    end)
+    -- 인원
+    local roster, onCount = {}, 0
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if isPolice(OP) then
+            local on = (OP.PlayerData.job or {}).onduty == true
+            if on then onCount = onCount + 1 end
+            if on or chief or PA().ShowOffDutyToAll then roster[#roster + 1] = officerInfo(osrc, OP, chief) end
+        end
+    end
+    table.sort(roster, function(a, b)
+        if a.onduty ~= b.onduty then return a.onduty end
+        if a.level ~= b.level then return a.level > b.level end
+        return a.name < b.name
+    end)
+    -- 청장: 접속 안 한 경찰까지
+    local offline
+    if chief then
+        offline = {}
+        local online = {}
+        for _, o in ipairs(roster) do online[o.cid or ''] = true end
+        local rows = MySQL.query.await("SELECT citizenid, charinfo, job, last_updated FROM players WHERE JSON_VALID(job) AND JSON_UNQUOTE(JSON_EXTRACT(job, '$.name')) = ? LIMIT 80", { PA().Job }) or {}
+        for _, row in ipairs(rows) do
+            if not online[row.citizenid] then
+                local ci = json.decode(row.charinfo or '{}') or {}
+                local jb = json.decode(row.job or '{}') or {}
+                offline[#offline + 1] = { name = (ci.lastname or '') .. (ci.firstname or ''), grade = jb.grade and jb.grade.name or '', number = digits(ci.phone or ''),
+                    last = tostring(row.last_updated or '') }
+            end
+        end
+    end
+    local j = P.PlayerData.job or {}
+    return { ok = true, chief = chief, me = { name = charName(P), grade = j.grade and j.grade.name or '', onduty = j.onduty == true, src = src },
+        incidents = inc, roster = roster, offline = offline, onCount = onCount }
+end
+
+H['police.respond'] = function(src, P, d)
+    if not isPolice(P) or not (P.PlayerData.job or {}).onduty then return fail('출근한 경찰만 출동할 수 있어요.') end
+    if d.kind == 'svc' then return H['service.accept'](src, P, d) end
+    local ok, why = polApi('Respond', tonumber(d.id), src)
+    if not ok then return fail(why or '출동할 수 없어요.') end
+    -- 같이 출동 중인 동료에게 알림
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if osrc ~= src and isPolice(OP) and (OP.PlayerData.job or {}).onduty then
+            push(osrc, 'policeInfo', { text = ('%s 경관이 "%s" 출동했어요.'):format(charName(P), why and why.title or '신고') })
+        end
+    end
+    return { ok = true }
+end
+
+H['police.close'] = function(src, P, d)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
+    if d.kind == 'svc' then return H['service.finish'](src, P, d) end
+    local ok, why = polApi('CloseIncident', tonumber(d.id), src)
+    if not ok then return fail(why or '종결할 수 없어요.') end
+    return { ok = true }
+end
+
 -- 기관에 전화: 근무 중이고 통화 중이 아닌 직원에게 연결
 H['service.callAgency'] = function(src, P, d)
     local svc = serviceById(d.id)

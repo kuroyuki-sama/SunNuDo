@@ -129,3 +129,10 @@ Config.ServiceArriveRadius = 25.0  -- 서비스 호출: 직원이 이 거리(m) 
 Config.UnstuckCooldown = 180      -- 끼임 탈출 앱을 다시 쓸 수 있을 때까지 (초)
 Config.UnstuckWait = 3            -- 끼임 탈출: 이 시간(초) 동안 가만히 있으면 빠져나와요
 Config.SpeakerRange = 3.0        -- 스피커폰을 켜면 이 거리(m) 안 사람도 통화를 듣고 말할 수 있어요
+
+-- 경찰 업무 앱 (경찰만 보여요): 출동 · 인원 위치 · 청장은 전체 경찰 상세 조회
+Config.PoliceApp = {
+    Job = 'police',
+    ChiefGrade = 4,          -- 이 계급(grade) 이상이거나 boss 면 청장 화면 (qb 기본 police: 4 = Chief)
+    ShowOffDutyToAll = false, -- true 면 일반 경찰도 퇴근한 동료까지 봐요
+}

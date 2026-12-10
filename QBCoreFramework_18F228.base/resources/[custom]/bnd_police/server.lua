@@ -319,6 +319,7 @@ end, 'admin')
 --   exports.bnd_police:TrackSuspect(용의자src, 제목, 내용, 초)
 --------------------------------------------------------------------------------
 local Tracks, NextTrack = {}, 0
+local Incidents = {}   -- 출동 기록 (경찰 앱에서 봐요) [id] = { title, msg, x, y, z, at, src, status, responders }
 
 local function dutyCops()
     local list = {}
@@ -339,12 +340,19 @@ local function trackSuspect(src, title, msg, seconds)
     for id, t in pairs(Tracks) do
         if t.src == src and t.title == title then found = id t.untilT = math.max(t.untilT, now + seconds) end
     end
+    local c = GetEntityCoords(GetPlayerPed(src))
     if not found then
         NextTrack = NextTrack + 1
         found = NextTrack
         Tracks[found] = { src = src, title = title, untilT = now + seconds }
+        Incidents[found] = { id = found, title = title, msg = tostring(msg or ''), x = c.x + 0.0, y = c.y + 0.0, z = c.z + 0.0, at = now, src = src, status = 'open', responders = {} }
+        for _, cop in ipairs(dutyCops()) do
+            if cop ~= src then TriggerClientEvent('bnd_phone:client:push', cop, 'policeNew', { id = found, title = title, msg = tostring(msg or '') }) end
+        end
+    else
+        Incidents[found] = Incidents[found] or { id = found, title = title, msg = tostring(msg or ''), at = now, src = src, status = 'open', responders = {} }
+        Incidents[found].msg = tostring(msg or Incidents[found].msg)
     end
-    local c = GetEntityCoords(GetPlayerPed(src))
     for _, cop in ipairs(dutyCops()) do
         if cop ~= src then TriggerClientEvent('bnd_police:client:alert', cop, { id = found, title = title, msg = tostring(msg or ''), x = c.x, y = c.y, z = c.z }) end
     end
@@ -377,4 +385,70 @@ end)
 AddEventHandler('playerDropped', function()
     local s = source
     for id, t in pairs(Tracks) do if t.src == s then Tracks[id] = nil end end
+end)
+
+--------------------------------------------------------------------------------
+-- 경찰 앱 (bnd_phone) 에서 쓰는 것
+--------------------------------------------------------------------------------
+local function officerName(s)
+    local P = QBCore.Functions.GetPlayer(s)
+    local ci = P and P.PlayerData.charinfo or {}
+    local n = (ci.lastname or '') .. (ci.firstname or '')
+    return n ~= '' and n or ('#' .. s)
+end
+
+-- 출동 목록 (추적 중이면 지금 위치 · 남은 시간)
+exports('GetIncidents', function()
+    local list, now = {}, os.time()
+    for id, i in pairs(Incidents) do
+        local t = Tracks[id]
+        local x, y, z = i.x, i.y, i.z
+        if t and GetPlayerName(t.src) then local c = GetEntityCoords(GetPlayerPed(t.src)) x, y, z = c.x, c.y, c.z end
+        local rs = {}
+        for s, name in pairs(i.responders) do rs[#rs + 1] = { src = s, name = name } end
+        list[#list + 1] = { id = id, title = i.title, msg = i.msg, x = x, y = y, z = z, at = i.at, status = i.status,
+            tracking = t ~= nil, left = t and math.max(0, t.untilT - now) or 0, responders = rs, closedBy = i.closedBy }
+    end
+    table.sort(list, function(a, b) return a.at > b.at end)
+    return list
+end)
+
+exports('Respond', function(id, cop)
+    local i = Incidents[tonumber(id) or 0]
+    if not i or i.status ~= 'open' then return false, '이미 종결된 출동이에요.' end
+    i.responders[cop] = officerName(cop)
+    return true, i
+end)
+
+exports('CloseIncident', function(id, cop)
+    local i = Incidents[tonumber(id) or 0]
+    if not i or i.status ~= 'open' then return false, '이미 종결된 출동이에요.' end
+    i.status = 'closed'
+    i.closedBy = officerName(cop)
+    i.closedAt = os.time()
+    Tracks[i.id] = nil
+    return true
+end)
+
+-- 이 경찰이 지금 맡은 출동 제목
+exports('OfficerIncident', function(cop)
+    for _, i in pairs(Incidents) do
+        if i.status == 'open' and i.responders[cop] then return i.title, i.id end
+    end
+end)
+
+-- 오래된 출동 정리 (종결 10분 · 열린 것 30분)
+CreateThread(function()
+    while true do
+        Wait(60000)
+        local now = os.time()
+        for id, i in pairs(Incidents) do
+            if (i.status == 'closed' and now - (i.closedAt or now) > 600) or (now - i.at > 1800) then Incidents[id] = nil end
+        end
+    end
+end)
+
+AddEventHandler('playerDropped', function()
+    local s = source
+    for _, i in pairs(Incidents) do i.responders[s] = nil end
 end)
