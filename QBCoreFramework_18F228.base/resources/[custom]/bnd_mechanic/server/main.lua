@@ -132,22 +132,36 @@ local function charge(P, amount)
     return false
 end
 
--- 수리비를 낼 손님: 운전석에 앉은 사람 > 차 근처에서 가장 가까운 사람 (수리기사 본인 제외)
+-- 수리비 · 견인비를 낼 손님 (수리기사 본인 제외)
+--   1) 그 차에 타 있는 사람 (운전석 먼저)  2) 차 주인 (내 차로 등록된 사람, 접속 중이면)
+--   ※ 근처에 서 있기만 한 모르는 사람에게는 청구하지 않아요
+local function ownerOf(ent)
+    local plate = GetVehicleNumberPlateText(ent)
+    if not plate then return nil end
+    plate = plate:gsub('^%s+', ''):gsub('%s+$', '')
+    local ok, cid = pcall(function() return MySQL.scalar.await('SELECT citizenid FROM player_vehicles WHERE plate = ? LIMIT 1', { plate }) end)
+    if not ok or not cid then return nil end
+    return QBCore.Functions.GetPlayerByCitizenId(cid)
+end
+
 local function findPayer(mechSrc, ent, range)
-    local drv = GetPedInVehicleSeat(ent, -1)
-    local ec = GetEntityCoords(ent)
-    local best, bestD
-    for _, id in ipairs(GetPlayers()) do
-        id = tonumber(id)
-        if id ~= mechSrc then
-            local ped = GetPlayerPed(id)
-            if ped ~= 0 then
-                if drv ~= 0 and ped == drv then return QBCore.Functions.GetPlayer(id) end
-                local d = #(GetEntityCoords(ped) - ec)
-                if d <= (range or Config.PayerRange) and (not bestD or d < bestD) then best, bestD = id, d end            end
+    local mp = GetPlayerPed(mechSrc)
+    for seat = -1, 6 do
+        local ped = GetPedInVehicleSeat(ent, seat)
+        if ped and ped ~= 0 and ped ~= mp then
+            for _, id in ipairs(GetPlayers()) do
+                id = tonumber(id)
+                if id ~= mechSrc and GetPlayerPed(id) == ped then return QBCore.Functions.GetPlayer(id) end
+            end
         end
     end
-    return best and QBCore.Functions.GetPlayer(best) or nil
+    local owner = ownerOf(ent)
+    if owner and owner.PlayerData.source ~= mechSrc then
+        if not range or range <= 0 then return owner end
+        local op = GetPlayerPed(owner.PlayerData.source)
+        if op ~= 0 and #(GetEntityCoords(op) - GetEntityCoords(ent)) <= range then return owner end
+    end
+    return nil
 end
 
 QBCore.Functions.CreateCallback('bnd_mechanic:server:repair', function(src, cb, net, tires)

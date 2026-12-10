@@ -99,8 +99,9 @@
       else setState('run', '운행 중');
       const keys = document.getElementById('keys'), cap = document.getElementById('kCap'), txt = document.getElementById('kTxt');
       if (d.mode === 'passenger') {
-        cap.style.display = 'none';
+        keys.style.display = 'none';          // 손님에게는 키 안내를 숨겨요
       } else {
+        keys.style.display = '';
         cap.style.display = '';
         cap.textContent = d.on ? (d.stopKey || 'F10') : (d.startKey || 'F6');
         txt.textContent = d.on ? '운행 정지 · 정산' : '운행 시작';

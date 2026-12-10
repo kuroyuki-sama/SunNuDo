@@ -36,18 +36,18 @@ Config.Cost = {
 }
 
 Config.MechanicShare = 1.0       -- 손님이 낸 돈 중 수리기사가 받는 비율 (1.0 = 전부, 0.5 = 절반)
-Config.PayerRange = 8.0          -- 운전자가 없을 때, 차에서 이 거리(m) 안의 가장 가까운 사람이 수리비를 내요
+Config.PayerRange = 8.0          -- 차에 탄 사람이 없을 때, 차 주인이 이 거리(m) 안에 있으면 주인이 수리비를 내요
 Config.FreeIfNoPayer = true      -- true 면 근처에 손님이 없을 때 무료 수리, false 면 손님이 없으면 수리 불가
 
 --------------------------------------------------------------------------------
 -- 견인 (렉카로 차를 걸어서 옮기기)
 --------------------------------------------------------------------------------
-Config.TowKey = 'G'              -- 견인 걸기/풀기 키 (처음 접속한 사람에게만 적용돼요. 다른 모드와 겹치면 바꾸세요)
+Config.TowKey = 'J'              -- 견인 걸기/풀기 키 (G 는 지도 키라서 J · 게임 설정 > 키 설정 > FiveM 에서 각자 바꿀 수 있어요)
 Config.TowModels = { 'towtruck', 'towtruck2' }   -- 견인에 쓸 수 있는 렉카 모델 (갈고리형만). 위 Config.Models 의 렉카와 맞추세요
 Config.TowAttachRear = true      -- 차가 이상한 방향으로 걸리면 true/false 를 바꿔 보세요
 Config.TowBehind = 6.0           -- 렉카 뒤쪽 이 거리(m) 지점을 중심으로 걸 차를 찾아요
 Config.TowRange = 5.0            -- 그 지점에서 이 반경(m) 안의 차를 걸 수 있어요
-Config.TowPayerRange = 30.0      -- 견인을 풀 때 차에서 이 거리(m) 안의 가장 가까운 사람이 견인비를 내요
+Config.TowPayerRange = 0         -- 견인비는 차 주인(접속 중)이 내요. 0 = 거리 상관없이 · 숫자 = 이 거리(m) 안에 있을 때만
 Config.MaxTowSpeed = 40          -- 안전 장치: 서버가 믿는 최대 이동 속도 (m/초). 이보다 빠르게 쌓인 거리는 잘라내요
 Config.TowBlockStates = {        -- 이 표시가 붙은 차(직원 작업차)는 견인할 수 없어요
     'taxiOwner', 'trafficOwner', 'mechanicOwner', 'policeOwner', 'emsOwner',
