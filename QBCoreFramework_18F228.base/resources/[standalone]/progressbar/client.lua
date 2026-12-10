@@ -144,7 +144,7 @@ local function StartProgress(action, onStart, onTick, onFinish)
             while isDoingAction do
                 Wait(1)
                 if onTick then onTick() end
-                if IsControlJustPressed(0, 200) and action.canCancel then
+                if (IsControlJustPressed(0, 73) or IsDisabledControlJustPressed(0, 73)) and action.canCancel then   -- 선누도: X 로 취소
                     TriggerEvent('progressbar:client:cancel')
                     wasCancelled = true
                     break

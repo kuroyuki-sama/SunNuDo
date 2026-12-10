@@ -378,6 +378,27 @@ CreateThread(function()
 end)
 
 --------------------------------------------------------------------------------
+-- X = 모든 상호작용 취소 (자세 · 동작 · 시나리오를 바로 멈춰요)
+--   진행 막대(먹기 · 살리기 · 운동 등)는 progressbar 가, 손들기는 qb-smallresources 가, 앉기는 bnd_sit 가 X 로 멈춰요
+--------------------------------------------------------------------------------
+CreateThread(function()
+    while true do
+        local ped = PlayerPedId()
+        if not IsPedInAnyVehicle(ped, false) and not IsNuiFocused() and IsControlJustPressed(0, 73) then
+            local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
+            local busy = LocalPlayer.state.inv_busy          -- 진행 막대 중이면 progressbar 가 처리해요
+            local sitting = started('bnd_sit') and try('bnd_sit', 'IsSitting')
+            if not (md.ishandcuffed or md.isdead or md.inlaststand or busy or sitting or IsEntityAttached(ped) or IsPedRagdoll(ped)) then
+                if IsPedUsingAnyScenario(ped) or GetScriptTaskStatus(ped, 0x4924437D) ~= 7 then
+                    ClearPedTasks(ped)
+                end
+            end
+        end
+        Wait(0)
+    end
+end)
+
+--------------------------------------------------------------------------------
 -- F5 업무 종료: 지금 하고 있는 업무를 찾아서 한 번 더 묻고 그만둬요
 --------------------------------------------------------------------------------
 local function activeJobs()

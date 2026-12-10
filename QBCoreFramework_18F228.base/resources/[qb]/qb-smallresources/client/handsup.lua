@@ -21,3 +21,19 @@ end, false)
 
 RegisterKeyMapping(Config.HandsUp.command, 'Hands Up', 'keyboard', Config.HandsUp.keybind)
 exports('getHandsup', function() return handsUp end)
+
+-- 선누도: 손을 든 채로 X 를 누르면 손을 내려요 (X = 모든 상호작용 취소)
+CreateThread(function()
+    while true do
+        if handsUp then
+            if IsControlJustPressed(0, 73) or IsDisabledControlJustPressed(0, 73) then
+                handsUp = false
+                ClearPedTasks(PlayerPedId())
+                exports['qb-smallresources']:removeDisableControls(Config.HandsUp.controls)
+            end
+            Wait(0)
+        else
+            Wait(300)
+        end
+    end
+end)

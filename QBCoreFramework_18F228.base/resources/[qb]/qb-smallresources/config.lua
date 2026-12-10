@@ -17,8 +17,8 @@ Config.AFK = {
 }
 
 Config.HandsUp = {
-    command = 'hu',
-    keybind = 'X',
+    command = 'handsup',   -- 선누도: X 는 '상호작용 취소' 키라서 손들기는 U 로 (명령어 이름도 바꿔서 예전 X 단축키는 무효)
+    keybind = 'U',
     controls = { 24, 25, 47, 58, 59, 63, 64, 71, 72, 75, 140, 141, 142, 143, 257, 263, 264 }
 }
 

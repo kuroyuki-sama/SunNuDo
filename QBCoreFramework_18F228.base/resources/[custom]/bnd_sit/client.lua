@@ -158,7 +158,7 @@ CreateThread(function()
             if GetGameTimer() - sitting.since > 2500 and not IsPedUsingAnyScenario(ped) then
                 sitting = nil
                 text = nil
-            elseif IsControlJustPressed(0, 38) or IsControlJustPressed(0, 32) or IsControlJustPressed(0, 33) or IsControlJustPressed(0, 34) or IsControlJustPressed(0, 35) then
+            elseif IsControlJustPressed(0, 38) or IsControlJustPressed(0, 73) or IsControlJustPressed(0, 32) or IsControlJustPressed(0, 33) or IsControlJustPressed(0, 34) or IsControlJustPressed(0, 35) then
                 stand()
                 text = nil
                 Wait(250)
