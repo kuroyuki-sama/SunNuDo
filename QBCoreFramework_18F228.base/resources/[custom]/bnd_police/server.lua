@@ -428,6 +428,7 @@ exports('CloseIncident', function(id, cop, force)
     i.closedBy = officerName(cop)
     i.closedAt = os.time()
     Tracks[i.id] = nil
+    if _G.BND_WantedByTrack then _G.BND_WantedByTrack(i.id, i.closedBy) end   -- 수배 출동을 종결하면 수배도 해제
     return true
 end)
 
@@ -452,4 +453,142 @@ end)
 AddEventHandler('playerDropped', function()
     local s = source
     for _, i in pairs(Incidents) do i.responders[s] = nil end
+end)
+
+--------------------------------------------------------------------------------
+-- 수배령 (경찰청 앱): 요청 → 청장 승인 → 지도 아이콘이 수배자를 따라다녀요
+--   나갔다 들어와도 남은 시간 동안 계속 수배돼요. 유치장에 구금되면 자동 해제.
+--------------------------------------------------------------------------------
+local W = Config.Wanted or { Minutes = { 30 }, ChiefGrade = 4, RequestExpire = 30 }
+local Wanted, WReq, NextReq = {}, {}, 0   -- Wanted[cid] = {...} · WReq[id] = {...}
+
+local function charOf(P) local ci = P and P.PlayerData.charinfo or {} local n = (ci.lastname or '') .. (ci.firstname or '') return n ~= '' and n or '시민' end
+local function isChiefP(P)
+    local j = P and P.PlayerData.job or {}
+    local g = j.grade or {}
+    return j.name == Config.Job and (j.isboss or g.isboss or (tonumber(g.level) or 0) >= (W.ChiefGrade or 4))
+end
+local function pushCops(kind, data, onlyChief)
+    for s, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        local j = P.PlayerData.job or {}
+        if j.name == Config.Job and (onlyChief and isChiefP(P) or (not onlyChief and j.onduty)) then
+            TriggerClientEvent('bnd_phone:client:push', s, kind, data)
+        end
+    end
+end
+local function srcOfCid(cid)
+    local P = QBCore.Functions.GetPlayerByCitizenId and QBCore.Functions.GetPlayerByCitizenId(cid)
+    if P then return P.PlayerData.source end
+    for s, OP in pairs(QBCore.Functions.GetQBPlayers()) do if OP.PlayerData.citizenid == cid then return s end end
+end
+
+local function trackWanted(w)
+    local s = srcOfCid(w.cid)
+    if not s then w.trackId = nil return end
+    local left = w.untilT - os.time()
+    if left <= 0 then return end
+    w.trackId = trackSuspect(s, '수배: ' .. w.name, w.reason, left)
+end
+
+local function clearWanted(cid, by)
+    local w = Wanted[cid]
+    if not w then return false end
+    Wanted[cid] = nil
+    if w.trackId then
+        Tracks[w.trackId] = nil
+        local i = Incidents[w.trackId]
+        if i and i.status == 'open' then i.status, i.closedBy, i.closedAt = 'closed', by or '수배 해제', os.time() end
+    end
+    pushCops('policeInfo', { text = ('%s 님의 수배가 해제됐어요.%s'):format(w.name, by and (' (' .. by .. ')') or '') })
+    return true
+end
+_G.BND_WantedClearByCid = clearWanted   -- 유치장(jail_server.lua)에서 써요
+_G.BND_WantedByTrack = function(trackId, by)
+    for cid, w in pairs(Wanted) do if w.trackId == trackId then w.trackId = nil clearWanted(cid, by) end end
+end
+
+local function startWanted(r, approver)
+    local w = { cid = r.cid, name = r.tname, reason = r.reason, by = r.by, bySrc = r.bySrc, approvedBy = approver,
+        minutes = r.minutes, at = os.time(), untilT = os.time() + r.minutes * 60 }
+    Wanted[r.cid] = w
+    trackWanted(w)
+    pushCops('policeNew', { title = '🚨 수배령 · ' .. w.name, msg = ('%s · %d분 · 승인 %s'):format(w.reason, w.minutes, approver) })
+end
+
+exports('WantedRequest', function(src, target, reason, minutes)
+    local P, T = QBCore.Functions.GetPlayer(src), QBCore.Functions.GetPlayer(tonumber(target) or -1)
+    local j = P and P.PlayerData.job or {}
+    if j.name ~= Config.Job or not j.onduty then return false, '출근한 경찰만 수배를 요청할 수 있어요.' end
+    if not T then return false, '접속 중인 사람만 수배할 수 있어요.' end
+    if T.PlayerData.citizenid == P.PlayerData.citizenid then return false, '자기 자신은 수배할 수 없어요.' end
+    local cid = T.PlayerData.citizenid
+    if Wanted[cid] then return false, '이미 수배 중인 사람이에요.' end
+    for _, r in pairs(WReq) do if r.cid == cid then return false, '이미 승인을 기다리는 요청이 있어요.' end end
+    reason = tostring(reason or ''):gsub('[%c<>]', ''):sub(1, 100)
+    if #reason < 2 then return false, '수배 사유를 적어 주세요.' end
+    local ok = false
+    for _, m in ipairs(W.Minutes) do if m == tonumber(minutes) then ok = true end end
+    if not ok then minutes = W.Minutes[1] end
+    NextReq = NextReq + 1
+    local r = { id = NextReq, cid = cid, tname = charOf(T), tsrc = T.PlayerData.source, reason = reason, minutes = tonumber(minutes), by = charOf(P), bySrc = src, at = os.time() }
+    if isChiefP(P) then
+        startWanted(r, charOf(P))     -- 청장이 직접 내리면 바로 수배
+        return true, 'issued'
+    end
+    WReq[r.id] = r
+    pushCops('policeNew', { title = '수배 요청 · ' .. r.tname, msg = ('%s 경관 · %s · %d분 (승인 필요)'):format(r.by, r.reason, r.minutes) }, true)
+    return true, 'requested'
+end)
+
+exports('WantedDecide', function(src, id, approve)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not isChiefP(P) then return false, '청장만 승인할 수 있어요.' end
+    local r = WReq[tonumber(id) or 0]
+    if not r then return false, '이미 처리된 요청이에요.' end
+    WReq[r.id] = nil
+    if approve then
+        if Wanted[r.cid] then return false, '이미 수배 중이에요.' end
+        startWanted(r, charOf(P))
+    end
+    if GetPlayerName(r.bySrc) then
+        TriggerClientEvent('bnd_phone:client:push', r.bySrc, 'policeInfo', { text = ('%s 수배 요청이 %s됐어요.'):format(r.tname, approve and '승인' or '거절') })
+    end
+    return true
+end)
+
+exports('WantedClear', function(src, cid)
+    local P = QBCore.Functions.GetPlayer(src)
+    local w = Wanted[cid]
+    if not w then return false, '수배 중이 아니에요.' end
+    if not isChiefP(P) and w.bySrc ~= src then return false, '청장이나 요청한 경찰만 해제할 수 있어요.' end
+    clearWanted(cid, charOf(P))
+    return true
+end)
+
+exports('WantedList', function()
+    local now, list, reqs = os.time(), {}, {}
+    for cid, w in pairs(Wanted) do
+        local s = srcOfCid(cid)
+        local e = { cid = cid, name = w.name, reason = w.reason, by = w.by, bySrc = w.bySrc, approvedBy = w.approvedBy, minutes = w.minutes, left = math.max(0, w.untilT - now), online = s ~= nil }
+        if s then local c = GetEntityCoords(GetPlayerPed(s)) e.x, e.y, e.z = c.x, c.y, c.z end
+        list[#list + 1] = e
+    end
+    table.sort(list, function(a, b) return a.left > b.left end)
+    for _, r in pairs(WReq) do reqs[#reqs + 1] = { id = r.id, name = r.tname, reason = r.reason, minutes = r.minutes, by = r.by, bySrc = r.bySrc, at = r.at } end
+    table.sort(reqs, function(a, b) return a.at > b.at end)
+    return { wanted = list, requests = reqs }
+end)
+exports('IsWanted', function(cid) return Wanted[cid] ~= nil end)
+
+-- 시간 끝 · 오래된 요청 정리 · 다시 접속한 수배자 다시 추적
+CreateThread(function()
+    while true do
+        Wait(5000)
+        local now = os.time()
+        for cid, w in pairs(Wanted) do
+            if now >= w.untilT then clearWanted(cid, '시간 만료')
+            elseif not (w.trackId and Tracks[w.trackId]) then trackWanted(w) end
+        end
+        for id, r in pairs(WReq) do if now - r.at > (W.RequestExpire or 30) * 60 then WReq[id] = nil end end
+    end
 end)

@@ -80,6 +80,7 @@ RegisterNetEvent('bnd_police:server:jail', function(target, minutes, reason)
     TriggerClientEvent('police:client:ForceUncuff', target)
     TriggerClientEvent('police:client:StopEscort', src)
     SetTimeout(300, function() sendToCell(target, r) end)
+    if _G.BND_WantedClearByCid then _G.BND_WantedClearByCid(T.PlayerData.citizenid, '구금') end   -- 수배 중이었으면 해제
     notify(src, ('%s 님을 %d분 구금했어요. (%s)'):format(nameOf(T), minutes, reason), 'success')
     print(('[bnd_police] %s → %s 구금 %d분 (%s)'):format(GetPlayerName(src), GetPlayerName(target), minutes, reason))
 end)

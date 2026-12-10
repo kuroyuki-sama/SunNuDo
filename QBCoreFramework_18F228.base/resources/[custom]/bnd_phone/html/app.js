@@ -934,7 +934,8 @@ function appPolice(startTab = 'inc') {
         if (!r.ok) { body.innerHTML = `<div class="empty">${esc(r.error || '불러오지 못했어요.')}</div>`; return; }
         R = r;
         const open = r.incidents.filter(i => i.status === 'open');
-        const tabs = [['inc', `출동 ${open.length ? `<b class="cnt">${open.length}</b>` : ''}`], ['crew', `인원 <b class="cnt g">${r.onCount}</b>`]].concat(r.chief ? [['chief', '청장']] : []);
+        const wn = (r.wantedCount || 0), rq = (r.reqCount || 0);
+        const tabs = [['inc', `출동 ${open.length ? `<b class="cnt">${open.length}</b>` : ''}`], ['wanted', `수배 ${wn ? `<b class="cnt">${wn}</b>` : ''}${rq ? `<b class="cnt y">${rq}</b>` : ''}`], ['crew', `인원 <b class="cnt g">${r.onCount}</b>`]].concat(r.chief ? [['chief', '청장']] : []);
         if (!tabs.some(t => t[0] === tab)) tab = 'inc';
         let h = `<div class="pol-head"><div class="pol-badge">${APP_ICON.police}</div><div class="main"><div class="t">선누도 경찰청</div><div class="s">${esc(r.me.grade)} ${esc(r.me.name)} · ${r.me.onduty ? '근무 중' : '퇴근 상태'}</div></div></div>` +
             `<div class="seg">${tabs.map(t => `<button data-t="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
@@ -949,6 +950,20 @@ function appPolice(startTab = 'inc') {
                     <div class="pol-meta">${e.tracking ? `<span>📡 위치 추적 중 ${Math.floor(e.left / 60)}:${String(e.left % 60).padStart(2, '0')}</span>` : ''}${who.length ? `<span>👮 ${esc(who.join(', '))}</span>` : ''}${e.number ? `<span>📞 ${esc(nameOf(e.number))}</span>` : ''}${closed && e.closedBy ? `<span>종결 · ${esc(e.closedBy)}</span>` : ''}</div>
                     ${closed ? '' : `<div class="req-acts"><button data-k="gps">위치</button>${e.number ? '<button data-k="call">전화</button>' : ''}${e.mine ? '<button data-k="close" class="pri red">종결</button>' : `${r.chief ? '<button data-k="close" class="red-t">종결</button>' : ''}<button data-k="go" class="pri blue">출동</button>`}</div>`}</div>`;
             }).join('') : '<div class="empty">들어온 출동 요청이 없어요.<br>신고가 오면 알림이 떠요.</div>';
+        } else if (tab === 'wanted') {
+            const w = await rpc('police.wanted', {}, true);
+            R.W = w;
+            const wl = w.wanted || [], rl = w.requests || [];
+            h += `<button class="pol-big" id="wreq">🚨 ${r.chief ? '수배령 내리기' : '수배 요청하기'}</button>`;
+            if (rl.length) h += `<div class="section-title">${r.chief ? '승인 대기 중인 요청' : '내 요청 (청장 승인 대기)'}</div>` + rl.map((q, i) => `<div class="req-card" data-q="${i}">
+                <div class="req-top"><div class="svc-ic sm">📝</div><div class="main"><div class="t">${esc(q.name)} · ${q.minutes}분</div><div class="s">${esc(q.by)} 경관 요청 · ${ago(q.at)}</div></div><span class="pill wait">대기</span></div>
+                <div class="req-body">${esc(q.reason)}</div>
+                ${r.chief ? '<div class="req-acts"><button data-k="no" class="red-t">거절</button><button data-k="yes" class="pri red">승인 · 수배</button></div>' : ''}</div>`).join('');
+            h += `<div class="section-title">수배 중 ${wl.length}명</div>` + (wl.length ? wl.map((x, i) => `<div class="req-card wanted" data-w="${i}">
+                <div class="req-top"><div class="pol-av red">${esc((x.name || '?').slice(0, 1))}</div><div class="main"><div class="t">${esc(x.name)}</div><div class="s">${x.online ? `📍 ${esc(polPlace(x))} · ${polDist(x.dist)}` : '접속 안 함 (들어오면 다시 추적)'}</div></div><span class="pill red"><i></i>${Math.floor(x.left / 60)}:${String(x.left % 60).padStart(2, '0')}</span></div>
+                <div class="req-body">${esc(x.reason)}</div>
+                <div class="pol-meta"><span>요청 ${esc(x.by)}</span><span>승인 ${esc(x.approvedBy)}</span><span>${x.minutes}분 수배</span></div>
+                <div class="req-acts">${x.online ? '<button data-k="gps" class="pri blue">위치</button>' : ''}${x.canClear ? '<button data-k="clear" class="red-t">해제</button>' : ''}</div></div>`).join('') : '<div class="empty">수배 중인 사람이 없어요.</div>');
         } else if (tab === 'crew') {
             const list = r.roster.filter(o => o.onduty || r.chief);
             h += `<div class="section-title" style="margin-top:2px">근무 중 ${r.onCount}명</div>` + (list.filter(o => o.onduty).map((o, i) => polRow(o, r.roster.indexOf(o), false)).join('') || '<div class="empty">근무 중인 경찰이 없어요.</div>');
@@ -968,6 +983,19 @@ function appPolice(startTab = 'inc') {
             on('go', async () => { const s = await rpc('police.respond', { kind: e.kind, id: e.id }); if (s.ok) { post('waypoint', { x: e.x, y: e.y }); banner('police', '출동', `${e.title} · 지도에 위치를 표시했어요.`); } draw(); });
             on('close', async () => { if (!await sheet({ title: '이 출동을 종결할까요?', sub: e.mine ? '추적 아이콘도 함께 사라져요.' : '청장 권한으로 종결해요. 추적 아이콘도 함께 사라져요.', ok: '종결', red: true })) return; const x = await rpc('police.close', { kind: e.kind, id: e.id }); if (x.ok && !e.mine) banner('police', '출동 종결', `${e.title} · 청장 권한으로 종결했어요.`); draw(); });
         });
+        const wr = $('#wreq', body); if (wr) wr.onclick = () => wantedForm(r.chief, R.W ? R.W.minutes : [10, 30, 60, 120], draw);
+        $$('[data-q]', body).forEach(c => {
+            const q = R.W.requests[+c.dataset.q];
+            const on = (k, fn) => { const b = $(`[data-k=${k}]`, c); if (b) b.onclick = fn; };
+            on('yes', async () => { if (!await sheet({ title: `${q.name} 님을 수배할까요?`, sub: `${q.minutes}분 동안 지도에 위치가 계속 표시돼요.`, ok: '승인', red: true })) return; const x = await rpc('police.wantedDecide', { id: q.id, approve: true }); if (!x.ok) showError(x.error); draw(); });
+            on('no', async () => { if (!await sheet({ title: '이 요청을 거절할까요?', ok: '거절' })) return; await rpc('police.wantedDecide', { id: q.id, approve: false }); draw(); });
+        });
+        $$('[data-w]', body).forEach(c => {
+            const x = R.W.wanted[+c.dataset.w];
+            const on = (k, fn) => { const b = $(`[data-k=${k}]`, c); if (b) b.onclick = fn; };
+            on('gps', () => post('waypoint', { x: x.x, y: x.y }));
+            on('clear', async () => { if (!await sheet({ title: `${x.name} 님의 수배를 해제할까요?`, sub: '지도 추적도 함께 사라져요.', ok: '해제', red: true })) return; const y = await rpc('police.wantedClear', { cid: x.cid }); if (!y.ok) showError(y.error); draw(); });
+        });
         $$('.pol-row[data-i]', body).forEach(c => c.onclick = () => {
             const o = r.roster[+c.dataset.i];
             if (c.dataset.d === '1') polDetail(o); else post('waypoint', { x: o.x, y: o.y });
@@ -977,6 +1005,37 @@ function appPolice(startTab = 'inc') {
     v.onLeave = () => clearInterval(timer);
     timer = setInterval(() => { if (topView() === v) draw(); }, 5000);   // 5초마다 위치 · 상태 새로고침
     draw();
+}
+function wantedForm(chief, minutes, after) {
+    const v = view({ title: chief ? '수배령 내리기' : '수배 요청' });
+    const body = $('.body', v);
+    let list = [], pick = null, min = minutes.includes(30) ? 30 : minutes[0], q = '';
+    const draw = () => {
+        const f = list.filter(p => !q || p.name.includes(q) || String(p.id) === q);
+        body.innerHTML = `<div class="section-title" style="margin-top:2px">수배할 사람 (이름 · PID 검색)</div>
+            <input class="field" id="wq" placeholder="예: 김철수 또는 12" value="${esc(q)}">
+            <div class="pol-pick">${f.map(p => `<div class="pol-row ${pick === p.id ? 'sel' : ''}" data-id="${p.id}"><div class="pol-av">${esc((p.name || '?').slice(0, 1))}</div><div class="main"><div class="t">${esc(p.name)}</div><div class="s">PID ${p.id}${p.job ? ' · ' + esc(p.job) : ''}</div></div>${pick === p.id ? '<span class="pill red"><i></i>선택</span>' : ''}</div>`).join('') || '<div class="empty" style="padding:20px">찾는 사람이 없어요.</div>'}</div>
+            <div class="section-title">수배 시간</div><div class="seg">${minutes.map(m => `<button data-m="${m}" class="${m === min ? 'on' : ''}">${m}분</button>`).join('')}</div>
+            <div class="section-title">사유</div><textarea class="field" id="wr" maxlength="100" style="height:70px;resize:none" placeholder="예: 경찰관 폭행 후 도주 · 은행 강도"></textarea>
+            <button class="pol-big" id="wgo" style="margin-top:12px">${chief ? '바로 수배령 내리기' : '청장에게 승인 요청'}</button>
+            ${chief ? '' : '<div class="svc-foot">청장이 승인하면 지도에서 이 사람을 계속 추적해요.</div>'}`;
+        const keep = $('#wr', body).value;
+        $('#wq', body).oninput = e => { q = e.target.value.trim(); const r = $('#wr', body).value; draw(); $('#wr', body).value = r; const i = $('#wq', body); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
+        $$('.pol-pick .pol-row', body).forEach(c => c.onclick = () => { const r = $('#wr', body).value; pick = +c.dataset.id; draw(); $('#wr', body).value = r; });
+        $$('.seg button', body).forEach(b => b.onclick = () => { const r = $('#wr', body).value; min = +b.dataset.m; draw(); $('#wr', body).value = r; });
+        $('#wgo', body).onclick = async () => {
+            if (!pick) return showError('수배할 사람을 골라 주세요.');
+            const reason = $('#wr', body).value.trim();
+            if (reason.length < 2) return showError('사유를 적어 주세요.');
+            const r = await rpc('police.wantedRequest', { target: pick, minutes: min, reason });
+            if (!r.ok) return showError(r.error);
+            banner('police', r.issued ? '수배령' : '수배 요청', r.issued ? '수배령을 내렸어요. 지도에서 추적돼요.' : '청장에게 승인 요청을 보냈어요.');
+            back(); if (after) after();
+        };
+        return keep;
+    };
+    rpc('police.players').then(r => { list = r.list || []; draw(); });
+    body.innerHTML = '<div class="empty">불러오는 중...</div>';
 }
 function polRow(o, i, detail) {
     return `<div class="pol-row ${o.onduty ? '' : 'off'}" data-i="${i}" data-d="${detail ? 1 : 0}"><div class="pol-av">${esc((o.name || '?').slice(0, 1))}</div>

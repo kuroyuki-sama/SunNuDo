@@ -508,3 +508,10 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 .st-bar { flex: 1; height: 8px; background: #eef0f3; border-radius: 4px; overflow: hidden; } .st-bar i { display: block; height: 100%; border-radius: 4px; transition: width .3s; }
 .st-row b { min-width: 52px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; } .st-row b small { color: #8a8a8e; font-weight: 600; }
 .st-sub { font-size: 11px; color: #8a8a8e; margin: -3px 0 4px 87px; }
+.seg .cnt.y { background: #ff9f0a; }
+.pol-big { width: 100%; padding: 13px 0; border-radius: 14px; background: #ff3b30; color: #fff; font-size: 15px; font-weight: 800; margin-bottom: 4px; }
+.req-card.wanted { border-color: #ff3b30; }
+.pol-av.red { background: linear-gradient(160deg, #ff5a4f, #b3140b); }
+.pol-pick { max-height: 230px; overflow-y: auto; margin-top: 8px; }
+.pol-row.sel { box-shadow: 0 0 0 2px #ff3b30 inset; }
+.seg button { white-space: nowrap; } .seg .cnt { min-width: 15px; padding: 0 4px; margin-left: 2px; font-size: 10px; line-height: 15px; }

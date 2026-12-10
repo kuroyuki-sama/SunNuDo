@@ -1207,8 +1207,52 @@ H['police.home'] = function(src, P)
         end
     end
     local j = P.PlayerData.job or {}
+    local wl = polApi('WantedList') or { wanted = {}, requests = {} }
+    local myReq = 0
+    for _, q in ipairs(wl.requests or {}) do if chief or q.bySrc == src then myReq = myReq + 1 end end
     return { ok = true, chief = chief, me = { name = charName(P), grade = j.grade and j.grade.name or '', onduty = j.onduty == true, src = src },
-        incidents = inc, roster = roster, offline = offline, onCount = onCount }
+        incidents = inc, roster = roster, offline = offline, onCount = onCount, wantedCount = #(wl.wanted or {}), reqCount = myReq }
+end
+
+-- 수배령
+H['police.wanted'] = function(src, P)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있는 앱이에요.') end
+    local r = polApi('WantedList') or { wanted = {}, requests = {} }
+    for _, w in ipairs(r.wanted) do w.canClear = isChief(P) or w.bySrc == src w.bySrc = nil end
+    for _, q in ipairs(r.requests) do q.mine = q.bySrc == src q.bySrc = nil end
+    if not isChief(P) then   -- 일반 경찰은 내 요청만 봐요
+        local mine = {}
+        for _, q in ipairs(r.requests) do if q.mine then mine[#mine + 1] = q end end
+        r.requests = mine
+    end
+    return { ok = true, chief = isChief(P), wanted = r.wanted, requests = r.requests, minutes = (Config.PoliceApp and Config.PoliceApp.WantedMinutes) or { 10, 30, 60, 120 } }
+end
+H['police.players'] = function(src, P)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
+    local list = {}
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if osrc ~= src then list[#list + 1] = { id = osrc, name = charName(OP), job = (OP.PlayerData.job or {}).label or '' } end
+    end
+    table.sort(list, function(a, b) return a.id < b.id end)
+    return { ok = true, list = list }
+end
+H['police.wantedRequest'] = function(src, P, d)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
+    local ok, why = polApi('WantedRequest', src, tonumber(d.target), tostring(d.reason or ''), tonumber(d.minutes))
+    if not ok then return fail(why or '요청하지 못했어요.') end
+    return { ok = true, issued = why == 'issued' }
+end
+H['police.wantedDecide'] = function(src, P, d)
+    if not isChief(P) then return fail('청장만 승인할 수 있어요.') end
+    local ok, why = polApi('WantedDecide', src, tonumber(d.id), d.approve == true)
+    if not ok then return fail(why or '처리하지 못했어요.') end
+    return { ok = true }
+end
+H['police.wantedClear'] = function(src, P, d)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
+    local ok, why = polApi('WantedClear', src, tostring(d.cid or ''))
+    if not ok then return fail(why or '해제하지 못했어요.') end
+    return { ok = true }
 end
 
 H['police.respond'] = function(src, P, d)

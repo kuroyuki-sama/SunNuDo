@@ -176,6 +176,7 @@ function annotatePolice(res)
     end
     for _, i in ipairs(res.incidents or {}) do fill(i) end
     for _, o in ipairs(res.roster or {}) do fill(o) end
+    for _, o in ipairs(res.wanted or {}) do fill(o) end
 end
 
 RegisterNUICallback('rpc', function(data, cb)
@@ -188,7 +189,7 @@ RegisterNUICallback('rpc', function(data, cb)
         if (data.name == 'call.start' or data.name == 'service.callAgency') and res and res.code == 'busy' then
             PlaySoundFrontend(-1, 'Hang_Up', 'Phone_SoundSet_Michael', true)
         end
-        if data.name == 'police.home' and res and res.ok then annotatePolice(res) end
+        if (data.name == 'police.home' or data.name == 'police.wanted') and res and res.ok then annotatePolice(res) end
         cb(res or { ok = false, error = '응답이 없어요.' })
     end, data.name, data.data or {})
 end)

@@ -135,4 +135,5 @@ Config.PoliceApp = {
     Job = 'police',
     ChiefGrade = 4,          -- 이 계급(grade) 이상이거나 boss 면 청장 화면 (qb 기본 police: 4 = Chief)
     ShowOffDutyToAll = false, -- true 면 일반 경찰도 퇴근한 동료까지 봐요
+    WantedMinutes = { 10, 30, 60, 120 },   -- 수배 요청 때 고를 수 있는 시간 (bnd_police Config.Wanted.Minutes 와 같게)
 }
