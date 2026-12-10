@@ -99,9 +99,33 @@ local function seatPoint(obj, s, pos)
     return w, GetEntityHeading(obj) + s.turn
 end
 
+-- 벽 확인: a 에서 b 까지 사이에 벽(건물 · 물건)이 있는지
+local function wallBetween(a, b, ignore)
+    local t = StartExpensiveSynchronousShapeTestLosProbe(a.x, a.y, a.z, b.x, b.y, b.z, 1 | 16, ignore, 4)
+    local _, hit, _, _, ent = GetShapeTestResult(t)
+    return (hit == 1 or hit == true), ent
+end
+
+-- 앉는 방향 뒤로 벽이 있고 앞은 트여 있으면 방향을 뒤집어요
+-- (의자 모델 방향이 표와 반대라서 벽을 보고 앉아 벽에 끼는 것 막기)
+local function safeHeading(obj, w, h)
+    local r = math.rad(h)
+    local fx, fy = -math.sin(r), math.cos(r)
+    local mid = vector3(w.x, w.y, w.z + 0.45)
+    local back = vector3(w.x - fx * 0.55, w.y - fy * 0.55, mid.z)
+    local front = vector3(w.x + fx * 0.75, w.y + fy * 0.75, mid.z)
+    local hitBack, entB = wallBetween(mid, back, obj)
+    local hitFront, entF = wallBetween(mid, front, obj)
+    if hitBack and entB == obj then hitBack = false end
+    if hitFront and entF == obj then hitFront = false end
+    if hitFront and not hitBack then return (h + 180.0) % 360.0 end
+    return h
+end
+
 local function sit(obj, s)
     local ped = PlayerPedId()
     local w, h = seatPoint(obj, s, GetEntityCoords(ped))
+    if not s.table then h = safeHeading(obj, w, h) end
     for _, pid in ipairs(GetActivePlayers()) do
         local other = GetPlayerPed(pid)
         if other ~= ped and #(GetEntityCoords(other) - w) < 0.45 then
@@ -124,7 +148,13 @@ local function stand()
     local r = math.rad(st.h)
     local fx, fy = st.seat.x - math.sin(r) * 0.65, st.seat.y + math.cos(r) * 0.65
     local ok, gz = GetGroundZFor_3dCoord(fx, fy, st.seat.z + 1.0, false)
-    SetEntityCoords(ped, fx, fy, ok and gz or (st.back.z - 1.0), false, false, false, false)
+    -- 앞이 벽이면 (또는 바닥을 못 찾으면) 앉기 전에 서 있던 자리로 돌아가요
+    local mid = vector3(st.seat.x, st.seat.y, st.seat.z + 0.45)
+    if not ok or math.abs(gz - (st.back.z - 1.0)) > 1.2 or wallBetween(mid, vector3(fx, fy, mid.z), st.obj) then
+        SetEntityCoords(ped, st.back.x, st.back.y, st.back.z - 1.0, false, false, false, false)
+    else
+        SetEntityCoords(ped, fx, fy, gz, false, false, false, false)
+    end
     SetEntityHeading(ped, st.h)
     Cooldown = GetGameTimer() + 900
 end

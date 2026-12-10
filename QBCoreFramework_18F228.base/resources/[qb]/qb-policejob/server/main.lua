@@ -5,6 +5,15 @@ local updatingCops = false
 
 -- Functions
 
+-- 선누도: 호출부호가 없으면 지도 표시에 'NO CALLSIGN' 대신 직업과 이름을 보여요
+local function blipLabel(v)
+    local cs = v.PlayerData.metadata['callsign']
+    if cs and cs ~= '' and cs ~= 'NO CALLSIGN' then return cs end
+    local ci = v.PlayerData.charinfo or {}
+    local job = v.PlayerData.job.type == 'ems' and 'EMS' or '경찰'
+    return ('%s %s%s'):format(job, ci.lastname or '', ci.firstname or '')
+end
+
 local function UpdateBlips()
     local dutyPlayers = {}
     local players = QBCore.Functions.GetQBPlayers()
@@ -15,7 +24,7 @@ local function UpdateBlips()
             local heading = GetEntityHeading(GetPlayerPed(v.PlayerData.source))
             dutyPlayers[#dutyPlayers + 1] = {
                 source = v.PlayerData.source,
-                label = v.PlayerData.metadata['callsign'],
+                label = blipLabel(v),
                 job = v.PlayerData.job.name,
                 location = {
                     x = coords.x,
@@ -49,7 +58,7 @@ QBCore.Functions.CreateCallback('police:GetDutyPlayers', function(_, cb)
         if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
             dutyPlayers[#dutyPlayers + 1] = {
                 source = v.PlayerData.source,
-                label = v.PlayerData.metadata['callsign'],
+                label = blipLabel(v),
                 job = v.PlayerData.job.name
             }
         end

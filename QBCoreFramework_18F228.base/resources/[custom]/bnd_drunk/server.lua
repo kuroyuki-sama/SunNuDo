@@ -129,3 +129,55 @@ RegisterNetEvent('bnd_drunk:server:report', function(info)
 end)
 
 AddEventHandler('playerDropped', function() lastAlert[source] = nil end)
+
+--------------------------------------------------------------------------------
+-- 스트레스 풀기: 가만히 쉬기 · 술 (서버가 간격과 조건을 확인해요)
+--------------------------------------------------------------------------------
+local Calm = {}   -- [src] = { rest = 시각, restPos = 좌표, drink = 시각, drinkBac = 취기 }
+
+local function relieve(src, P, amount)
+    local cur = tonumber(P.PlayerData.metadata.stress) or 0
+    if cur <= 0 then return 0 end
+    local new = math.max(0, cur - amount)
+    P.Functions.SetMetaData('stress', new)
+    TriggerClientEvent('hud:client:UpdateStress', src, new)
+    return cur - new
+end
+
+RegisterNetEvent('bnd_drunk:server:calm', function(kind)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return end
+    local t = os.time()
+    Calm[src] = Calm[src] or {}
+    local c = Calm[src]
+    local ped = GetPlayerPed(src)
+
+    if kind == 'rest' then
+        if t - (c.rest or 0) < Config.RestSeconds - 2 then return end
+        if GetVehiclePedIsIn(ped, false) ~= 0 then return end
+        local pos = GetEntityCoords(ped)
+        -- 지난번 쉬기와 이어지면 그 자리에 그대로 있어야 해요
+        if c.restPos and t - c.rest <= Config.RestSeconds + 5 and #(pos - c.restPos) > 3.0 then
+            c.rest, c.restPos = t, pos
+            return
+        end
+        c.rest, c.restPos = t, pos
+        relieve(src, P, Config.RestStress)
+    elseif kind == 'drink' then
+        local b = bacOf(src)
+        if t - (c.drink or 0) < 5 then return end
+        -- 정말 마셔서 취기가 올랐을 때만 (지난번 취기에서 그동안 깬 만큼을 빼고 비교)
+        local expected = math.max(0, (c.drinkBac or 0) - (t - (c.drink or t)) / 60 * Config.SoberPerMinute)
+        if b < expected + 0.01 then return end
+        c.drink, c.drinkBac = t, b
+        if b > Config.DrinkStressCap then
+            return TriggerClientEvent('QBCore:Notify', src, '이미 많이 취해서 더 마셔도 스트레스는 안 풀려요.', 'error', 4000)
+        end
+        if relieve(src, P, Config.DrinkStress) > 0 then
+            TriggerClientEvent('QBCore:Notify', src, '술 한 잔에 스트레스가 조금 풀려요.', 'success', 3000)
+        end
+    end
+end)
+
+AddEventHandler('playerDropped', function() Calm[source] = nil end)

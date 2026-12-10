@@ -1117,6 +1117,13 @@ local function weaponLabel(hash)
     return WEAPON_NAMES[hash]
 end
 
+-- 호출부호: QBCore 기본값 'NO CALLSIGN' 은 없는 걸로 쳐요
+local function callsignOf(md)
+    local c = tostring((md or {}).callsign or '')
+    if c == 'NO CALLSIGN' then return '' end
+    return c
+end
+
 local function officerInfo(osrc, OP, detail)
     local j = OP.PlayerData.job or {}
     local md = OP.PlayerData.metadata or {}
@@ -1130,7 +1137,7 @@ local function officerInfo(osrc, OP, detail)
     end
     local o = {
         src = osrc, name = charName(OP), grade = (j.grade and j.grade.name) or '', level = tonumber(j.grade and j.grade.level) or 0,
-        callsign = tostring(md.callsign or ''), onduty = j.onduty == true, number = myPhone(OP),
+        callsign = callsignOf(md), onduty = j.onduty == true, number = myPhone(OP),
         x = c.x + 0.0, y = c.y + 0.0, z = c.z + 0.0,
         task = incTitle or svcTitle or '', inCar = veh ~= 0,
         down = (md.isdead or md.inlaststand) and true or false, cuffed = md.ishandcuffed and true or false,
@@ -1210,8 +1217,26 @@ H['police.home'] = function(src, P)
     local wl = polApi('WantedList') or { wanted = {}, requests = {} }
     local myReq = 0
     for _, q in ipairs(wl.requests or {}) do if chief or q.bySrc == src then myReq = myReq + 1 end end
-    return { ok = true, chief = chief, me = { name = charName(P), grade = j.grade and j.grade.name or '', onduty = j.onduty == true, src = src },
+    return { ok = true, chief = chief, me = { name = charName(P), grade = j.grade and j.grade.name or '', onduty = j.onduty == true, src = src, callsign = callsignOf(P.PlayerData.metadata) },
         incidents = inc, roster = roster, offline = offline, onCount = onCount, wantedCount = #(wl.wanted or {}), reqCount = myReq }
+end
+
+-- 호출부호 정하기 (/callsign 과 같은 값). 청장은 다른 경찰 것도 바꿀 수 있어요
+H['police.callsign'] = function(src, P, d)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
+    local target, TP = src, P
+    if d and d.target and tonumber(d.target) ~= src then
+        if not isChief(P) then return fail('다른 경찰의 호출부호는 청장만 바꿀 수 있어요.') end
+        target = tonumber(d.target)
+        TP = QBCore.Functions.GetPlayer(target)
+        if not TP or not isPolice(TP) then return fail('그 경찰을 찾을 수 없어요.') end
+    end
+    local v = tostring(d and d.value or ''):gsub('[%c]', ''):gsub('^%s+', ''):gsub('%s+$', '')
+    local len = utf8.len(v) or 99
+    if len > 10 then return fail('호출부호는 10글자까지 쓸 수 있어요.') end
+    TP.Functions.SetMetaData('callsign', v ~= '' and v or 'NO CALLSIGN')
+    -- 지도 표시 이름은 qb-policejob 이 5초마다 새로 그려요
+    return { ok = true, callsign = v }
 end
 
 -- 수배령

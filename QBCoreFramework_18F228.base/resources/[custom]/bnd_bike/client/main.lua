@@ -75,17 +75,50 @@ local function openMenu(station)
     exports['qb-menu']:openMenu(menu)
 end
 
+-- 자전거 꺼낼 자리 찾기: 대여소 앞 → 뒤 → 옆 순서로, 벽이 없고 비어 있는 곳
+--   (GTA 방향: 앞쪽은 (-sin, cos) 이에요)
+local function blocked(from, to, ped)
+    for _, dz in ipairs({ -0.4, 0.3 }) do
+        local h = StartExpensiveSynchronousShapeTestLosProbe(from.x, from.y, from.z + dz, to.x, to.y, to.z + dz, 1 | 16, ped, 4)
+        local _, hit = GetShapeTestResult(h)
+        if hit == 1 or hit == true then return true end
+    end
+    return false
+end
+
+local function findSpot(s)
+    local ped = PlayerPedId()
+    local base = vector3(s.x, s.y, s.z)
+    local r = math.rad(s.h or 0.0)
+    local fx, fy = -math.sin(r), math.cos(r)   -- 앞
+    local rx, ry = fy, -fx                     -- 오른쪽
+    local tries = { { fx, fy, 1.8 }, { -fx, -fy, 1.8 }, { rx, ry, 1.6 }, { -rx, -ry, 1.6 }, { fx, fy, 3.0 } }
+    for _, t in ipairs(tries) do
+        local x, y = s.x + t[1] * t[3], s.y + t[2] * t[3]
+        local found, gz = GetGroundZFor_3dCoord(x, y, s.z + 1.5, false)
+        if found and math.abs(gz - (s.z - 1.0)) < 1.5 then
+            local spot = vector3(x, y, gz + 1.0)
+            if not blocked(base, spot, ped) and not IsAnyVehicleNearPoint(x, y, gz + 0.5, 1.2) then
+                return vector4(x, y, gz + 0.3, s.h or 0.0)
+            end
+        end
+    end
+    -- 빈 곳이 없으면 내가 서 있는 자리에 (어차피 바로 타요)
+    local p = GetEntityCoords(ped)
+    return vector4(p.x, p.y, p.z - 0.7, GetEntityHeading(ped))
+end
+
 RegisterNetEvent('bnd_bike:client:spawn', function(model, s)
-    local h = math.rad(s.h or 0.0)
-    local x, y = s.x + math.cos(h) * 1.8, s.y + math.sin(h) * 1.8
+    local at = findSpot(s)
     QBCore.Functions.SpawnVehicle(model, function(veh)
         SetVehicleNumberPlateText(veh, ('RENT%04d'):format(math.random(0, 9999)))
         SetEntityAsMissionEntity(veh, true, true)
+        SetVehicleOnGroundProperly(veh)
         TaskWarpPedIntoVehicle(PlayerPedId(), veh, -1)
         TriggerEvent('vehiclekeys:client:SetOwner', QBCore.Functions.GetPlate(veh))
         MyBike = veh
         TriggerServerEvent('bnd_bike:server:spawned', VehToNet(veh))
-    end, vector4(x, y, s.z, s.h or 0.0), true, false)
+    end, at, true, false)
 end)
 
 --------------------------------------------------------------------------------
