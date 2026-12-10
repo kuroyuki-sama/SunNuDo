@@ -100,6 +100,9 @@ Config.Jobs = {
 --------------------------------------------------------------------------------
 WorkOverrides = WorkOverrides or {}
 
+-- ... (기존 Config 내용) ...
+
+-- WorkPlace 함수 (shared/utils.lua로 옮기는 것을 권장하나, 현재 파일에 두실 거라면 이렇게!)
 function WorkPlace(jobId)
     local job = Config.Jobs[jobId]
     if not job then return nil end
@@ -108,8 +111,10 @@ function WorkPlace(jobId)
     if not hub and job.hub then hub = { x = job.hub.x, y = job.hub.y, z = job.hub.z, h = job.hub.w } end
     local center = o.center
     if not center and job.center then center = { x = job.center.x, y = job.center.y, z = job.center.z } end
+    
     local car = o.car
     if not car and job.carSpawn then car = { x = job.carSpawn.x, y = job.carSpawn.y, z = job.carSpawn.z, h = job.carSpawn.w } end
+    
     return { hub = hub, center = center or hub, car = car }
 end
 

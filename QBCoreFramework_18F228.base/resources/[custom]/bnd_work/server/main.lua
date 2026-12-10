@@ -98,27 +98,30 @@ end)
 
 local function setPlace(src, args, field)
     local jobId = WorkFindJob(args[1])
-    if not jobId then return notify(src, '직업 이름을 확인해 주세요. (예: 채광, 운송, mining)', 'error') end
+    if not jobId then return notify(src, '직업 이름을 확인해 주세요. (예: 채광, 운송)', 'error') end
+    
     local ped = GetPlayerPed(src)
     local veh = GetVehiclePedIsIn(ped, false)
-    local ent = (field == 'car' and veh ~= 0) and veh or ped
+    local ent = (field == 'car' and veh ~= 0) and veh or ped -- 차에 타면 차의 방향/위치, 내리면 사람의 방향/위치
     local c = GetEntityCoords(ent)
+    
     WorkOverrides[jobId] = WorkOverrides[jobId] or {}
     WorkOverrides[jobId][field] = { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(ent) }
     savePlaces()
+    
     local names = { hub = '판매소/회사', center = '일터', car = '일 차 나오는 곳' }
     notify(src, ('%s %s 위치를 지금 자리로 옮겼어요.'):format(Config.Jobs[jobId].label, names[field] or field), 'success')
 end
 
-QBCore.Commands.Add('worksethub', '직업 판매소/회사(NPC) 위치를 지금 자리로 (관리자)', { { name = '직업', help = '예: 채광' } }, true, function(source, args)
+QBCore.Commands.Add('worksethub', '직업 판매소/회사 위치 설정', { { name = '직업', help = '예: 채광' } }, true, function(source, args)
     setPlace(source, args, 'hub')
 end, 'admin')
 
-QBCore.Commands.Add('worksetzone', '일터(작업 지점이 생기는 곳) 위치를 지금 자리로 (관리자)', { { name = '직업', help = '예: 채광' } }, true, function(source, args)
+QBCore.Commands.Add('worksetzone', '일터 위치 설정', { { name = '직업', help = '예: 채광' } }, true, function(source, args)
     setPlace(source, args, 'center')
 end, 'admin')
 
-QBCore.Commands.Add('worksetcar', '일 차(운송 · 환경미화)가 나오는 곳을 지금 자리로 (관리자, 차를 타고 방향을 맞춰서)', { { name = '직업', help = '예: 환경미화' } }, true, function(source, args)
+QBCore.Commands.Add('worksetcar', '일 차 나오는 곳 설정', { { name = '직업', help = '예: 환경미화' } }, true, function(source, args)
     setPlace(source, args, 'car')
 end, 'admin')
 

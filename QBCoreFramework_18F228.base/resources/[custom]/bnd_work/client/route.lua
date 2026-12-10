@@ -89,6 +89,9 @@ end
 local function clearRoute()
     if not Route then return end
     stopCarry()
+    if Route.stop and Route.stop.prop and DoesEntityExist(Route.stop.prop) then 
+        DeleteEntity(Route.stop.prop) 
+    end
     if Route.blip then RemoveBlip(Route.blip) end
     Route = nil
 end
@@ -99,12 +102,20 @@ end
 local function pickStop()
     local hub = WorkPlace(Route.job).hub
     local prev = Route.stop and Route.stop.spot or vector3(hub.x, hub.y, hub.z)
+    
+    local maxD = Route.cfg.maxDist
+    if Route.cfg.mode == 'garbage' then maxD = 2000.0 end
+    
     for _ = 1, 30 do
         local ang = math.random() * math.pi * 2
-        local d = math.random(Route.cfg.minDist, Route.cfg.maxDist)
+        local d = math.random(Route.cfg.minDist, maxD) -- 제한된 maxD 사용
         local ok, node, heading = GetClosestVehicleNodeWithHeading(hub.x + math.cos(ang) * d, hub.y + math.sin(ang) * d, hub.z, 0, 3.0, 0)
-        if ok and #(vector2(node.x, node.y) - vector2(prev.x, prev.y)) > Route.cfg.minDist * 0.6 then
-            return node, heading
+        
+        -- ★ 수정: 2km(2000m) 넘어가면 스킵
+        if ok and node and #(vector3(node.x, node.y, node.z) - vector3(hub.x, hub.y, hub.z)) < 2000.0 then
+            if #(vector2(node.x, node.y) - vector2(prev.x, prev.y)) > Route.cfg.minDist * 0.6 then
+                return node, heading
+            end
         end
     end
     return nil
@@ -121,6 +132,29 @@ local function nextStop()
     end
     local h = math.rad(heading or 0.0)
     local sx, sy = node.x + math.cos(h) * 6.0, node.y + math.sin(h) * 6.0 -- 길 오른쪽 인도 쪽으로 6m
+    
+    local spot = vector3(sx, sy, BW.GroundZ(sx, sy, node.z))
+    local prop = nil
+    
+    if Route.cfg.mode == 'garbage' then
+        -- 주변 20m 내에 쓰레기통이 있으면 그 위치로 설정
+        for _, hash in ipairs(DUMPSTERS) do
+            local obj = GetClosestObjectOfType(sx, sy, node.z, 10.0, hash, false, false, false)
+            if obj ~= 0 then
+                spot = GetEntityCoords(obj)
+                break
+            end
+        end
+        -- 쓰레기통이 없으면 쓰레기 더미 오브젝트 생성
+        if not prop then
+            local hash = BW.LoadModel('prop_cs_rub_binbag_01')
+            if hash then
+                prop = CreateObject(hash, spot.x, spot.y, spot.z - 0.5, false, false, false)
+                PlaceObjectOnGroundProperly(prop)
+                FreezeEntityPosition(prop, true)
+            end
+        end
+    end
     Route.stop = { node = node, spot = vector3(sx, sy, BW.GroundZ(sx, sy, node.z)), refined = false }
     Route.phase = 'drive'
     setBlip(Route.stop.spot)
@@ -150,15 +184,15 @@ local function findCarSpot(place)
             end
         end
     end
-    -- 그래도 없으면 NPC 앞 8m
     local r = math.rad(hub.h or 0.0)
     return vector4(hub.x - math.sin(r) * 8.0, hub.y + math.cos(r) * 8.0, hub.z, hub.h or 0.0)
 end
 
 RegisterNetEvent('bnd_work:client:routeBegin', function(jobId)
     local job = Config.Jobs[jobId]
-    local place = WorkPlace(jobId)
-    local at = findCarSpot(place)
+    local place = WorkPlace(jobId) -- utils.lua의 함수 사용
+    local at = findCarSpot(place) -- 친구분이 만든 함수 적용
+    
     QBCore.Functions.SpawnVehicle(job.vehicle, function(veh)
         SetVehicleNumberPlateText(veh, ('WORK%04d'):format(math.random(0, 9999)))
         SetEntityAsMissionEntity(veh, true, true)
@@ -168,7 +202,7 @@ RegisterNetEvent('bnd_work:client:routeBegin', function(jobId)
         end
         TriggerEvent('vehiclekeys:client:SetOwner', QBCore.Functions.GetPlate(veh))
         Route = { job = jobId, cfg = job, veh = veh, netId = VehToNet(veh) }
-        BW.Notify(('%s 일을 시작했어요! 일 차는 회사 바로 앞 길에 있어요.'):format(job.label), 'success', 8000)
+        BW.Notify(('%s 일을 시작했어요! 일 차는 지도에 표시된 곳에 있어요.'):format(job.label), 'success', 8000)
         nextStop()
     end, at, true, false)
 end)
@@ -208,7 +242,7 @@ BW.RouteAction = function(pos)
     if not Route or Route.phase ~= 'work' or not Route.stop then return nil end
     local s = Route.stop
     local nearSpot = #(pos - s.spot) < 2.5
-    local nearRear = vehicleOk() and #(pos - rearOf(Route.veh)) < 2.5
+    local nearRear = vehicleOk() and #(pos - rearOf(Route.veh)) < 4.0
 
     if Route.cfg.mode == 'delivery' then
         if not Route.carrying and nearRear then
@@ -231,18 +265,39 @@ BW.RouteAction = function(pos)
             return { prompt = ('[E] 쓰레기 봉투 꺼내기 (남은 %d개)'):format(s.bags), run = startCarry }
         elseif Route.carrying and nearRear then
             return {
-                prompt = '[E] 쓰레기차에 싣기',
+                prompt = '[E] 쓰레기 던져서 싣기', -- E키로 변경
                 run = function()
-                    stopCarry()
-                    s.bags = s.bags - 1
-                    if s.bags <= 0 then
-                        Route.phase = 'waiting'
-                        Route.waitUntil = GetGameTimer() + 6000
-                        TriggerServerEvent('bnd_work:server:routeStop', { x = s.spot.x, y = s.spot.y, z = s.spot.z })
-                    else
-                        BW.Notify(('남은 봉투 %d개'):format(s.bags), 'primary', 2500)
-                    end
-                end,
+                    local ped = PlayerPedId()
+                    local pos = GetEntityCoords(ped)
+                    local bagModel = GetHashKey('prop_cs_rub_binbag_01')
+                    
+                    -- 1. 던지기 모션
+                    loadDict('w_am_jerrycan')
+                    TaskPlayAnim(ped, 'w_am_jerrycan', 'jerrycan_pour', 6.0, -6.0, -1, 49, 0, false, false, false)
+                    
+                    -- 2. 쓰레기 봉투 생성 및 투척 연출
+                    local bag = CreateObject(bagModel, pos.x, pos.y, pos.z, true, true, false)
+                    stopCarry() -- 든 것 삭제
+                    
+                    local forward = GetEntityForwardVector(ped)
+                    SetEntityVelocity(bag, forward.x * 5.0, forward.y * 5.0, 2.0)
+                    ApplyForceToEntity(bag, 1, 0.0, 5.0, 2.0, 0.0, 0.0, 0.0, 0, false, true, true, false, true)
+                    
+                    PlaySoundFromEntity(-1, "扔", bag, "DLC_HEIST_GENERAL_FRONTEND_SOUNDS", true, 0)
+                    
+                    -- 3. 적립 로직 (0.5초 후)
+                    SetTimeout(500, function()
+                        DeleteEntity(bag)
+                        s.bags = s.bags - 1
+                        if s.bags <= 0 then
+                            Route.phase = 'waiting'
+                            Route.waitUntil = GetGameTimer() + 6000
+                            TriggerServerEvent('bnd_work:server:routeStop', { x = s.spot.x, y = s.spot.y, z = s.spot.z })
+                        else
+                            BW.Notify(('남은 봉투 %d개'):format(s.bags), 'primary', 2500)
+                        end
+                    end)
+                end
             }
         end
     end
