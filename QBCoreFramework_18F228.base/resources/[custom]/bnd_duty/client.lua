@@ -32,9 +32,18 @@ local function uniformFor(job)
     return nil
 end
 
+local warned = false
 local function wear(job)
     local u = uniformFor(job)
-    if not u then return false end
+    if not u then
+        if not warned then
+            warned = true
+            print(('[bnd_duty] 근무복을 못 입혀요: 캐릭터 모델이 기본 남/여 캐릭터가 아니에요 (모델 %s)'):format(GetEntityModel(PlayerPedId())))
+            QBCore.Functions.Notify('이 캐릭터 모델은 근무복을 입을 수 없어요. (기본 남/여 캐릭터만)', 'error')
+        end
+        return false
+    end
+    print(('[bnd_duty] %s 근무복 입기'):format(job))
     playChange()
     local ped = PlayerPedId()
     for slot, v in pairs(u.c or {}) do SetPedComponentVariation(ped, tonumber(slot), v[1], v[2] or 0, 0) end
@@ -98,6 +107,10 @@ RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function()
     wearing = nil
     readyAt = GetGameTimer() + 6000    -- 원래 옷이 먼저 입혀지게
 end)
+-- 출근 · 퇴근 · 직업이 바뀌면 바로 확인 (1초 기다리지 않게)
+RegisterNetEvent('QBCore:Client:OnJobUpdate', function() SetTimeout(200, update) end)
+RegisterNetEvent('QBCore:Client:SetDuty', function() SetTimeout(200, update) end)
+
 RegisterNetEvent('QBCore:Client:OnPlayerUnload', function()
     wearing = nil
     SendNUIMessage({ action = 'badge', show = false })
@@ -124,7 +137,8 @@ RegisterCommand('uniform', function()
     elseif job.onduty and Config.Uniforms[job.name or ''] then
         wear(job.name)
     else
-        QBCore.Functions.Notify('출근한 경찰 · EMS 만 근무복을 입을 수 있어요.', 'error')
+        QBCore.Functions.Notify(('지금 직업: %s · %s · 근무복: %s'):format(tostring(job.name), job.onduty and '근무 중' or '퇴근',
+            Config.Uniforms[job.name or ''] and '있음' or '없음 (경찰 · EMS 만)'), 'error', 7000)
     end
 end, false)
 TriggerEvent('chat:addSuggestion', '/uniform', '근무복 입기 · 벗기 (출근 중일 때)')
