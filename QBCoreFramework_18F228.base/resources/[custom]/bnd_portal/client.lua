@@ -32,6 +32,7 @@ local function ro(word)
     return word .. '로'
 end
 
+-- 안내를 숨길 때만 써요 (실제로 막는 건 서버)
 local function blocked(ped)
     local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
     return IsPedInAnyVehicle(ped, false) or IsEntityDead(ped) or md.ishandcuffed or md.isdead or md.inlaststand
@@ -64,8 +65,8 @@ CreateThread(function()
         if not Busy and LocalPlayer.state.isLoggedIn then
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
-            for _, p in ipairs(Config.Portals) do
-                for _, side in ipairs({ { p.a, p.b }, { p.b, p.a } }) do
+            for pi, p in ipairs(Config.Portals) do
+                for _, side in ipairs({ { p.a, p.b, 'a' }, { p.b, p.a, 'b' } }) do
                     local here, there = side[1], side[2]
                     local d = #(pos - here.at)
                     if d < 15.0 then
@@ -75,7 +76,7 @@ CreateThread(function()
                         end
                     end
                     if not want and d < Config.Radius and GetGameTimer() > ReadyAt and not blocked(ped) then
-                        want = { text = '[E] ' .. ro(there.name), dest = there.arrive }
+                        want = { text = '[E] ' .. ro(there.name), portal = pi, side = side[3] }
                     end
                 end
             end
@@ -83,10 +84,22 @@ CreateThread(function()
         setPrompt(want and want.text or nil)
         if want and PromptText == want.text and IsControlJustReleased(0, 38) then
             setPrompt(nil)
-            teleport(want.dest)
+            Busy = true   -- 서버 답을 기다리는 동안 두 번 못 누르게
+            TriggerServerEvent('bnd_portal:server:use', want.portal, want.side)
+            SetTimeout(3000, function() if Busy and IsScreenFadedIn() then Busy = false end end)
         end
         Wait(sleep)
     end
+end)
+
+-- 서버가 확인하고 보내 줘요
+RegisterNetEvent('bnd_portal:client:go', function(dest)
+    if type(dest) ~= 'table' then Busy = false return end
+    teleport(vector4(dest.x + 0.0, dest.y + 0.0, dest.z + 0.0, (dest.w or 0) + 0.0))
+end)
+
+RegisterNetEvent('bnd_portal:client:denied', function()
+    Busy = false
 end)
 
 AddEventHandler('onResourceStop', function(r)
