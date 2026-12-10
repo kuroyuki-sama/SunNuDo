@@ -96,6 +96,14 @@ local function limits()
     return L
 end
 
+-- 머리 · 화장 색 실제 색깔 (UI 색 칸에 보여 줘요)
+local function palette()
+    local h, m = {}, {}
+    for i = 0, GetNumHairColors() - 1 do local r, g, b = GetPedHairRgbColor(i) h[#h + 1] = ('#%02x%02x%02x'):format(r or 0, g or 0, b or 0) end
+    for i = 0, GetNumMakeupColors() - 1 do local r, g, b = GetPedMakeupRgbColor(i) m[#m + 1] = ('#%02x%02x%02x'):format(r or 0, g or 0, b or 0) end
+    return { hair = h, makeup = m }
+end
+
 --------------------------------------------------------------------------------
 -- 카메라
 --------------------------------------------------------------------------------
@@ -153,7 +161,7 @@ local function open(first, shop)
     camTo('body')
     DisplayRadar(false)
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'open', first = FIRST, gender = g, skin = skin, limits = limits(),
+    SendNUIMessage({ action = 'open', first = FIRST, gender = g, skin = skin, limits = limits(), palette = palette(),
         shop = SHOP and { title = SHOP.title, tabs = SHOP.tabs, keys = SHOP.keys, prices = Config.Prices } or nil })
 end
 

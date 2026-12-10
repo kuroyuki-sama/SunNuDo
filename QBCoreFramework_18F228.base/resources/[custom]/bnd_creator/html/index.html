@@ -3,194 +3,391 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; }
+  :root { --bg: rgba(20,23,24,.93); --bg2: rgba(12,14,15,.96); --line: rgba(255,255,255,.08); --acc: #3ddc84; --acc2: #2f9e5b; --mut: #8f9a9e; }
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; font-size: 13px; }
   #w { position: absolute; inset: 0; display: none; }
   #w.on { display: block; }
-  #drag { position: absolute; left: 0; top: 0; right: 440px; bottom: 0; cursor: grab; }
-  #drag:active { cursor: grabbing; }
-  /* 오른쪽 패널 (선누도 공통: 어두운 상자 · 위 오른쪽 모서리 잘림) */
-  #p { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: 400px; height: 86vh; display: flex; flex-direction: column;
-       background: rgba(28,31,32,.94); box-shadow: 0 20px 60px rgba(0,0,0,.5); clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%); }
-  .hd { padding: 16px 20px 12px; background: rgba(16,18,19,.95); }
-  .hd .t { font-size: 18px; font-weight: 900; letter-spacing: -.2px; } .hd .t i { font-style: normal; color: #3ddc84; }
-  .hd .s { font-size: 12px; color: #8f9a9e; margin-top: 3px; }
-  .tabs { display: grid; grid-template-columns: repeat(6, 1fr); background: rgba(16,18,19,.95); padding: 0 8px; }
-  .tabs button { border: 0; background: none; color: #8f9a9e; font: inherit; font-size: 11px; font-weight: 700; padding: 8px 0 10px; cursor: pointer; border-bottom: 2px solid transparent; }
-  .tabs button svg { display: block; width: 20px; height: 20px; margin: 0 auto 4px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .tabs button.on { color: #fff; border-bottom-color: #3ddc84; }
-  .body { flex: 1; overflow-y: auto; padding: 10px 16px 14px; }
-  .body::-webkit-scrollbar { width: 6px; } .body::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 3px; }
+  #drag { position: absolute; inset: 0; cursor: grab; } #drag:active { cursor: grabbing; }
+  .box { background: var(--bg); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+  .cut { clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 3px; }
+
+  /* 위 왼쪽 제목 · 위 오른쪽 키 안내 */
+  #top { position: absolute; left: 24px; top: 20px; display: flex; align-items: center; gap: 12px; }
+  #top .ic { width: 38px; height: 38px; background: var(--bg); border: 1px solid var(--line); display: grid; place-items: center; color: var(--acc); }
+  #top .t { font-size: 16px; font-weight: 900; text-shadow: 0 1px 4px #000; } #top .t i { font-style: normal; color: var(--acc); }
+  #top .s { font-size: 12px; color: #cfd6d8; text-shadow: 0 1px 3px #000; margin-top: 2px; }
+  #keys { position: absolute; right: 24px; top: 22px; display: flex; gap: 14px; font-size: 12px; font-weight: 700; color: #dfe5e4; text-shadow: 0 1px 3px #000; }
+  #keys span { display: flex; align-items: center; gap: 6px; }
+  kbd { font: inherit; font-size: 11px; font-weight: 800; background: rgba(20,23,24,.9); border: 1px solid rgba(255,255,255,.18); border-bottom-width: 2px; padding: 2px 7px; color: #fff; text-shadow: none; }
+
+  /* 왼쪽: 아이콘 줄 + 카테고리 · 아이템 판 */
+  #rail { position: absolute; left: 24px; top: 15vh; bottom: 15vh; width: 58px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; }
+  #rail button { width: 44px; height: 44px; border: 0; background: none; color: #7f898d; cursor: pointer; display: grid; place-items: center; position: relative; }
+  #rail button:hover { color: #fff; background: rgba(255,255,255,.05); }
+  #rail button.on { color: var(--acc); background: rgba(61,220,132,.1); }
+  #rail button.on::before { content: ''; position: absolute; left: -7px; top: 10px; bottom: 10px; width: 3px; background: var(--acc); }
+  #rail button svg.i { width: 23px; height: 23px; }
+  #rail button .tip { position: absolute; left: 52px; white-space: nowrap; font-size: 11.5px; font-weight: 700; background: var(--bg2); color: #fff; padding: 4px 8px; display: none; }
+  #rail button:hover .tip { display: block; }
+
+  #main { position: absolute; left: 92px; top: 15vh; bottom: 15vh; width: 590px; display: flex; flex-direction: column; }
+  #main .hd { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+  #main .hd .crumb { font-size: 13px; color: var(--mut); font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  #main .hd .crumb b { color: #fff; }
+  #main .hd .search { margin-left: auto; display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.05); border: 1px solid var(--line); padding: 5px 10px; width: 150px; }
+  #main .hd .search input { background: none; border: 0; outline: none; color: #fff; font: inherit; font-size: 12px; width: 100%; }
+  #main .hd .search svg.i { width: 15px; height: 15px; color: var(--mut); }
+  #main .bd { flex: 1; display: flex; min-height: 0; }
+  #cats { width: 138px; flex: none; overflow-y: auto; padding: 8px 0; border-right: 1px solid var(--line); background: rgba(0,0,0,.12); }
+  #cats .g { font-size: 11px; color: var(--mut); font-weight: 700; padding: 10px 14px 5px; }
+  #cats button { display: block; width: 100%; text-align: left; border: 0; background: none; color: #cfd6d8; font: inherit; font-size: 13.5px; font-weight: 700; padding: 9px 14px; cursor: pointer; position: relative; }
+  #cats button small { display: block; font-size: 10.5px; color: var(--mut); font-weight: 600; margin-top: 2px; }
+  #cats button:hover { background: rgba(255,255,255,.04); }
+  #cats button.on { background: linear-gradient(90deg, rgba(61,220,132,.16), rgba(61,220,132,0)); color: var(--acc); }
+  #cats button.on::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--acc); }
+  #cats button .dot { position: absolute; right: 10px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: #ffb547; }
+  #grid { flex: 1; overflow-y: auto; padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; align-content: start; }
+  .card { position: relative; aspect-ratio: 1 / 1.05; background: linear-gradient(180deg, rgba(61,220,132,.07), rgba(255,255,255,.025)); border: 1px solid var(--line); cursor: pointer;
+          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #aeb8bb; }
+  .card:hover { border-color: rgba(61,220,132,.5); color: #fff; }
+  .card.on { border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc), 0 0 14px rgba(61,220,132,.25); color: #fff; }
+  .card svg.i { width: 34px; height: 34px; stroke-width: 1.4; opacity: .85; }
+  .card .n { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .card .bdg { position: absolute; right: 5px; top: 5px; font-size: 9.5px; font-weight: 800; padding: 1px 5px; background: rgba(255,255,255,.1); color: #cfd6d8; }
+  .card .bdg.own { background: rgba(61,220,132,.18); color: var(--acc); }
+  .card.none svg.i { opacity: .45; }
+  .empty { grid-column: 1 / -1; text-align: center; color: var(--mut); padding: 40px 0; }
+
+  /* 슬라이더 화면 (얼굴 만들기) */
+  #rows { flex: 1; overflow-y: auto; padding: 8px 14px 14px; display: none; }
   .grp { font-size: 11px; font-weight: 800; color: #7dffb0; letter-spacing: .4px; margin: 12px 2px 6px; }
-  .row { background: rgba(255,255,255,.04); padding: 9px 12px 10px; margin-bottom: 5px; }
+  .row { background: rgba(255,255,255,.04); border: 1px solid var(--line); padding: 9px 12px 10px; margin-bottom: 5px; }
   .row .lb { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 7px; }
-  .row .lb span { color: #8f9a9e; font-weight: 600; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .row .lb span { color: var(--mut); font-weight: 600; font-size: 11.5px; font-variant-numeric: tabular-nums; }
   .step { display: flex; align-items: center; gap: 8px; }
-  .step button { width: 30px; height: 28px; border: 0; background: rgba(255,255,255,.09); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; flex: none; }
-  .step button:hover { background: #3ddc84; color: #10291b; }
+  .step button { width: 30px; height: 28px; border: 0; background: rgba(255,255,255,.09); color: #fff; font-size: 13px; font-weight: 800; cursor: pointer; flex: none; }
+  .step button:hover { background: var(--acc); color: #10291b; }
   .step input[type=range] { flex: 1; }
-  .step .v { min-width: 44px; text-align: center; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .sub { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11.5px; color: #8f9a9e; }
-  .sub .step { flex: 1; } .sub .step button { width: 26px; height: 24px; font-size: 12px; }
+  .step .v { min-width: 34px; text-align: center; font-weight: 800; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .sub { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11.5px; color: var(--mut); } .sub .step { flex: 1; }
   input[type=range] { -webkit-appearance: none; height: 4px; background: rgba(255,255,255,.14); border-radius: 2px; outline: none; }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; border-radius: 50%; background: #3ddc84; border: 2px solid #10291b; cursor: pointer; }
-  .mini { font-size: 11px; color: #8f9a9e; display: flex; justify-content: space-between; margin-top: 3px; }
-  .pill { border: 1px solid rgba(255,255,255,.2); background: none; color: #dfe5e4; font: inherit; font-size: 11px; font-weight: 700; padding: 3px 8px; cursor: pointer; }
-  .pill:hover { border-color: #3ddc84; color: #3ddc84; }
-  .pill.on { background: #3ddc84; border-color: #3ddc84; color: #10241a; }
-  .ft { padding: 12px 16px 16px; background: rgba(16,18,19,.95); display: flex; gap: 8px; }
-  .ft button { border: 0; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; padding: 12px 0; }
-  .ft .ghost { flex: 1; background: rgba(255,255,255,.08); color: #dfe5e4; } .ft .ghost:hover { background: rgba(255,255,255,.15); }
-  .ft .go { flex: 1.6; background: #2f9e5b; color: #fff; } .ft .go:hover { background: #36b367; }
-  /* 왼쪽 아래 카메라 */
-  #cams { position: absolute; left: 32px; bottom: 32px; display: flex; flex-direction: column; gap: 8px; }
-  #cams .lbl { font-size: 11px; color: #cfd6d8; font-weight: 700; text-shadow: 0 1px 3px #000; }
-  #cams .bt { display: flex; gap: 4px; }
-  #cams button { border: 0; background: rgba(20,22,23,.85); color: #cfd6d8; font: inherit; font-size: 12.5px; font-weight: 700; padding: 8px 14px; cursor: pointer; }
-  #cams button.on { background: #2f9e5b; color: #fff; }
-  #cams .hint { font-size: 11px; color: #cfd6d8; text-shadow: 0 1px 3px #000; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; border-radius: 50%; background: var(--acc); border: 2px solid #10291b; cursor: pointer; }
+  .mini { font-size: 11px; color: var(--mut); display: flex; justify-content: space-between; margin-top: 3px; }
+  .pill { border: 1px solid rgba(255,255,255,.2); background: none; color: #dfe5e4; font: inherit; font-size: 12px; font-weight: 700; padding: 7px 10px; cursor: pointer; }
+  .pill:hover { border-color: var(--acc); color: var(--acc); }
+  .pill.on { background: var(--acc); border-color: var(--acc); color: #10241a; }
+
+  /* 오른쪽: 아이템 정보 */
+  #info { position: absolute; right: 24px; top: 15vh; bottom: 15vh; width: 310px; display: flex; flex-direction: column; }
+  #info .hd { text-align: center; font-size: 13px; font-weight: 800; padding: 12px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+  #info .sc { flex: 1; overflow-y: auto; padding: 12px 14px; }
+  .pv { height: 118px; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(61,220,132,.09), rgba(255,255,255,.02)); display: grid; place-items: center; color: #cfd6d8; }
+  .pv svg.i { width: 54px; height: 54px; stroke-width: 1.2; }
+  .nm { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 900; }
+  .nm .tag { font-size: 10px; font-weight: 800; padding: 2px 6px; background: rgba(255,255,255,.1); color: #cfd6d8; }
+  .ds { font-size: 11.5px; color: var(--mut); margin-top: 3px; }
+  .sec { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; color: #cfd6d8; margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .sec span { color: var(--mut); font-weight: 700; font-variant-numeric: tabular-nums; }
+  #cols { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .sw { aspect-ratio: 1; border: 1px solid var(--line); background: rgba(255,255,255,.05); cursor: pointer; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #aeb8bb; font-variant-numeric: tabular-nums; }
+  .sw:hover { border-color: rgba(61,220,132,.6); color: #fff; }
+  .sw.on { border-color: var(--acc); box-shadow: inset 0 0 0 2px var(--acc); color: #fff; }
+  .sw.col { box-shadow: inset 0 0 0 2px rgba(0,0,0,.35); } .sw.col.on { box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--acc); }
+  .nocol { font-size: 12px; color: var(--mut); padding: 4px 0; }
+  #cart .it { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 12.5px; }
+  #cart .it b { flex: 1; font-weight: 700; } #cart .it span { color: #dfe5e4; font-variant-numeric: tabular-nums; }
+  #cart .it button { border: 0; background: rgba(255,255,255,.07); color: #cfd6d8; width: 22px; height: 22px; cursor: pointer; font-size: 12px; }
+  #cart .it button:hover { background: #e5534b; color: #fff; }
+  #info .ft { padding: 12px 14px 14px; background: var(--bg2); border-top: 1px solid var(--line); }
+  .sum { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 4px; color: #cfd6d8; }
+  .sum b { font-size: 17px; color: var(--acc); font-variant-numeric: tabular-nums; }
+  .btns { display: flex; gap: 8px; margin-top: 10px; }
+  .btns button { border: 0; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; padding: 11px 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .btns .ghost { flex: 1; background: rgba(255,255,255,.08); color: #dfe5e4; } .btns .ghost:hover { background: rgba(255,255,255,.15); }
+  .btns .go { flex: 1.5; background: var(--acc2); color: #fff; } .btns .go:hover { background: #36b367; }
+  .btns svg.i { width: 17px; height: 17px; }
+
+  /* 아래 왼쪽: 나가기 + 카메라 */
+  #bot { position: absolute; left: 24px; bottom: 5vh; display: flex; gap: 10px; align-items: center; }
+  #exit { border: 1px solid rgba(229,83,75,.7); background: rgba(60,18,16,.75); color: #ff8a82; font: inherit; font-weight: 800; font-size: 13px; padding: 10px 18px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  #exit:hover { background: rgba(229,83,75,.85); color: #fff; }
+  #exit svg.i { width: 17px; height: 17px; }
+  #cams { display: flex; gap: 2px; padding: 4px; }
+  #cams button { border: 0; background: none; color: #aeb8bb; font: inherit; font-size: 12.5px; font-weight: 700; padding: 7px 13px; cursor: pointer; }
+  #cams button:hover { color: #fff; } #cams button.on { background: rgba(61,220,132,.15); color: var(--acc); }
 </style></head>
 <body>
 <div id="w">
   <div id="drag"></div>
-  <div id="cams">
-    <div class="lbl">카메라</div>
-    <div class="bt"><button data-c="body" class="on">전신</button><button data-c="face">얼굴</button><button data-c="upper">상체</button><button data-c="legs">하체</button></div>
-    <div class="hint">화면을 끌면 캐릭터가 돌아가요 · A / D 로도 돌릴 수 있어요</div>
+  <div id="top"><div class="ic" id="topic"></div><div><div class="t" id="ttl">캐릭터 <i>만들기</i></div><div class="s" id="sub"></div></div></div>
+  <div id="keys"><span><kbd>드래그</kbd>회전</span><span><kbd>A</kbd><kbd>D</kbd>돌리기</span><span id="kesc"><kbd>ESC</kbd>나가기</span></div>
+  <div id="rail" class="box"></div>
+  <div id="main" class="box cut">
+    <div class="hd"><div class="crumb" id="crumb"></div><div class="search" id="srch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input id="q" placeholder="번호 검색"></div></div>
+    <div class="bd"><div id="cats"></div><div id="grid"></div><div id="rows"></div></div>
   </div>
-  <div id="p">
-    <div class="hd"><div class="t">캐릭터 <i>만들기</i></div><div class="s" id="sub">나만의 선누도 시민을 꾸며 보세요</div></div>
-    <div class="tabs" id="tabs"></div>
-    <div class="body" id="body"></div>
-    <div class="ft"><button class="ghost" id="rand">🎲 랜덤 얼굴</button><button class="ghost" id="cancel">취소</button><button class="go" id="done">완료</button></div>
+  <div id="info" class="box cut">
+    <div class="hd">아이템 정보</div>
+    <div class="sc">
+      <div class="pv" id="pv"></div>
+      <div class="nm" id="nm"></div><div class="ds" id="ds"></div>
+      <div id="colwrap"><div class="sec"><div id="coltitle">색상</div><span id="colcnt"></span></div><div id="cols"></div></div>
+      <div id="cartwrap"><div class="sec">바꾼 것<span id="cartn"></span></div><div id="cart"></div></div>
+    </div>
+    <div class="ft">
+      <div class="sum" id="sumrow"><span>합계</span><b id="total">0원</b></div>
+      <div class="btns"><button class="ghost" id="rand">🎲 랜덤</button><button class="go" id="done">완료</button></div>
+    </div>
+  </div>
+  <div id="bot">
+    <button id="exit"><svg class="i" viewBox="0 0 24 24"><path d="M14 4H5v16h9M10 12h10M16 8l4 4-4 4"/></svg>나가기</button>
+    <div id="cams" class="box"><button data-c="body" class="on">전신</button><button data-c="face">얼굴</button><button data-c="upper">상체</button><button data-c="legs">하체</button></div>
   </div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
 const RES = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_creator';
 const post = (n, d = {}) => fetch(`https://${RES}/${n}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).then(r => r.json()).catch(() => null);
+const won = n => (n || 0).toLocaleString('ko-KR') + '원';
 const IC = {
   dna: '<path d="M7 3c0 6 10 6 10 12s-10 6-10 6M17 3c0 6-10 6-10 12M8 7h8M8 17h8"/>',
   face: '<circle cx="12" cy="12" r="8.5"/><path d="M9 10v.5M15 10v.5M9 15c1.7 1.4 4.3 1.4 6 0"/>',
   hair: '<path d="M5 13c0-5 3-9 7-9s7 4 7 9M5 13c2 0 4-2 5-4 1 2 5 4 9 4M6 13v5M18 13v5"/>',
   brush: '<path d="M15 4l5 5-8 8-5-5zM7 12l-3 6 6-3"/>',
   shirt: '<path d="M8 3l-5 3 2 5 3-1v11h8V10l3 1 2-5-5-3c-1 2-2.5 3-4 3S9 5 8 3z"/>',
+  inner: '<path d="M9 3h6l1 4 3 1v13H5V8l3-1zM9 3c0 2 1.3 3 3 3s3-1 3-3"/>',
+  arm: '<path d="M7 3v8l-2 9h4l2-7 2 7h4l-2-9V3"/>',
+  vest: '<path d="M8 3L5 6v15h6V9L8 3zM16 3l3 3v15h-6V9l3-6z"/>',
+  pants: '<path d="M6 3h12l1 18h-5l-2-11-2 11H5z"/>',
+  shoe: '<path d="M3 17v-6l5 1 3-4 3 3 4 1c2 .5 3 2 3 5H3zM3 17h18v2H3z"/>',
+  bag: '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 8V5h6v3"/>',
+  tie: '<path d="M10 3h4l-1 3 2 11-3 4-3-4 2-11z"/>',
+  mask: '<path d="M4 9c3-2 13-2 16 0 0 6-3 10-8 10S4 15 4 9z"/><path d="M8 12h2M14 12h2"/>',
+  sticker: '<path d="M5 4h10l4 4v12H5zM15 4v4h4"/>',
+  hat: '<path d="M6 15c0-6 2.5-9 6-9s6 3 6 9M3 15h18v2H3z"/>',
   glasses: '<circle cx="7" cy="14" r="3.5"/><circle cx="17" cy="14" r="3.5"/><path d="M10.5 14h3M3.5 14L2 9M20.5 14L22 9"/>',
+  ear: '<path d="M8 10a4 4 0 118 0c0 3-3 4-3 7a2 2 0 01-4 0"/><circle cx="16" cy="19" r="1.6"/>',
+  watch: '<circle cx="12" cy="12" r="5"/><path d="M12 10v2l1.5 1M9 7l1-4h4l1 4M9 17l1 4h4l1-4"/>',
+  ring: '<ellipse cx="12" cy="13" rx="7" ry="4"/><path d="M5 13v2c0 2 3 4 7 4s7-2 7-4v-2"/>',
+  brow: '<path d="M4 12c3-3 8-3 11-1M14 15c2-1 4-1 6 0"/>',
+  beard: '<path d="M6 8v4c0 5 3 8 6 8s6-3 6-8V8M9 14c2 1 4 1 6 0"/>',
+  eye: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>',
+  lips: '<path d="M3 12c3-3 5-3 9-1 4-2 6-2 9 1-3 4-6 5-9 5s-6-1-9-5zM3 12h18"/>',
+  blush: '<circle cx="12" cy="12" r="8.5"/><circle cx="8" cy="14" r="1.5"/><circle cx="16" cy="14" r="1.5"/>',
+  age: '<circle cx="12" cy="12" r="8.5"/><path d="M8 9h3M13 9h3M8 15c2 1 6 1 8 0"/>',
+  mole: '<circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10" r=".8"/><circle cx="15" cy="13" r=".8"/><circle cx="11" cy="15" r=".8"/>',
+  store: '<path d="M4 9l2-5h12l2 5M4 9v11h16V9M4 9c0 2 2 3 4 3s4-1 4-3c0 2 2 3 4 3s4-1 4-3"/>',
+  scissors: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5L20 19M8.5 15.5L20 5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',
+  cart: '<path d="M3 4h3l2 11h11l2-8H7"/><circle cx="9" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/>',
 };
+const svg = (k, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24">${IC[k] || IC.shirt}</svg>`;
+// 카테고리 (none: '없음' 으로 보일 번호 · pal: 실제 색깔 · tex:false 는 색 고르기 없음)
 const TABS = [
-  { id: 'dna', label: '유전', icon: 'dna', cam: 'face' }, { id: 'face', label: '이목구비', icon: 'face', cam: 'face' },
-  { id: 'hair', label: '헤어', icon: 'hair', cam: 'face' }, { id: 'makeup', label: '메이크업', icon: 'brush', cam: 'face' },
-  { id: 'clothes', label: '옷', icon: 'shirt', cam: 'body' }, { id: 'acc', label: '액세서리', icon: 'glasses', cam: 'upper' },
+  { id: 'dna', label: '유전', icon: 'dna', cam: 'face', sliders: true },
+  { id: 'face', label: '이목구비', icon: 'face', cam: 'face', sliders: true },
+  { id: 'hair', label: '헤어', icon: 'hair', cam: 'face', groups: [['머리', [
+      { k: 'hair', l: '헤어스타일', ic: 'hair', pal: 'hair', tl: '머리 색' },
+      { k: 'eyebrows', l: '눈썹', ic: 'brow', pal: 'hair', tl: '눈썹 색', tmax: 63 },
+      { k: 'beard', l: '수염', ic: 'beard', pal: 'hair', tl: '수염 색', tmax: 63, min: -1, male: true },
+      { k: 'eye_color', l: '눈 색', ic: 'eye', tex: false }]]] },
+  { id: 'makeup', label: '메이크업', icon: 'brush', cam: 'face', groups: [['화장', [
+      { k: 'makeup', l: '눈 화장', ic: 'eye', pal: 'makeup', tl: '색', tmax: 63, min: -1 },
+      { k: 'blush', l: '블러셔', ic: 'blush', pal: 'makeup', tl: '색', tmax: 63, min: -1 },
+      { k: 'lipstick', l: '립스틱', ic: 'lips', pal: 'makeup', tl: '색', tmax: 63, min: -1 }]],
+    ['피부', [
+      { k: 'ageing', l: '주름 · 나이', ic: 'age', min: -1, tex: false },
+      { k: 'moles', l: '점 · 주근깨', ic: 'mole', tl: '진하기', tmax: 10, none: 0 }]]] },
+  { id: 'clothes', label: '의상', icon: 'shirt', cam: 'body', groups: [['의류', [
+      { k: 'torso2', l: '상의', ic: 'shirt', cam: 'upper' },
+      { k: 't-shirt', l: '이너', ic: 'inner', none: 'tshirt', cam: 'upper' },
+      { k: 'arms', l: '팔', ic: 'arm', cam: 'upper' },
+      { k: 'vest', l: '조끼', ic: 'vest', none: 0, cam: 'upper' },
+      { k: 'pants', l: '하의', ic: 'pants', cam: 'legs' },
+      { k: 'shoes', l: '신발', ic: 'shoe', cam: 'legs' }]],
+    ['잡화', [
+      { k: 'bag', l: '가방', ic: 'bag', none: 0 },
+      { k: 'accessory', l: '목걸이 · 넥타이', ic: 'tie', none: 0, cam: 'upper' },
+      { k: 'mask', l: '마스크', ic: 'mask', none: 0, cam: 'face' },
+      { k: 'decals', l: '스티커', ic: 'sticker', none: 0, cam: 'upper' }]]] },
+  { id: 'acc', label: '액세서리', icon: 'glasses', cam: 'upper', groups: [['머리', [
+      { k: 'hat', l: '모자', ic: 'hat', min: -1, cam: 'face' },
+      { k: 'glass', l: '안경', ic: 'glasses', none: 0, cam: 'face' },
+      { k: 'ear', l: '귀걸이', ic: 'ear', min: -1, cam: 'face' }]],
+    ['손목', [
+      { k: 'watch', l: '시계', ic: 'watch', min: -1 },
+      { k: 'bracelet', l: '팔찌', ic: 'ring', min: -1 }]]] },
 ];
+const ALLCAT = {}; TABS.forEach(t => (t.groups || []).forEach(g => g[1].forEach(c => { c.tab = t.id; ALLCAT[c.k] = c; })));
 const FEAT = [['nose_0', '코 넓이'], ['nose_1', '코 높이'], ['nose_2', '코 길이'], ['nose_3', '콧대'], ['nose_4', '코끝'], ['nose_5', '코 휨'],
   ['eyebrown_high', '눈썹 높이'], ['eyebrown_forward', '눈썹 돌출'], ['cheek_1', '광대 높이'], ['cheek_2', '광대 넓이'], ['cheek_3', '볼살'],
   ['eye_opening', '눈 크기'], ['lips_thickness', '입술 두께'], ['jaw_bone_width', '턱 넓이'], ['jaw_bone_back_lenght', '턱 모양'],
   ['chimp_bone_lowering', '턱끝 높이'], ['chimp_bone_lenght', '턱끝 길이'], ['chimp_bone_width', '턱끝 넓이'], ['chimp_hole', '턱 보조개'], ['neck_thikness', '목 두께']];
-let S = null, L = {}, tab = 'dna', gender = 'm', FIRSTMODE = false, SHOPM = null, ORIG = null;
+let S = null, L = {}, PAL = {}, tab = 'dna', cat = null, gender = 'm', FIRSTMODE = false, SHOPM = null, ORIG = null, Q = '';
 
-// 한 칸: 번호 고르기 (◀ ▶ + 슬라이더) / 무늬(색) 고르기
-function stepper(key, label, min, maxKey, opt = {}) {
-  const v = S[key] ? S[key].item : 0;
-  const max = typeof maxKey === 'number' ? maxKey : (L[key] ? L[key].max : 0);
-  const show = v < 0 || (opt.zeroNone && v === 0) ? '없음' : v;
-  let h = `<div class="row"><div class="lb">${label}<span>${show} / ${max}</span></div>
-    <div class="step"><button data-k="${key}" data-f="item" data-d="-1" data-min="${min}" data-max="${max}">◀</button>
-    <input type="range" min="${min}" max="${max}" value="${v}" data-k="${key}" data-f="item"><button data-k="${key}" data-f="item" data-d="1" data-min="${min}" data-max="${max}">▶</button>
-    ${opt.none !== undefined ? `<button class="pill" data-none="${key}" data-v="${opt.none}" style="width:auto">없음</button>` : ''}</div>`;
-  if (opt.tex !== false) {
-    const t = S[key] ? S[key].texture : 0;
-    const tmax = opt.tmax !== undefined ? opt.tmax : (L[key] ? L[key].tmax : 0);
-    h += `<div class="sub">${opt.texLabel || '무늬'}<div class="step"><button data-k="${key}" data-f="texture" data-d="-1" data-min="0" data-max="${tmax}">◀</button>
-      <input type="range" min="0" max="${tmax}" value="${t}" data-k="${key}" data-f="texture"><button data-k="${key}" data-f="texture" data-d="1" data-min="0" data-max="${tmax}">▶</button><span class="v">${t}</span></div></div>`;
+const tabsNow = () => SHOPM ? TABS.filter(t => SHOPM.tabs.includes(t.id)) : TABS;
+const T = () => TABS.find(t => t.id === tab);
+const catsOf = t => (t.groups || []).map(g => [g[0], g[1].filter(c => !(c.male && gender !== 'm'))]);
+const noneOf = c => c.none === 'tshirt' ? (gender === 'f' ? 14 : 15) : c.none;
+const isNone = (c, v) => v < 0 || (c.none !== undefined && v === noneOf(c));
+const maxOf = c => L[c.k] ? L[c.k].max : 0;
+const tmaxOf = c => c.tex === false ? 0 : (c.tmax !== undefined ? c.tmax : (L[c.k] ? L[c.k].tmax : 0));
+const changed = k => { const a = ORIG && ORIG[k], b = S[k]; return b && (!a || a.item !== b.item || (a.texture || 0) !== (b.texture || 0)); };
+const priceOf = k => SHOPM ? (SHOPM.prices[k] || 0) : 0;
+
+// ----- 그리기 -----
+function drawRail() {
+  $('rail').innerHTML = tabsNow().map(t => `<button data-t="${t.id}" class="${t.id === tab ? 'on' : ''}">${svg(t.icon)}<span class="tip">${t.label}</span></button>`).join('');
+}
+function drawCats() {
+  const t = T();
+  $('cats').innerHTML = catsOf(t).map(([g, cs]) => `<div class="g">${g}</div>` + cs.map(c => {
+    const p = priceOf(c.k);
+    return `<button data-c="${c.k}" class="${c.k === cat ? 'on' : ''}">${c.l}${SHOPM ? `<small>${p ? won(p) : '무료'}</small>` : ''}${changed(c.k) ? '<i class="dot"></i>' : ''}</button>`;
+  }).join('')).join('');
+}
+function drawGrid() {
+  const c = ALLCAT[cat]; if (!c) { $('grid').innerHTML = ''; return; }
+  const min = c.min !== undefined ? c.min : 0, max = maxOf(c), cur = S[c.k] ? S[c.k].item : 0, own = ORIG && ORIG[c.k] ? ORIG[c.k].item : null;
+  let h = '';
+  for (let v = min; v <= max; v++) {
+    const none = isNone(c, v), lab = none ? '없음' : `${c.l.split(' ')[0]} ${v}`;
+    if (Q && !(none ? '없음' : String(v)).includes(Q)) continue;
+    h += `<div class="card ${v === cur ? 'on' : ''} ${none ? 'none' : ''}" data-v="${v}">${svg(none ? 'sticker' : c.ic)}<div class="n">${none ? '없음' : '#' + v}</div>`
+      + (SHOPM && v === own ? '<span class="bdg own">보유</span>' : '') + '</div>';
   }
-  return h + '</div>';
+  $('grid').innerHTML = h || '<div class="empty">찾는 번호가 없어요</div>';
+}
+function drawInfo() {
+  const c = ALLCAT[cat];
+  const showCat = !!c && !T().sliders;
+  $('colwrap').style.display = showCat ? '' : 'none';
+  if (!showCat) { const t = T(); $('pv').innerHTML = svg(t.icon); $('nm').innerHTML = t.label; $('ds').textContent = '왼쪽 슬라이더로 조절해요 · 드래그하면 캐릭터가 돌아가요'; }
+  if (showCat) {
+    const v = S[c.k] ? S[c.k].item : 0, t = S[c.k] ? (S[c.k].texture || 0) : 0, tm = tmaxOf(c), none = isNone(c, v);
+    $('pv').innerHTML = svg(none ? 'sticker' : c.ic);
+    $('nm').innerHTML = `${c.l} ${none ? '· 없음' : '#' + v}${changed(c.k) ? '<span class="tag" style="background:rgba(255,181,71,.18);color:#ffb547">변경</span>' : '<span class="tag">착용 중</span>'}`;
+    $('ds').textContent = SHOPM ? `가격 ${priceOf(c.k) ? won(priceOf(c.k)) : '무료'} · 바꾼 것만 계산해요` : '마음에 드는 번호를 골라 보세요';
+    $('coltitle').textContent = c.tl || '색상';
+    if (c.tex === false || none) { $('colcnt').textContent = ''; $('cols').innerHTML = `<div class="nocol" style="grid-column:1/-1">${none ? '고른 게 없어요' : '색을 따로 고르지 않아요'}</div>`; }
+    else {
+      $('colcnt').textContent = `${t + 1} / ${tm + 1}`;
+      const pal = c.pal && PAL[c.pal];
+      let h = '';
+      for (let i = 0; i <= tm; i++) {
+        const col = pal && pal[i];
+        h += `<div class="sw ${col ? 'col' : ''} ${i === t ? 'on' : ''}" data-tx="${i}" ${col ? `style="background:${col}"` : ''}>${col ? '' : i + 1}</div>`;
+      }
+      $('cols').innerHTML = h;
+    }
+  }
+  // 바꾼 것 목록
+  const keys = SHOPM ? SHOPM.keys : Object.keys(ALLCAT);
+  const list = keys.filter(k => ALLCAT[k] && changed(k));
+  $('cartwrap').style.display = SHOPM ? '' : 'none';
+  $('cartn').textContent = list.length ? `${list.length}개` : '';
+  $('cart').innerHTML = list.length ? list.map(k => `<div class="it"><b>${ALLCAT[k].l}</b><span>${priceOf(k) ? won(priceOf(k)) : '무료'}</span><button data-undo="${k}" title="되돌리기">↺</button></div>`).join('')
+    : '<div class="nocol">아직 바꾼 게 없어요</div>';
+  updateTotal();
+}
+function stepper(key, label, min, max, opt = {}) {
+  const v = S[key] ? S[key].item : 0, t = S[key] ? S[key].texture : 0, tmax = opt.tmax;
+  return `<div class="row"><div class="lb">${label}<span>${v} / ${max}</span></div>
+    <div class="step"><button data-k="${key}" data-f="item" data-d="-1" data-min="${min}" data-max="${max}">◀</button>
+    <input type="range" min="${min}" max="${max}" value="${v}" data-k="${key}" data-f="item"><button data-k="${key}" data-f="item" data-d="1" data-min="${min}" data-max="${max}">▶</button></div>
+    <div class="sub">${opt.texLabel}<div class="step"><button data-k="${key}" data-f="texture" data-d="-1" data-min="0" data-max="${tmax}">◀</button>
+      <input type="range" min="0" max="${tmax}" value="${t}" data-k="${key}" data-f="texture"><button data-k="${key}" data-f="texture" data-d="1" data-min="0" data-max="${tmax}">▶</button><span class="v">${t}</span></div></div></div>`;
 }
 function slider(key, label, val, min, max, step, left, right, field) {
   return `<div class="row"><div class="lb">${label}<span>${(+val).toFixed(step < 1 ? 2 : 0)}</span></div>
     <div class="step"><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" data-k="${key}" data-f="${field || 'item'}"></div>
     ${left ? `<div class="mini"><span>${left}</span><span>${right}</span></div>` : ''}</div>`;
 }
-function draw() {
-  const tabsNow = SHOPM ? TABS.filter(t => SHOPM.tabs.includes(t.id)) : TABS;
-  $('tabs').innerHTML = tabsNow.map(t => `<button data-t="${t.id}" class="${t.id === tab ? 'on' : ''}"><svg viewBox="0 0 24 24">${IC[t.icon]}</svg>${t.label}</button>`).join('');
+function drawRows() {
   let h = '';
   if (tab === 'dna') {
-    if (FIRSTMODE) h += `<div class="grp">성별</div><div class="row"><div class="step" style="gap:8px"><button class="pill ${gender === 'm' ? 'on' : ''}" data-g="m" style="width:auto;flex:1">남자</button><button class="pill ${gender === 'f' ? 'on' : ''}" data-g="f" style="width:auto;flex:1">여자</button></div></div>`;
+    if (FIRSTMODE) h += `<div class="grp">성별</div><div class="row"><div class="step"><button class="pill ${gender === 'm' ? 'on' : ''}" data-g="m" style="width:auto;flex:1">남자</button><button class="pill ${gender === 'f' ? 'on' : ''}" data-g="f" style="width:auto;flex:1">여자</button></div></div>`;
     h += '<div class="grp">아빠 · 엄마</div>' + stepper('face', '아빠 얼굴', 0, 45, { tmax: 45, texLabel: '아빠 피부' }) + stepper('face2', '엄마 얼굴', 0, 45, { tmax: 45, texLabel: '엄마 피부' });
     h += '<div class="grp">닮은 정도</div>' + slider('facemix', '얼굴 닮음', S.facemix.shapeMix, 0, 1, 0.01, '아빠', '엄마', 'shapeMix') + slider('facemix', '피부 닮음', S.facemix.skinMix, 0, 1, 0.01, '아빠', '엄마', 'skinMix');
   } else if (tab === 'face') {
     h += '<div class="grp">이목구비 (가운데가 기본)</div>' + FEAT.map(([k, n]) => slider(k, n, S[k].item, -10, 10, 1, '−', '+')).join('');
-  } else if (tab === 'hair') {
-    h += '<div class="grp">머리</div>' + stepper('hair', '헤어스타일', 0, null, { texLabel: '머리 색' });
-    h += '<div class="grp">눈썹 · 수염 · 눈</div>' + stepper('eyebrows', '눈썹', 0, null, { texLabel: '눈썹 색', tmax: 63 });
-    if (gender === 'm') h += stepper('beard', '수염', -1, null, { texLabel: '수염 색', tmax: 63, none: -1 });
-    h += stepper('eye_color', '눈 색', 0, 31, { tex: false });
-  } else if (tab === 'makeup') {
-    h += '<div class="grp">화장</div>' + stepper('makeup', '눈 화장', -1, null, { texLabel: '색', tmax: 63, none: -1 }) + stepper('blush', '블러셔', -1, null, { texLabel: '색', tmax: 63, none: -1 })
-      + stepper('lipstick', '립스틱', -1, null, { texLabel: '색', tmax: 63, none: -1 });
-    h += '<div class="grp">피부</div>' + stepper('ageing', '주름 · 나이', -1, null, { tex: false, none: -1 }) + stepper('moles', '점 · 주근깨', 0, null, { texLabel: '진하기', tmax: 10, zeroNone: true });
-  } else if (tab === 'clothes') {
-    h += '<div class="grp">위</div>' + stepper('torso2', '상의') + stepper('t-shirt', '이너 (상의 안에 입는 옷)', 0, null, { none: gender === 'f' ? 14 : 15 }) + stepper('arms', '팔 (상의에 맞춰 팔 모양 고르기)')
-      + stepper('vest', '조끼', 0, null, { none: 0 });
-    h += '<div class="grp">아래</div>' + stepper('pants', '하의') + stepper('shoes', '신발');
-    h += '<div class="grp">기타</div>' + stepper('bag', '가방 · 낙하산', 0, null, { none: 0 }) + stepper('accessory', '목걸이 · 넥타이', 0, null, { none: 0 }) + stepper('mask', '마스크', 0, null, { none: 0 }) + stepper('decals', '스티커 · 무늬', 0, null, { none: 0 });
-    h += '<div style="display:flex;gap:6px;margin-top:8px"><button class="pill" id="pbase" style="flex:1;padding:8px">기본 옷으로 되돌리기</button></div>';
-  } else if (tab === 'acc') {
-    h += '<div class="grp">머리</div>' + stepper('hat', '모자', -1, null, { none: -1 }) + stepper('glass', '안경', 0, null, { none: 0, zeroNone: true }) + stepper('ear', '귀걸이', -1, null, { none: -1 });
-    h += '<div class="grp">손목</div>' + stepper('watch', '시계', -1, null, { none: -1 }) + stepper('bracelet', '팔찌', -1, null, { none: -1 });
   }
-  const sc = $('body').scrollTop;
-  $('body').innerHTML = h;
-  $('body').scrollTop = sc;
+  const sc = $('rows').scrollTop; $('rows').innerHTML = h; $('rows').scrollTop = sc;
 }
-// 가게: 바꾼 칸 가격 합계 (서버도 똑같이 다시 계산해요)
+function draw() {
+  const t = T(), sl = !!t.sliders;
+  drawRail();
+  $('cats').style.display = $('grid').style.display = $('srch').style.display = sl ? 'none' : '';
+  $('rows').style.display = sl ? 'block' : 'none';
+  $('crumb').innerHTML = sl ? `<b>${t.label}</b>` : `${t.label} <span>›</span> <b>${ALLCAT[cat] ? ALLCAT[cat].l : ''}</b>`;
+  if (sl) drawRows(); else { drawCats(); drawGrid(); }
+  drawInfo();
+}
 function shopTotal() {
   if (!SHOPM || !ORIG) return { total: 0, n: 0 };
   let total = 0, n = 0;
-  for (const k of SHOPM.keys) {
-    const a = ORIG[k], b = S[k];
-    if (!b) continue;
-    if (!a || a.item !== b.item || (a.texture || 0) !== (b.texture || 0)) { n++; total += (SHOPM.prices[k] || 0); }
-  }
+  for (const k of SHOPM.keys) if (S[k] && changed(k)) { n++; total += priceOf(k); }
   return { total, n };
 }
 function updateTotal() {
-  if (!SHOPM) { $('done').textContent = '완료'; return; }
+  $('sumrow').style.display = SHOPM ? '' : 'none';
+  if (!SHOPM) { $('done').innerHTML = '완료'; return; }
   const t = shopTotal();
-  $('done').textContent = t.n ? `결제 · ${t.total.toLocaleString('ko-KR')}원 (${t.n}개)` : '나가기 (바꾼 것 없음)';
+  $('total').textContent = won(t.total);
+  $('done').innerHTML = t.n ? `${svg('cart')}구매하기` : '나가기';
 }
-async function setVal(key, field, val) {
-  const d = { key };
+function pickTab(id) {
+  tab = id; const t = T(); Q = ''; $('q').value = '';
+  if (!t.sliders) { const cs = catsOf(t); cat = cs[0][1][0].k; }
+  draw(); setCam(t.cam); $('grid').scrollTop = 0; $('rows').scrollTop = 0;
+}
+function pickCat(k) {
+  cat = k; Q = ''; $('q').value = ''; draw(); $('grid').scrollTop = 0;
+  const c = ALLCAT[k]; setCam(c.cam || T().cam);
+  const on = $('grid').querySelector('.card.on'); if (on) on.scrollIntoView({ block: 'center' });
+}
+
+// ----- 서버(클라이언트 lua) 와 주고받기 -----
+async function setVal(key, field, val, extra) {
+  const d = Object.assign({ key }, extra || {});
   if (key === 'facemix') { d[field] = +val; S.facemix[field] = +val; }
-  else { d[field] = +val; S[key][field] = +val; if (field === 'item') S[key].texture = 0; }
+  else { d[field] = +val; S[key][field] = +val; if (field === 'item' && !(extra && 'texture' in extra)) S[key].texture = 0; }
   const r = await post('set', d);
-  if (r && r.limits) { L = r.limits; if (r.skin) S = r.skin; draw(); }
-  updateTotal();
+  if (r && r.limits) { L = r.limits; if (r.skin) S = r.skin; }
+  if (T().sliders) { if (r && r.limits) drawRows(); updateTotal(); }
+  else { const gs = $('grid').scrollTop; drawCats(); drawGrid(); $('grid').scrollTop = gs; drawInfo(); }
 }
 let pending = null;
 function setSoon(key, field, val) { clearTimeout(pending); pending = setTimeout(() => setVal(key, field, val), 60); }
+function setCam(mode) { post('camera', { mode }); document.querySelectorAll('#cams button').forEach(b => b.classList.toggle('on', b.dataset.c === mode)); }
 
 window.addEventListener('message', e => {
   const m = e.data;
   if (m.action === 'open') {
-    S = m.skin; L = m.limits || {}; gender = m.gender || 'm'; tab = 'dna'; FIRSTMODE = !!m.first;
+    S = m.skin; L = m.limits || {}; PAL = m.palette || {}; gender = m.gender || 'm'; FIRSTMODE = !!m.first;
     SHOPM = m.shop || null; ORIG = JSON.parse(JSON.stringify(S));
+    const barber = SHOPM && SHOPM.tabs.includes('hair');
+    $('topic').innerHTML = svg(SHOPM ? (barber ? 'scissors' : 'store') : 'user');
+    $('ttl').innerHTML = SHOPM ? `선누도 <i>${SHOPM.title}</i>` : '캐릭터 <i>만들기</i>';
     $('sub').textContent = SHOPM ? '마음에 드는 걸 골라 보세요 · 바꾼 것만 계산해요' : (m.first ? '나만의 선누도 시민을 꾸며 보세요 · 다 끝나면 완료' : '모습 바꾸기');
-    document.querySelector('#p .hd .t').innerHTML = SHOPM ? `선누도 <i>${SHOPM.title}</i>` : '캐릭터 <i>만들기</i>';
-    $('cancel').style.display = m.first ? 'none' : '';
+    $('exit').style.display = $('kesc').style.display = m.first ? 'none' : '';
     $('rand').style.display = SHOPM ? 'none' : '';
-    if (SHOPM) tab = SHOPM.tabs[0];
-    draw(); updateTotal(); $('w').classList.add('on');
-    const cam0 = (TABS.find(x => x.id === tab) || {}).cam || 'face';
-    post('camera', { mode: cam0 }); camOn(cam0);
+    $('w').classList.add('on');
+    pickTab(SHOPM ? SHOPM.tabs[0] : 'dna');
   } else if (m.action === 'close') $('w').classList.remove('on');
 });
-function camOn(mode) { document.querySelectorAll('#cams button').forEach(b => b.classList.toggle('on', b.dataset.c === mode)); }
-$('tabs').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  tab = b.dataset.t; draw();
-  const t = TABS.find(x => x.id === tab); post('camera', { mode: t.cam }); camOn(t.cam); $('body').scrollTop = 0;
+$('rail').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.t !== tab) pickTab(b.dataset.t); });
+$('cats').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b) pickCat(b.dataset.c); });
+$('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c && ALLCAT[cat]) setVal(cat, 'item', +c.dataset.v); });
+$('cols').addEventListener('click', e => { const s = e.target.closest('.sw'); if (s && ALLCAT[cat]) setVal(cat, 'texture', +s.dataset.tx); });
+$('cart').addEventListener('click', e => {
+  const b = e.target.closest('button[data-undo]'); if (!b) return;
+  const k = b.dataset.undo, o = ORIG[k]; if (o) setVal(k, 'item', o.item, { texture: o.texture || 0 });
 });
-$('body').addEventListener('click', async e => {
+$('q').addEventListener('input', e => { Q = e.target.value.trim(); drawGrid(); });
+$('rows').addEventListener('click', async e => {
   const gb = e.target.closest('button[data-g]');
   if (gb) {
     if (gb.dataset.g === gender) return;
@@ -203,31 +400,30 @@ $('body').addEventListener('click', async e => {
     const k = b.dataset.k, f = b.dataset.f, min = +b.dataset.min, max = +b.dataset.max;
     let v = (S[k] ? S[k][f] : 0) + (+b.dataset.d);
     if (v > max) v = min; if (v < min) v = max;
-    return setVal(k, f, v);
+    setVal(k, f, v);
   }
-  const n = e.target.closest('[data-none]');
-  if (n) return setVal(n.dataset.none, 'item', +n.dataset.v);
-  if (e.target.id === 'pbase') post('preset', { name: 'base' }).then(r => { if (r) { L = r.limits; S = r.skin; draw(); updateTotal(); } });
 });
-$('body').addEventListener('input', e => {
+$('rows').addEventListener('input', e => {
   const el = e.target; if (el.type !== 'range') return;
   const lb = el.closest('.row').querySelector('.lb span');
   if (el.dataset.k === 'facemix' || FEAT.some(f => f[0] === el.dataset.k)) lb.textContent = (+el.value).toFixed(el.step < 1 ? 2 : 0);
   setSoon(el.dataset.k, el.dataset.f, el.value);
 });
-document.querySelectorAll('#cams button').forEach(b => b.onclick = () => { post('camera', { mode: b.dataset.c }); camOn(b.dataset.c); });
+document.querySelectorAll('#cams button').forEach(b => b.onclick = () => setCam(b.dataset.c));
 $('rand').onclick = () => post('preset', { name: 'random' }).then(r => { if (r) { L = r.limits; S = r.skin; draw(); } });
-$('done').onclick = () => { $('w').classList.remove('on'); post('finish', { save: true }); };
-$('cancel').onclick = () => { $('w').classList.remove('on'); post('finish', { save: false }); };
-// 화면 끌어서 돌리기 · A/D
+function finish(save) { $('w').classList.remove('on'); post('finish', { save }); }
+$('done').onclick = () => finish(true);
+$('exit').onclick = () => finish(false);
+// 화면 끌어서 돌리기 · A/D · ESC
 let dragX = null;
 $('drag').addEventListener('mousedown', e => { dragX = e.clientX; });
 window.addEventListener('mouseup', () => { dragX = null; });
 window.addEventListener('mousemove', e => { if (dragX === null) return; const d = e.clientX - dragX; if (Math.abs(d) > 3) { post('rotate', { delta: d * 0.5 }); dragX = e.clientX; } });
 document.addEventListener('keydown', e => {
-  if (!$('w').classList.contains('on') || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if (!$('w').classList.contains('on') || e.target.id === 'q') return;
   if (e.key === 'a' || e.key === 'A') post('rotate', { delta: -12 });
   if (e.key === 'd' || e.key === 'D') post('rotate', { delta: 12 });
+  if (e.key === 'Escape' && !FIRSTMODE) finish(false);
 });
 </script>
 </body></html>
