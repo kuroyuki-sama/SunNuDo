@@ -40,6 +40,37 @@ local function newSkin(g)
 end
 
 local function gender() return GetEntityModel(PlayerPedId()) == GetHashKey('mp_f_freemode_01') and 'f' or 'm' end
+local function isFreemode()
+    local ped = PlayerPedId()
+    return IsPedModel(ped, GetHashKey('mp_m_freemode_01')) or IsPedModel(ped, GetHashKey('mp_f_freemode_01'))
+end
+
+-- 기본 남/여 캐릭터 모델로 바꾸기
+--   (FiveM 기본 캐릭터는 마이클 같은 스토리 캐릭터라서, 그대로 두면 옷 · 얼굴 꾸미기가 안 되고 근무복도 못 입어요)
+local function setFreemode(g)
+    local name = g == 'f' and 'mp_f_freemode_01' or 'mp_m_freemode_01'
+    local hash = GetHashKey(name)
+    if IsPedModel(PlayerPedId(), hash) then return false end
+    RequestModel(hash)
+    local t = GetGameTimer() + 5000
+    while not HasModelLoaded(hash) and GetGameTimer() < t do Wait(10) end
+    if not HasModelLoaded(hash) then return false end
+    local ped = PlayerPedId()
+    local hp, armor = GetEntityHealth(ped), GetPedArmour(ped)
+    SetPlayerModel(PlayerId(), hash)
+    SetModelAsNoLongerNeeded(hash)
+    ped = PlayerPedId()
+    SetPedDefaultComponentVariation(ped)
+    SetPedHeadBlendData(ped, 0, 21, 0, 0, 0, 0, 0.5, 0.5, 0.0, false)
+    if hp > 100 then SetEntityHealth(ped, hp) end
+    SetPedArmour(ped, armor)
+    return true
+end
+
+local function charGender()
+    local pd = QBCore.Functions.GetPlayerData() or {}
+    return ((pd.charinfo or {}).gender == 1) and 'f' or 'm'
+end
 
 -- 지금 데이터를 캐릭터에 입히기 (qb-clothing 이 불러올 때와 같은 방법)
 local function apply()
@@ -102,9 +133,13 @@ end
 local function open(first)
     if OPEN then return end
     OPEN, FIRST = true, first == true
+    -- 처음 만들 때는 신분증 성별에 맞는 기본 캐릭터로, 스토리 캐릭터면 기본 캐릭터로 바꿔요
+    local changed = false
+    if FIRST then changed = setFreemode(charGender())
+    elseif not isFreemode() then changed = setFreemode(charGender()) end
     local ped = PlayerPedId()
     local g = gender()
-    if FIRST or not skin then
+    if FIRST or changed or not skin then
         skin = newSkin(g)
     end
     heading = GetEntityHeading(ped)
@@ -214,6 +249,22 @@ RegisterNUICallback('preset', function(d, cb)
     cb({ limits = limits(), skin = skin })
 end)
 
+-- 남자 · 여자 바꾸기 (처음 만들 때)
+RegisterNUICallback('gender', function(d, cb)
+    local g = d.g == 'f' and 'f' or 'm'
+    if g ~= gender() or not isFreemode() then
+        setFreemode(g)
+        skin = newSkin(g)
+        local ped = PlayerPedId()
+        FreezeEntityPosition(ped, true)
+        SetEntityHeading(ped, heading)
+        apply()
+        Wait(100)
+        camTo(camMode)
+    end
+    cb({ gender = gender(), skin = skin, limits = limits() })
+end)
+
 RegisterNUICallback('camera', function(d, cb) cb('ok') if VIEW[d.mode] then camTo(d.mode) end end)
 
 RegisterNUICallback('rotate', function(d, cb)
@@ -238,6 +289,17 @@ CreateThread(function()
 end)
 
 exports('IsOpen', function() return OPEN end)
+
+-- 예전에 스토리 캐릭터(마이클 등)로 만들어진 캐릭터는 접속하면 다시 꾸미게 해요
+local function checkModel()
+    SetTimeout(9000, function()
+        if OPEN or not LocalPlayer.state.isLoggedIn or isFreemode() then return end
+        QBCore.Functions.Notify('캐릭터가 기본 캐릭터가 아니라서 옷 · 근무복을 쓸 수 없어요. 모습을 다시 만들어 주세요.', 'primary', 8000)
+        open(true)
+    end)
+end
+RegisterNetEvent('QBCore:Client:OnPlayerLoaded', checkModel)
+CreateThread(function() Wait(3000) if LocalPlayer.state.isLoggedIn then checkModel() end end)
 
 AddEventHandler('onResourceStop', function(res)
     if res == GetCurrentResourceName() and OPEN then

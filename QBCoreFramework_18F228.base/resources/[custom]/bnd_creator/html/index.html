@@ -36,6 +36,7 @@
   .mini { font-size: 11px; color: #8f9a9e; display: flex; justify-content: space-between; margin-top: 3px; }
   .pill { border: 1px solid rgba(255,255,255,.2); background: none; color: #dfe5e4; font: inherit; font-size: 11px; font-weight: 700; padding: 3px 8px; cursor: pointer; }
   .pill:hover { border-color: #3ddc84; color: #3ddc84; }
+  .pill.on { background: #3ddc84; border-color: #3ddc84; color: #10241a; }
   .ft { padding: 12px 16px 16px; background: rgba(16,18,19,.95); display: flex; gap: 8px; }
   .ft button { border: 0; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; padding: 12px 0; }
   .ft .ghost { flex: 1; background: rgba(255,255,255,.08); color: #dfe5e4; } .ft .ghost:hover { background: rgba(255,255,255,.15); }
@@ -84,7 +85,7 @@ const FEAT = [['nose_0', '코 넓이'], ['nose_1', '코 높이'], ['nose_2', '�
   ['eyebrown_high', '눈썹 높이'], ['eyebrown_forward', '눈썹 돌출'], ['cheek_1', '광대 높이'], ['cheek_2', '광대 넓이'], ['cheek_3', '볼살'],
   ['eye_opening', '눈 크기'], ['lips_thickness', '입술 두께'], ['jaw_bone_width', '턱 넓이'], ['jaw_bone_back_lenght', '턱 모양'],
   ['chimp_bone_lowering', '턱끝 높이'], ['chimp_bone_lenght', '턱끝 길이'], ['chimp_bone_width', '턱끝 넓이'], ['chimp_hole', '턱 보조개'], ['neck_thikness', '목 두께']];
-let S = null, L = {}, tab = 'dna', gender = 'm';
+let S = null, L = {}, tab = 'dna', gender = 'm', FIRSTMODE = false;
 
 // 한 칸: 번호 고르기 (◀ ▶ + 슬라이더) / 무늬(색) 고르기
 function stepper(key, label, min, maxKey, opt = {}) {
@@ -112,6 +113,7 @@ function draw() {
   $('tabs').innerHTML = TABS.map(t => `<button data-t="${t.id}" class="${t.id === tab ? 'on' : ''}"><svg viewBox="0 0 24 24">${IC[t.icon]}</svg>${t.label}</button>`).join('');
   let h = '';
   if (tab === 'dna') {
+    if (FIRSTMODE) h += `<div class="grp">성별</div><div class="row"><div class="step" style="gap:8px"><button class="pill ${gender === 'm' ? 'on' : ''}" data-g="m" style="width:auto;flex:1">남자</button><button class="pill ${gender === 'f' ? 'on' : ''}" data-g="f" style="width:auto;flex:1">여자</button></div></div>`;
     h += '<div class="grp">아빠 · 엄마</div>' + stepper('face', '아빠 얼굴', 0, 45, { tmax: 45, texLabel: '아빠 피부' }) + stepper('face2', '엄마 얼굴', 0, 45, { tmax: 45, texLabel: '엄마 피부' });
     h += '<div class="grp">닮은 정도</div>' + slider('facemix', '얼굴 닮음', S.facemix.shapeMix, 0, 1, 0.01, '아빠', '엄마', 'shapeMix') + slider('facemix', '피부 닮음', S.facemix.skinMix, 0, 1, 0.01, '아빠', '엄마', 'skinMix');
   } else if (tab === 'face') {
@@ -152,7 +154,7 @@ function setSoon(key, field, val) { clearTimeout(pending); pending = setTimeout(
 window.addEventListener('message', e => {
   const m = e.data;
   if (m.action === 'open') {
-    S = m.skin; L = m.limits || {}; gender = m.gender || 'm'; tab = 'dna';
+    S = m.skin; L = m.limits || {}; gender = m.gender || 'm'; tab = 'dna'; FIRSTMODE = !!m.first;
     $('sub').textContent = m.first ? '나만의 선누도 시민을 꾸며 보세요 · 다 끝나면 완료' : '모습 바꾸기';
     $('cancel').style.display = m.first ? 'none' : '';
     draw(); $('w').classList.add('on'); post('camera', { mode: 'face' }); camOn('face');
@@ -164,7 +166,14 @@ $('tabs').addEventListener('click', e => {
   tab = b.dataset.t; draw();
   const t = TABS.find(x => x.id === tab); post('camera', { mode: t.cam }); camOn(t.cam); $('body').scrollTop = 0;
 });
-$('body').addEventListener('click', e => {
+$('body').addEventListener('click', async e => {
+  const gb = e.target.closest('button[data-g]');
+  if (gb) {
+    if (gb.dataset.g === gender) return;
+    const r = await post('gender', { g: gb.dataset.g });
+    if (r && r.skin) { S = r.skin; L = r.limits || {}; gender = r.gender || gb.dataset.g; draw(); }
+    return;
+  }
   const b = e.target.closest('button[data-d]');
   if (b) {
     const k = b.dataset.k, f = b.dataset.f, min = +b.dataset.min, max = +b.dataset.max;
