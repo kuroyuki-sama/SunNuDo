@@ -143,7 +143,7 @@ local function startMeter()
     end
     meter.on, meter.meters, meter.last = true, 0.0, GetEntityCoords(veh)
     TriggerServerEvent('bnd_taxi:server:startTrip')
-    SendNUIMessage({ action = 'show' })
+    SendNUIMessage({ action = 'show', startKey = Config.StartKey or 'F6', stopKey = Config.StopKey or 'F10' })
     pushMeter('run')
 
     CreateThread(function()
@@ -179,15 +179,37 @@ local function stopMeter()
     SendNUIMessage({ action = 'end' })
 end
 
-RegisterCommand('bnd_taxi_meter', function()
+-- 운행 시작 · 운행 정지 키를 따로 (F7 은 파티 창 키라서 안 써요)
+RegisterCommand('bnd_taxi_start', function()
     if not isDriver() then
         return QBCore.Functions.Notify('출근한 교통정비공사 직원만 쓸 수 있어요.', 'error')
     end
-    if meter.on then stopMeter() else startMeter() end
+    if meter.on then return QBCore.Functions.Notify('이미 미터기가 돌아가고 있어요.', 'primary') end
+    startMeter()
 end, false)
-RegisterKeyMapping('bnd_taxi_meter', '택시 미터기 켜기/끄기', 'keyboard', Config.MeterKey)
+RegisterCommand('bnd_taxi_stop', function()
+    if not meter.on then return QBCore.Functions.Notify('미터기가 꺼져 있어요.', 'primary') end
+    stopMeter()
+end, false)
+RegisterKeyMapping('bnd_taxi_start', '택시 미터기 · 운행 시작', 'keyboard', Config.StartKey or 'F6')
+RegisterKeyMapping('bnd_taxi_stop', '택시 미터기 · 운행 정지 (정산)', 'keyboard', Config.StopKey or 'F10')
 
 -- 서버가 정산을 끝내면 결과를 화면에 보여줘요
 RegisterNetEvent('bnd_taxi:client:result', function(fare, paid, count)
     SendNUIMessage({ action = 'result', fare = fare, paid = paid, count = count })
+end)
+-- 내 택시 운전석에 타면 운행 시작 키를 알려 줘요 (한 번만)
+CreateThread(function()
+    local hinted = false
+    while true do
+        Wait(1000)
+        local veh = myTaxi()
+        local seated = veh and isDriverSeat(veh)
+        if seated and not meter.on and not hinted then
+            hinted = true
+            QBCore.Functions.Notify(('%s 미터기 운행 시작 · %s 운행 정지(정산)'):format(Config.StartKey or 'F6', Config.StopKey or 'F10'), 'primary', 6000)
+        elseif not seated then
+            hinted = false
+        end
+    end
 end)
