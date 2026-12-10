@@ -63,7 +63,8 @@ end)
 CreateThread(function()
     Wait(2000)
     -- 붕대는 원래 qb-ambulancejob 이 처리해요. 그 모드가 꺼져 있으면 여기서 대신해요
-    if GetResourceState('qb-ambulancejob') ~= 'started' then
+    --   (bnd_death 가 qb-ambulancejob 이름을 대신 맡고 있어서 'started' 로 보여도, bnd_death 면 여기서 처리해요)
+    if GetResourceState('bnd_death') == 'started' or GetResourceState('qb-ambulancejob') ~= 'started' then
         QBCore.Functions.CreateUseableItem('bandage', function(src, item)
             TriggerClientEvent('bnd_shop:client:use', src, 'bandage')
         end)
@@ -77,7 +78,8 @@ RegisterNetEvent('bnd_shop:server:used', function(kind)
     if not P or kind ~= 'bandage' then return end
     if (Using[src] or 0) > os.time() then return end
     Using[src] = os.time() + 2
-    if not P.Functions.RemoveItem(kind, 1, false, 'bnd-shop-use') then return notify(src, '가방에 없어요.', 'error') end
+    local ok, removed = pcall(function() return exports['qb-inventory']:RemoveItem(src, kind, 1, false, 'bnd-shop-use') end)
+    if not ok or not removed then return notify(src, '가방에 없어요.', 'error') end
     TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[kind], 'remove', 1)
     TriggerClientEvent('bnd_shop:client:heal', src, Config.BandageHeal)
 end)

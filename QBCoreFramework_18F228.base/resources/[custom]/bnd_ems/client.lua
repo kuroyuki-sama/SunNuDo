@@ -83,16 +83,20 @@ local function deskMenu(hid)
     for i, h in ipairs(Config.Hospitals) do
         if i ~= hid then opts[#opts + 1] = { id = 'tp' .. i, label = h.name .. '으로 이동', icon = 'heal' } end
     end
+    if onDuty() and next(Config.DutyItems or {}) then opts[#opts + 1] = { id = 'kit', label = '장비 다시 받기 (붕대 · 무전기 등)', icon = 'heal' } end
     opts[#opts + 1] = { id = 'duty', label = onDuty() and '퇴근하기' or '출근하기', icon = 'job' }
     opts[#opts + 1] = { id = 'exit', label = '닫기', icon = 'exit' }
     local text = onDuty() and '근무 중이에요. 어느 병원으로 갈까요?' or '아직 출근 전이에요. 출근하면 호출을 받고 구급차를 받을 수 있어요.'
     exports.bnd_npc:Talk({ name = Config.Hospitals[hid].name .. ' · EMS 데스크', text = text, options = opts }, function(id)
         if not id then return end
         if id == 'duty' then return TriggerServerEvent('bnd_ems:server:duty', hid) end
+        if id == 'kit' then return TriggerServerEvent('bnd_ems:server:resupply', hid) end
         local to = tonumber(id:match('^tp(%d+)$') or '')
         if to then teleport(hid, to) end
     end)
 end
+
+RegisterNetEvent('bnd_ems:client:refill', function() PlaySoundFrontend(-1, 'PICK_UP', 'HUD_FRONTEND_DEFAULT_SOUNDSET', true) end)
 
 --------------------------------------------------------------------------------
 -- 구급차

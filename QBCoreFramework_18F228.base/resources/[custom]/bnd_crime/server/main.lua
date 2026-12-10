@@ -118,8 +118,14 @@ end, 'admin')
 local function hasTool(P, tools)
     if not tools or #tools == 0 then return true end
     for _, name in ipairs(tools) do
-        local it = P.Functions.GetItemByName(name)
-        if it and (it.amount or 1) > 0 then return true end
+        -- 새 QBCore 는 Player.Functions.GetItemByName 이 없어서 가방 아이템을 직접 봐요
+        if P.Functions.GetItemByName then
+            local it = P.Functions.GetItemByName(name)
+            if it and (it.amount or 1) > 0 then return true end
+        end
+        for _, it in pairs(P.PlayerData.items or {}) do
+            if it and it.name == name and (it.amount or 1) > 0 then return true end
+        end
     end
     return false
 end

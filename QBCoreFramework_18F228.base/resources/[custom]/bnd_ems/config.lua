@@ -12,7 +12,19 @@ Config.VehicleNeedDuty = true       -- 출근해야 꺼낼 수 있고, 퇴근하
 Config.PlatePrefix = 'EMS'          -- 번호판 앞글자 (뒤에 숫자 5자리가 붙어요)
 Config.OwnerOnlyDrive = true        -- 운전석은 주인만 (다른 사람은 뒷자리 · 조수석만 탈 수 있어요)
 Config.MarkerColor = { 230, 60, 60 }  -- 데스크 · 주차장 바닥 표시 색 (빨강)
-Config.ShowGarageBlip = true        -- EMS 에게만 지도에 구급차 주차장 표시
+Config.ShowGarageBlip = true
+
+-- 출근하면 주는 장비 (퇴근하면 다시 걷어가요 · 이미 있으면 더 안 줘요 · 병원 데스크에서 다시 보급)
+Config.DutyItems = {
+    { name = 'radio',                   amount = 1 },    -- 무전기
+    { name = 'bandage',                 amount = 10 },   -- 붕대 (나 · 환자 치료)
+    { name = 'weapon_flashlight',       amount = 1 },    -- 손전등 (밤 · 어두운 곳 구조)
+    { name = 'weapon_fireextinguisher', amount = 1 },    -- 소화기 (차량 화재)
+}
+Config.TakeBackItems = true         -- 퇴근하거나 EMS 가 아니게 되면 장비를 걷어가요
+Config.WeaponAmmo = {}
+Config.ResupplyCooldown = 60        -- 병원 데스크에서 다시 보급받을 수 있을 때까지 (초)
+Config.RadioChannel = 2             -- 출근하면 자동으로 들어가는 EMS 무전 채널 (0 = 자동으로 안 들어감)        -- EMS 에게만 지도에 구급차 주차장 표시
 
 -- 병원 (게임 안에서 /emspoint 로 내 자리를 바로 저장할 수 있어요)
 --   desk   = 병원 안 EMS 데스크 (출근 · 퇴근 · 다른 병원으로 이동, 이동하면 여기 도착)

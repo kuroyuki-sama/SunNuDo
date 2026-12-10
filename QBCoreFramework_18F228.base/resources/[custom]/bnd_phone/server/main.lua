@@ -355,7 +355,9 @@ H['call.start'] = function(src, P, d)
     end
     if Config.RequireItem then
         local has = false
-        pcall(function() has = TP.Functions.GetItemByName(Config.ItemName) ~= nil end)
+        for _, it in pairs(TP.PlayerData.items or {}) do
+            if it and it.name == Config.ItemName then has = true break end
+        end
         if not has then return fail('상대 휴대폰이 꺼져 있어요.') end
     end
     if tsrc == src then return fail('번호를 확인해 주세요.') end

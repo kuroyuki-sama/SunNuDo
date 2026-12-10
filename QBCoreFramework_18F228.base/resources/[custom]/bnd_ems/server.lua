@@ -136,8 +136,115 @@ local function check(src)
         removeCar(cid, '근무가 끝나서 구급차를 병원에 반납했어요.')
     end
 end
-AddEventHandler('QBCore:Server:SetDuty', function(src) check(src) end)
-AddEventHandler('QBCore:Server:OnJobUpdate', function(src) check(src) end)
+--------------------------------------------------------------------------------
+-- 출근 장비 (무전기 · 붕대 · 손전등 · 소화기)
+--------------------------------------------------------------------------------
+local function inv() return GetResourceState('qb-inventory') == 'started' end
+local function itemInfo(name)
+    local items = QBCore.Shared and QBCore.Shared.Items
+    if not items then pcall(function() items = exports['qb-core']:GetShared('Items') end) end
+    return items and items[name]
+end
+local function countOf(src, name)
+    local ok, n = pcall(function() return exports['qb-inventory']:GetItemCount(src, name) end)
+    return ok and tonumber(n) or 0
+end
+
+-- EMS 무전 채널에 자동으로 (무전기 아이템을 받은 다음)
+function joinRadio(src)
+    if (Config.RadioChannel or 0) <= 0 or GetResourceState('qb-radio') ~= 'started' then return end
+    SetTimeout(1500, function() TriggerClientEvent('qb-radio:client:join', src, Config.RadioChannel) end)
+end
+
+local function giveMissing(src)
+    local given = {}
+    for _, it in ipairs(Config.DutyItems or {}) do
+        local need = (it.amount or 1) - countOf(src, it.name)
+        if need > 0 and itemInfo(it.name) then
+            local info = Config.WeaponAmmo and Config.WeaponAmmo[it.name] and { ammo = Config.WeaponAmmo[it.name] } or nil
+            local ok = pcall(function() exports['qb-inventory']:AddItem(src, it.name, need, false, info, 'bnd_ems:duty') end)
+            if ok then
+                given[#given + 1] = itemInfo(it.name).label
+                pcall(function() TriggerClientEvent('qb-inventory:client:ItemBox', src, itemInfo(it.name), 'add', need) end)
+            end
+        end
+    end
+    return given
+end
+
+local function giveKit(src, P)
+    if not inv() then return end
+    local given = giveMissing(src)
+    P.Functions.SetMetaData('bnd_ems_kit', true)
+    joinRadio(src)
+    if #given > 0 then notify(src, '근무 장비를 받았어요: ' .. table.concat(given, ', '), 'success') end
+end
+
+-- 병원 데스크에서 장비 다시 보급
+local LastSupply = {}
+RegisterNetEvent('bnd_ems:server:resupply', function(hid)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    local h = hospital(hid)
+    if not isEms(P, true) then return notify(src, '출근한 EMS 만 보급받을 수 있어요.', 'error') end
+    if not h or not near(src, h.desk, 8.0) then return notify(src, '병원 EMS 데스크에서만 보급받을 수 있어요.', 'error') end
+    local left = (LastSupply[src] or 0) + (Config.ResupplyCooldown or 60) - os.time()
+    if left > 0 then return notify(src, ('%d초 뒤에 다시 보급받을 수 있어요.'):format(left), 'error') end
+    LastSupply[src] = os.time()
+    local given = inv() and giveMissing(src) or {}
+    -- (EMS 는 총이 없어서 보통 건너뛰어요)
+    local items = P.PlayerData.items or {}
+    local filled = 0
+    for _, it in pairs(items) do
+        local max = it and Config.WeaponAmmo and Config.WeaponAmmo[it.name]
+        if max then
+            it.info = type(it.info) == 'table' and it.info or {}
+            it.info.ammo = max
+            filled = filled + 1
+        end
+    end
+    if filled > 0 then P.Functions.SetPlayerData('items', items) end
+    TriggerClientEvent('bnd_ems:client:refill', src, Config.WeaponAmmo or {})
+    local msg = '장비를 확인했어요.'
+    if #given > 0 then msg = msg .. ' · 받은 장비: ' .. table.concat(given, ', ') end
+    notify(src, msg, 'success')
+end)
+AddEventHandler('playerDropped', function() LastSupply[source] = nil end)
+
+local function takeKit(src, P)
+    if not inv() or not Config.TakeBackItems then return end
+    for _, it in ipairs(Config.DutyItems or {}) do
+        local tries = 0
+        local n = countOf(src, it.name)
+        while n > 0 and tries < 10 do
+            pcall(function() exports['qb-inventory']:RemoveItem(src, it.name, n, false, 'bnd_ems:offduty') end)
+            tries = tries + 1
+            n = countOf(src, it.name)
+        end
+    end
+    P.Functions.SetMetaData('bnd_ems_kit', false)
+    TriggerClientEvent('qb-radio:client:leave', src)
+    notify(src, '근무 장비를 반납했어요.', 'primary')
+end
+
+local function syncKit(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return end
+    local on = isEms(P, true)
+    local had = P.PlayerData.metadata and P.PlayerData.metadata.bnd_ems_kit
+    if on and not had then giveKit(src, P)
+    elseif on and had then joinRadio(src)
+    elseif not on and had then takeKit(src, P) end
+end
+exports('SyncKit', syncKit)
+
+AddEventHandler('QBCore:Server:SetDuty', function(src) check(src) SetTimeout(300, function() syncKit(src) end) end)
+AddEventHandler('QBCore:Server:OnJobUpdate', function(src) check(src) SetTimeout(300, function() syncKit(src) end) end)
+AddEventHandler('QBCore:Server:PlayerLoaded', function(P)
+    local src = P and P.PlayerData and P.PlayerData.source
+    if src then SetTimeout(5000, function() syncKit(src) end) end
+end)
+
 
 local function dropped(src)
     LastTp[src] = nil
