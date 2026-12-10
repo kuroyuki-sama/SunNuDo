@@ -1,0 +1,12 @@
+{
+  "files.exclude": {
+    "**/cache": true,
+    "**/db": true
+  },
+  "search.exclude": {
+    "**/cache": true,
+    "**/db": true
+  },
+  "files.encoding": "utf8",
+  "files.eol": "\n"
+}

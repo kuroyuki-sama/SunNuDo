@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime.version": "Lua 5.4",
+  "runtime.nonstandardSymbol": ["/**/", "`", "+=", "-=", "*=", "/=", "<<=", ">>=", "&=", "|=", "^="],
+  "workspace.checkThirdParty": false,
+  "workspace.ignoreDir": [".git", ".vscode", "QBCoreFramework_18F228.base/cache", "QBCoreFramework_18F228.base/db", "**/html", "**/node_modules", "**/dist"],
+  "diagnostics.globals": [
+    "Config", "QBCore", "Lang", "Locale", "MySQL", "lib", "cache",
+    "exports", "source", "Citizen", "CreateThread", "Wait", "SetTimeout", "ClearTimeout",
+    "vector2", "vector3", "vector4", "vec", "vec2", "vec3", "vec4", "quat", "json", "msgpack", "promise",
+    "GlobalState", "LocalPlayer", "Player", "Entity",
+    "AddEventHandler", "RegisterNetEvent", "RegisterServerEvent", "TriggerEvent", "TriggerServerEvent", "TriggerClientEvent",
+    "TriggerLatentClientEvent", "RegisterNUICallback", "SendNUIMessage", "RegisterCommand", "RegisterKeyMapping",
+    "SandyHospitalObjects", "visibleFromCamera"
+  ],
+  "diagnostics.severity": {
+    "undefined-global": "Warning",
+    "lowercase-global": "Hint"
+  },
+  "diagnostics.disable": ["redefined-local"]
+}
