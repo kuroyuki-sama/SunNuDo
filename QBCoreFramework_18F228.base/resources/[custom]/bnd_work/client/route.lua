@@ -194,15 +194,20 @@ RegisterNetEvent('bnd_work:client:routeBegin', function(jobId)
     local at = findCarSpot(place) -- 친구분이 만든 함수 적용
     
     QBCore.Functions.SpawnVehicle(job.vehicle, function(veh)
-        SetVehicleNumberPlateText(veh, ('WORK%04d'):format(math.random(0, 9999)))
+        local plate = ('WORK%04d'):format(math.random(0, 9999))
+        SetVehicleNumberPlateText(veh, plate)
         SetEntityAsMissionEntity(veh, true, true)
         SetVehicleFuelLevel(veh, 100.0)
         for _, fuel in ipairs({ 'LegacyFuel', 'ps-fuel', 'cdn-fuel', 'lj-fuel' }) do
             if GetResourceState(fuel) == 'started' then pcall(function() exports[fuel]:SetFuel(veh, 100.0) end) end
         end
-        TriggerEvent('vehiclekeys:client:SetOwner', QBCore.Functions.GetPlate(veh))
+        
+        -- ★ 방법 1: 번호판을 명시적으로 전달하여 확실하게 키를 받음
+        -- 서버에서 이 plate를 가진 차를 찾아 키를 지급하게 합니다.
+        TriggerServerEvent('bnd_work:server:giveKeys', plate) 
+        
         Route = { job = jobId, cfg = job, veh = veh, netId = VehToNet(veh) }
-        BW.Notify(('%s 일을 시작했어요! 일 차는 지도에 표시된 곳에 있어요.'):format(job.label), 'success', 8000)
+        BW.Notify(('%s 일을 시작했어요!'):format(job.label), 'success', 8000)
         nextStop()
     end, at, true, false)
 end)

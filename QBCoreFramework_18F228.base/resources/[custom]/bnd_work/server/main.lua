@@ -314,3 +314,18 @@ AddEventHandler('playerDropped', function()
     local src = source
     if src then Routes[src] = nil end
 end)
+
+RegisterNetEvent('bnd_work:server:giveKeys', function(plate)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return end
+
+    -- 2초 정도 기다린 후 열쇠 지급 (차량이 완전히 생성되고 번호판이 적용될 시간을 줌)
+    SetTimeout(2000, function()
+        -- 방법 1: 직접 번호판을 주어 확실하게 처리
+        exports['qb-vehiclekeys']:GiveKeys(src, plate)
+        
+        -- 로그 (선택사항)
+        -- print(string.format("직업 차량 열쇠 지급: %s, Plate: %s", P.PlayerData.name, plate))
+    end)
+end)
