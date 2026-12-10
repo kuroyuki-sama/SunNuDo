@@ -13,6 +13,15 @@ Config.OwnerOnlyDrive = true        -- 운전석은 주인만 (다른 사람은 
 Config.MarkerColor = { 50, 120, 240 }  -- 데스크 · 주차장 바닥 표시 색 (파랑)
 Config.ShowGarageBlip = true        -- 경찰에게만 지도에 경찰차 주차장 표시
 
+-- 출근하면 주는 장비 (퇴근하면 다시 걷어가요 · 이미 있으면 더 안 줘요)
+Config.DutyItems = {
+    { name = 'weapon_pistol',  amount = 1 },   -- 권총
+    { name = 'pistol_ammo',    amount = 3 },   -- 권총 탄약 (한 개 = 탄창 하나)
+    { name = 'weapon_stungun', amount = 1 },   -- 테이저건
+    { name = 'handcuffs',      amount = 1 },   -- 수갑
+}
+Config.TakeBackItems = true         -- 퇴근하거나 경찰이 아니게 되면 장비를 걷어가요
+
 -- 고를 수 있는 경찰차 (주차장 메뉴에 이 순서로 나와요)
 Config.VehicleModels = {
     { model = 'police',  label = '순찰차 (스태니어)' },

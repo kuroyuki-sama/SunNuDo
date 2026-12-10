@@ -138,8 +138,68 @@ local function check(src)
         removeCar(cid, '근무가 끝나서 경찰차를 경찰서에 반납했어요.')
     end
 end
-AddEventHandler('QBCore:Server:SetDuty', function(src) check(src) end)
-AddEventHandler('QBCore:Server:OnJobUpdate', function(src) check(src) end)
+--------------------------------------------------------------------------------
+-- 출근 장비 (권총 · 테이저건 · 수갑)
+--------------------------------------------------------------------------------
+local function inv() return GetResourceState('qb-inventory') == 'started' end
+local function itemInfo(name)
+    local items = QBCore.Shared and QBCore.Shared.Items
+    if not items then pcall(function() items = exports['qb-core']:GetShared('Items') end) end
+    return items and items[name]
+end
+local function countOf(src, name)
+    local ok, n = pcall(function() return exports['qb-inventory']:GetItemCount(src, name) end)
+    return ok and tonumber(n) or 0
+end
+
+local function giveKit(src, P)
+    if not inv() then return end
+    local given = {}
+    for _, it in ipairs(Config.DutyItems or {}) do
+        local need = (it.amount or 1) - countOf(src, it.name)
+        if need > 0 and itemInfo(it.name) then
+            local ok = pcall(function() exports['qb-inventory']:AddItem(src, it.name, need, false, nil, 'bnd_police:duty') end)
+            if ok then
+                given[#given + 1] = itemInfo(it.name).label
+                pcall(function() TriggerClientEvent('qb-inventory:client:ItemBox', src, itemInfo(it.name), 'add', need) end)
+            end
+        end
+    end
+    P.Functions.SetMetaData('bnd_police_kit', true)
+    if #given > 0 then notify(src, '근무 장비를 받았어요: ' .. table.concat(given, ', '), 'success') end
+end
+
+local function takeKit(src, P)
+    if not inv() or not Config.TakeBackItems then return end
+    for _, it in ipairs(Config.DutyItems or {}) do
+        local tries = 0
+        local n = countOf(src, it.name)
+        while n > 0 and tries < 10 do
+            pcall(function() exports['qb-inventory']:RemoveItem(src, it.name, n, false, 'bnd_police:offduty') end)
+            tries = tries + 1
+            n = countOf(src, it.name)
+        end
+    end
+    P.Functions.SetMetaData('bnd_police_kit', false)
+    notify(src, '근무 장비를 반납했어요.', 'primary')
+end
+
+local function syncKit(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return end
+    local on = isCop(P, true)
+    local had = P.PlayerData.metadata and P.PlayerData.metadata.bnd_police_kit
+    if on and not had then giveKit(src, P)
+    elseif not on and had then takeKit(src, P) end
+end
+exports('SyncKit', syncKit)
+
+AddEventHandler('QBCore:Server:SetDuty', function(src) check(src) SetTimeout(300, function() syncKit(src) end) end)
+AddEventHandler('QBCore:Server:OnJobUpdate', function(src) check(src) SetTimeout(300, function() syncKit(src) end) end)
+AddEventHandler('QBCore:Server:PlayerLoaded', function(P)
+    local src = P and P.PlayerData and P.PlayerData.source
+    if src then SetTimeout(5000, function() syncKit(src) end) end
+end)
 
 local function dropped(src)
     LastTp[src] = nil
