@@ -1,0 +1,15 @@
+-- fxmanifest.lua
+fx_version 'cerulean'
+game 'gta5'
+lua54 'yes'
+
+name 'bnd_taxi'
+description '선누도 택시: 교통정비공사 직원이 택시 운행'
+version '1.0.0'
+
+shared_script 'config.lua'
+shared_script '@bnd_dev/cfgsync.lua'   -- 게임 안 설정 (F9 › 설정 탭)
+client_script 'client/main.lua'
+server_script 'server/main.lua'
+
+dependencies { 'qb-core' }
