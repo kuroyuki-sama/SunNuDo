@@ -156,8 +156,9 @@ RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids)
     meters = math.max(0, math.min(tonumber(meters) or 0, elapsed * Config.MaxMeterSpeed))
     local fare = BndTaxiFare(meters)
 
-    -- 승객 확인: 실제 접속한 사람 · 기사 근처 · 중복 없음
+    -- 승객 확인: 실제 접속한 사람 · 기사 근처 · 중복 없음 · 내 택시에 타 있는 사람만
     local driverPed = GetPlayerPed(src)
+    local taxi = Cars[cid].net and NetworkGetEntityFromNetworkId(Cars[cid].net) or 0
     local valid, seen = {}, { [src] = true }
     for _, id in ipairs(type(ids) == 'table' and ids or {}) do
         id = tonumber(id)
@@ -165,7 +166,8 @@ RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids)
             seen[id] = true
             local pp = QBCore.Functions.GetPlayer(id)
             local ped = GetPlayerPed(id)
-            if pp and ped ~= 0 and #(GetEntityCoords(ped) - GetEntityCoords(driverPed)) <= Config.PassengerRange then
+            local inTaxi = taxi ~= 0 and DoesEntityExist(taxi) and GetVehiclePedIsIn(ped, false) == taxi
+            if pp and ped ~= 0 and inTaxi and #(GetEntityCoords(ped) - GetEntityCoords(driverPed)) <= Config.PassengerRange then
                 valid[#valid + 1] = pp
             end
         end

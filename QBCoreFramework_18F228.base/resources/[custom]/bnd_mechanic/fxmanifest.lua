@@ -3,8 +3,8 @@ fx_version 'cerulean'
 game 'gta5'
 lua54 'yes'
 
-name 'bnd_taxi'
-description '선누도 택시: 교통정비공사 직원이 택시 운행'
+name 'bnd_mechanic'
+description '선누도 수리기사: 교통정비공사 렉카 · 정비 (개발 중)'
 version '1.0.0'
 
 shared_script 'config.lua'
