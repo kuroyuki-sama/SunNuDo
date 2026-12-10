@@ -3,6 +3,7 @@ local QBCore = exports['qb-core']:GetCoreObject()
 -- client/route.lua 와 같이 쓰는 도우미
 BW = BW or {}
 BW.Busy = false
+BW.JobHooks = BW.JobHooks or {} -- Hook 등록용 테이블
 
 local Blips, Peds, Zones, Stations = {}, {}, {}, {}
 local Current = nil
@@ -188,6 +189,7 @@ local function finishNode(id, node)
         end
     end
 end
+BW.FinishNode = finishNode
 
 --------------------------------------------------------------------------------
 -- 낚시: 앞에 물이 있으면 어디서든
@@ -203,6 +205,17 @@ end
 -- 행동 만들기
 --------------------------------------------------------------------------------
 local function actionFor(id, job, where, node)
+    -- ★ Hook이 등록되어 있으면 Hook 사용 (미니게임 등 특수 행동)
+    if BW.JobHooks and BW.JobHooks[id] then
+        return {
+            prompt = job.action.prompt,
+            run = function()
+                BW.JobHooks[id](id, job, where, node)
+            end
+        }
+    end
+    
+    -- Hook 없으면 기본 프로그레스바 (gather/task 직업 공통)
     local scenario = job.action.scenario
     if job.action.scenarios then scenario = job.action.scenarios[math.random(#job.action.scenarios)] end
     return {

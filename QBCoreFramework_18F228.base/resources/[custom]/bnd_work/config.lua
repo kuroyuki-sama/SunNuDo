@@ -26,7 +26,8 @@ Config.Jobs = {
         center = vector3(2955.0, 2775.0, 41.5), radius = 30.0, nodes = 6,
         hub = vector4(2950.0, 2750.0, 43.0, 0.0), hubLabel = '광석 판매소', ped = 's_m_y_construct_01',
         blip = { sprite = 618, colour = 5 },
-        action = { prompt = '[E] 광석 캐기', label = '광석 캐는 중...', seconds = 10, scenario = 'WORLD_HUMAN_CONST_DRILL' },
+        action = { prompt = '[E] 광석 캐기', label = '광석 캐는 중...', seconds = 10, scenario = 'WORLD_HUMAN_CONST_DRILL',
+            gap = 4, minigame = { target = 3, speed = 3 } },   -- 미니게임: 스페이스바 타이밍 3번 성공 (client/mining.lua)
         prop = 'prop_rock_1_a', propScale = 0.25,   -- 바위 크기 (1.0 = 원래 크기)
         gain = { 1, 2 }, capacity = 40, unit = '광석',
         

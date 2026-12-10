@@ -144,7 +144,8 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
 
     local cid = P.PlayerData.citizenid
     Last[cid] = Last[cid] or {}
-    if os.time() - (Last[cid][jobId] or 0) < job.action.seconds - 1 then return end
+    -- 너무 빠른 반복 막기 (미니게임 직업은 action.gap 초, 아니면 진행바 시간)
+    if os.time() - (Last[cid][jobId] or 0) < (job.action.gap or job.action.seconds) - 1 then return end
     Last[cid][jobId] = os.time()
 
     if job.type == 'task' then
