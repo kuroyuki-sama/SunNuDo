@@ -280,6 +280,60 @@ CreateThread(function()
     end
 end)
 
+--------------------------------------------------------------------------------
+-- 환자 치료 키트: 가까이 있는 다친 사람 (없으면 나)
+--------------------------------------------------------------------------------
+local treating = false
+local function closestHurt()
+    local me = PlayerPedId()
+    local myPos = GetEntityCoords(me)
+    local best, bestD
+    for _, pl in ipairs(GetActivePlayers()) do
+        if pl ~= PlayerId() then
+            local ped = GetPlayerPed(pl)
+            local d = #(GetEntityCoords(ped) - myPos)
+            if d <= (Config.Treat.Range or 3.0) and not IsEntityDead(ped) and GetEntityHealth(ped) < GetEntityMaxHealth(ped) and (not bestD or d < bestD) then
+                best, bestD = GetPlayerServerId(pl), d
+            end
+        end
+    end
+    return best
+end
+
+RegisterNetEvent('bnd_ems:client:treat', function()
+    if treating then return end
+    local ped = PlayerPedId()
+    if IsPedInAnyVehicle(ped, false) then return notify('차 밖에서 치료해 주세요.', 'error') end
+    local target = closestHurt()
+    if not target and GetEntityHealth(ped) >= GetEntityMaxHealth(ped) then
+        return notify('가까이에 치료할 사람이 없어요.', 'error')
+    end
+    treating = true
+    if target then
+        local tp = GetPlayerPed(GetPlayerFromServerId(target))
+        if tp and tp ~= 0 then TaskTurnPedToFaceEntity(ped, tp, 600) Wait(600) end
+    end
+    TaskStartScenarioInPlace(ped, 'CODE_HUMAN_MEDIC_TEND_TO_DEAD', 0, true)
+    QBCore.Functions.Progressbar('bnd_ems_treat', target and '환자 치료하는 중...' or '내 상처 치료하는 중...', (Config.Treat.Seconds or 6) * 1000, false, true, {
+        disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true,
+    }, {}, {}, {}, function()
+        ClearPedTasks(PlayerPedId())
+        TriggerServerEvent('bnd_ems:server:treat', target)
+        treating = false
+    end, function()
+        ClearPedTasks(PlayerPedId())
+        treating = false
+    end)
+end)
+
+RegisterNetEvent('bnd_ems:client:healed', function(pct)
+    local ped = PlayerPedId()
+    local max = GetEntityMaxHealth(ped)
+    local add = math.floor((max - 100) * ((tonumber(pct) or 100) / 100))
+    SetEntityHealth(ped, math.min(max, GetEntityHealth(ped) + add))
+    ClearPedBloodDamage(ped)
+end)
+
 AddEventHandler('onResourceStop', function(r)
     if r ~= GetCurrentResourceName() then return end
     hidePrompt()

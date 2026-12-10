@@ -280,6 +280,66 @@ AddEventHandler('onResourceStop', function(r)
 end)
 
 --------------------------------------------------------------------------------
+-- 환자 치료 키트
+--------------------------------------------------------------------------------
+local function charge(P, amount)
+    if amount <= 0 then return true end
+    if (P.PlayerData.money.cash or 0) >= amount then return P.Functions.RemoveMoney('cash', amount, 'bnd_ems-treat') end
+    if (P.PlayerData.money.bank or 0) >= amount then return P.Functions.RemoveMoney('bank', amount, 'bnd_ems-treat') end
+    return false
+end
+local function commas(n)
+    local r = tostring(math.floor(n or 0)):reverse():gsub('(%d%d%d)', '%1,'):reverse()
+    return (r:gsub('^,', ''))
+end
+
+CreateThread(function()
+    Wait(1500)
+    local T = Config.Treat
+    if not T or not T.Item then return end
+    QBCore.Functions.CreateUseableItem(T.Item, function(src)
+        local P = QBCore.Functions.GetPlayer(src)
+        if not isEms(P, true) then return notify(src, '치료 키트는 출근한 EMS 만 쓸 수 있어요.', 'error') end
+        TriggerClientEvent('bnd_ems:client:treat', src)
+    end)
+end)
+
+local Treating = {}
+RegisterNetEvent('bnd_ems:server:treat', function(target)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    local T = Config.Treat
+    if not isEms(P, true) then return end
+    if (Treating[src] or 0) > os.time() then return end
+    Treating[src] = os.time() + 2
+    target = tonumber(target) or src
+    local TP = QBCore.Functions.GetPlayer(target)
+    if not TP then return notify(src, '치료할 사람을 찾지 못했어요.', 'error') end
+    if target ~= src then
+        local a, b = GetPlayerPed(src), GetPlayerPed(target)
+        if a == 0 or b == 0 or #(GetEntityCoords(a) - GetEntityCoords(b)) > (T.Range or 3.0) + 2.0 then
+            return notify(src, '환자가 너무 멀어요.', 'error')
+        end
+    end
+    local md = TP.PlayerData.metadata or {}
+    if md.isdead or md.inlaststand then return notify(src, '기절한 사람은 치료 키트로 못 살려요. 기절 화면의 살리기를 써 주세요.', 'error') end
+    local ok, removed = pcall(function() return exports['qb-inventory']:RemoveItem(src, T.Item, 1, false, 'bnd_ems-treat') end)
+    if not ok or not removed then return notify(src, '치료 키트가 없어요.', 'error') end
+    TriggerClientEvent('bnd_ems:client:healed', target, T.Heal or 100)
+    if target == src then return notify(src, '치료 키트로 내 상처를 치료했어요.', 'success') end
+    local fee = math.floor(T.Fee or 0)
+    if fee > 0 and charge(TP, fee) then
+        local pay = math.floor(fee * (T.EmsShare or 1.0))
+        if pay > 0 then P.Functions.AddMoney('cash', pay, 'bnd_ems-treat') end
+        notify(target, ('EMS 에게 치료받았어요. 치료비 %s원'):format(commas(fee)), 'success')
+        notify(src, ('환자를 치료했어요. 받은 치료비 %s원'):format(commas(pay)), 'success')
+    else
+        notify(target, 'EMS 에게 치료받았어요.', 'success')
+        notify(src, '환자를 치료했어요. (치료비를 낼 돈이 없어서 무료)', 'success')
+    end
+end)
+
+--------------------------------------------------------------------------------
 -- 관리자: 병원 자리 저장  /emspoint [병원번호] [desk|garage|spawn]
 --------------------------------------------------------------------------------
 local KINDS = { desk = 'vec4', garage = 'vec3', spawn = 'vec4' }

@@ -19,6 +19,7 @@ Config.DutyItems = {
     { name = 'weapon_stungun', amount = 1 },   -- 테이저건
     { name = 'handcuffs',      amount = 1 },   -- 수갑
     { name = 'radio',          amount = 1 },   -- 무전기
+    { name = 'bandage',        amount = 5 },   -- 붕대
 }
 -- 총에 넣어서 주는 탄 (지급 · 경찰서 보급 때 이만큼 채워요)
 --   권총 탄창 1개 = 12발 → 72발 = 탄창 6개 (쏘다가 R 키로 바로 다음 탄창)
