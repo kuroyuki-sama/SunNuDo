@@ -501,3 +501,20 @@ CreateThread(function()
         end
     end
 end)
+
+-- 선누도 (bnd_police 유치장): 구금할 때 수갑 · 끌려가기를 바로 풀어요
+RegisterNetEvent('police:client:ForceUncuff', function()
+    local ped = PlayerPedId()
+    isHandcuffed = false
+    isEscorted = false
+    TriggerEvent('hospital:client:isEscorted', false)
+    DetachEntity(ped, true, false)
+    TriggerServerEvent('police:server:SetHandcuffStatus', false)
+    ClearPedTasksImmediately(ped)
+end)
+-- 경찰 쪽: 끌고 가던 상태 풀기
+RegisterNetEvent('police:client:StopEscort', function()
+    isEscorting = false
+    TriggerEvent('hospital:client:SetEscortingState', false)
+    TriggerEvent('qb-kidnapping:client:SetKidnapping', false)
+end)

@@ -1,0 +1,164 @@
+-- 선누도 유치장 구금 (미션로우 경찰서 지하)
+local QBCore = exports['qb-core']:GetCoreObject()
+local J = Config.Jail
+local Jailed = {}   -- [src] = { untilT, cell, reason, officer, minutes }
+
+local function notify(src, m, t) TriggerClientEvent('QBCore:Notify', src, m, t or 'primary', 6000) end
+local function nameOf(P)
+    local ci = P and P.PlayerData.charinfo or {}
+    local n = (ci.lastname or '') .. (ci.firstname or '')
+    return n ~= '' and n or '시민'
+end
+local function dutyCop(P)
+    local j = P and P.PlayerData.job or {}
+    return j.name == Config.Job and j.onduty == true
+end
+local function distTo(src, v)
+    local c = GetEntityCoords(GetPlayerPed(src))
+    return #(c - vector3(v.x, v.y, v.z))
+end
+local function setMeta(P, k, v)
+    if P.Functions and P.Functions.SetMetaData then P.Functions.SetMetaData(k, v) elseif P.SetMetaData then P.SetMetaData(k, v) end
+end
+
+local function freeCell()
+    local load = {}
+    for i in ipairs(J.Cells) do load[i] = 0 end
+    for _, r in pairs(Jailed) do load[r.cell] = (load[r.cell] or 0) + 1 end
+    local best, bestN = 1, math.huge
+    for i, n in pairs(load) do if n < bestN then best, bestN = i, n end end
+    return best
+end
+
+local function sendToCell(src, r)
+    TriggerClientEvent('bnd_police:client:jail', src, { cell = r.cell, left = math.max(0, r.untilT - os.time()), reason = r.reason, officer = r.officer, minutes = r.minutes })
+end
+
+local function release(src, by)
+    local P = QBCore.Functions.GetPlayer(src)
+    Jailed[src] = nil
+    if P then setMeta(P, 'bnd_jail', false) end
+    TriggerClientEvent('bnd_police:client:release', src, by)
+end
+
+-- 접수 데스크 근처 수갑 찬 사람 목록
+QBCore.Functions.CreateCallback('bnd_police:server:jailCandidates', function(src, cb)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not J.Enabled or not dutyCop(P) then return cb({ ok = false, error = '출근한 경찰만 구금할 수 있어요.' }) end
+    if distTo(src, J.Booking) > J.BringRange + 2.0 then return cb({ ok = false, error = '유치장 접수 데스크에서 할 수 있어요.' }) end
+    local list = {}
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if osrc ~= src and not Jailed[osrc] and (OP.PlayerData.metadata or {}).ishandcuffed and distTo(osrc, J.Booking) <= J.BringRange + 1.0 then
+            list[#list + 1] = { id = osrc, name = nameOf(OP) }
+        end
+    end
+    cb({ ok = true, list = list, min = J.MinMinutes, max = J.MaxMinutes })
+end)
+
+RegisterNetEvent('bnd_police:server:jail', function(target, minutes, reason)
+    local src = source
+    target = tonumber(target)
+    local P, T = QBCore.Functions.GetPlayer(src), target and QBCore.Functions.GetPlayer(target)
+    if not J.Enabled or not dutyCop(P) or not T or target == src or Jailed[target] then return end
+    if distTo(src, J.Booking) > J.BringRange + 2.0 or distTo(target, J.Booking) > J.BringRange + 1.0 then
+        return notify(src, '용의자를 접수 데스크 가까이 데려와 주세요.', 'error')
+    end
+    if not (T.PlayerData.metadata or {}).ishandcuffed then return notify(src, '수갑을 찬 사람만 구금할 수 있어요.', 'error') end
+    minutes = math.floor(math.max(J.MinMinutes, math.min(J.MaxMinutes, tonumber(minutes) or J.MinMinutes)))
+    reason = tostring(reason or ''):gsub('[%c<>]', ''):sub(1, 90)
+    if reason == '' then reason = '사유 없음' end
+    local r = { untilT = os.time() + minutes * 60, cell = freeCell(), reason = reason, officer = nameOf(P), minutes = minutes }
+    Jailed[target] = r
+    setMeta(T, 'bnd_jail', { untilT = r.untilT, cell = r.cell, reason = r.reason, officer = r.officer, minutes = minutes })
+    setMeta(T, 'ishandcuffed', false)
+    -- 무기 압수
+    if J.TakeWeapons then
+        for _, it in pairs(T.PlayerData.items or {}) do
+            if it and it.type == 'weapon' then pcall(function() exports['qb-inventory']:RemoveItem(target, it.name, it.amount or 1, it.slot, 'bnd_police jail') end) end
+        end
+    end
+    TriggerClientEvent('police:client:ForceUncuff', target)
+    TriggerClientEvent('police:client:StopEscort', src)
+    SetTimeout(300, function() sendToCell(target, r) end)
+    notify(src, ('%s 님을 %d분 구금했어요. (%s)'):format(nameOf(T), minutes, reason), 'success')
+    print(('[bnd_police] %s → %s 구금 %d분 (%s)'):format(GetPlayerName(src), GetPlayerName(target), minutes, reason))
+end)
+
+-- 시간 다 되면 풀어 주기
+CreateThread(function()
+    while true do
+        Wait(3000)
+        local now = os.time()
+        for src, r in pairs(Jailed) do
+            if not GetPlayerName(src) then Jailed[src] = nil
+            elseif now >= r.untilT then release(src) end
+        end
+    end
+end)
+
+-- 다시 접속: 남은 시간이 있으면 유치장으로, 그사이 끝났으면 밖으로
+local function resume(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return end
+    local m = (P.PlayerData.metadata or {}).bnd_jail
+    if type(m) ~= 'table' or not tonumber(m.untilT) then return end
+    if os.time() < m.untilT then
+        local r = { untilT = m.untilT, cell = (J.Cells[tonumber(m.cell) or 0] and tonumber(m.cell)) or freeCell(), reason = m.reason or '', officer = m.officer or '', minutes = m.minutes or 0 }
+        Jailed[src] = r
+        sendToCell(src, r)
+    else
+        release(src)
+    end
+end
+AddEventHandler('QBCore:Server:PlayerLoaded', function(P)
+    local src = P and P.PlayerData and P.PlayerData.source
+    if src then SetTimeout(4000, function() resume(src) end) end
+end)
+RegisterNetEvent('bnd_police:server:jailResume', function() resume(source) end)   -- 모드 다시 켰을 때
+AddEventHandler('playerDropped', function() Jailed[source] = nil end)
+
+-- 경찰: 일찍 풀어 주기  /unjail 번호
+QBCore.Commands.Add('unjail', '구금된 사람을 일찍 풀어 주기 (경찰)', { { name = '번호', help = '서버 번호 (PID)' } }, true, function(src, args)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not dutyCop(P) then return notify(src, '출근한 경찰만 쓸 수 있어요.', 'error') end
+    local t = tonumber(args[1])
+    if not t or not Jailed[t] then return notify(src, '구금된 사람이 아니에요.', 'error') end
+    release(t, nameOf(P))
+    notify(src, '풀어 줬어요.', 'success')
+end)
+
+-- 목록 (경찰청 앱 등에서)
+exports('GetJailed', function()
+    local out, now = {}, os.time()
+    for s, r in pairs(Jailed) do
+        out[#out + 1] = { src = s, name = nameOf(QBCore.Functions.GetPlayer(s)), left = math.max(0, r.untilT - now), reason = r.reason, officer = r.officer, minutes = r.minutes }
+    end
+    table.sort(out, function(a, b) return a.left < b.left end)
+    return out
+end)
+exports('Release', function(src, by) if Jailed[tonumber(src)] then release(tonumber(src), by) return true end return false end)
+exports('IsJailed', function(src) return Jailed[tonumber(src)] ~= nil end)
+
+-- 관리자: 자리 저장  /jailpoint booking | cell 번호 | release
+QBCore.Commands.Add('jailpoint', '유치장 자리를 내 위치로 저장 (관리자)', {
+    { name = '종류', help = 'booking (접수 데스크) · cell (유치장 칸) · release (풀려나는 곳)' },
+    { name = '번호', help = 'cell 일 때 몇 번 칸 (1~' .. #J.Cells .. ')' },
+}, false, function(src, args)
+    local kind, n = args[1], tonumber(args[2])
+    if kind ~= 'booking' and kind ~= 'cell' and kind ~= 'release' then return notify(src, '예: /jailpoint booking · /jailpoint cell 1 · /jailpoint release', 'primary') end
+    if kind == 'cell' and (not n or n < 1 or n > #J.Cells) then return notify(src, ('칸 번호는 1~%d 예요.'):format(#J.Cells), 'error') end
+    local ped = GetPlayerPed(src)
+    local p, w = GetEntityCoords(ped), GetEntityHeading(ped)
+    local path = kind == 'booking' and 'Jail.Booking' or kind == 'release' and 'Jail.Release' or ('Jail.Cells.%d'):format(n)
+    local val = { x = p.x, y = p.y, z = p.z }
+    if kind ~= 'booking' then val.w = w end
+    local ok = GetResourceState('bnd_dev') == 'started' and pcall(function() return exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), path, val) end)
+    if not ok then
+        local v = val.w and vector4(val.x, val.y, val.z, val.w) or vector3(val.x, val.y, val.z)
+        if kind == 'booking' then J.Booking = v elseif kind == 'release' then J.Release = v else J.Cells[n] = v end
+        TriggerClientEvent('bnd_police:client:jailPoint', -1, kind, n, val)
+        notify(src, '저장은 안 되고 서버를 끌 때까지만 바뀌어요. (bnd_dev 를 켜 주세요)', 'error')
+    end
+    notify(src, ('%s 자리를 지금 위치로 바꿨어요.'):format(kind == 'booking' and '접수 데스크' or kind == 'release' and '풀려나는 곳' or (n .. '번 유치장 칸')), 'success')
+    print(('[bnd_police] %s 님이 %s = %.2f, %.2f, %.2f, %.1f'):format(GetPlayerName(src), path, val.x, val.y, val.z, val.w or 0))
+end, 'admin')
