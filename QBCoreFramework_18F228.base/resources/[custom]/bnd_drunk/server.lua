@@ -1,0 +1,82 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+local lastAlert = {}
+
+local function bacOf(src) return tonumber(Player(src).state.bac) or 0 end
+local function onDutyPolice(P)
+    local j = P and P.PlayerData.job or {}
+    return Config.BreathJobs[j.name or ''] and j.onduty ~= false
+end
+
+-- 담배
+QBCore.Functions.CreateUseableItem(Config.CigItem, function(src)
+    if Config.NeedLighter and not exports['qb-inventory']:HasItem(src, 'lighter', 1) then
+        return TriggerClientEvent('QBCore:Notify', src, '라이터가 있어야 불을 붙일 수 있어요. 편의점에서 팔아요.', 'error')
+    end
+    TriggerClientEvent('bnd_drunk:client:smoke', src)
+end)
+
+RegisterNetEvent('bnd_drunk:server:lit', function()
+    local src = source
+    if exports['qb-inventory']:RemoveItem(src, Config.CigItem, 1, false, 'bnd_drunk smoke') then
+        TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[Config.CigItem], 'remove')
+        TriggerClientEvent('bnd_drunk:client:smokeStart', src)
+    end
+end)
+
+-- 음주측정기
+QBCore.Functions.CreateUseableItem(Config.BreathItem, function(src)
+    if not onDutyPolice(QBCore.Functions.GetPlayer(src)) then
+        return TriggerClientEvent('QBCore:Notify', src, '음주측정기는 출근한 경찰만 쓸 수 있어요.', 'error')
+    end
+    TriggerClientEvent('bnd_drunk:client:breath', src)
+end)
+
+local function verdict(b)
+    if b >= 0.08 then return '면허 취소 수준', 'error' end
+    if b >= 0.03 then return '면허 정지 수준', 'error' end
+    if b > 0 then return '단속 기준 미만', 'primary' end
+    return '음주 감지 안 됨', 'success'
+end
+
+RegisterNetEvent('bnd_drunk:server:measure', function(target)
+    local src = source
+    target = tonumber(target)
+    local P, T = QBCore.Functions.GetPlayer(src), target and QBCore.Functions.GetPlayer(target)
+    if not onDutyPolice(P) or not T or target == src then return end
+    if not exports['qb-inventory']:HasItem(src, Config.BreathItem, 1) then return end
+    local a, b = GetEntityCoords(GetPlayerPed(src)), GetEntityCoords(GetPlayerPed(target))
+    if #(a - b) > Config.BreathRange + 1.5 then
+        return TriggerClientEvent('QBCore:Notify', src, '측정할 사람이 너무 멀어요.', 'error')
+    end
+    local bac = math.floor(bacOf(target) * 1000 + 0.5) / 1000
+    local txt, kind = verdict(bac)
+    local ci = T.PlayerData.charinfo or {}
+    local name = ((ci.lastname or '') .. (ci.firstname or ''))
+    TriggerClientEvent('QBCore:Notify', src, ('🍺 %s 혈중알코올농도 %.3f%% · %s'):format(name ~= '' and name or '대상', bac, txt), kind, 8000)
+    TriggerClientEvent('QBCore:Notify', target, ('경찰이 음주 측정을 했어요: %.3f%% (%s)'):format(bac, txt), kind, 8000)
+end)
+
+-- 음주운전 신고
+RegisterNetEvent('bnd_drunk:server:report', function(info)
+    local src = source
+    local t = os.time()
+    if lastAlert[src] and t - lastAlert[src] < Config.AlertCooldown then return end
+    if bacOf(src) < Config.DriveLimit then return end
+    local ped = GetPlayerPed(src)
+    local veh = GetVehiclePedIsIn(ped, false)
+    if veh == 0 or GetPedInVehicleSeat(veh, -1) ~= ped then return end
+    lastAlert[src] = t
+    local c = GetEntityCoords(ped)
+    info = type(info) == 'table' and info or {}
+    local plate = tostring(GetVehicleNumberPlateText(veh) or ''):gsub('%s+', '')
+    local hint = #plate > 2 and (plate:sub(1, 2) .. string.rep('*', #plate - 2)) or '확인 안 됨'
+    local data = {
+        x = c.x + math.random(-60, 60), y = c.y + math.random(-60, 60), z = c.z,
+        street = tostring(info.street or ''):sub(1, 60), car = tostring(info.car or ''):sub(1, 40), color = tostring(info.color or ''):sub(1, 20), plate = hint,
+    }
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if onDutyPolice(OP) then TriggerClientEvent('bnd_drunk:client:alert', osrc, data) end
+    end
+end)
+
+AddEventHandler('playerDropped', function() lastAlert[source] = nil end)

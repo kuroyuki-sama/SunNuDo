@@ -228,6 +228,7 @@ RegisterNetEvent('consumables:client:DrinkAlcohol', function(itemName)
         TriggerServerEvent('consumables:server:drinkAlcohol', itemName)
         TriggerServerEvent('consumables:server:addThirst', QBCore.Functions.GetPlayerData().metadata.thirst + Config.Consumables.alcohol[itemName])
         TriggerServerEvent('hud:server:RelieveStress', math.random(2, 4))
+        TriggerEvent('bnd_drunk:client:drink', itemName)   -- 선누도 취기 (bnd_drunk)
         alcoholCount += 1
         AlcoholLoop()
         if alcoholCount > 1 and alcoholCount < 4 then
@@ -264,6 +265,7 @@ RegisterNetEvent('consumables:client:Custom', function(itemName)
                 TriggerServerEvent('consumables:server:add' .. data.replenish.type, QBCore.Functions.GetPlayerData().metadata[string.lower(data.replenish.type)] + data.replenish.replenish)
             end
             if data.replenish.isAlcohol then
+                TriggerEvent('bnd_drunk:client:drink', itemName)   -- 선누도 취기 (bnd_drunk)
                 alcoholCount += 1
                 AlcoholLoop()
                 if alcoholCount > 1 and alcoholCount < 4 then
