@@ -296,9 +296,10 @@ local function onCooldown(citizenid)
     return type(last) == 'number' and (os.time() - last) < Config.SubjectCooldownHours * 3600
 end
 
-local function notifyEditors(msg)
+-- 검토 요청 알림: 방송국 직원(기자 · 편집국장)에게만 (서버 관리자라도 방송국 직원이 아니면 안 보내요)
+local function notifyEditors(msg, exceptSrc)
     for src, P in pairs(QBCore.Functions.GetQBPlayers()) do
-        if isEditor(src, P) then notify(src, msg, 'primary', 9000) end
+        if src ~= exceptSrc and isReporter(P) then notify(src, msg, 'primary', 9000) end
     end
 end
 
@@ -408,7 +409,7 @@ QBCore.Functions.CreateCallback('bnd_press:server:submit', function(source, cb, 
     ]], { kind, title, content, image, cid, authorName, subjectCid, subjectName, gangApp, gangLabel, os.time() })
     if not id then return cb(fail('기사를 저장하지 못했어요. 서버 콘솔을 확인해 주세요.')) end
 
-    notifyEditors(('새 기사 검토 요청 "%s" (기자 %s) · /%s > 데스크'):format(title, authorName, Config.Command))
+    notifyEditors(('새 기사 검토 요청 "%s" (기자 %s) · /%s > 데스크'):format(title, authorName, Config.Command), source)
     cb({ ok = true, id = id, message = '검토 요청을 보냈어요. 편집국장이 발행하면 신문에 실려요.' })
 end)
 
