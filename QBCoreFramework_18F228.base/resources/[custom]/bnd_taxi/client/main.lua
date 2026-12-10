@@ -108,6 +108,7 @@ end)
 -- 미터기 (이동 거리 기준)  ·  요금 계산은 fare.lua 의 BndTaxiFare, 금액은 config.lua 의 Config.Fare
 --------------------------------------------------------------------------------
 local meter = { on = false, meters = 0.0, last = nil }
+local resultUntil = 0   -- 정산 결과를 보여 주는 동안 (이때는 미터기 화면을 덮어쓰지 않아요)
 
 local function myTaxi()
     if not myCar or not NetworkDoesNetworkIdExist(myCar) then return nil end
@@ -118,8 +119,15 @@ end
 
 local function isDriverSeat(veh) return GetPedInVehicleSeat(veh, -1) == PlayerPedId() end
 
+local lastSync = 0
 local function pushMeter(state)
-    SendNUIMessage({ action = 'update', fare = BndTaxiFare(meter.meters), km = meter.meters / 1000.0, state = state })
+    SendNUIMessage({ action = 'view', mode = 'driver', on = true, fare = BndTaxiFare(meter.meters), km = meter.meters / 1000.0, state = state,
+        stopKey = Config.StopKey or 'F10' })
+    -- 손님 화면에도 보이게 서버로 (1초마다)
+    if GetGameTimer() - lastSync > 1000 then
+        lastSync = GetGameTimer()
+        TriggerServerEvent('bnd_taxi:server:meter', math.floor(meter.meters), state)
+    end
 end
 
 -- 택시에 탄 다른 플레이어들의 서버 번호 (운전석 제외)
@@ -143,7 +151,7 @@ local function startMeter()
     end
     meter.on, meter.meters, meter.last = true, 0.0, GetEntityCoords(veh)
     TriggerServerEvent('bnd_taxi:server:startTrip')
-    SendNUIMessage({ action = 'show' })
+    lastSync = 0
     pushMeter('run')
 
     CreateThread(function()
@@ -152,7 +160,7 @@ local function startMeter()
             local v = myTaxi()
             if not v then                       -- 택시가 사라짐 (퇴근 · 반납): 정산 없이 끄기
                 meter.on = false
-                SendNUIMessage({ action = 'hide' })
+                SendNUIMessage({ action = 'view', show = false })
                 break
             end
             if isDriverSeat(v) then
@@ -176,18 +184,57 @@ local function stopMeter()
     meter.on = false
     local ids = veh and collectPassengers(veh) or {}
     TriggerServerEvent('bnd_taxi:server:endTrip', math.floor(meter.meters), ids)
+    resultUntil = GetGameTimer() + 3000
     SendNUIMessage({ action = 'end' })
 end
 
-RegisterCommand('bnd_taxi_meter', function()
+-- 운행 시작 · 운행 정지 키를 따로 (F7 은 파티 창 키라서 안 써요)
+RegisterCommand('bnd_taxi_start', function()
     if not isDriver() then
         return QBCore.Functions.Notify('출근한 교통정비공사 직원만 쓸 수 있어요.', 'error')
     end
-    if meter.on then stopMeter() else startMeter() end
+    if meter.on then return QBCore.Functions.Notify('이미 미터기가 돌아가고 있어요.', 'primary') end
+    startMeter()
 end, false)
-RegisterKeyMapping('bnd_taxi_meter', '택시 미터기 켜기/끄기', 'keyboard', Config.MeterKey)
+RegisterCommand('bnd_taxi_stop', function()
+    if not meter.on then return QBCore.Functions.Notify('미터기가 꺼져 있어요.', 'primary') end
+    stopMeter()
+end, false)
+RegisterKeyMapping('bnd_taxi_start', '택시 미터기 · 운행 시작', 'keyboard', Config.StartKey or 'F6')
+RegisterKeyMapping('bnd_taxi_stop', '택시 미터기 · 운행 정지 (정산)', 'keyboard', Config.StopKey or 'F10')
 
 -- 서버가 정산을 끝내면 결과를 화면에 보여줘요
 RegisterNetEvent('bnd_taxi:client:result', function(fare, paid, count)
     SendNUIMessage({ action = 'result', fare = fare, paid = paid, count = count })
+end)
+-- 택시에 타 있는 동안 미터기를 계속 보여 줘요 (기사 · 손님 모두)
+--   기사: 내 택시 운전석에 타면 "대기" + 운행 시작 키, 운행 중엔 요금이 올라가요
+--   손님: 탄 택시의 미터기(서버가 알려 주는 값)를 그대로 봐요
+RegisterNetEvent('bnd_taxi:client:result', function() resultUntil = GetGameTimer() + 6000 end)
+CreateThread(function()
+    local shownMode = nil
+    while true do
+        Wait(300)
+        local ped = PlayerPedId()
+        local veh = GetVehiclePedIsIn(ped, false)
+        local st = veh ~= 0 and Entity(veh).state or nil
+        local isTaxi = st and st.taxiOwner ~= nil
+        local busyResult = GetGameTimer() < resultUntil
+        if meter.on then
+            shownMode = 'driver'          -- 운행 중: 미터기 스레드가 그려요 (내려도 일시정지로 보여요)
+        elseif busyResult then
+            -- 정산 결과를 보여 주는 중
+        elseif isTaxi and veh == myTaxi() and isDriverSeat(veh) then
+            SendNUIMessage({ action = 'view', mode = 'driver', on = false, fare = 0, km = 0, state = 'idle', startKey = Config.StartKey or 'F6' })
+            shownMode = 'driver'
+        elseif isTaxi then
+            local m = st.taxiMeter or {}
+            SendNUIMessage({ action = 'view', mode = 'passenger', on = m.on == true, fare = m.fare or 0, km = m.km or 0,
+                state = m.on and (m.state or 'run') or (m.state == 'end' and 'end' or 'idle'), paid = m.paid })
+            shownMode = 'passenger'
+        elseif shownMode then
+            SendNUIMessage({ action = 'view', show = false })
+            shownMode = nil
+        end
+    end
 end)

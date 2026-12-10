@@ -185,6 +185,10 @@ local function blips()
     garageBlips = {}
     if not (Config.ShowGarageBlip and isStaff()) then return end
     for _, h in ipairs(Config.Stations) do
+<<<<<<< HEAD
+=======
+        if not (h.garage and h.vehicles and #h.vehicles > 0) then goto skip end
+>>>>>>> origin/main
         local b = AddBlipForCoord(h.garage.x, h.garage.y, h.garage.z)
         SetBlipSprite(b, 357)
         SetBlipColour(b, 5)
@@ -194,6 +198,10 @@ local function blips()
         AddTextComponentSubstringPlayerName('교통정비공사 작업차 주차장')
         EndTextCommandSetBlipName(b)
         garageBlips[#garageBlips + 1] = b
+<<<<<<< HEAD
+=======
+        ::skip::
+>>>>>>> origin/main
     end
 end
 
@@ -210,7 +218,12 @@ CreateThread(function()
             local inVeh = IsPedInAnyVehicle(ped, false)
             for i, h in ipairs(Config.Stations) do
                 local dd = #(pos - v3(h.desk))
+<<<<<<< HEAD
                 local dg = #(pos - v3(h.garage))
+=======
+                local hasGarage = h.garage and h.vehicles and #h.vehicles > 0
+                local dg = hasGarage and #(pos - v3(h.garage)) or 9999.0
+>>>>>>> origin/main
                 if dd < 25.0 or dg < 30.0 then
                     sleep = 0
                     if dd < 25.0 then markerDesk(h.desk) end

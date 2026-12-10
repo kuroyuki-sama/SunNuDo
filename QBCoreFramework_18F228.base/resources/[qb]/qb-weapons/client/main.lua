@@ -347,3 +347,21 @@ CreateThread(function()
         Wait(sleep)
     end
 end)
+<<<<<<< HEAD
+=======
+
+-- 선누도: 다른 모드가 들고 있는 무기를 넣게 할 때 (휴대폰을 꺼낼 때 등)
+RegisterNetEvent('qb-weapons:client:Holster', function()
+    if not currentWeapon then return end
+    local ped = PlayerPedId()
+    if CurrentWeaponData and next(CurrentWeaponData) then
+        local w = GetSelectedPedWeapon(ped)
+        TriggerServerEvent('qb-weapons:server:UpdateWeaponAmmo', CurrentWeaponData, tonumber(GetAmmoInPedWeapon(ped, w)))
+    end
+    TriggerEvent('qb-weapons:client:DrawWeapon', nil)
+    SetCurrentPedWeapon(ped, `WEAPON_UNARMED`, true)
+    RemoveAllPedWeapons(ped, true)
+    TriggerEvent('qb-weapons:client:SetCurrentWeapon', nil, false)
+    currentWeapon = nil
+end)
+>>>>>>> origin/main
