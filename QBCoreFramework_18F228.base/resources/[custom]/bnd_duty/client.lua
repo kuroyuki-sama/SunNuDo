@@ -26,10 +26,11 @@ end
 local function uniformFor(job)
     local u = Config.Uniforms[job]
     if not u then return nil end
-    local model = GetEntityModel(PlayerPedId())
-    if model == GetHashKey('mp_m_freemode_01') then return u.male end
-    if model == GetHashKey('mp_f_freemode_01') then return u.female end
-    return nil
+    local ped = PlayerPedId()
+    if IsPedModel(ped, GetHashKey('mp_m_freemode_01')) then return u.male end
+    if IsPedModel(ped, GetHashKey('mp_f_freemode_01')) then return u.female end
+    -- 기본 캐릭터가 아니면: 성별로 골라서 시도해요
+    return IsPedMale(ped) and u.male or u.female
 end
 
 local warned = false
@@ -132,13 +133,27 @@ end)
 -- 근무복 다시 입기 / 벗기 (옷이 꼬였을 때)
 RegisterCommand('uniform', function()
     local job = pd().job or {}
-    if wearing then
-        takeOff()
-    elseif job.onduty and Config.Uniforms[job.name or ''] then
-        wear(job.name)
+    local ped = PlayerPedId()
+    local info = ('직업 %s · %s · 근무복 %s · 입은 상태 %s · 모델 %s'):format(tostring(job.name), job.onduty and '근무 중' or '퇴근',
+        Config.Uniforms[job.name or ''] and '있음' or '없음', wearing and '근무복' or '내 옷',
+        IsPedModel(ped, GetHashKey('mp_m_freemode_01')) and '기본 남자' or IsPedModel(ped, GetHashKey('mp_f_freemode_01')) and '기본 여자' or tostring(GetEntityModel(ped)))
+    print('[bnd_duty] ' .. info)
+    if not (job.onduty and Config.Uniforms[job.name or '']) then
+        return QBCore.Functions.Notify(info, 'error', 8000)
+    end
+    -- 근무 중이면 근무복을 다시 입혀요 (꼬였을 때 다시 맞추기)
+    wearing = nil
+    warned = false
+    if wear(job.name) then
+        QBCore.Functions.Notify('근무복을 다시 입었어요.', 'success', 4000)
     else
-        QBCore.Functions.Notify(('지금 직업: %s · %s · 근무복: %s'):format(tostring(job.name), job.onduty and '근무 중' or '퇴근',
-            Config.Uniforms[job.name or ''] and '있음' or '없음 (경찰 · EMS 만)'), 'error', 7000)
+        QBCore.Functions.Notify('근무복을 못 입혔어요 · ' .. info, 'error', 8000)
     end
 end, false)
-TriggerEvent('chat:addSuggestion', '/uniform', '근무복 입기 · 벗기 (출근 중일 때)')
+RegisterCommand('uniformoff', function()
+    if not wearing then return QBCore.Functions.Notify('근무복을 입고 있지 않아요.', 'primary') end
+    takeOff()
+    QBCore.Functions.Notify('내 옷으로 갈아입었어요. (다시 입기: /uniform)', 'primary')
+end, false)
+TriggerEvent('chat:addSuggestion', '/uniformoff', '근무복 벗기')
+TriggerEvent('chat:addSuggestion', '/uniform', '근무복 다시 입기 (출근 중일 때) · 상태 보기')
