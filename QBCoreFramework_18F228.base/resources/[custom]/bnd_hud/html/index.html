@@ -20,6 +20,7 @@
   @keyframes blink { 50% { opacity: .35; } }
   #mic { width: 15px; height: 15px; opacity: .35; transition: opacity .15s; }
   #mic.on { opacity: 1; }
+  #vr { font-size: 11px; font-weight: 800; color: #fff; opacity: .7; margin-left: -2px; text-shadow: 0 1px 3px #000; font-variant-numeric: tabular-nums; }
   #clock { position: absolute; right: 1.1vw; top: 1.3vh; font-size: 12.5px; color: rgba(255,255,255,.82); text-shadow: 0 1px 2px rgba(0,0,0,.8); letter-spacing: .3px; display: none; font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; }
 </style></head>
 <body>
@@ -36,7 +37,7 @@
   <div class="ic" id="hu"><svg viewBox="0 0 24 24"><path d="M3 15l9-9 9 6v5H3z" fill="#f2d35c"/><path d="M3 15h18v3H3z" fill="#d8ac2c"/><circle cx="9" cy="11.5" r="1.3" fill="#c79a22"/><circle cx="14" cy="12.5" r="1.1" fill="#c79a22"/></svg><div class="mini"><i style="background:#f2d35c"></i></div></div>
   <div class="ic" id="th"><svg viewBox="0 0 24 24"><path d="M6 3h12l-2 16a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z" fill="#9ff0e0" opacity=".9"/><path d="M7.3 9h9.4l-1.2 10H8.5z" fill="#3ccfb4"/></svg><div class="mini"><i style="background:#3ccfb4"></i></div></div>
   <div class="ic" id="sr"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ff7a5c"/><path d="M8 10l2 1M16 10l-2 1M8.5 16c2-2 5-2 7 0" stroke="#5a1f12" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><div class="mini"><i style="background:#ff7a5c"></i></div></div>
-  <svg id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" stroke="#fff" stroke-width="2" fill="none"/></svg>
+  <svg id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" stroke="#fff" stroke-width="2" fill="none"/></svg><span id="vr"></span>
 </div>
 <div id="clock"></div>
 <script>
@@ -77,6 +78,7 @@ window.addEventListener('message', e => {
   $('ar').querySelector('.fill').style.width = Math.min(100, d.armor) + '%';
   mini('hu', d.hunger, 20); mini('th', d.thirst, 20); mini('sr', d.stress, 0, true);
   $('mic').classList.toggle('on', !!d.talking);
+  $('vr').textContent = d.range ? d.range + 'm' : '';
 });
 </script>
 </body></html>

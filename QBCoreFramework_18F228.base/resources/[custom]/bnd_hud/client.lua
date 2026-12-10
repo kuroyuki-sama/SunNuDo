@@ -30,6 +30,7 @@ CreateThread(function()
                 health = hp, armor = GetPedArmour(ped),
                 hunger = tonumber(meta.hunger) or 100, thirst = tonumber(meta.thirst) or 100, stress = tonumber(meta.stress) or 0,
                 talking = NetworkIsPlayerTalking(PlayerId()),
+                range = LocalPlayer.state.voiceMeters,   -- bnd_voice 음성 범위 (마이크 옆에 12m 처럼)
                 pid = GetPlayerServerId(PlayerId()),
             })
         else
