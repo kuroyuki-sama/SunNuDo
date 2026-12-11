@@ -183,7 +183,7 @@ function goHome() {
 }
 function syncBars() {
     const t = topView();
-    const darkText = (t && !t.classList.contains('dark')) && $('#call').classList.contains('hidden');
+    const darkText = (t && !t.classList.contains('dark')) && ($('#call').classList.contains('hidden') || (S.call && S.call.minimized));
     $('.statusbar').classList.toggle('dark', !!darkText);
     $('#homebar').classList.toggle('dark', !!darkText);
 }
@@ -430,18 +430,58 @@ async function startCall(number) {
 }
 function renderCall() {
     const el = $('#call');
+    const mini = $('#call-mini');
     clearInterval(callTimer);
-    if (!S.call) { el.classList.add('hidden'); syncBars(); return; }
-    el.classList.remove('hidden');
+    if (!S.call) {
+        el.classList.add('hidden');
+        if (mini) mini.classList.add('hidden');
+        syncBars();
+        return;
+    }
     const c = S.call;
+    if (c.state === 'ringing') c.minimized = false;
     const name = c.agency || nameOf(c.number);
     const stateText = c.state === 'ringing' ? '전화가 왔어요' : c.state === 'calling' ? '연결 중…' : mmss((Date.now() - c.started) / 1000);
+
+    if (c.minimized && mini) {
+        el.classList.add('hidden');
+        mini.classList.remove('hidden');
+        const isTalking = c.state === 'talking';
+        mini.innerHTML = `<span class="cm-dot${isTalking ? '' : ' wait'}"></span>` +
+            `<span class="cm-name">${esc(name)}</span>` +
+            `<span class="cm-time${isTalking ? '' : ' wait'}" id="cm-state">${stateText}</span>` +
+            `<button class="cm-end" id="cm-end" title="통화 종료">${ICON.phoneFill}</button>`;
+        mini.onclick = () => { if (S.call) { S.call.minimized = false; renderCall(); } };
+        $('#cm-end', mini).onclick = e => {
+            e.stopPropagation();
+            const id = c.id;
+            S.call = null;
+            renderCall();
+            rpc('call.end', { id }, true);
+        };
+        if (isTalking) {
+            callTimer = setInterval(() => {
+                const ms = $('#cm-state');
+                if (ms && S.call) ms.textContent = mmss((Date.now() - S.call.started) / 1000);
+            }, 1000);
+        }
+        syncBars();
+        return;
+    }
+
+    if (mini) mini.classList.add('hidden');
+    el.classList.remove('hidden');
+    const canMin = c.state === 'talking' || c.state === 'calling';
+    const minBtn = canMin
+        ? `<button class="minbtn" id="cl-min" title="통화창 간소화"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>`
+        : '';
     const hang = `<div><button class="callbtn red" id="cl-end">${ICON.phoneFill}</button>${c.state === 'ringing' ? '거절' : '종료'}</div>`;
     const accept = c.state === 'ringing' ? `<div><button class="callbtn" id="cl-ok">${ICON.phoneFill}</button>받기</div>` : '';
     const spk = c.state === 'talking' ? `<div><button class="callbtn gray${c.speaker ? ' on' : ''}" id="cl-spk">${ICON.speaker}</button>스피커</div>` : '';
     const note = c.state === 'talking' && c.otherSpeaker ? `<div class="state" style="font-size:13px">🔊 상대가 스피커폰으로 통화 중 · 옆 사람도 들어요</div>` : '';
-    el.innerHTML = `<div class="avatar">${initial(name)}</div><div class="who">${esc(name)}</div><div class="state" id="cl-state">${stateText}</div>` +
+    el.innerHTML = `${minBtn}<div class="avatar">${initial(name)}</div><div class="who">${esc(name)}</div><div class="state" id="cl-state">${stateText}</div>` +
         `${contactOf(c.number) ? `<div class="state" style="font-size:13px">${fmtNum(c.number)}</div>` : ''}${note}<div class="acts">${spk}${hang}${accept}</div>`;
+    if (canMin) $('#cl-min', el).onclick = () => { if (S.call) { S.call.minimized = true; renderCall(); } };
     $('#cl-end', el).onclick = () => { const id = c.id; S.call = null; renderCall(); rpc('call.end', { id }, true); };
     if (spk) $('#cl-spk', el).onclick = async () => {
         const r = await rpc('call.speaker', { on: !c.speaker });
@@ -1960,5 +2000,12 @@ $('#cp-thumb').onclick = e => { e.stopPropagation(); post('camAction', { act: 'g
 $$('#camphone .cp-modes span').forEach(e => e.onclick = () => { if (e.dataset.m !== CAM.mode) camKey('mode'); });
 window.addEventListener('resize', camSize);
 
-$('#homebar').onclick = goHome;
+$('#homebar').onclick = () => {
+    if (S.call && !S.call.minimized && (S.call.state === 'talking' || S.call.state === 'calling')) {
+        S.call.minimized = true;
+        renderCall();
+        return;
+    }
+    goHome();
+};
 renderHome();

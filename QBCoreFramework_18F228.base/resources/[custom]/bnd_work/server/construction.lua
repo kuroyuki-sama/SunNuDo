@@ -143,14 +143,17 @@ end
 CreateThread(function()
     while true do
         Wait(2000)
-        local now = os.time()
-        for key, q in pairs(Quotas) do
-            if now >= q.endsAt then
-                endQuota(key, { '벽체 시공 제한 시간이 끝났어요. 지급은 없어요.', 'error' })
-            else
-                broadcast(key)
+        local ok, err = pcall(function()
+            local now = os.time()
+            for key, q in pairs(Quotas) do
+                if now >= q.endsAt then
+                    endQuota(key, { '벽체 시공 제한 시간이 끝났어요. 지급은 없어요.', 'error' })
+                else
+                    broadcast(key)
+                end
             end
-        end
+        end)
+        if not ok then print('[bnd_work] 갱신 루프 오류: ' .. tostring(err)) end
     end
 end)
 
@@ -187,24 +190,23 @@ QBCore.Functions.CreateCallback('bnd_work:server:cPickup', function(src, cb)
 end)
 
 -- 내려놓기(1단계) / 설치(2단계). 진행 바가 끝난 뒤에만 여기서 오브젝트를 만들어요.
-QBCore.Functions.CreateCallback('bnd_work:server:cDrop', function(src, cb, spotIdx, groundZ)
+local function dropLogic(src, spotIdx, groundZ)
     local key = Carry[src]
-    if not key then return cb(false, '들고 있는 자재가 없어요.') end
+    if not key then return false, '들고 있는 자재가 없어요.' end
     local q = Quotas[key]
     local P = QBCore.Functions.GetPlayer(src)
     local ped = GetPlayerPed(src)
     if not q or not P or ped == 0 or key ~= keyOf(src) then
         cancelCarry(src)
         notifyP(src, '작업이 이미 끝났거나 파티가 바뀌어서 자재를 치웠어요.', 'error')
-        return cb(true)
+        return true
     end
 
     local pos = GetEntityCoords(ped)
     local gz = tonumber(groundZ) or C.DropPoint.z
 
     if q.stage == 1 then
-        -- 1단계: 내려놓기만 기록해요. 오브젝트는 만들지 않아요.
-        if #(pos - C.DropPoint) > C.Range + 3.0 then return cb(false, '내려놓기 위치에서 내려놓아 주세요.') end
+        if #(pos - C.DropPoint) > C.Range + 3.0 then return false, '내려놓기 위치에서 내려놓아 주세요.' end
         Carry[src] = nil
         q.inHand = math.max(0, q.inHand - 1)
         q.done1 = q.done1 + 1
@@ -219,7 +221,7 @@ QBCore.Functions.CreateCallback('bnd_work:server:cDrop', function(src, cb, spotI
         local idx = tonumber(spotIdx)
         local spot = idx and C.InstallSpots[idx]
         if not spot or #(pos - vector3(spot.x, spot.y, spot.z)) > C.Range + 3.0 then
-            return cb(false, '설치 위치에서 설치해 주세요.')
+            return false, '설치 위치에서 설치해 주세요.'
         end
         Carry[src] = nil
         q.inHand = math.max(0, q.inHand - 1)
@@ -227,7 +229,6 @@ QBCore.Functions.CreateCallback('bnd_work:server:cDrop', function(src, cb, spotI
         q.spotCount[idx] = n + 1
         local r = math.rad(spot.w)
         local off = (n % 4) * 0.9
-        -- 설치 방향은 지정 방향에서 90도 돌려요
         placeProp(q, spot.x + math.cos(r) * off, spot.y + math.sin(r) * off, spot.z, (spot.w + 90.0) % 360.0)
         q.done2 = q.done2 + 1
         notifyP(src, ('설치 %d/%d'):format(q.done2, C.Quota), 'success', 2500)
@@ -238,7 +239,17 @@ QBCore.Functions.CreateCallback('bnd_work:server:cDrop', function(src, cb, spotI
     q.names[cid] = charName(P)
 
     if q.done1 >= C.Quota and q.done2 >= C.Quota then complete(key) else broadcast(key) end
-    cb(true)
+    return true
+end
+
+QBCore.Functions.CreateCallback('bnd_work:server:cDrop', function(src, cb, spotIdx, groundZ)
+    local ok, res, msg = pcall(dropLogic, src, spotIdx, groundZ)
+    if not ok then
+        print('[bnd_work] cDrop 오류: ' .. tostring(res))
+        Carry[src] = nil
+        return cb(false, '설치 처리 중 오류가 났어요. 서버 콘솔을 확인하세요.')
+    end
+    cb(res, msg)
 end)
 
 -- F5: 파티장만 메뉴를 열 수 있어요
