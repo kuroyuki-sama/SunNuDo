@@ -165,7 +165,7 @@ end
 Config.Construction = {
     Quota = 32,                                  -- 1단계 내려놓기 개수, 2단계 설치 개수 (각각)
     TimeLimit = 1800,                            -- 제한 시간 (초)
-    Model = 'prop_cons_plank',                   -- ★ 큰 판자 모델로 바꾸세요 (없으면 이대로 사용)
+    Model = 'prop_cardbordbox_01a',                   -- ★ 큰 판자 모델로 바꾸세요 (없으면 이대로 사용)
     EndKey = 'F5',                               -- 파티장 노가다 끝내기 키
     CarryDict = 'anim@heists@box_carry@',
     CarryAnim = 'idle',

@@ -23,23 +23,6 @@ Config.Camera = {
 Config.Bank = {
     MaxTransfer = 1000000000, -- 한 번에 보낼 수 있는 최대 금액
     MinTransfer = 1,
-    PopupAmount = 100000,     -- 계좌에서 이 금액 이상 나가거나 들어오면 큰 결제 · 입금 카드를 띄워요 (원)
-    LogAll = true,            -- 계좌 돈이 바뀌면 (치료비 · 택시비 · 월급 등) 전부 거래내역에 남겨요
-}
-
--- 거래내역에 보일 이름: 돈이 바뀐 이유(reason) 앞부분 → 보기 좋은 이름 (위에서부터 먼저 맞는 것)
-Config.BankLabels = {
-    { 'bnd_ems', 'EMS 치료비' }, { 'bnd-hospital', '병원비' }, { 'bnd-revive', '소생 비용' },
-    { 'bnd_taxi', '택시 요금' }, { 'bnd_mechanic', '정비 수리비' },
-    { 'bnd-metro-fare-share', '지하철 요금 수익' }, { 'bnd-metro-fare', '지하철 요금' }, { 'bnd-metro-fine', '지하철 벌금' },
-    { 'bnd-metro-stop', '지하철 운행 수당' }, { 'bnd-metro-carry', '지하철 승객 수당' },
-    { 'bnd-truck', '트럭 운송 수당' }, { 'bnd-logi', '물류센터 수당' },
-    { 'bnd-press', '기사 원고료' }, { 'bnd-gang-article', '창설 기사 원고료' },
-    { 'bnd-license', '운전면허 응시료' }, { 'bnd-clothes', '옷가게' }, { 'bnd-bike', '자전거 대여' },
-    { 'bnd-work-rod', '낚싯대' }, { 'bnd-work', '시민 직업' }, { 'bnd_dirtymoney', '압수 포상금' },
-    { 'bnd-shop', '편의점' }, { 'bnd-fuel', '주유' }, { 'bnd_fuel', '주유' }, { 'bnd-hideout', '소굴' },
-    { 'paycheck', '월급' }, { 'paid-fine', '벌금 납부' }, { 'paid-bills', '청구서 납부' },
-    { 'car-washed', '세차' }, { 'bought', '구매' }, { 'sold', '판매' },
 }
 
 -- 통합 서비스 앱 (호출)

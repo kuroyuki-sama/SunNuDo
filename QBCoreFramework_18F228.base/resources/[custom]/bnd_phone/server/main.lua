@@ -806,33 +806,6 @@ local function bankLog(cid, amount, label)
     MySQL.insert('INSERT INTO bnd_phone_bank_log (citizenid, amount, label, created) VALUES (?, ?, ?, ?)', { cid, amount, label, now() })
 end
 
--- 계좌 돈이 바뀔 때마다 (다른 모드의 치료비 · 택시비 · 월급 등) 거래내역에 남기고, 큰 금액은 카드로 알려요
---   QBCore 가 돈을 바꿀 때 보내는 이벤트를 받아요. 다른 모드는 고칠 필요가 없어요.
-local function bankLabel(reason, op)
-    reason = tostring(reason or '')
-    for _, l in ipairs(Config.BankLabels or {}) do
-        if reason:sub(1, #l[1]) == l[1] then return l[2] end
-    end
-    return op == 'add' and '입금' or '출금'
-end
-
-AddEventHandler('QBCore:Server:OnMoneyChange', function(src, moneytype, amount, op, reason)
-    if moneytype ~= 'bank' or (op ~= 'add' and op ~= 'remove') then return end
-    amount = math.floor(tonumber(amount) or 0)
-    if amount <= 0 then return end
-    local P = QBCore.Functions.GetPlayer(src)
-    if not P then return end
-    local signed = op == 'add' and amount or -amount
-    local transfer = reason == 'phone-transfer' or reason == 'phone-transfer-refund'
-    local label = bankLabel(reason, op)
-    -- 휴대폰 송금은 bank.transfer 가 받는 사람 번호까지 적어서 따로 남겨요
-    if Config.Bank.LogAll and not transfer then bankLog(P.PlayerData.citizenid, signed, label) end
-    if amount >= (Config.Bank.PopupAmount or 100000) and reason ~= 'phone-transfer-refund' then
-        push(src, 'bankBig', { amount = signed, label = transfer and (op == 'add' and '송금 받음' or '송금') or label,
-            balance = math.floor(P.PlayerData.money.bank or 0) })
-    end
-end)
-
 H['bank.info'] = function(_, P)
     local m = P.PlayerData.money or {}
     local rows = MySQL.query.await('SELECT amount, label, created FROM bnd_phone_bank_log WHERE citizenid = ? ORDER BY id DESC LIMIT 30', { P.PlayerData.citizenid }) or {}
@@ -859,9 +832,7 @@ H['bank.transfer'] = function(src, P, d)
     local TP, tsrc = onlineByCid(tcid)
     if TP then
         TP.Functions.AddMoney('bank', amount, 'phone-transfer')
-        if amount < (Config.Bank.PopupAmount or 100000) then
-            push(tsrc, 'bank', { text = commas(('%s 님이 %s원 보냈어요.%s'):format(me, amount, label)) })
-        end
+        push(tsrc, 'bank', { text = commas(('%s 님이 %s원 보냈어요.%s'):format(me, amount, label)) })
     else
         local n = MySQL.update.await([[UPDATE players SET money = JSON_SET(money, '$.bank', CAST(JSON_EXTRACT(money, '$.bank') AS DECIMAL(20,0)) + ?)
             WHERE citizenid = ? AND JSON_VALID(money)]], { amount, tcid })
@@ -1146,13 +1117,6 @@ local function weaponLabel(hash)
     return WEAPON_NAMES[hash]
 end
 
--- 호출부호: QBCore 기본값 'NO CALLSIGN' 은 없는 걸로 쳐요
-local function callsignOf(md)
-    local c = tostring((md or {}).callsign or '')
-    if c == 'NO CALLSIGN' then return '' end
-    return c
-end
-
 local function officerInfo(osrc, OP, detail)
     local j = OP.PlayerData.job or {}
     local md = OP.PlayerData.metadata or {}
@@ -1166,7 +1130,7 @@ local function officerInfo(osrc, OP, detail)
     end
     local o = {
         src = osrc, name = charName(OP), grade = (j.grade and j.grade.name) or '', level = tonumber(j.grade and j.grade.level) or 0,
-        callsign = callsignOf(md), onduty = j.onduty == true, number = myPhone(OP),
+        callsign = tostring(md.callsign or ''), onduty = j.onduty == true, number = myPhone(OP),
         x = c.x + 0.0, y = c.y + 0.0, z = c.z + 0.0,
         task = incTitle or svcTitle or '', inCar = veh ~= 0,
         down = (md.isdead or md.inlaststand) and true or false, cuffed = md.ishandcuffed and true or false,
@@ -1246,26 +1210,8 @@ H['police.home'] = function(src, P)
     local wl = polApi('WantedList') or { wanted = {}, requests = {} }
     local myReq = 0
     for _, q in ipairs(wl.requests or {}) do if chief or q.bySrc == src then myReq = myReq + 1 end end
-    return { ok = true, chief = chief, me = { name = charName(P), grade = j.grade and j.grade.name or '', onduty = j.onduty == true, src = src, callsign = callsignOf(P.PlayerData.metadata) },
+    return { ok = true, chief = chief, me = { name = charName(P), grade = j.grade and j.grade.name or '', onduty = j.onduty == true, src = src },
         incidents = inc, roster = roster, offline = offline, onCount = onCount, wantedCount = #(wl.wanted or {}), reqCount = myReq }
-end
-
--- 호출부호 정하기 (/callsign 과 같은 값). 청장은 다른 경찰 것도 바꿀 수 있어요
-H['police.callsign'] = function(src, P, d)
-    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
-    local target, TP = src, P
-    if d and d.target and tonumber(d.target) ~= src then
-        if not isChief(P) then return fail('다른 경찰의 호출부호는 청장만 바꿀 수 있어요.') end
-        target = tonumber(d.target)
-        TP = QBCore.Functions.GetPlayer(target)
-        if not TP or not isPolice(TP) then return fail('그 경찰을 찾을 수 없어요.') end
-    end
-    local v = tostring(d and d.value or ''):gsub('[%c]', ''):gsub('^%s+', ''):gsub('%s+$', '')
-    local len = utf8.len(v) or 99
-    if len > 10 then return fail('호출부호는 10글자까지 쓸 수 있어요.') end
-    TP.Functions.SetMetaData('callsign', v ~= '' and v or 'NO CALLSIGN')
-    -- 지도 표시 이름은 qb-policejob 이 5초마다 새로 그려요
-    return { ok = true, callsign = v }
 end
 
 -- 수배령
