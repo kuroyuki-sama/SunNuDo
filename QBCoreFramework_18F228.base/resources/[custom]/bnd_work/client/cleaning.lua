@@ -8,7 +8,6 @@ BW.JobHooks['cleaning'] = function(id, job, where, node)
     SendNUIMessage({
         action = 'openMinigame',
         game = 'cleaning', -- 미니게임 타입 지정
-        target = 5         -- 오염물 5개 지우기 등
     })
     
     RegisterNUICallback('cleaningResult', function(data, cb)
