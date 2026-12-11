@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+    html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent; pointer-events: none; }
+    #root { position: absolute; inset: 0; }
+    .l {
+        position: absolute; white-space: nowrap; line-height: 1.15; font-weight: 700;
+        font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', '맑은 고딕', sans-serif;
+        text-shadow: 0 0 2px #000, 0 0 2px #000, 1px 1px 1px #000, -1px -1px 1px #000;
+    }
+    .c { transform: translate(-50%, 0); }   /* 가운데 맞춤 (공중 글자) */
+    .r { transform: translate(-100%, 0); }  /* 오른쪽 맞춤 */
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// GTA SetTextScale 1.0 ≈ 화면 높이의 약 6.5%
+const root = document.getElementById('root');
+const pool = [];
+window.addEventListener('message', e => {
+    const list = (e.data && e.data.l) || [];
+    while (pool.length < list.length) { const d = document.createElement('div'); root.appendChild(d); pool.push(d); }
+    for (let i = 0; i < pool.length; i++) {
+        const d = pool[i], t = list[i];
+        if (!t) { d.style.display = 'none'; continue; }
+        d.style.display = '';
+        d.className = 'l' + (t.m === 1 ? ' c' : t.m === 2 ? ' r' : '');
+        d.style.left = (t.x * 100) + 'vw';
+        d.style.top = (t.y * 100) + 'vh';
+        d.style.fontSize = (t.s * 6.5) + 'vh';
+        d.style.color = `rgb(${t.c[0]},${t.c[1]},${t.c[2]})`;
+        if (d.textContent !== t.t) d.textContent = t.t;
+    }
+});
+</script>
+</body>
+</html>

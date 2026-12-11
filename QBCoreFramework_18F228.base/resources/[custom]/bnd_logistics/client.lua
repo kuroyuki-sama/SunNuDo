@@ -25,12 +25,9 @@ end
 
 local function del(e) if e and DoesEntityExist(e) then SetEntityAsMissionEntity(e, true, true) DeleteEntity(e) end end
 
+-- 공중 글자: GTA 글꼴은 한글이 깨져서 bnd_label(HTML)로 그려요
 local function text3d(p, str, scale)
-    local on, x, y = World3dToScreen2d(p.x, p.y, p.z)
-    if not on then return end
-    scale = scale or 0.42
-    SetTextScale(scale, scale) SetTextFont(0) SetTextCentre(true) SetTextOutline() SetTextColour(255, 255, 255, 230)
-    BeginTextCommandDisplayText('STRING') AddTextComponentSubstringPlayerName(str) EndTextCommandDisplayText(x, y)
+    exports.bnd_label:Text3D(p, str, scale or 0.42)
 end
 
 local function ring(p, size, r, g, b, a)

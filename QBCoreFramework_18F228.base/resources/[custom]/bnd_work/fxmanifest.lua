@@ -7,7 +7,7 @@ description '선누도식 시민 직업 8가지 (QBCore)'
 version '1.0.0'
 
 shared_script 'config.lua'
-shared_script 'shared/utils.lua'          -- ★ 신규
+shared_script 'shared/utils.lua'
 shared_script '@bnd_dev/cfgsync.lua'
 
 client_scripts {

@@ -46,17 +46,6 @@ local function pushHud(h)
     SendNUIMessage({ action = 'hud', hud = h })
 end
 
-local function text2d(str, x, y, scale, r, g, b)
-    SetTextFont(0)
-    SetTextScale(scale, scale)
-    SetTextColour(r or 255, g or 255, b or 255, 255)
-    SetTextOutline()
-    SetTextCentre(true)
-    BeginTextCommandDisplayText('STRING')
-    AddTextComponentSubstringPlayerName(str)
-    EndTextCommandDisplayText(x, y)
-end
-
 local function carriages(train)
     local list = { train }
     for i = 1, 10 do

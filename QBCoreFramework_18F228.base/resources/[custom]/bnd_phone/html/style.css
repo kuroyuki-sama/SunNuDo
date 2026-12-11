@@ -516,3 +516,18 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 .pol-pick { max-height: 230px; overflow-y: auto; margin-top: 8px; }
 .pol-row.sel { box-shadow: 0 0 0 2px #ff3b30 inset; }
 .seg button { white-space: nowrap; } .seg .cnt { min-width: 15px; padding: 0 4px; margin-left: 2px; font-size: 10px; line-height: 15px; }
+
+/* 큰 결제 · 입금 카드 (선누도식 어두운 상자) — 휴대폰이 닫혀 있으면 오른쪽 아래, 열려 있으면 휴대폰 왼쪽 */
+#paycard { position: absolute; right: 48px; bottom: 170px; width: 300px; padding: 16px 20px 14px; color: #fff;
+    background: rgba(20, 23, 24, .93); clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+    box-shadow: 0 18px 50px rgba(0,0,0,.45); transition: transform .35s cubic-bezier(.2,.9,.3,1.2), opacity .25s; pointer-events: none; }
+#paycard.beside { right: calc(48px + 380px * var(--s, 1)); bottom: 120px; }
+#paycard.hidden { display: block; opacity: 0; transform: translateX(40px); }
+#paycard .pc-top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: #9aa4a8; }
+#paycard .pc-top .mini { width: 20px; height: 20px; border-radius: 6px; overflow: hidden; }
+#paycard .pc-top .mini svg { width: 100%; height: 100%; }
+#paycard .pc-label { margin-top: 10px; font-size: 15px; font-weight: 700; }
+#paycard .pc-amt { margin-top: 2px; font-size: 28px; font-weight: 900; letter-spacing: -.5px; }
+#paycard.out .pc-amt { color: #ff5a4f; }
+#paycard.in .pc-amt { color: #3ddc84; }
+#paycard .pc-bal { margin-top: 6px; font-size: 12.5px; color: #9aa4a8; }
