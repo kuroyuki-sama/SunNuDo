@@ -26,8 +26,8 @@ local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 print(
 local function str(P) return (P.PlayerData.metadata.bnd_gym or {}).strength or 0 end
 local function sta(P) return (P.PlayerData.metadata.bnd_gym or {}).stamina or 0 end
 
-check(#Config.Gyms == 2, '헬스장 2곳 (머슬 비치 + Pump & Run)')
-for i = 2, 2 do
+check(#Config.Gyms == 4, '머슬 비치 + Pump & Run 3구역')
+for i = 2, 4 do
   local ok = #Config.Gyms[i].stations == 5
   for _, s in ipairs(Config.Gyms[i].stations) do ok = ok and Config.StationTypes[s.type] ~= nil end
   check(ok, i .. '번 헬스장 운동 자리 5개, 종류 모두 있음')

@@ -67,6 +67,7 @@ local function makeBlips()
     Blips = {}
     for _, gym in ipairs(Config.Gyms) do
         local c = gym.blip
+        if gym.hideBlip then goto continue end
         local b = AddBlipForCoord(c.x, c.y, c.z)
         SetBlipSprite(b, 311)
         SetBlipColour(b, 7)
@@ -76,6 +77,7 @@ local function makeBlips()
         AddTextComponentSubstringPlayerName(gym.label or '헬스장')
         EndTextCommandSetBlipName(b)
         Blips[#Blips + 1] = b
+        ::continue::
     end
 end
 
