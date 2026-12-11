@@ -58,6 +58,7 @@ local function newQuota()
     return {
         stage = 1, done1 = 0, done2 = 0, inHand = 0, spotCount = { 0, 0, 0, 0 },
         contrib = {}, names = {}, props = {}, endsAt = os.time() + C.TimeLimit,
+        shownStage = 1, shown1 = 0, shown2 = 0,      -- 화면에 보여 주는 값 (딜레이 후 반영)
     }
 end
 
@@ -71,8 +72,8 @@ local function snapshot(q)
         top[#top + 1] = { name = arr[i].name, pct = math.floor(arr[i].n / work * 1000 + 0.5) / 10 }
     end
     return {
-        stage = q.stage, done1 = q.done1, done2 = q.done2, total = C.Quota,
-        pct = math.floor((q.done1 + q.done2) / (C.Quota * 2) * 1000 + 0.5) / 10,
+        stage = q.shownStage, done1 = q.shown1, done2 = q.shown2, total = C.Quota,
+        pct = math.floor((q.shown1 + q.shown2) / (C.Quota * 2) * 1000 + 0.5) / 10,
         left = math.max(0, q.endsAt - os.time()), top = top,
     }
 end
@@ -87,7 +88,12 @@ end
 
 local function clearProps(q)
     for _, e in ipairs(q.props) do
-        if DoesEntityExist(e) then DeleteEntity(e) end
+        CreateThread(function()
+            -- 방금 만든 오브젝트는 존재할 때까지 잠깐 기다렸다가 삭제해요
+            local t = GetGameTimer() + 3000
+            while not DoesEntityExist(e) and GetGameTimer() < t do Wait(50) end
+            if DoesEntityExist(e) then DeleteEntity(e) end
+        end)
     end
     q.props = {}
 end
@@ -254,7 +260,16 @@ local function dropLogic(src, spotIdx, groundZ)
     q.contrib[cid] = (q.contrib[cid] or 0) + 1
     q.names[cid] = charName(P)
 
-    if q.done1 >= C.Quota and q.done2 >= C.Quota then complete(key) else broadcast(key) end
+    local finished = q.done1 >= C.Quota and q.done2 >= C.Quota
+    -- 설치 직후 바로 올리지 않고, 설정한 시간만큼 기다렸다가 화면을 갱신해요
+    CreateThread(function()
+        Wait(C.ProgressDelay)
+        if not Quotas[key] then return end
+        q.shownStage = q.stage
+        q.shown1 = q.done1
+        q.shown2 = q.done2
+        if finished then complete(key) else broadcast(key) end
+    end)
     return true
 end
 
