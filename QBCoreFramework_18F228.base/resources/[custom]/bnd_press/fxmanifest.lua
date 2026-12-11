@@ -25,4 +25,5 @@ files {
 dependencies {
     'qb-core',
     'oxmysql',
+    'bnd_npc',
 }
