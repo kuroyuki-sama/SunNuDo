@@ -343,7 +343,7 @@ end
 
 local function listPublished()
     local limit = math.max(1, math.floor(tonumber(Config.ListLimit) or 40))
-    local rows = MySQL.query.await(([[]]
+    local rows = MySQL.query.await(([[
         SELECT id, status, kind, title, content, image, author_name, subject_name,
                gang_label, scale, reviewer_name, created_at, published_at
         FROM bnd_press_articles
