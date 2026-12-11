@@ -117,7 +117,7 @@ Config.Jobs = {
         blip = { sprite = 365, colour = 2 },
         action = { prompt = '[E] 청소하기', label = '청소하는 중...', seconds = 8, scenario = 'WORLD_HUMAN_JANITOR' },
         prop = 'prop_box_pile_07a', -- 쓰레기 봉투 프롭
-        propscale = 0.8,
+        -- propscale = 0.8,
         pay = { 10000, 16000 },
     },
 }
@@ -167,7 +167,8 @@ end
 Config.Construction = {
     Quota = 32,                                  -- 1단계 내려놓기 개수, 2단계 설치 개수 (각각)
     TimeLimit = 1800,                            -- 제한 시간 (초)
-    Model = 'prop_board_patch_01',                -- ★ 큰 판자 모델로 바꾸세요 (없으면 이대로 사용)
+    Model = 'prop_board_patch_01',
+    PropScale = 0.5,
     ProgressDelay = 1000,
     EndKey = 'F5',                               -- 파티장 노가다 끝내기 키
     CarryDict = 'anim@heists@box_carry@',
