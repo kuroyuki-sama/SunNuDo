@@ -515,3 +515,4 @@ AddEventHandler('onResourceStop', function(resourceName)
 end)
 
 BW.SpawnPed = spawnPed    -- 노가다 NPC 등 다른 파일에서 쓰기 위해 공개
+BW.Peds = Peds    -- 노가다 NPC 생성 확인용

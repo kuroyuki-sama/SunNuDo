@@ -135,6 +135,7 @@ local function pillars()
 end
 
 local function routeTarget()
+    if not lastQuota then return nil end            -- 노가다를 시작하지 않았거나 파티가 아니면 경유지 없음
     local st = stage()
     if carrying then
         if st == 1 then return C.DropPoint end
@@ -177,6 +178,9 @@ CreateThread(function()
     end
     local p = Config.Construction.NpcPos
     BW.SpawnPed('construction', Config.Jobs.construction, { x = p.x, y = p.y, z = p.z, h = 0.0 })
+    Wait(1000)
+    local ped = BW.Peds and BW.Peds['construction']
+    print(('[bnd_work] NPC ped=%s exists=%s'):format(tostring(ped), tostring(ped and DoesEntityExist(ped))))
     print('[bnd_work] 노가다 NPC 생성 시도: ' .. p.x .. ', ' .. p.y .. ', ' .. p.z)
 end)
 
@@ -204,8 +208,8 @@ CreateThread(function()
         for _, p in ipairs(pillars()) do
             if p.pos and #(pos - p.pos) < 60.0 then
                 sleep = 0
-                DrawMarker(1, p.pos.x, p.pos.y, p.pos.z - 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                    1.0, 1.0, 14.0, p.color[1], p.color[2], p.color[3], 150, false, true, 2, false, nil, nil, false)
+                DrawMarker(25, p.pos.x, p.pos.y, p.pos.z - 0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                    2.5, 2.5, 1.0, p.color[1], p.color[2], p.color[3], 160, false, true, 2, false, nil, nil, false)
             end
         end
 
@@ -213,7 +217,7 @@ CreateThread(function()
         local dn = #(pos - C.NpcPos)
         if dn < 10.0 then
             sleep = 0
-            drawText3D(C.NpcPos.x, C.NpcPos.y, C.NpcPos.z + 1.2, '노가다 (E)')
+            drawText3D(C.NpcPos.x, C.NpcPos.y, C.NpcPos.z + 1.2, 'Start (E)')
             if dn < 3.0 and not carrying then
                 BW.SetPrompt(C.StartPrompt)
                 if IsControlJustReleased(0, 38) then TriggerServerEvent('bnd_work:server:start') end

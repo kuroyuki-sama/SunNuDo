@@ -144,6 +144,26 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 #call .avatar { width: 90px; height: 90px; font-size: 36px; margin-bottom: 18px; }
 #call .acts { position: absolute; bottom: 80px; left: 0; right: 0; display: flex; justify-content: space-around; }
 #call .acts div { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; }
+#call .minbtn { position: absolute; top: 52px; left: 16px; width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(255,255,255,.16); color: #fff; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: background .15s; }
+#call .minbtn:active { background: rgba(255,255,255,.3); }
+#call .minbtn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 간소화된 통화 상단 바 */
+#call-mini { position: absolute; z-index: 66; top: 46px; left: 12px; right: 12px; height: 42px; padding: 0 8px 0 12px;
+    border-radius: 21px; background: rgba(28,28,32,.94); backdrop-filter: blur(14px); color: #fff;
+    box-shadow: 0 6px 18px rgba(0,0,0,.32); display: flex; align-items: center; gap: 8px; cursor: pointer;
+    animation: drop .2s ease-out; }
+#call-mini .cm-dot { width: 8px; height: 8px; border-radius: 50%; background: #34c759; flex-shrink: 0;
+    box-shadow: 0 0 0 3px rgba(52,199,89,.25); }
+#call-mini .cm-dot.wait { background: #ff9f0a; box-shadow: 0 0 0 3px rgba(255,159,10,.25); }
+#call-mini .cm-name { flex: 1; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#call-mini .cm-time { font-size: 12px; font-weight: 600; color: #34c759; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+#call-mini .cm-time.wait { color: #ffd166; }
+#call-mini .cm-end { width: 28px; height: 28px; border-radius: 50%; background: #ff3b30; display: flex;
+    align-items: center; justify-content: center; flex-shrink: 0; }
+#call-mini .cm-end svg { width: 14px; height: 14px; fill: #fff; transform: rotate(135deg); }
 
 /* ───────── 문자 / 톡톡 대화 ───────── */
 .chat { flex: 1; overflow-y: auto; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 5px; }
