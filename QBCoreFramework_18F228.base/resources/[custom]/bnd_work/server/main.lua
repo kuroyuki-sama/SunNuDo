@@ -249,6 +249,61 @@ RegisterNetEvent('bnd_work:server:routeStart', function(jobId)
     notify(src, ('보증금 %d원을 냈어요. 차를 반납하면 돌려받아요.'):format(job.deposit), 'primary', 7000)
 end)
 
+-- 일 차 열쇠: 손님은 "차 번호(netId) + 번호판" 만 보내고, 서버가 확인한 뒤 번호판으로 열쇠를 줘요
+--   (경찰 · EMS 차와 같은 방식 · 서버가 시작한 일이라 7.5m 거리 제한 없음)
+--   확인: 지금 운행 중 · 아직 차를 안 받음 · 번호판이 WORK0000 모양 · 차 모델이 이 직업 차
+--         · 서버가 본 번호판이 같거나, 그 차를 이 손님이 만들었음 (번호판이 늦게 맞춰질 때)
+local function trimPlate(p) return (tostring(p or ''):gsub('^%s+', ''):gsub('%s+$', '')) end
+
+RegisterNetEvent('bnd_work:server:routeVehicle', function(netId, plate)
+    local src = source
+    local r = Routes[src]
+    if not r or r.netId then return end
+    plate = trimPlate(plate)
+    if not plate:match('^WORK%d%d%d%d$') then return end
+    netId = tonumber(netId)
+    if not netId then return end
+    local job = Config.Jobs[r.job]
+    r.netId, r.plate = netId, plate   -- 한 번만 받아요 (두 번째 요청은 무시)
+
+    CreateThread(function()
+        -- 막 만든 차는 서버가 조금 늦게 알 수 있어서 최대 3초 기다려요
+        local veh, t = 0, GetGameTimer() + 3000
+        repeat
+            veh = NetworkGetEntityFromNetworkId(netId)
+            if veh ~= 0 and DoesEntityExist(veh) and trimPlate(GetVehicleNumberPlateText(veh)) == plate then break end
+            Wait(100)
+        until GetGameTimer() > t
+        if Routes[src] ~= r then return end   -- 그사이 일을 끝냈어요
+        if veh == 0 or not DoesEntityExist(veh) or GetEntityModel(veh) ~= GetHashKey(job.vehicle) then
+            r.netId, r.plate = nil, nil
+            return notify(src, '일 차를 찾지 못해서 열쇠를 못 줬어요. 회사에 와서 다시 시작해 주세요.', 'error', 8000)
+        end
+        local samePlate = trimPlate(GetVehicleNumberPlateText(veh)) == plate
+        if not samePlate and NetworkGetEntityOwner(veh) ~= src then
+            r.netId, r.plate = nil, nil
+            return
+        end
+        local ok = GetResourceState('qb-vehiclekeys') == 'started' and pcall(function() exports['qb-vehiclekeys']:GiveKeys(src, plate) end)
+        if not ok then notify(src, '열쇠를 주지 못했어요. (qb-vehiclekeys 확인)', 'error') end
+    end)
+end)
+
+-- 일이 끝나면 열쇠 회수
+local function takeKeys(src, r)
+    if r.plate and GetResourceState('qb-vehiclekeys') == 'started' then
+        pcall(function() exports['qb-vehiclekeys']:RemoveKeys(src, r.plate) end)
+    end
+end
+
+-- 지울 차: 서버가 기억한 일 차 (없으면 손님이 보낸 번호, 그 직업 차일 때만)
+local function routeVeh(r, netId)
+    local veh = NetworkGetEntityFromNetworkId(tonumber(r.netId or netId) or -1)
+    if not veh or veh == 0 or not DoesEntityExist(veh) then return nil end
+    if GetEntityModel(veh) ~= GetHashKey(Config.Jobs[r.job].vehicle) then return nil end
+    return veh
+end
+
 RegisterNetEvent('bnd_work:server:routeStop', function(coords)
     local src = source
     local r = Routes[src]
@@ -278,13 +333,12 @@ RegisterNetEvent('bnd_work:server:routeEnd', function(netId)
     Routes[src] = nil
 
     local refund = false
-    local veh = NetworkGetEntityFromNetworkId(tonumber(netId) or -1)
-    if veh and veh ~= 0 and DoesEntityExist(veh) then
-        if GetEntityModel(veh) == GetHashKey(job.vehicle) and dist(GetEntityCoords(veh), place.hub) <= 40.0 then
-            refund = true
-        end
+    local veh = routeVeh(r, netId)
+    if veh then
+        if dist(GetEntityCoords(veh), place.hub) <= 40.0 then refund = true end
         DeleteEntity(veh)
     end
+    takeKeys(src, r)
     local P = QBCore.Functions.GetPlayer(src)
     if refund and P then
         P.Functions.AddMoney('cash', job.deposit, 'bnd-work-deposit')
@@ -301,8 +355,9 @@ RegisterNetEvent('bnd_work:server:routeQuit', function(netId)
     local r = Routes[src]
     if not r then return end
     Routes[src] = nil
-    local veh = NetworkGetEntityFromNetworkId(tonumber(netId) or -1)
-    if veh and veh ~= 0 and DoesEntityExist(veh) then DeleteEntity(veh) end
+    local veh = routeVeh(r, netId)
+    if veh then DeleteEntity(veh) end
+    takeKeys(src, r)
     notify(src, ('일을 그만뒀어요. %d건 · %d원 벌었어요. (회사 앞에서 끝내지 않아 보증금은 못 돌려받아요)'):format(r.stops, r.earned), 'primary', 9000)
     TriggerClientEvent('bnd_work:client:routeClear', src)
 end)

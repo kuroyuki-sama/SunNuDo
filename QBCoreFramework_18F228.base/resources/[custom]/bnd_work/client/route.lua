@@ -160,13 +160,15 @@ RegisterNetEvent('bnd_work:client:routeBegin', function(jobId)
     local place = WorkPlace(jobId)
     local at = findCarSpot(place)
     QBCore.Functions.SpawnVehicle(job.vehicle, function(veh)
-        SetVehicleNumberPlateText(veh, ('WORK%04d'):format(math.random(0, 9999)))
+        local plate = ('WORK%04d'):format(math.random(0, 9999))
+        SetVehicleNumberPlateText(veh, plate)
         SetEntityAsMissionEntity(veh, true, true)
         SetVehicleFuelLevel(veh, 100.0)
         for _, fuel in ipairs({ 'LegacyFuel', 'ps-fuel', 'cdn-fuel', 'lj-fuel' }) do
             if GetResourceState(fuel) == 'started' then pcall(function() exports[fuel]:SetFuel(veh, 100.0) end) end
         end
-        TriggerEvent('vehiclekeys:client:SetOwner', QBCore.Functions.GetPlate(veh))
+        -- 열쇠는 서버가 확인하고 번호판으로 줘요 (예전 SetOwner 는 타이밍 · 7.5m 거리 때문에 자주 실패)
+        TriggerServerEvent('bnd_work:server:routeVehicle', VehToNet(veh), plate)
         Route = { job = jobId, cfg = job, veh = veh, netId = VehToNet(veh) }
         BW.Notify(('%s 일을 시작했어요! 일 차는 회사 바로 앞 길에 있어요.'):format(job.label), 'success', 8000)
         nextStop()
