@@ -13,5 +13,3 @@ txData/
 # 자동 업데이트 기록 (서버 PC 에만)
 update_log.txt
 
-# 남이 만든 맵 (공개 저장소라 올리지 않아요, 서버 PC 에만)
-QBCoreFramework_18F228.base/resources/[[]maps[]]/
