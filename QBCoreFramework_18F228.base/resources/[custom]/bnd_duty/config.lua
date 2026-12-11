@@ -127,11 +127,11 @@ Config.Uniforms = {
             outfitData = {
                 ['pants'] = { item = 64, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['arms'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['t-shirt'] = { item = 26, texture = 2, defaultItem = 0, defaultTexture = 0 },
+                ['t-shirt'] = { item = 47, texture = 1, defaultItem = 0, defaultTexture = 0 },
                 ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['torso2'] = { item = 70, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['shoes'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['accessory'] = { item = 11, texture = 3, defaultItem = 0, defaultTexture = 0 },
+                ['accessory'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
                 ['glass'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
