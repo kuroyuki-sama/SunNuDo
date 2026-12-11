@@ -27,7 +27,8 @@ Config.StationRadius = 1.2             -- 이만큼 가까이 가면 [E] 안내�
 --   blip      : 지도 표시 자리
 --   stations  : 운동 자리 (type 은 위 StationTypes 중 하나, pos 는 서 있을 자리와 바라볼 방향)
 --   머슬 비치는 맵에 원래 있는 운동 기구를 써서 stations 가 없어요.
---   2~4번은 헬스장 맵(MLO)이에요: [maps] 폴더의 lks_gym · moreo_gym · int_gym 이 켜져 있어야 해요.
+--   2~4번은 모두 Pump & Run 헬스장 맵(MLO) 안이에요: [maps] 폴더의 lks_gym 이 켜져 있어야 해요.
+--   3 · 4번은 같은 건물의 다른 구역이라 hideBlip = true (지도 표시 · 근처 판정 기준점은 그대로 써요)
 --   ⚠️ 운동 자리는 아직 건물 기준점 근처에 임시로 놓았어요. 관리자가 헬스장 안 기구 옆에서
 --      /gympoint 번호 1~5 로 맞춰 주세요. (지도 표시는 /gympoint 번호 blip)
 Config.Gyms = {
@@ -49,27 +50,29 @@ Config.Gyms = {
         },
     },
     {
-        label = '로스산토스 헬스장 (버튼)',
-        blip = vector3(-453.70, -10.87, 48.93),
-        mats = false,   -- 헬스장 맵에 기구가 있어서 매트는 안 깔아요
+        label = 'Pump & Run 헬스장 (2구역)',
+        blip = vector3(-1258.90, -360.75, 37.29),
+        hideBlip = true,   -- 2번과 같은 건물이라 지도 표시는 2번 것만 보여요
+        mats = false,
         stations = {
-            { type = 'weights', pos = vector4(-456.70, -10.87, 49.93, 0.0) },
-            { type = 'pushups', pos = vector4(-455.20, -10.87, 49.93, 0.0) },
-            { type = 'situps', pos = vector4(-453.70, -10.87, 49.93, 0.0) },
-            { type = 'jog', pos = vector4(-452.20, -10.87, 49.93, 0.0) },
-            { type = 'yoga', pos = vector4(-450.70, -10.87, 49.93, 0.0) },
+            { type = 'weights', pos = vector4(-1261.90, -357.75, 38.29, 30.0) },
+            { type = 'pushups', pos = vector4(-1260.40, -357.75, 38.29, 30.0) },
+            { type = 'situps', pos = vector4(-1258.90, -357.75, 38.29, 30.0) },
+            { type = 'jog', pos = vector4(-1257.40, -357.75, 38.29, 30.0) },
+            { type = 'yoga', pos = vector4(-1255.90, -357.75, 38.29, 30.0) },
         },
     },
     {
-        label = '팔레토 베이 헬스장',
-        blip = vector3(-364.84, 6050.86, 30.34),
-        mats = false,   -- 헬스장 맵에 기구가 있어서 매트는 안 깔아요
+        label = 'Pump & Run 헬스장 (3구역)',
+        blip = vector3(-1258.90, -360.75, 37.29),
+        hideBlip = true,   -- 2번과 같은 건물이라 지도 표시는 2번 것만 보여요
+        mats = false,
         stations = {
-            { type = 'weights', pos = vector4(-367.84, 6050.86, 31.34, 314.0) },
-            { type = 'pushups', pos = vector4(-366.34, 6050.86, 31.34, 314.0) },
-            { type = 'situps', pos = vector4(-364.84, 6050.86, 31.34, 314.0) },
-            { type = 'jog', pos = vector4(-363.34, 6050.86, 31.34, 314.0) },
-            { type = 'yoga', pos = vector4(-361.84, 6050.86, 31.34, 314.0) },
+            { type = 'weights', pos = vector4(-1261.90, -363.75, 38.29, 30.0) },
+            { type = 'pushups', pos = vector4(-1260.40, -363.75, 38.29, 30.0) },
+            { type = 'situps', pos = vector4(-1258.90, -363.75, 38.29, 30.0) },
+            { type = 'jog', pos = vector4(-1257.40, -363.75, 38.29, 30.0) },
+            { type = 'yoga', pos = vector4(-1255.90, -363.75, 38.29, 30.0) },
         },
     },
 }
