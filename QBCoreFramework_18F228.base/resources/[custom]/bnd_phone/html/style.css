@@ -144,26 +144,6 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 #call .avatar { width: 90px; height: 90px; font-size: 36px; margin-bottom: 18px; }
 #call .acts { position: absolute; bottom: 80px; left: 0; right: 0; display: flex; justify-content: space-around; }
 #call .acts div { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; }
-#call .minbtn { position: absolute; top: 52px; left: 16px; width: 34px; height: 34px; border-radius: 50%;
-    background: rgba(255,255,255,.16); color: #fff; display: flex; align-items: center; justify-content: center;
-    cursor: pointer; transition: background .15s; }
-#call .minbtn:active { background: rgba(255,255,255,.3); }
-#call .minbtn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-
-/* 간소화된 통화 상단 바 */
-#call-mini { position: absolute; z-index: 66; top: 46px; left: 12px; right: 12px; height: 42px; padding: 0 8px 0 12px;
-    border-radius: 21px; background: rgba(28,28,32,.94); backdrop-filter: blur(14px); color: #fff;
-    box-shadow: 0 6px 18px rgba(0,0,0,.32); display: flex; align-items: center; gap: 8px; cursor: pointer;
-    animation: drop .2s ease-out; }
-#call-mini .cm-dot { width: 8px; height: 8px; border-radius: 50%; background: #34c759; flex-shrink: 0;
-    box-shadow: 0 0 0 3px rgba(52,199,89,.25); }
-#call-mini .cm-dot.wait { background: #ff9f0a; box-shadow: 0 0 0 3px rgba(255,159,10,.25); }
-#call-mini .cm-name { flex: 1; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#call-mini .cm-time { font-size: 12px; font-weight: 600; color: #34c759; font-variant-numeric: tabular-nums; flex-shrink: 0; }
-#call-mini .cm-time.wait { color: #ffd166; }
-#call-mini .cm-end { width: 28px; height: 28px; border-radius: 50%; background: #ff3b30; display: flex;
-    align-items: center; justify-content: center; flex-shrink: 0; }
-#call-mini .cm-end svg { width: 14px; height: 14px; fill: #fff; transform: rotate(135deg); }
 
 /* ───────── 문자 / 톡톡 대화 ───────── */
 .chat { flex: 1; overflow-y: auto; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 5px; }
@@ -529,25 +509,9 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 .st-row b { min-width: 52px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; } .st-row b small { color: #8a8a8e; font-weight: 600; }
 .st-sub { font-size: 11px; color: #8a8a8e; margin: -3px 0 4px 87px; }
 .seg .cnt.y { background: #ff9f0a; }
-.pol-cs { flex: none; padding: 6px 10px; border-radius: 999px; background: rgba(10,132,255,.16); color: #4da3ff; font-size: 12px; font-weight: 800; }
 .pol-big { width: 100%; padding: 13px 0; border-radius: 14px; background: #ff3b30; color: #fff; font-size: 15px; font-weight: 800; margin-bottom: 4px; }
 .req-card.wanted { border-color: #ff3b30; }
 .pol-av.red { background: linear-gradient(160deg, #ff5a4f, #b3140b); }
 .pol-pick { max-height: 230px; overflow-y: auto; margin-top: 8px; }
 .pol-row.sel { box-shadow: 0 0 0 2px #ff3b30 inset; }
 .seg button { white-space: nowrap; } .seg .cnt { min-width: 15px; padding: 0 4px; margin-left: 2px; font-size: 10px; line-height: 15px; }
-
-/* 큰 결제 · 입금 카드 (선누도식 어두운 상자) — 휴대폰이 닫혀 있으면 오른쪽 아래, 열려 있으면 휴대폰 왼쪽 */
-#paycard { position: absolute; right: 48px; bottom: 170px; width: 300px; padding: 16px 20px 14px; color: #fff;
-    background: rgba(20, 23, 24, .93); clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
-    box-shadow: 0 18px 50px rgba(0,0,0,.45); transition: transform .35s cubic-bezier(.2,.9,.3,1.2), opacity .25s; pointer-events: none; }
-#paycard.beside { right: calc(48px + 380px * var(--s, 1)); bottom: 120px; }
-#paycard.hidden { display: block; opacity: 0; transform: translateX(40px); }
-#paycard .pc-top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: #9aa4a8; }
-#paycard .pc-top .mini { width: 20px; height: 20px; border-radius: 6px; overflow: hidden; }
-#paycard .pc-top .mini svg { width: 100%; height: 100%; }
-#paycard .pc-label { margin-top: 10px; font-size: 15px; font-weight: 700; }
-#paycard .pc-amt { margin-top: 2px; font-size: 28px; font-weight: 900; letter-spacing: -.5px; }
-#paycard.out .pc-amt { color: #ff5a4f; }
-#paycard.in .pc-amt { color: #3ddc84; }
-#paycard .pc-bal { margin-top: 6px; font-size: 12.5px; color: #9aa4a8; }

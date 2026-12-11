@@ -95,10 +95,17 @@ end
 -- 오브젝트 생성 (내려놓기/설치가 끝난 뒤에만 호출)
 local function placeProp(q, x, y, z, h)
     local ent = CreateObject(joaat(C.Model), x, y, z, true, true, false)
-    if ent and ent ~= 0 then
-        q.props[#q.props + 1] = ent
-        TriggerClientEvent('bnd_work:client:fixProp', -1, NetworkGetNetworkIdFromEntity(ent), h or 0.0)
-    end
+    if not ent or ent == 0 then return false end
+    q.props[#q.props + 1] = ent
+    -- 오브젝트가 서버에 완전히 생길 때까지 잠깐 기다린 뒤에 네트워크 번호를 보내요
+    CreateThread(function()
+        local t = GetGameTimer() + 3000
+        while not DoesEntityExist(ent) and GetGameTimer() < t do Wait(50) end
+        if DoesEntityExist(ent) then
+            TriggerClientEvent('bnd_work:client:fixProp', -1, NetworkGetNetworkIdFromEntity(ent), h or 0.0)
+        end
+    end)
+    return true
 end
 
 local function endQuota(key, msg)

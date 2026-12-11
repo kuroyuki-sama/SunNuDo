@@ -101,6 +101,9 @@ const APP_ICON = {
     music: '<svg viewBox="0 0 40 40"><circle cx="20" cy="27" r="10" fill="#ffd166" opacity=".95"/><rect x="4" y="26.5" width="32" height="9" fill="url(#none)" opacity="0"/><path d="M6 30h28" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".8"/><path d="M17 8v13.5a3.6 3.6 0 1 1-2.4-3.4V10.5L27 8v11a3.6 3.6 0 1 1-2.4-3.4v-5.2z" fill="#fff"/></svg>',
     stats: '<svg viewBox="0 0 40 40"><circle cx="20" cy="14" r="6" fill="#fff"/><path d="M9 32c1-6.5 5.4-10 11-10s10 3.5 11 10z" fill="#fff"/><path d="M27 9h7M30.5 5.5v7" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round"/></svg>',
     police: '<svg viewBox="0 0 40 40"><path d="M20 6l11 4v8c0 7.5-4.7 13.2-11 16-6.3-2.8-11-8.5-11-16v-8z" fill="#fff"/><path d="M20 12.5l2 4.1 4.5.6-3.3 3.1.8 4.5-4-2.2-4 2.2.8-4.5-3.3-3.1 4.5-.6z" fill="#1d4fb3"/></svg>',
+    traffic: '<svg viewBox="0 0 40 40"><rect x="7" y="15" width="26" height="14" rx="4" fill="#fff"/><path d="M11 15l3-6h12l3 6M11 29v4M29 29v4" fill="none" stroke="#b43d3d" stroke-width="2.4" stroke-linecap="round"/><circle cx="13" cy="25" r="2" fill="#b43d3d"/><circle cx="27" cy="25" r="2" fill="#b43d3d"/></svg>',
+    ems: '<svg viewBox="0 0 40 40"><rect x="7" y="11" width="26" height="22" rx="6" fill="#fff"/><path d="M20 15v14M13 22h14" stroke="#d93636" stroke-width="3" stroke-linecap="round"/><path d="M12 8h16" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>',
+    cityhall: '<svg viewBox="0 0 40 40" fill="#fff"><path d="M20 5l15 8H5zM8 15h4v15H8zM18 15h4v15h-4zM28 15h4v15h-4zM5 33h30v3H5z"/><circle cx="20" cy="10" r="1.6" fill="#2e8b57"/></svg>',
     phone: '<svg viewBox="0 0 40 40"><path transform="translate(8 8)" fill="#fff" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1z"/></svg>',
     sms: '<svg viewBox="0 0 40 40"><path d="M20 9c7.7 0 13 4.6 13 10.3S27.7 29.5 20 29.5c-1.6 0-3.1-.2-4.5-.6L9 31.5l2-4.8c-2.5-1.9-4-4.5-4-7.4C7 13.6 12.3 9 20 9z" fill="#fff"/></svg>',
     camera: '<svg viewBox="0 0 40 40"><path d="M8 14h5l2.5-3.5h9L27 14h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V16a2 2 0 0 1 2-2z" fill="#2c2c2e"/><circle cx="20" cy="22" r="5.5" fill="#d9d9de"/><circle cx="20" cy="22" r="3.4" fill="#2c2c2e"/></svg>',
@@ -113,9 +116,12 @@ const APPS = {
     insta:    { label: '선스타그램', open: () => appInsta() },
     service:  { label: '서비스', open: () => appService() },
     news:     { label: '뉴스', open: () => appNews() },
-    press:    { label: '방송국', open: () => post('openPress') },   // 기자(reporter) 만 보여요
+    press:    { label: '방송국', open: () => post('openMdt', { app: 'press' }) },   // 기자(reporter) 전용 MDT
     stats:    { label: '내 정보', open: () => appStats() },
-    police:   { label: '경찰청', open: () => appPolice() },           // 경찰(police) 만 보여요
+    police:   { label: '경찰청', open: () => post('openMdt', { app: 'police' }) },           // 경찰(police) 전용 MDT
+    traffic:  { label: '교통공사', open: () => post('openMdt', { app: 'traffic' }) },
+    ems:      { label: 'EMS', open: () => post('openMdt', { app: 'ems' }) },
+    cityhall: { label: '시청', open: () => post('openMdt', { app: 'cityhall' }) },
     bank:     { label: '은행', open: () => appBank() },
     talk:     { label: '톡톡', open: () => appTalk() },
     rec:      { label: '녹음', open: () => appRec() },
@@ -142,7 +148,8 @@ function appHtml(id) {
     return `<button class="app" data-app="${id}"><div class="ic i-${id}">${APP_ICON[id]}</div><span class="lb">${a.label}</span>${n > 0 ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
 }
 function renderHome() {
-    $('#grid').innerHTML = HOME_APPS.concat(S.job === 'reporter' ? ['press'] : []).concat(S.job === 'police' ? ['police'] : []).map(appHtml).join('');
+    const jobApp = ({ reporter: 'press', police: 'police', traffic: 'traffic', ambulance: 'ems', cityhall: 'cityhall' })[S.job];
+    $('#grid').innerHTML = HOME_APPS.concat(jobApp ? [jobApp] : []).map(appHtml).join('');
     $('#dock').innerHTML = DOCK_APPS.map(appHtml).join('');
     $$('#home .app').forEach(b => b.onclick = () => { const id = b.dataset.app; if (CLEAR_ON_OPEN.includes(id)) S.badges[id] = 0; APPS[id].open(); });
 }
@@ -183,7 +190,7 @@ function goHome() {
 }
 function syncBars() {
     const t = topView();
-    const darkText = (t && !t.classList.contains('dark')) && ($('#call').classList.contains('hidden') || (S.call && S.call.minimized));
+    const darkText = (t && !t.classList.contains('dark')) && $('#call').classList.contains('hidden');
     $('.statusbar').classList.toggle('dark', !!darkText);
     $('#homebar').classList.toggle('dark', !!darkText);
 }
@@ -218,20 +225,6 @@ function banner(app, title, body, onClick, isError = false) {
     bannerTimer = setTimeout(() => b.classList.add('hidden'), isError ? 3200 : 4500);
 }
 function showError(msg) { banner(null, '알림', msg, null, true); }
-// 큰 결제 · 입금 카드: 계좌에서 큰 돈이 나가거나 들어오면 몇 초 동안 떠요 (휴대폰이 닫혀 있어도)
-let payTimer = null;
-function payCard(d) {
-    const el = $('#paycard');
-    const amt = Number(d.amount) || 0;
-    const won = n => Math.abs(Math.floor(n)).toLocaleString('ko-KR') + '원';
-    el.className = (amt < 0 ? 'out' : 'in') + (S.open ? ' beside' : '');
-    el.innerHTML = `<div class="pc-top"><div class="mini i-bank">${APP_ICON.bank}</div>은행 · ${amt < 0 ? '결제 · 출금' : '입금'}</div>` +
-        `<div class="pc-label">${esc(d.label || '')}</div>` +
-        `<div class="pc-amt">${amt < 0 ? '−' : '+'}${won(amt)}</div>` +
-        `<div class="pc-bal">계좌 잔액 ${won(d.balance || 0)}</div>`;
-    clearTimeout(payTimer);
-    payTimer = setTimeout(() => el.classList.add('hidden'), 6000);
-}
 // 휴대폰이 닫혀 있을 때 앱 알림: 오른쪽 아래에 휴대폰 윗부분만 쏙 올라와서 알려 줘요 (다이내믹 아일랜드 모양)
 const PEEK = { cur: null, ring: null, timer: null };
 function peekShow(item) {
@@ -430,58 +423,18 @@ async function startCall(number) {
 }
 function renderCall() {
     const el = $('#call');
-    const mini = $('#call-mini');
     clearInterval(callTimer);
-    if (!S.call) {
-        el.classList.add('hidden');
-        if (mini) mini.classList.add('hidden');
-        syncBars();
-        return;
-    }
+    if (!S.call) { el.classList.add('hidden'); syncBars(); return; }
+    el.classList.remove('hidden');
     const c = S.call;
-    if (c.state === 'ringing') c.minimized = false;
     const name = c.agency || nameOf(c.number);
     const stateText = c.state === 'ringing' ? '전화가 왔어요' : c.state === 'calling' ? '연결 중…' : mmss((Date.now() - c.started) / 1000);
-
-    if (c.minimized && mini) {
-        el.classList.add('hidden');
-        mini.classList.remove('hidden');
-        const isTalking = c.state === 'talking';
-        mini.innerHTML = `<span class="cm-dot${isTalking ? '' : ' wait'}"></span>` +
-            `<span class="cm-name">${esc(name)}</span>` +
-            `<span class="cm-time${isTalking ? '' : ' wait'}" id="cm-state">${stateText}</span>` +
-            `<button class="cm-end" id="cm-end" title="통화 종료">${ICON.phoneFill}</button>`;
-        mini.onclick = () => { if (S.call) { S.call.minimized = false; renderCall(); } };
-        $('#cm-end', mini).onclick = e => {
-            e.stopPropagation();
-            const id = c.id;
-            S.call = null;
-            renderCall();
-            rpc('call.end', { id }, true);
-        };
-        if (isTalking) {
-            callTimer = setInterval(() => {
-                const ms = $('#cm-state');
-                if (ms && S.call) ms.textContent = mmss((Date.now() - S.call.started) / 1000);
-            }, 1000);
-        }
-        syncBars();
-        return;
-    }
-
-    if (mini) mini.classList.add('hidden');
-    el.classList.remove('hidden');
-    const canMin = c.state === 'talking' || c.state === 'calling';
-    const minBtn = canMin
-        ? `<button class="minbtn" id="cl-min" title="통화창 간소화"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>`
-        : '';
     const hang = `<div><button class="callbtn red" id="cl-end">${ICON.phoneFill}</button>${c.state === 'ringing' ? '거절' : '종료'}</div>`;
     const accept = c.state === 'ringing' ? `<div><button class="callbtn" id="cl-ok">${ICON.phoneFill}</button>받기</div>` : '';
     const spk = c.state === 'talking' ? `<div><button class="callbtn gray${c.speaker ? ' on' : ''}" id="cl-spk">${ICON.speaker}</button>스피커</div>` : '';
     const note = c.state === 'talking' && c.otherSpeaker ? `<div class="state" style="font-size:13px">🔊 상대가 스피커폰으로 통화 중 · 옆 사람도 들어요</div>` : '';
-    el.innerHTML = `${minBtn}<div class="avatar">${initial(name)}</div><div class="who">${esc(name)}</div><div class="state" id="cl-state">${stateText}</div>` +
+    el.innerHTML = `<div class="avatar">${initial(name)}</div><div class="who">${esc(name)}</div><div class="state" id="cl-state">${stateText}</div>` +
         `${contactOf(c.number) ? `<div class="state" style="font-size:13px">${fmtNum(c.number)}</div>` : ''}${note}<div class="acts">${spk}${hang}${accept}</div>`;
-    if (canMin) $('#cl-min', el).onclick = () => { if (S.call) { S.call.minimized = true; renderCall(); } };
     $('#cl-end', el).onclick = () => { const id = c.id; S.call = null; renderCall(); rpc('call.end', { id }, true); };
     if (spk) $('#cl-spk', el).onclick = async () => {
         const r = await rpc('call.speaker', { on: !c.speaker });
@@ -881,51 +834,21 @@ function svcPill(online, kind) {
 }
 const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 
-function appService(startTab = 'call') {
+function appService() {
     S.badges.service = 0;
     const v = view({ title: '' });
     v.dataset.service = '1';
     const body = $('.body', v);
-    let tab = startTab;
     const draw = async () => {
-        v.dataset.tab = tab;
-        const head = `<div class="svc-title">통합 서비스</div><div class="svc-sub">정부 및 공공기관 핵심 연결을 빠르게 도와드립니다.</div>` +
-            `<div class="seg"><button data-t="call" class="${tab === 'call' ? 'on' : ''}">호출</button><button data-t="manage" class="${tab === 'manage' ? 'on' : ''}">관리</button></div>`;
-        if (tab === 'call') {
-            const r = await rpc('service.list');
-            const list = r.list || [];
-            S.svcList = list;
-            body.innerHTML = head +
-                (r.mine ? `<div class="svc-active" id="sv-mine"><span class="dotlive"></span><div class="main"><div class="t">진행 중인 호출</div><div class="s">${esc(r.mine.label)} · ${esc(r.mine.reasonLabel)} · ${r.mine.status === 'assigned' ? '직원 배정됨' : '배정 중'}</div></div>${CHEV}</div>` : '') +
-                list.map((s, i) => `<div class="svc-card" data-i="${i}"><div class="svc-ic" style="background:${esc(s.color)}">${esc(s.icon)}</div><div class="main"><div class="t">${esc(s.label)}</div><div class="s">${esc(s.sub)}</div></div>${svcPill(s.online, s.kind)}${CHEV}</div>`).join('') +
-                `<div class="svc-foot">선택한 기관의 근무 중인 담당자 전원에게 호출이 전송됩니다.</div>`;
-            if (r.mine) $('#sv-mine', body).onclick = () => serviceWait(r.mine);
-            $$('.svc-card', body).forEach(d => d.onclick = () => serviceAgency(list[+d.dataset.i]));
-        } else {
-            const r = await rpc('service.manage');
-            const list = r.list || [];
-            body.innerHTML = head + (!r.worker ? '<div class="empty">근무 중인 기관 직원만 쓸 수 있어요.<br>(경찰 · EMS · 기자 · 정비 · 택시 · 시청)</div>' :
-                list.length ? list.map((e, i) => `<div class="req-card ${e.mine ? 'mine' : ''}" data-i="${i}">
-                    <div class="req-top"><div class="svc-ic sm">${esc(e.icon)}</div><div class="main"><div class="t">${esc(e.label)} · ${esc(e.reasonLabel)}</div><div class="s">${esc(nameOf(e.number))} · ${ago(e.at)}</div></div>${e.mine ? '<span class="pill">내 담당</span>' : '<span class="pill wait">대기</span>'}</div>
-                    ${e.body ? `<div class="req-body">${esc(e.body)}</div>` : ''}
-                    <div class="req-acts">${e.mine
-                        ? '<button data-k="gps">위치</button><button data-k="call">전화</button><button data-k="sms">문자</button><button data-k="release">넘기기</button><button data-k="done" class="pri">완료</button>'
-                        : '<button data-k="gps">위치 보기</button><button data-k="decline">거부</button><button data-k="accept" class="pri">수락</button>'}</div>
-                    ${e.mine && e.doneHint ? `<div class="req-body" style="opacity:.75">✔ ${esc(e.doneHint)}</div>` : ''}</div>`).join('')
-                    : '<div class="empty">지금 들어온 호출이 없어요.<br>새 호출이 오면 알림이 떠요.</div>');
-            $$('.req-card', body).forEach(c => {
-                const e = list[+c.dataset.i];
-                const on = (k, fn) => { const b = $(`[data-k=${k}]`, c); if (b) b.onclick = fn; };
-                on('gps', () => post('waypoint', { x: e.x, y: e.y }));
-                on('call', () => startCall(e.number));
-                on('sms', () => smsThread(e.number));
-                on('accept', async () => { const s = await rpc('service.accept', { id: e.id }); if (s.ok) { post('waypoint', { x: e.x, y: e.y }); banner('service', '호출 수락', `${nameOf(e.number)} 님 위치를 지도에 표시했어요.`); } draw(); });
-                on('decline', async () => { if (!await sheet({ title: '이 호출을 거부할까요?', sub: '내 목록에서 빠지고 다른 직원이 받을 수 있어요.', ok: '거부' })) return; await rpc('service.decline', { id: e.id }); draw(); });
-                on('done', async () => { if (!await sheet({ title: '서비스를 완료할까요?', ok: '완료' })) return; await rpc('service.finish', { id: e.id }); draw(); });
-                on('release', async () => { if (!await sheet({ title: '다른 직원에게 넘길까요?', sub: '호출이 다시 대기 상태가 돼요.', ok: '넘기기' })) return; await rpc('service.release', { id: e.id }); draw(); });
-            });
-        }
-        $$('.seg button', body).forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
+        const r = await rpc('service.list');
+        const list = r.list || [];
+        S.svcList = list;
+        body.innerHTML = `<div class="svc-title">통합 서비스</div><div class="svc-sub">경찰 · EMS · 방송국 · 교통공사 · 시청에 민원과 지원 요청을 보내요.</div>` +
+            (r.mine ? `<div class="svc-active" id="sv-mine"><span class="dotlive"></span><div class="main"><div class="t">진행 중인 호출</div><div class="s">${esc(r.mine.label)} · ${esc(r.mine.reasonLabel)} · ${r.mine.status === 'assigned' ? '직원 배정됨' : '배정 중'}</div></div>${CHEV}</div>` : '') +
+            list.map((s, i) => `<div class="svc-card" data-i="${i}"><div class="svc-ic" style="background:${esc(s.color)}">${esc(s.icon)}</div><div class="main"><div class="t">${esc(s.label)}</div><div class="s">${esc(s.sub)}</div></div>${svcPill(s.online, s.kind)}${CHEV}</div>`).join('') +
+            `<div class="svc-foot">직원용 호출 관리는 각 직업 전용 MDT에서 처리합니다.</div>`;
+        if (r.mine) $('#sv-mine', body).onclick = () => serviceWait(r.mine);
+        $$('.svc-card', body).forEach(d => d.onclick = () => serviceAgency(list[+d.dataset.i]));
     };
     v.refresh = draw;
     draw();
@@ -991,7 +914,7 @@ function appPolice(startTab = 'inc') {
         const wn = (r.wantedCount || 0), rq = (r.reqCount || 0);
         const tabs = [['inc', `출동 ${open.length ? `<b class="cnt">${open.length}</b>` : ''}`], ['wanted', `수배 ${wn ? `<b class="cnt">${wn}</b>` : ''}${rq ? `<b class="cnt y">${rq}</b>` : ''}`], ['crew', `인원 <b class="cnt g">${r.onCount}</b>`]].concat(r.chief ? [['chief', '청장']] : []);
         if (!tabs.some(t => t[0] === tab)) tab = 'inc';
-        let h = `<div class="pol-head"><div class="pol-badge">${APP_ICON.police}</div><div class="main"><div class="t">선누도 경찰청</div><div class="s">${esc(r.me.grade)} ${esc(r.me.name)} · ${r.me.onduty ? '근무 중' : '퇴근 상태'}</div></div><button class="pol-cs" id="pcs">${r.me.callsign ? `#${esc(r.me.callsign)}` : '호출부호 정하기'}</button></div>` +
+        let h = `<div class="pol-head"><div class="pol-badge">${APP_ICON.police}</div><div class="main"><div class="t">선누도 경찰청</div><div class="s">${esc(r.me.grade)} ${esc(r.me.name)} · ${r.me.onduty ? '근무 중' : '퇴근 상태'}</div></div></div>` +
             `<div class="seg">${tabs.map(t => `<button data-t="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
         if (tab === 'inc') {
             h += r.incidents.length ? r.incidents.map((e, i) => {
@@ -1037,7 +960,6 @@ function appPolice(startTab = 'inc') {
             on('go', async () => { const s = await rpc('police.respond', { kind: e.kind, id: e.id }); if (s.ok) { post('waypoint', { x: e.x, y: e.y }); banner('police', '출동', `${e.title} · 지도에 위치를 표시했어요.`); } draw(); });
             on('close', async () => { if (!await sheet({ title: '이 출동을 종결할까요?', sub: e.mine ? '추적 아이콘도 함께 사라져요.' : '청장 권한으로 종결해요. 추적 아이콘도 함께 사라져요.', ok: '종결', red: true })) return; const x = await rpc('police.close', { kind: e.kind, id: e.id }); if (x.ok && !e.mine) banner('police', '출동 종결', `${e.title} · 청장 권한으로 종결했어요.`); draw(); });
         });
-        const cs = $('#pcs', body); if (cs) cs.onclick = () => editCallsign(r.me.callsign, null, draw);
         const wr = $('#wreq', body); if (wr) wr.onclick = () => wantedForm(r.chief, R.W ? R.W.minutes : [10, 30, 60, 120], draw);
         $$('[data-q]', body).forEach(c => {
             const q = R.W.requests[+c.dataset.q];
@@ -1097,15 +1019,6 @@ function polRow(o, i, detail) {
         <div class="main"><div class="t">${esc(o.grade)} ${esc(o.name)}${o.callsign ? ` <small>#${esc(o.callsign)}</small>` : ''}</div>
         <div class="s">${o.task ? `🚨 ${esc(o.task)} · ` : ''}${o.inCar ? '🚓 ' : '🚶 '}${esc(polPlace(o))} · ${polDist(o.dist)}</div></div>${polState(o)}</div>`;
 }
-// 호출부호 바꾸기 (target 이 있으면 청장이 다른 경찰 것을 바꿔요)
-async function editCallsign(cur, target, after) {
-    const v = await sheet({ title: '호출부호', sub: '지도 표시와 경찰청 앱에 보여요. 비우면 지워져요. (10글자까지)', ok: '저장', input: { max: 10, placeholder: '예: 1-A, 강력1', value: cur || '' } });
-    if (v === null) return;
-    const r = await rpc('police.callsign', { value: v, target });
-    if (!r.ok) return showError(r.error);
-    banner('police', '호출부호', r.callsign ? `#${r.callsign} 로 정했어요.` : '호출부호를 지웠어요.');
-    if (after) after();
-}
 function polDetail(o) {
     const v = view({ title: `${o.grade} ${o.name}` });
     const row = (k, val) => `<div class="pol-kv"><span>${k}</span><b>${val}</b></div>`;
@@ -1116,12 +1029,11 @@ function polDetail(o) {
         `<div class="pol-card">` + row('체력', `${o.health ?? '-'}`) + bar(o.health, '#34c759') + row('방탄복', `${o.armor ?? 0}`) + bar(o.armor, '#0a84ff') +
         row('들고 있는 것', esc(o.weapon || '맨손')) + row('무전 채널', o.radio ? `CH ${o.radio}` : '꺼짐') + (o.cuffed ? row('주의', '수갑 찬 상태') : '') + `</div>` +
         `<div class="pol-card">` + (o.inCar ? row('이동', `🚓 ${esc(o.vehicle || '차량')} ${o.driver ? '운전 중' : '탑승'}`) + row('번호판', esc(o.plate || '-')) + row('속도', `${o.speed || 0} km/h`) : row('이동', '🚶 걷는 중')) + `</div>` +
-        `<div class="req-acts" style="padding:0 2px"><button data-k="gps" class="pri blue">위치 표시</button>${o.number ? '<button data-k="call">전화</button><button data-k="sms">문자</button>' : ''}<button data-k="cs">호출부호</button></div>`;
+        `<div class="req-acts" style="padding:0 2px"><button data-k="gps" class="pri blue">위치 표시</button>${o.number ? '<button data-k="call">전화</button><button data-k="sms">문자</button>' : ''}</div>`;
     const b = k => $(`[data-k=${k}]`, v);
     b('gps').onclick = () => post('waypoint', { x: o.x, y: o.y });
     if (b('call')) b('call').onclick = () => startCall(o.number);
     if (b('sms')) b('sms').onclick = () => smsThread(o.number);
-    b('cs').onclick = () => editCallsign(o.callsign, o.src, () => { back(); });
 }
 
 function serviceAgency(s) {
@@ -1250,10 +1162,9 @@ function appBank() {
         body.innerHTML = `<div class="bank-card"><div class="bn">입출금 통장 · ${esc(r.name)}</div><div class="bb">${money(r.bank)}</div><div class="bc"><span>현금 ${money(r.cash)}</span><span>계좌 ${esc(r.account)}</span></div></div>` +
             `<button class="big" id="bk-send" style="background:#17a673">송금하기</button>` +
             `<div class="section-title">거래 내역</div>` +
-            ((r.log || []).length ? `<div class="card">${r.log.map(l => `<div class="row" style="cursor:default"><div class="main"><div class="t" style="font-weight:500;font-size:14px">${esc(nameify(l.label))}</div><div class="s">${ago(l.created)}</div></div><div class="amount ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '-'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>` : '<div class="empty">계좌로 주고받은 내역이 여기에 나와요.</div>');
+            ((r.log || []).length ? `<div class="card">${r.log.map(l => `<div class="row" style="cursor:default"><div class="main"><div class="t" style="font-weight:500;font-size:14px">${esc(nameify(l.label))}</div><div class="s">${ago(l.created)}</div></div><div class="amount ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '-'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>` : '<div class="empty">휴대폰으로 주고받은 내역이 여기에 나와요.</div>');
         $('#bk-send', body).onclick = () => bankTransfer('');
     };
-    v.dataset.bank = '1';   // 큰 결제 카드가 오면 거래내역을 새로 불러와요
     v.refresh = () => draw();
     draw();
 }
@@ -1669,39 +1580,29 @@ function onPush(kind, d) {
             break;
         }
         case 'svcNew': {
-            if (d.service === 'police' && S.job === 'police') { const pt = topView(); if (S.open && pt && pt.dataset.police) pt.refresh(); else S.badges.police++; }
-            if (!(S.open && topView() && topView().dataset.service)) S.badges.service++;
-            const t = topView();
-            if (S.open && t && t.dataset.service && t.dataset.tab === 'manage') t.refresh();
-            banner('service', `새 호출 · ${d.label}`, `${d.reasonLabel} · ${nameOf(d.number)}`, () => { goHome(); appService('manage'); });
+            // 직원용 호출은 전용 MDT에서만 관리해요.
+            post('mdtPush', { kind: 'svcNew', data: d });
             break;
         }
         case 'svcUpdate': {
             const r = d.request || {};
             const t = topView();
+            if (d.worker) {
+                post('mdtPush', { kind: 'svcUpdate', data: d });
+                break;
+            }
             if (S.open && t && String(t.dataset.req) === String(r.id) && t.show) t.show(r);
             else if (S.open && t && t.dataset.service) t.refresh();
             if (d.text && !(S.open && t && t.dataset.service)) S.badges.service++;
-            if (d.text) banner('service', r.label || '통합 서비스', d.text, d.worker ? null : () => { goHome(); serviceWait(r); });
+            if (d.text) banner('service', r.label || '통합 서비스', d.text, () => { goHome(); serviceWait(r); });
             break;
         }
         case 'policeNew': {
-            const t = topView();
-            if (S.open && t && t.dataset.police) t.refresh(); else S.badges.police++;
-            banner('police', '🚨 새 출동 · ' + (d.title || '신고'), d.msg || '경찰청 앱에서 확인하세요', () => { goHome(); S.badges.police = 0; appPolice(); });
+            post('mdtPush', { kind: 'policeNew', data: d });
             break;
         }
         case 'policeInfo': {
-            const t = topView();
-            if (S.open && t && t.dataset.police) t.refresh();
-            banner('police', '경찰청', d.text || '');
-            break;
-        }
-        case 'bankBig': {
-            S.badges.bank++;
-            payCard(d);
-            const t = topView();
-            if (S.open && t && t.dataset.bank && t.refresh) t.refresh();
+            post('mdtPush', { kind: 'policeInfo', data: d });
             break;
         }
         case 'bank':
@@ -1804,10 +1705,10 @@ function camKeys() {
     if (!k) return;
     const key = (b, t) => `<span class="ck"><b>${b}</b>${t}</span>`;
     if (CAM.busy) { k.innerHTML = `<span class="ck">${CAM.mode === 'video' ? '동영상' : '사진'}을 올리는 중이에요…</span>`; return; }
-    if (CAM.recOn) { k.innerHTML = key('ENTER', '녹화 멈추기') + key('X', '나가기'); return; }
+    if (CAM.recOn) { k.innerHTML = key('ENTER', '녹화 멈추기') + key('BACKSPACE', '나가기'); return; }
     k.innerHTML = key('ENTER', CAM.mode === 'video' ? '녹화' : '촬영') + key('ALT', CAM.cursor ? '커서 끄기' : '커서 전환') + key('SCROLL', '확대/축소') +
         key('←', CAM.land ? '세로 모드' : '가로 모드') + key('→', '카메라 전환') + key('↑', '사진/동영상') +
-        key('우클릭+드래그', '구도 옮기기') + key('R', '구도 가운데') + key('X', '나가기');
+        key('우클릭+드래그', '구도 옮기기') + key('R', '구도 가운데') + key('BACKSPACE', '나가기');
 }
 
 function camLayout() {
@@ -2000,12 +1901,5 @@ $('#cp-thumb').onclick = e => { e.stopPropagation(); post('camAction', { act: 'g
 $$('#camphone .cp-modes span').forEach(e => e.onclick = () => { if (e.dataset.m !== CAM.mode) camKey('mode'); });
 window.addEventListener('resize', camSize);
 
-$('#homebar').onclick = () => {
-    if (S.call && !S.call.minimized && (S.call.state === 'talking' || S.call.state === 'calling')) {
-        S.call.minimized = true;
-        renderCall();
-        return;
-    }
-    goHome();
-};
+$('#homebar').onclick = goHome;
 renderHome();

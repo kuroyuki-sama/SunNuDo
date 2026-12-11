@@ -288,6 +288,12 @@ end)
 -- 서버에서 오는 알림 (문자, 톡톡, 전화 등)
 --------------------------------------------------------------------------------
 RegisterNetEvent('bnd_phone:client:push', function(kind, data)
+    if GetResourceState('bnd_mdt') == 'started' then
+        if kind == 'svcNew' then TriggerEvent('bnd_mdt:client:serviceCall', data)
+        elseif kind == 'svcUpdate' and data and data.worker then TriggerEvent('bnd_mdt:client:serviceUpdate', data)
+        elseif kind == 'policeNew' then TriggerEvent('bnd_mdt:client:serviceCall', { service = 'police', reasonLabel = data and (data.title or '새 출동') or '새 출동', body = data and data.msg or '', icon = '🚨' })
+        elseif kind == 'policeInfo' then TriggerEvent('bnd_mdt:client:policeInfo', data) end
+    end
     if kind == 'incoming' then
         callState = 'ringing'
     elseif kind == 'outgoing' then
@@ -306,7 +312,7 @@ RegisterNetEvent('bnd_phone:client:push', function(kind, data)
         if data and data.on then QBCore.Functions.Notify('옆 사람 스피커폰 통화가 들려요. 말하면 상대에게도 들려요.', 'primary', 4000) end
     end
     local silent = loadSettings().silent == true
-    if not silent and (kind == 'sms' or kind == 'talk' or kind == 'talkInvite' or kind == 'service' or kind == 'svcNew' or kind == 'svcUpdate' or kind == 'bank' or kind == 'bankBig' or kind == 'insta') then
+    if not silent and (kind == 'sms' or kind == 'talk' or kind == 'talkInvite' or kind == 'service' or kind == 'svcNew' or kind == 'svcUpdate' or kind == 'bank' or kind == 'insta') then
         PlaySoundFrontend(-1, 'Text_Arrive_Tone', 'Phone_SoundSet_Default', true)
     end
     SendNUIMessage({ action = 'push', kind = kind, data = data, open = isOpen })
@@ -472,7 +478,7 @@ local function cameraLoop()
                 SendNUIMessage({ action = 'camKey', k = 'zoomIn' })
             elseif IsDisabledControlJustPressed(0, 14) or IsDisabledControlJustPressed(0, 16) or IsDisabledControlJustPressed(0, 262) then
                 SendNUIMessage({ action = 'camKey', k = 'zoomOut' })
-            elseif IsDisabledControlJustPressed(0, 73) or IsDisabledControlJustPressed(0, 200) or IsDisabledControlJustPressed(0, 202) then -- X / ESC: 나가기 (선누도 공통 취소 키 X)
+            elseif IsDisabledControlJustPressed(0, 194) or IsDisabledControlJustPressed(0, 200) or IsDisabledControlJustPressed(0, 202) then -- Backspace / ESC: 나가기
                 inCamera = false
             end
         end
@@ -566,10 +572,38 @@ end)
 
 RegisterNUICallback('openPress', function(_, cb)
     cb('ok')
-    if GetResourceState('bnd_press') ~= 'started' then return QBCore.Functions.Notify('신문 모드(bnd_press)가 꺼져 있어요.', 'error') end
     closePhone()
     Wait(150)
+    if GetResourceState('bnd_mdt') == 'started' then
+        TriggerEvent('bnd_mdt:client:open', 'press')
+        return
+    end
+    if GetResourceState('bnd_press') ~= 'started' then return QBCore.Functions.Notify('방송국 모드(bnd_press)가 꺼져 있어요.', 'error') end
     TriggerEvent('bnd_press:client:open')
+end)
+
+RegisterNUICallback('openMdt', function(data, cb)
+    cb('ok')
+    closePhone()
+    Wait(150)
+    if GetResourceState('bnd_mdt') ~= 'started' then return QBCore.Functions.Notify('MDT 모드(bnd_mdt)가 꺼져 있어요.', 'error') end
+    TriggerEvent('bnd_mdt:client:open', data and data.app or nil)
+end)
+
+RegisterNUICallback('mdtPush', function(data, cb)
+    cb('ok')
+    if GetResourceState('bnd_mdt') ~= 'started' then return end
+    local kind = data and data.kind
+    local payload = data and data.data or {}
+    if kind == 'svcNew' then
+        TriggerEvent('bnd_mdt:client:serviceCall', payload)
+    elseif kind == 'svcUpdate' then
+        TriggerEvent('bnd_mdt:client:serviceUpdate', payload)
+    elseif kind == 'policeInfo' then
+        TriggerEvent('bnd_mdt:client:policeInfo', payload)
+    elseif kind == 'policeNew' then
+        TriggerEvent('bnd_mdt:client:serviceCall', { service = 'police', reasonLabel = payload.title or '새 출동', body = payload.msg or '', icon = '🚨' })
+    end
 end)
 
 RegisterNUICallback('camera', function(_, cb)
