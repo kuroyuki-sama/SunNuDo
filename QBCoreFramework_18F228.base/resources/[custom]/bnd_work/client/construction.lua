@@ -57,12 +57,19 @@ local function attachProp(model)
     prop = obj
     carrying = true
     playCarry(ped)
+    refreshNui()
+    return true
 end
 
 local function pickup()
+    if not IsModelValid(joaat(C.Model)) then
+        return QBCore.Functions.Notify('자재 모델(' .. C.Model .. ')이 없어요. config.lua를 확인하세요.', 'error')
+    end
     QBCore.Functions.TriggerCallback('bnd_work:server:cPickup', function(ok, data)
         if not ok then return QBCore.Functions.Notify(data or '가져올 수 없어요.', 'error') end
-        attachProp(data)
+        if not attachProp(data) then
+            TriggerServerEvent('bnd_work:server:cancelCarry')   -- 손에 못 붙였으면 서버 기록도 취소
+        end
     end)
 end
 
@@ -212,13 +219,21 @@ local function drawText3D(x, y, z, text)
 end
 
 -- 빛기둥 + NPC 머리 위 안내 + E 키 처리
+local curPrompt = nil
+local function setPrompt(text)
+    if text == curPrompt then return end   -- 같은 문구면 다시 띄우지 않아요
+    curPrompt = text
+    BW.SetPrompt(text)
+end
+
 CreateThread(function()
     while true do
-        local sleep = 300
+        local sleep = 500
         local ped = PlayerPedId()
         local pos = GetEntityCoords(ped)
+        local want = nil                   -- 이번 프레임에 보여 줄 안내 문구
 
-        -- 빛기둥 (60m 안에서만)
+        -- 블롭 (60m 안에서만)
         for _, p in ipairs(pillars()) do
             if p.pos and #(pos - p.pos) < 60.0 then
                 sleep = 0
@@ -227,13 +242,13 @@ CreateThread(function()
             end
         end
 
-        -- NPC 머리 위 안내
+        -- NPC 머리 위 안내 + 시작 키
         local dn = #(pos - C.NpcPos)
         if dn < 10.0 then
             sleep = 0
-            drawText3D(C.NpcPos.x, C.NpcPos.y, C.NpcPos.z + 1.2, 'Start (E)')
+            drawText3D(C.NpcPos.x, C.NpcPos.y, C.NpcPos.z + 1.2, '노가다 (E)')
             if dn < 3.0 and not carrying then
-                BW.SetPrompt(C.StartPrompt)
+                want = C.StartPrompt
                 if IsControlJustReleased(0, 38) then TriggerServerEvent('bnd_work:server:start') end
             end
         end
@@ -250,13 +265,13 @@ CreateThread(function()
                 if not IsEntityPlayingAnim(ped, C.CarryDict, C.CarryAnim, 3) then playCarry(ped) end
                 if stage() == 1 then
                     if #(pos - C.DropPoint) <= C.Range then
-                        BW.SetPrompt(C.DropPrompt)
+                        want = C.DropPrompt
                         if IsControlJustReleased(0, 38) then drop(nil) end
                     end
                 else
                     local idx = nearestSpot(pos)
                     if idx then
-                        BW.SetPrompt(C.InstallPrompt)
+                        want = C.InstallPrompt
                         if IsControlJustReleased(0, 38) then drop(idx) end
                     end
                 end
@@ -266,11 +281,12 @@ CreateThread(function()
             local at = (st == 1) and hubPos() or C.DropPoint
             if at and #(pos - at) <= 2.5 then
                 sleep = 0
-                BW.SetPrompt(st == 1 and C.PickupPrompt or C.PickupPrompt2)
+                want = (st == 1) and C.PickupPrompt or C.PickupPrompt2
                 if IsControlJustReleased(0, 38) then pickup() end
             end
         end
 
+        setPrompt(want)    -- 문구가 바뀔 때만 실제로 표시
         Wait(sleep)
     end
 end)
