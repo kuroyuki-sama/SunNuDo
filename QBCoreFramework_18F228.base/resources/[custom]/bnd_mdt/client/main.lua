@@ -29,13 +29,16 @@ local function closeMdt()
     SendNUIMessage({ action = 'close' })
 end
 
-local function openMdt(app, silent)
-    if isOpen then return end
-    role = app or myRole()
-    if not role or not Config.Apps[role] then
+local function openMdt(_, silent)
+    -- MDT의 역할은 UI가 요청한 app 값이 아니라 현재 QBCore 직업으로만 결정해요.
+    -- 휴대폰의 오래된 화면 상태나 잘못된 앱 요청 때문에 다른 직업 MDT가 뜨지 않게 합니다.
+    local currentRole = myRole()
+    if not currentRole or not Config.Apps[currentRole] then
         if not silent then QBCore.Functions.Notify('사용할 수 있는 직업용 MDT가 없어요.', 'error') end
         return
     end
+
+    role = currentRole
     isOpen = true
     setFocus(true)
     SendNUIMessage({ action = 'open', role = role })
@@ -49,10 +52,10 @@ if Config.OpenKey and Config.OpenKey ~= '' then
     RegisterKeyMapping(Config.Command, '선누도 MDT 열기', 'keyboard', Config.OpenKey)
 end
 
-RegisterNetEvent('bnd_mdt:client:open', function(app)
+RegisterNetEvent('bnd_mdt:client:open', function()
     closeMdt()
     Wait(50)
-    openMdt(app, false)
+    openMdt(nil, false)
 end)
 
 RegisterNetEvent('bnd_mdt:client:serviceCall', function(data)
@@ -78,6 +81,28 @@ end)
 RegisterNetEvent('bnd_mdt:client:policeInfo', function()
     if myRole() ~= 'police' then return end
     SendNUIMessage({ action = 'refresh', reason = 'police' })
+end)
+
+RegisterNetEvent('QBCore:Client:OnJobUpdate', function(job)
+    if not isOpen then return end
+    local currentRole = myRole()
+    if currentRole ~= role then
+        closeMdt()
+        QBCore.Functions.Notify('직업이 변경되어 MDT를 닫았어요.', 'primary')
+        return
+    end
+    SendNUIMessage({ action = 'jobUpdate' })
+end)
+
+RegisterNetEvent('QBCore:Player:SetPlayerData', function()
+    if not isOpen then return end
+    local currentRole = myRole()
+    if currentRole ~= role then
+        closeMdt()
+        QBCore.Functions.Notify('직업이 변경되어 MDT를 닫았어요.', 'primary')
+        return
+    end
+    SendNUIMessage({ action = 'jobUpdate' })
 end)
 
 RegisterNUICallback('close', function(_, cb)

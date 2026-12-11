@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const root = $('#root'), content = $('#content'), nav = $('#nav'), rail = $('#rail'), appHeader = $('#appHeader');
-const state = { open:false, role:null, ctx:null, tab:'home', cache:{}, gallery:[], incoming:null, timer:null };
+const state = { open:false, role:null, ctx:null, tab:'home', cache:{}, gallery:[], incoming:null, timer:null, bootSeq:0 };
 const roleConfig = {
   police:{ label:'경찰청', sub:'출동 · 수배 · 인원 · 지휘', color:'#2d63d8', icon:'🚓' },
   press:{ label:'방송국', sub:'기사 · 편집 · 사진 자료', color:'#b84d7c', icon:'📺' },
@@ -40,7 +40,7 @@ function showIncoming(d){
   $('#incoming').classList.remove('hidden');
 }
 $('#incomingClose').onclick=()=>$('#incoming').classList.add('hidden');
-$('#incomingOpen').onclick=()=>{ $('#incoming').classList.add('hidden'); if(state.incoming) post('openFromUi',{app:state.role}); };
+$('#incomingOpen').onclick=()=>{ $('#incoming').classList.add('hidden'); if(state.incoming) post('openFromUi',{}); };
 $('#closeBtn').onclick=close;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const incoming=!$('#incoming').classList.contains('hidden');if(incoming){$('#incoming').classList.add('hidden');return;}close();}});
 
@@ -64,29 +64,69 @@ function header(title,sub,actions=''){
 }
 function action(label,fn,cls='btn'){const b=document.createElement('button');b.className=cls;b.textContent=label;b.onclick=fn;return b;}
 function btns(items){return items.map(x=>`<button class="${x.cls||'mini'}" data-act="${x.id}">${x.label}</button>`).join('');}
+function clearUiState(){
+  state.role=null; state.ctx=null; state.tab='home'; state.cache={}; state.gallery=[];
+  document.body.dataset.role='';
+  nav.innerHTML=''; content.innerHTML=''; rail.innerHTML=''; appHeader.innerHTML='';
+}
+function hideMdt(){
+  $('#mdt').classList.add('hidden');
+  state.open=false;
+  clearUiState();
+}
+function renderError(err){
+  console.error('[bnd_mdt] render error', err);
+  header('MDT 오류','화면을 초기화했어요. 현재 직업 정보를 다시 불러오는 중이에요.');
+  content.innerHTML='<div class="empty">MDT 화면을 불러오는 중 오류가 발생했어요. MDT를 다시 열어 주세요.</div>';
+}
 function render(){
-  renderNav();
-  const fn=({
-    police:{home:polHome,dispatch:polDispatch,wanted:polWanted,crew:polCrew,chief:polChief},
-    press:{home:pressHome,write:pressWrite,mine:pressMine,desk:pressDesk},
-    traffic:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
-    ems:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
-    cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
-  }[state.role]||{})[state.tab]||null;
-  if(fn) fn(); else {state.tab='home';render();}
+  try {
+    renderNav();
+    const fn=({
+      police:{home:polHome,dispatch:polDispatch,wanted:polWanted,crew:polCrew,chief:polChief},
+      press:{home:pressHome,write:pressWrite,mine:pressMine,desk:pressDesk},
+      traffic:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
+      ems:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
+      cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
+    }[state.role]||{})[state.tab]||null;
+    if(!fn){
+      state.tab='home';
+      return render();
+    }
+    const r=fn();
+    if(r && typeof r.catch==='function') r.catch(renderError);
+  } catch(err) {
+    renderError(err);
+  }
 }
 async function boot(roleHint){
+  const seq=++state.bootSeq;
+  clearUiState();
   const ctx=await post('getContext');
-  if(!ctx.ok||!ctx.role){toast('직업용 MDT를 사용할 수 없어요.',true);return;}
-  if(roleHint && roleHint!==ctx.role){toast('현재 직업의 전용 MDT만 열 수 있어요.',true);return;} state.role=ctx.role; state.open=true; state.tab='home'; setContext(ctx); $('#mdt').classList.remove('hidden'); document.body.dataset.role=state.role; render();
+  if(seq!==state.bootSeq)return;
+  if(!ctx.ok||!ctx.role){
+    hideMdt();
+    toast('직업용 MDT를 사용할 수 없어요.',true);
+    return;
+  }
+  if(roleHint && roleHint!==ctx.role){
+    hideMdt();
+    toast('현재 직업의 전용 MDT만 열 수 있어요.',true);
+    return;
+  }
+  state.role=ctx.role; state.open=true; state.tab='home'; setContext(ctx);
+  $('#mdt').classList.remove('hidden');
+  document.body.dataset.role=state.role;
+  render();
 }
 window.addEventListener('message',e=>{
   const m=e.data||{};
   if(m.action==='open'){boot(m.role);}
-  if(m.action==='close'){$('#mdt').classList.add('hidden');state.open=false;}
+  if(m.action==='close'){state.bootSeq++; hideMdt();}
   if(m.action==='incoming'){showIncoming(m.data);if(state.open){state.cache.serviceManage=null;render();}}
   if(m.action==='serviceUpdate'){state.cache.calls=null;if(state.open)render();}
   if(m.action==='refresh'){state.cache={};if(state.open)render();}
+  if(m.action==='jobUpdate'){if(state.open)boot();}
 });
 
 // ---------------- shared service calls ----------------

@@ -10,10 +10,6 @@ local selectedStyle = {}
 
 local function pd() return QBCore.Functions.GetPlayerData() or {} end
 
-local function isFreemode(ped)
-    return IsPedModel(ped, GetHashKey('mp_m_freemode_01')) or IsPedModel(ped, GetHashKey('mp_f_freemode_01'))
-end
-
 local function genderKey()
     local ped = PlayerPedId()
     if IsPedModel(ped, GetHashKey('mp_f_freemode_01')) then return 'female' end
@@ -35,48 +31,27 @@ local function playChange()
     end
 end
 
-local function outfitFor(job, style)
-    local g = genderKey()
-    if not g then return nil end
-    local block = Config.Uniforms[job]
-    if not block then return nil end
-    if job == 'traffic' then
-        style = style or selectedStyle.traffic or Config.UniformChoiceOrder[1]
-        return block[g] and block[g][style], style
-    end
-    return block[g], nil
-end
+local function resolveOutfit(jobName, style)
+    local gender = genderKey()
+    if not gender then return nil, nil end
+    local jobBlock = Config.Uniforms[jobName]
+    if type(jobBlock) ~= 'table' then return nil, nil end
 
-local function applyComponent(ped, slot, v)
-    slot, v = tonumber(slot), v or {}
-    if not slot or type(v) ~= 'table' then return end
-    local drawable = tonumber(v[1]) or 0
-    local texture = tonumber(v[2]) or 0
-    local maxDraw = GetNumberOfPedDrawableVariations(ped, slot)
-    if maxDraw and maxDraw > 0 then
-        drawable = math.max(0, math.min(drawable, maxDraw - 1))
-        local maxTex = GetNumberOfPedTextureVariations(ped, slot, drawable)
-        if maxTex and maxTex > 0 then texture = math.max(0, math.min(texture, maxTex - 1)) else texture = 0 end
-    end
-    SetPedComponentVariation(ped, slot, drawable, texture, 0)
-end
+    local genderBlock = jobBlock[gender]
+    if type(genderBlock) ~= 'table' then return nil, nil end
 
-local function applyProp(ped, slot, v)
-    slot, v = tonumber(slot), v or {}
-    if not slot then return end
-    local drawable = tonumber(v[1]) or -1
-    local texture = tonumber(v[2]) or 0
-    if drawable < 0 then
-        ClearPedProp(ped, slot)
-        return
+    if jobName == 'traffic' then
+        local resolved = style or selectedStyle.traffic or Config.UniformChoiceOrder[1]
+        local entry = genderBlock[resolved]
+        if type(entry) ~= 'table' or type(entry.outfitData) ~= 'table' then return nil, nil end
+        return entry, resolved
     end
-    local maxDraw = GetNumberOfPedPropDrawableVariations(ped, slot)
-    if maxDraw and maxDraw > 0 then
-        drawable = math.max(0, math.min(drawable, maxDraw - 1))
-        local maxTex = GetNumberOfPedPropTextureVariations(ped, slot, drawable)
-        if maxTex and maxTex > 0 then texture = math.max(0, math.min(texture, maxTex - 1)) else texture = 0 end
+
+    if type(genderBlock.outfitData) == 'table' then
+        return genderBlock, nil
     end
-    SetPedPropIndex(ped, slot, drawable, texture, true)
+
+    return nil, nil
 end
 
 local function warnModel()
@@ -84,25 +59,37 @@ local function warnModel()
     warned = true
     local model = GetEntityModel(PlayerPedId())
     print(('[bnd_duty] 근무복을 못 입혀요: 기본 남/여 freemode 모델이 아니에요 (%s)'):format(model))
-    QBCore.Functions.Notify('현재 캐릭터 모델에는 근무복을 적용할 수 없어요. 기본 남/여 캐릭터로 바꿔 주세요.', 'error', 8000)
+    QBCore.Functions.Notify('현재 캐릭터 모델에는 직업 근무복을 적용할 수 없어요. 기본 남/여 캐릭터로 바꿔 주세요.', 'error', 8000)
 end
 
-local function wear(job, style, silent)
-    if not isFreemode(PlayerPedId()) then warnModel() return false end
-    local u, resolvedStyle = outfitFor(job, style)
-    if not u then return false end
-    print(('[bnd_duty] %s 근무복 입기%s'):format(job, resolvedStyle and (' [' .. resolvedStyle .. ']') or ''))
+local function wear(jobName, style, silent)
+    if not genderKey() then
+        warnModel()
+        return false
+    end
+
+    local outfit, resolvedStyle = resolveOutfit(jobName, style)
+    if not outfit then return false end
+
+    -- 경찰/EMS와 완전히 같은 qb-clothing 적용 경로를 사용합니다.
+    -- bnd_duty가 직접 SetPedComponentVariation을 조합하지 않습니다.
     playChange()
-    local ped = PlayerPedId()
-    for slot, v in pairs(u.c or {}) do applyComponent(ped, slot, v) end
-    for slot, v in pairs(u.p or {}) do applyProp(ped, slot, v) end
-    wearingJob = job
+    TriggerEvent('qb-clothing:client:loadOutfit', {
+        outfitName = outfit.label,
+        outfitData = outfit.outfitData,
+    })
+
+    wearingJob = jobName
     wearingStyle = resolvedStyle
-    if job == 'traffic' and resolvedStyle and Config.RememberStyle then selectedStyle.traffic = resolvedStyle end
+    if jobName == 'traffic' and resolvedStyle and Config.RememberStyle then
+        selectedStyle.traffic = resolvedStyle
+    end
+
+    local cfg = Config.Jobs[jobName]
+    local label = outfit.label or (cfg and cfg.label) or jobName
+    print(('[bnd_duty] %s 근무복 적용%s (qb-clothing OutfitData)'):format(jobName, resolvedStyle and (' [' .. resolvedStyle .. ']') or ''))
     if not silent then
-        local cfg = Config.Jobs[job]
-        local label = (u.label or cfg and cfg.label or job)
-        QBCore.Functions.Notify(('%s 근무복으로 갈아입었어요.'):format(label), 'success', 3000)
+        QBCore.Functions.Notify(('%s으로 갈아입었어요.'):format(label), 'success', 3000)
     end
     return true
 end
@@ -114,19 +101,20 @@ local function closePicker()
     SendNUIMessage({ action = 'close' })
 end
 
-local function openPicker(job)
-    if pickerOpen then return end
-    if not Config.ShowStylePickerFor[job] then return false end
+local function openPicker(jobName)
+    if pickerOpen then return false end
+    if not Config.ShowStylePickerFor[jobName] then return false end
+
     pickerOpen = true
     SetNuiFocus(true, true)
     SendNUIMessage({
         action = 'open',
-        job = job,
+        job = jobName,
         title = '교통공사 근무복 선택',
         current = selectedStyle.traffic,
         options = {
-            { id = 'hi_vis', title = Config.UniformChoiceLabels.hi_vis, desc = '현장 작업·정비 업무에 어울리는 형광조끼 스타일이에요.', icon = 'V' },
-            { id = 'taxi', title = Config.UniformChoiceLabels.taxi, desc = '택시 운행·승객 응대에 어울리는 단정한 스타일이에요.', icon = 'T' },
+            { id = 'hi_vis', title = Config.UniformChoiceLabels.hi_vis, desc = '현장 작업·정비 업무용 근무복이에요.', icon = 'V' },
+            { id = 'taxi', title = Config.UniformChoiceLabels.taxi, desc = '택시 운행·승객 응대용 근무복이에요.', icon = 'T' },
         },
     })
     return true
@@ -138,13 +126,17 @@ local function takeOff()
     wearingJob = nil
     wearingStyle = nil
     playChange()
+    -- 경찰/EMS와 동일하게 저장된 캐릭터 외형으로 복원합니다.
     TriggerServerEvent('qb-clothes:loadPlayerSkin')
 end
 
 local function update()
     if not LocalPlayer.state.isLoggedIn then
         closePicker()
-        if lastKey ~= '' then SendNUIMessage({ action = 'badge', show = false }) lastKey = '' end
+        if lastKey ~= '' then
+            SendNUIMessage({ action = 'badge', show = false })
+            lastKey = ''
+        end
         return
     end
 
@@ -157,8 +149,15 @@ local function update()
     if key ~= lastKey then
         lastKey = key
         if cfg and Config.ShowBadge then
-            SendNUIMessage({ action = 'badge', show = true, on = on, job = cfg.label, grade = job.grade and job.grade.name or '',
-                color = cfg.color, dark = cfg.dark == true })
+            SendNUIMessage({
+                action = 'badge',
+                show = true,
+                on = on,
+                job = cfg.label,
+                grade = job.grade and job.grade.name or '',
+                color = cfg.color,
+                dark = cfg.dark == true
+            })
         else
             SendNUIMessage({ action = 'badge', show = false })
         end
@@ -198,9 +197,17 @@ end)
 RegisterNUICallback('select', function(data, cb)
     cb({ ok = true })
     local job = pd().job or {}
-    if job.name ~= 'traffic' or not job.onduty then closePicker() return end
+    if job.name ~= 'traffic' or not job.onduty then
+        closePicker()
+        return
+    end
+
     local style = tostring(data.style or '')
-    if style ~= 'hi_vis' and style ~= 'taxi' then closePicker() return end
+    if style ~= 'hi_vis' and style ~= 'taxi' then
+        closePicker()
+        return
+    end
+
     selectedStyle.traffic = style
     closePicker()
     wear('traffic', style)
@@ -237,24 +244,30 @@ RegisterNetEvent('QBCore:Client:OnPlayerUnload', function()
     lastKey = ''
 end)
 
+-- 옷가게/캐릭터 외형이 다시 로드된 뒤에도 근무 중이면 근무복을 다시 적용합니다.
 RegisterNetEvent('qb-clothes:loadSkin', function()
     if not wearingJob then return end
-    local job, style = wearingJob, wearingStyle
+    local jobName, style = wearingJob, wearingStyle
     wearingJob = nil
     wearingStyle = nil
     SetTimeout(1500, function()
         local j = pd().job or {}
-        if j.name == job and j.onduty then wear(job, style, true) end
+        if j.name == jobName and j.onduty then
+            wear(jobName, style, true)
+        end
     end)
 end)
 
 RegisterCommand('uniform', function()
     local job = pd().job or {}
-    local ped = PlayerPedId()
     local g = genderKey() or 'unknown'
     local current = wearingJob and (wearingStyle and ('근무복/' .. wearingStyle) or '근무복') or '내 옷'
-    local info = ('직업 %s · %s · 현재 %s · 모델 %s'):format(tostring(job.name), job.onduty and '근무 중' or '퇴근', current,
-        g == 'male' and '기본 남자' or g == 'female' and '기본 여자' or tostring(GetEntityModel(ped)))
+    local info = ('직업 %s · %s · 현재 %s · 모델 %s'):format(
+        tostring(job.name),
+        job.onduty and '근무 중' or '퇴근',
+        current,
+        g == 'male' and '기본 남자' or g == 'female' and '기본 여자' or tostring(GetEntityModel(PlayerPedId()))
+    )
     print('[bnd_duty] ' .. info)
 
     if not (job.onduty and Config.Uniforms[job.name or '']) then
@@ -271,12 +284,14 @@ RegisterCommand('uniform', function()
     if wear(job.name, nil, false) then
         QBCore.Functions.Notify('근무복을 다시 입었어요.', 'primary', 3000)
     else
-        QBCore.Functions.Notify('근무복을 못 입혔어요 · ' .. info, 'error', 8000)
+        QBCore.Functions.Notify('근무복을 적용하지 못했어요 · ' .. info, 'error', 8000)
     end
 end, false)
 
 RegisterCommand('uniformoff', function()
-    if not wearingJob then return QBCore.Functions.Notify('근무복을 입고 있지 않아요.', 'primary') end
+    if not wearingJob then
+        return QBCore.Functions.Notify('근무복을 입고 있지 않아요.', 'primary')
+    end
     takeOff()
     QBCore.Functions.Notify('내 옷으로 갈아입었어요. (다시 입기: /uniform)', 'primary')
 end, false)
