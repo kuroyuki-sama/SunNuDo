@@ -4,7 +4,7 @@ lua54 'yes'
 
 name 'bnd_duty'
 description '선누도 근무 표시 · qb-clothing OutfitData 기반 직업 근무복'
-version '2.1.0'
+version '2.0.0'
 
 ui_page 'html/index.html'
 files { 'html/index.html', 'html/style.css', 'html/app.js' }
