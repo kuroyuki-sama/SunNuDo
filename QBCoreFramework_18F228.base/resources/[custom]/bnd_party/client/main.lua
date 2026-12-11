@@ -198,6 +198,32 @@ local function nearbyPlayers()
     return list
 end
 
+local NameCache = {}          -- [서버 번호] = { name, t }
+local NAME_TTL = 30000        -- 30초마다 이름을 새로 받아요
+
+local function nameOf(id)
+    local c = NameCache[id]
+    return c and c.name or nil
+end
+
+local function fetchNames(ids)
+    local need, now = {}, GetGameTimer()
+    for _, id in ipairs(ids) do
+        local c = NameCache[id]
+        if not c or now - c.t > NAME_TTL then
+            need[#need + 1] = id
+            NameCache[id] = { name = c and c.name or nil, t = now }   -- 같은 요청 중복 방지
+        end
+    end
+    if #need == 0 then return end
+    QBCore.Functions.TriggerCallback('bnd_party:server:names', function(names)
+        local t = GetGameTimer()
+        for _, id in ipairs(need) do
+            NameCache[id] = { name = names[tostring(id)] or '알 수 없음', t = t }
+        end
+    end, need)
+end
+
 local function drawId(ped, id)
     local pos = GetPedBoneCoords(ped, 31086, 0.0, 0.0, 0.0) -- 머리
     local onScreen, sx, sy = GetScreenCoordFromWorldCoord(pos.x, pos.y, pos.z + 0.35)
@@ -208,7 +234,7 @@ local function drawId(ped, id)
     SetTextOutline()
     SetTextCentre(true)
     BeginTextCommandDisplayText('STRING')
-    AddTextComponentSubstringPlayerName(('[%d]'):format(id))
+    AddTextComponentSubstringPlayerName(nameOf(id) or '')   -- 번호 대신 이름
     EndTextCommandDisplayText(sx, sy)
 end
 
@@ -223,9 +249,11 @@ local function nearbyLoop()
         end
         if GetGameTimer() >= nextSend then
             nextSend = GetGameTimer() + 1000
-            local send = {}
+            local ids, send = {}, {}
+            for _, n in ipairs(list) do ids[#ids + 1] = n.id end
+            fetchNames(ids)
             for _, n in ipairs(list) do
-                send[#send + 1] = { id = n.id, dist = math.floor(n.dist + 0.5) }
+                send[#send + 1] = { id = n.id, name = nameOf(n.id) or '불러오는 중', dist = math.floor(n.dist + 0.5) }
             end
             SendNUIMessage({ action = 'nearby', list = send, range = math.floor(Config.NearbyDistance) })
         end
@@ -233,7 +261,6 @@ local function nearbyLoop()
     end
     NearbyRunning = false
 end
-
 --------------------------------------------------------------------------------
 -- 파티 창 열고 닫기
 --------------------------------------------------------------------------------

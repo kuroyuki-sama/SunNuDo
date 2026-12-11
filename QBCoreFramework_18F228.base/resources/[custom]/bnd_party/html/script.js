@@ -19,8 +19,6 @@ const el = {
     inviteArea: document.getElementById('inviteArea'),
     nearbyList: document.getElementById('nearbyList'),
     nearbyRange: document.getElementById('nearbyRange'),
-    inviteInput: document.getElementById('inviteInput'),
-    inviteBtn: document.getElementById('inviteBtn'),
     leaveBtn: document.getElementById('leaveBtn'),
     invite: document.getElementById('invite'),
     invitePortrait: document.getElementById('invitePortrait'),
@@ -127,7 +125,7 @@ function renderNearby() {
         row.className = 'nearby-item';
 
         const label = document.createElement('span');
-        label.textContent = `${n.id}번`;
+        label.textContent = n.name || '불러오는 중';
         const dist = document.createElement('span');
         dist.className = 'dist';
         dist.textContent = `${n.dist}m`;
@@ -172,12 +170,6 @@ function render() {
     el.inviteArea.classList.toggle('hidden', !canInvite);
 }
 
-function sendInvite() {
-    const id = parseInt(el.inviteInput.value, 10);
-    if (!id || id < 1) return;
-    post('invite', { id });
-    el.inviteInput.value = '';
-}
 
 let inviteTimer = null;
 
@@ -247,10 +239,6 @@ window.addEventListener('message', (event) => {
     }
 });
 
-el.inviteBtn.addEventListener('click', sendInvite);
-el.inviteInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') sendInvite();
-});
 el.leaveBtn.addEventListener('click', () => post('leave'));
 el.panelTab.addEventListener('click', () => post('close'));
 
