@@ -105,7 +105,7 @@ Config.Jobs = {
         center = vector3(-123.49, -1091.66, 21.69), radius = 25.0,
         nodes = 0,
         ped = 's_m_y_construct_01',
-        hub = vector4(-123.49, -1091.66, 21.69, 0.0),   -- ★ 1단계 자재 보관소 (게임 안 /worksethub construction 으로 맞추세요)
+        hub = vector4(-137.83, -1085.49, 21.69, 13.28),   -- ★ 1단계 자재 보관소 (게임 안 /worksethub construction 으로 맞추세요)
         blip = { sprite = 566, colour = 46 },
         action = { prompt = '[E] 작업하기', label = '작업하는 중...', seconds = 12, scenarios = { 'WORLD_HUMAN_HAMMERING' } },
         pay = { 12000, 20000 },
@@ -167,7 +167,7 @@ end
 Config.Construction = {
     Quota = 32,                                  -- 1단계 내려놓기 개수, 2단계 설치 개수 (각각)
     TimeLimit = 1800,                            -- 제한 시간 (초)
-    Model = 'prop_wood_board_01',
+    Model = 'prop_rub_planks_01',
     PropScale = 0.5,
     ProgressDelay = 1000,
     EndKey = 'F5',                               -- 파티장 노가다 끝내기 키

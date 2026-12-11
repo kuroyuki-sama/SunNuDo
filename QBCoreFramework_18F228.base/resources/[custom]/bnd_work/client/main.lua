@@ -182,19 +182,34 @@ local function newNode(job, center, others)
         if ok then
             local node = { pos = pos }
             if job.prop then
-                local hash = BW.LoadModel(job.prop)
-                if hash then
-                    node.prop = CreateObject(hash, pos.x, pos.y, pos.z, false, false, false)
-                    PlaceObjectOnGroundProperly(node.prop)
-                    FreezeEntityPosition(node.prop, true)
-                    -- 크기 줄이기 (config 의 propScale). GTA 에는 크기 바꾸는 함수가 없어서 방향 벡터를 줄여서 그려요
+                local hash = joaat(job.prop)
+                if not IsModelInCdimage(hash) then
+                    print(('^1[bnd_work] 없는 모델 %s -> 쓰레기봉투로 대체'):format(job.prop))
+                    hash = joaat('prop_cs_rub_binbag_01')
+                end
+                RequestModel(hash)
+                local deadline = GetGameTimer() + 3000
+                while not HasModelLoaded(hash) and GetGameTimer() < deadline do Wait(10) end
+                if HasModelLoaded(hash) then
+                    node.prop = CreateObject(hash, pos.x, pos.y, pos.z + 0.5, false, false, false)
                     if job.propScale and job.propScale ~= 1.0 then
                         local sc = job.propScale
-                        local f, r, u, p = GetEntityMatrix(node.prop)
-                        SetEntityMatrix(node.prop, f.x * sc, f.y * sc, f.z * sc, r.x * sc, r.y * sc, r.z * sc, u.x * sc, u.y * sc, u.z * sc, p.x, p.y, p.z)
+                        local f, rv, u, p = GetEntityMatrix(node.prop)
+                        SetEntityMatrix(node.prop,
+                            f.x * sc, f.y * sc, f.z * sc,
+                            rv.x * sc, rv.y * sc, rv.z * sc,
+                            u.x * sc, u.y * sc, u.z * sc,
+                            pos.x, pos.y, pos.z)
                     end
-                    SetModelAsNoLongerNeeded(hash)
+                    SetEntityCoords(node.prop, pos.x, pos.y, pos.z, false, false, false, false)
+                    PlaceObjectOnGroundProperly(node.prop)
+                    SetEntityVisible(node.prop, true, true)
+                    FreezeEntityPosition(node.prop, true)
+                    print(('^2[bnd_work] prop 생성됨 %s / %.1f %.1f %.1f'):format(job.prop, pos.x, pos.y, pos.z))
+                else
+                    print(('^1[bnd_work] 모델 로딩 실패 %s'):format(job.prop))
                 end
+                SetModelAsNoLongerNeeded(hash)
             end
             return node
         end

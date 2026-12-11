@@ -1,12 +1,9 @@
 local QBCore = exports['qb-core']:GetCoreObject()
 
 local wearingJob = nil
-local wearingStyle = nil
 local readyAt = 0
 local lastKey = ''
 local warned = false
-local pickerOpen = false
-local selectedStyle = {}
 
 local function pd() return QBCore.Functions.GetPlayerData() or {} end
 
@@ -31,20 +28,58 @@ local function playChange()
     end
 end
 
-local function resolveOutfit(jobName, style)
+local function resolveOutfit(jobName)
     local gender = genderKey()
-    if not gender then return nil, nil end
+    if not gender then return nil end
     local jobBlock = Config.Uniforms[jobName]
-    if type(jobBlock) ~= 'table' then return nil, nil end
+    if type(jobBlock) ~= 'table' then return nil end
+    local block = jobBlock[gender]
+    if type(block) ~= 'table' or type(block.outfitData) ~= 'table' then return nil end
+    return block
+end
 
-    local genderBlock = jobBlock[gender]
-    if type(genderBlock) ~= 'table' then return nil, nil end
-
-    if type(genderBlock.outfitData) == 'table' then
-        return genderBlock, nil
+local function applyOutfitDirect(data)
+    local ped = PlayerPedId()
+    local function comp(key, slot)
+        local v = data[key]
+        if v then SetPedComponentVariation(ped, slot, tonumber(v.item) or 0, tonumber(v.texture) or 0, 0) end
     end
+    comp('mask', 1)
+    comp('arms', 3)
+    comp('pants', 4)
+    comp('bag', 5)
+    comp('shoes', 6)
+    comp('accessory', 7)
+    comp('t-shirt', 8)
+    comp('vest', 9)
+    comp('decals', 10)
+    comp('torso2', 11)
+    for key, prop in pairs({ hat = 0, glass = 1, ear = 2 }) do
+        local v = data[key]
+        if v then
+            local item = tonumber(v.item) or -1
+            local tex = tonumber(v.texture) or 0
+            if item ~= -1 and item ~= 0 then SetPedPropIndex(ped, prop, item, tex, true) else ClearPedProp(ped, prop) end
+        end
+    end
+end
 
-    return nil, nil
+local function outfitLooksApplied(data)
+    local ped = PlayerPedId()
+    local checks = {
+        pants = {slot=4}, arms={slot=3}, ['t-shirt']={slot=8}, vest={slot=9}, torso2={slot=11}, shoes={slot=6},
+    }
+    local checked = 0
+    for key, meta in pairs(checks) do
+        local v = data[key]
+        if v and tonumber(v.item) ~= nil then
+            checked = checked + 1
+            if GetPedDrawableVariation(ped, meta.slot) ~= tonumber(v.item) or GetPedTextureVariation(ped, meta.slot) ~= (tonumber(v.texture) or 0) then
+                return false
+            end
+        end
+    end
+    return checked >= 2
 end
 
 local function warnModel()
@@ -55,77 +90,48 @@ local function warnModel()
     QBCore.Functions.Notify('현재 캐릭터 모델에는 직업 근무복을 적용할 수 없어요. 기본 남/여 캐릭터로 바꿔 주세요.', 'error', 8000)
 end
 
-local function wear(jobName, style, silent)
-    if not genderKey() then
-        warnModel()
+local function wear(jobName, silent)
+    local outfit = resolveOutfit(jobName)
+    if not outfit then
+        if not genderKey() then warnModel() end
         return false
     end
 
-    local outfit, resolvedStyle = resolveOutfit(jobName, style)
-    if not outfit then return false end
-
-    -- 경찰/EMS와 완전히 같은 qb-clothing 적용 경로를 사용합니다.
-    -- bnd_duty가 직접 SetPedComponentVariation을 조합하지 않습니다.
     playChange()
-    TriggerEvent('qb-clothing:client:loadOutfit', {
-        outfitName = outfit.label,
-        outfitData = outfit.outfitData,
-    })
+    local data = outfit.outfitData
+    local ok, err = pcall(function()
+        TriggerEvent('qb-clothing:client:loadOutfit', {
+            outfitName = outfit.label,
+            outfitData = data,
+        })
+    end)
+
+    -- qb-clothing 적용 이벤트가 아직 초기화되지 않았거나 예외가 생긴 경우에도
+    -- 같은 OutfitData를 사용해 즉시 복구해서 근무 시스템 전체가 멈추지 않게 해요.
+    Wait(100)
+    if not ok or not outfitLooksApplied(data) then
+        print(('[bnd_duty] qb-clothing 적용 확인 실패(%s) -> 동일 OutfitData 직접 재적용'):format(err and tostring(err) or '검증 불일치'))
+        applyOutfitDirect(data)
+    end
 
     wearingJob = jobName
-    wearingStyle = resolvedStyle
-    if jobName == 'traffic' and resolvedStyle and Config.RememberStyle then
-        selectedStyle.traffic = resolvedStyle
-    end
-
     local cfg = Config.Jobs[jobName]
-    local label = outfit.label or (cfg and cfg.label) or jobName
-    print(('[bnd_duty] %s 근무복 적용%s (qb-clothing OutfitData)'):format(jobName, resolvedStyle and (' [' .. resolvedStyle .. ']') or ''))
+    print(('[bnd_duty] %s 근무복 적용 (qb-clothing OutfitData)'):format(jobName))
     if not silent then
-        QBCore.Functions.Notify(('%s으로 갈아입었어요.'):format(label), 'success', 3000)
+        QBCore.Functions.Notify(('%s 근무복으로 갈아입었어요.'):format(outfit.label or (cfg and cfg.label) or jobName), 'success', 3000)
     end
-    return true
-end
-
-local function closePicker()
-    if not pickerOpen then return end
-    pickerOpen = false
-    SetNuiFocus(false, false)
-    SendNUIMessage({ action = 'close' })
-end
-
-local function openPicker(jobName)
-    if pickerOpen then return false end
-    if not Config.ShowStylePickerFor[jobName] then return false end
-
-    pickerOpen = true
-    SetNuiFocus(true, true)
-    SendNUIMessage({
-        action = 'open',
-        job = jobName,
-        title = '교통공사 근무복 선택',
-        current = selectedStyle.traffic,
-        options = {
-            { id = 'hi_vis', title = Config.UniformChoiceLabels.hi_vis, desc = '현장 작업·정비 업무용 근무복이에요.', icon = 'V' },
-            { id = 'taxi', title = Config.UniformChoiceLabels.taxi, desc = '택시 운행·승객 응대용 근무복이에요.', icon = 'T' },
-        },
-    })
     return true
 end
 
 local function takeOff()
     if not wearingJob then return end
-    closePicker()
     wearingJob = nil
-    wearingStyle = nil
     playChange()
-    -- 경찰/EMS와 동일하게 저장된 캐릭터 외형으로 복원합니다.
     TriggerServerEvent('qb-clothes:loadPlayerSkin')
 end
 
 local function update()
     if not LocalPlayer.state.isLoggedIn then
-        closePicker()
         if lastKey ~= '' then
             SendNUIMessage({ action = 'badge', show = false })
             lastKey = ''
@@ -138,22 +144,19 @@ local function update()
     local cfg = Config.Jobs[jobName]
     local on = job.onduty == true
 
+    -- 좌상단 근무 상태는 근무복 적용 여부와 완전히 독립적으로 항상 갱신해요.
     local key = ('%s|%s|%s|%s'):format(jobName, tostring(on), job.grade and job.grade.name or '', tostring(Config.ShowBadge))
     if key ~= lastKey then
         lastKey = key
-        if cfg and Config.ShowBadge then
-            SendNUIMessage({
-                action = 'badge',
-                show = true,
-                on = on,
-                job = cfg.label,
-                grade = job.grade and job.grade.name or '',
-                color = cfg.color,
-                dark = cfg.dark == true
-            })
-        else
-            SendNUIMessage({ action = 'badge', show = false })
-        end
+        SendNUIMessage({
+            action = 'badge',
+            show = cfg ~= nil and Config.ShowBadge == true,
+            on = on,
+            job = cfg and cfg.label or '',
+            grade = job.grade and job.grade.name or '',
+            color = cfg and cfg.color or '#555',
+            dark = cfg and cfg.dark == true or false,
+        })
     end
 
     if not Config.UseUniforms or GetGameTimer() < readyAt then return end
@@ -163,94 +166,60 @@ local function update()
         return
     end
 
-    if not on or not Config.Uniforms[jobName] then return end
-
-    if not wearingJob then
-        wear(jobName)
+    if on and not wearingJob and Config.Uniforms[jobName] then
+        wear(jobName, false)
     end
 end
 
 CreateThread(function()
     readyAt = GetGameTimer() + 6000
     while true do
-        update()
+        local ok, err = pcall(update)
+        if not ok then print(('[bnd_duty] update 오류: %s'):format(tostring(err))) end
         Wait(1000)
     end
 end)
 
-RegisterNUICallback('select', function(_, cb)
-    cb({ ok = true })
-    closePicker()
-end)
-
-RegisterNUICallback('close', function(_, cb)
-    cb({ ok = true })
-    closePicker()
-end)
-
 RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function()
     wearingJob = nil
-    wearingStyle = nil
-    if not Config.RememberStyle then selectedStyle.traffic = nil end
-    closePicker()
     readyAt = GetGameTimer() + 6000
+    lastKey = ''
 end)
 
 RegisterNetEvent('QBCore:Client:OnJobUpdate', function()
-    if not Config.RememberStyle then selectedStyle.traffic = nil end
-    SetTimeout(200, update)
+    SetTimeout(200, function() pcall(update) end)
 end)
-
 RegisterNetEvent('QBCore:Client:SetDuty', function()
-    SetTimeout(200, update)
+    SetTimeout(200, function() pcall(update) end)
 end)
 
 RegisterNetEvent('QBCore:Client:OnPlayerUnload', function()
     wearingJob = nil
-    wearingStyle = nil
-    selectedStyle = {}
-    closePicker()
     SendNUIMessage({ action = 'badge', show = false })
     lastKey = ''
 end)
 
--- 옷가게/캐릭터 외형이 다시 로드된 뒤에도 근무 중이면 근무복을 다시 적용합니다.
 RegisterNetEvent('qb-clothes:loadSkin', function()
     if not wearingJob then return end
-    local jobName, style = wearingJob, wearingStyle
+    local jobName = wearingJob
     wearingJob = nil
-    wearingStyle = nil
     SetTimeout(1500, function()
         local j = pd().job or {}
         if j.name == jobName and j.onduty then
-            wear(jobName, style, true)
+            pcall(wear, jobName, true)
         end
     end)
 end)
 
 RegisterCommand('uniform', function()
     local job = pd().job or {}
-    local g = genderKey() or 'unknown'
-    local current = wearingJob and (wearingStyle and ('근무복/' .. wearingStyle) or '근무복') or '내 옷'
-    local info = ('직업 %s · %s · 현재 %s · 모델 %s'):format(
-        tostring(job.name),
-        job.onduty and '근무 중' or '퇴근',
-        current,
-        g == 'male' and '기본 남자' or g == 'female' and '기본 여자' or tostring(GetEntityModel(PlayerPedId()))
-    )
-    print('[bnd_duty] ' .. info)
-
     if not (job.onduty and Config.Uniforms[job.name or '']) then
-        return QBCore.Functions.Notify(info, 'error', 7000)
+        return QBCore.Functions.Notify(('직업 %s · %s · 근무복 %s'):format(tostring(job.name), job.onduty and '근무 중' or '퇴근', Config.Uniforms[job.name or ''] and '있음' or '없음'), 'error', 5000)
     end
-
     wearingJob = nil
-    wearingStyle = nil
     warned = false
-    if wear(job.name, nil, false) then
-        QBCore.Functions.Notify('근무복을 다시 입었어요.', 'primary', 3000)
-    else
-        QBCore.Functions.Notify('근무복을 적용하지 못했어요 · ' .. info, 'error', 8000)
+    if not wear(job.name, false) then
+        QBCore.Functions.Notify('근무복을 적용하지 못했어요.', 'error', 5000)
     end
 end, false)
 
@@ -259,8 +228,8 @@ RegisterCommand('uniformoff', function()
         return QBCore.Functions.Notify('근무복을 입고 있지 않아요.', 'primary')
     end
     takeOff()
-    QBCore.Functions.Notify('내 옷으로 갈아입었어요. (다시 입기: /uniform)', 'primary')
+    QBCore.Functions.Notify('내 옷으로 갈아입었어요.', 'primary')
 end, false)
 
 TriggerEvent('chat:addSuggestion', '/uniformoff', '근무복 벗기')
-TriggerEvent('chat:addSuggestion', '/uniform', '근무복 다시 입기')
+TriggerEvent('chat:addSuggestion', '/uniform', '근무복 다시 입기 · 상태 보기')
