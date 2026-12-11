@@ -49,5 +49,95 @@
     </div>
 
     <script src="script.js"></script>
+    <style>
+  #quota-panel {
+    position: fixed; left: 20px; bottom: 300px;     /* 미니맵 바로 위. 위치는 여기서 조정 */
+    width: 260px; border-radius: 6px; overflow: hidden;
+    background: rgba(18, 20, 24, .92); color: #e9edf0;
+    font-family: 'Pretendard', 'Malgun Gothic', sans-serif; font-size: 13px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .45); pointer-events: none;
+    transition: opacity .25s ease;
+  }
+  #quota-panel.quota-hidden { opacity: 0; }
+  .q-head { display: flex; justify-content: space-between; align-items: center;
+            padding: 8px 12px; border-bottom: 1px solid #2c3036; font-weight: 800; font-size: 14px; }
+  .q-head small { color: #9aa0a8; font-weight: 600; font-size: 12px; }
+  .q-body { padding: 10px 12px 8px; }
+  .q-step { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; color: #e9edf0; }
+  .q-step .box { flex: 0 0 14px; height: 14px; border: 1px solid #9aa0a8; border-radius: 3px;
+                 display: flex; align-items: center; justify-content: center; font-size: 11px; }
+  .q-step.done { color: #6f767e; text-decoration: line-through; }
+  .q-step.done .box { border-color: #4ad66d; color: #4ad66d; text-decoration: none; }
+  .q-label { margin: 8px 0 4px; color: #9aa0a8; font-size: 12px; }
+  .q-rank { color: #d6dbe0; line-height: 1.5; }
+  .q-time { margin-top: 8px; color: #9aa0a8; font-size: 12px; }
+  .q-time b { color: #ffd25a; font-family: 'Consolas', monospace; }
+  .q-bar { height: 4px; background: #23262c; }
+  .q-bar-fill { height: 100%; width: 0; background: #4ad66d; transition: width .3s ease; }
+</style>
+
+<div id="quota-panel" class="quota-hidden">
+  <div class="q-head"><span id="q-title">벽체 시공</span><small id="q-pct">진행도 (0%)</small></div>
+  <div class="q-body">
+    <div class="q-step" id="q-step1"><span class="box"></span><span id="q-step1-text">1단계 · 내려놓기 (0/0)</span></div>    <div class="q-step" id="q-step2"><span class="box"></span><span id="q-step2-text">표시된 위치에 설치하세요 (0/0)</span></div>
+    <div class="q-label">개인별 작업 기여도</div>
+    <div class="q-rank" id="q-top"></div>
+    <div class="q-time">남은 작업 시간 <b id="q-time">--:--</b></div>
+  </div>
+  <div class="q-bar"><div class="q-bar-fill" id="q-fill"></div></div>
+</div>
+
+<script>
+(function () {
+  const panel = document.getElementById('quota-panel');
+  const el = {
+    pct: document.getElementById('q-pct'),
+    step1: document.getElementById('q-step1'),
+    step1Text: document.getElementById('q-step1-text'),
+    step2: document.getElementById('q-step2'),
+    step2Text: document.getElementById('q-step2-text'),
+    top: document.getElementById('q-top'),
+    time: document.getElementById('q-time'),
+    fill: document.getElementById('q-fill'),
+  };
+  let left = 0;
+
+  function fmt(s) {
+    s = Math.max(0, Math.floor(s));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.action === 'quota' && d.data) {
+      const q = d.data;
+      panel.classList.remove('quota-hidden');
+      el.pct.textContent = `진행도 (${q.pct}%)`;
+      el.fill.style.width = q.pct + '%';
+      el.step1Text.textContent = `1단계 · 내려놓기 (${q.done1}/${q.total})`;
+      el.step1.classList.toggle('done', q.done1 >= q.total);
+      el.step2Text.textContent = `2단계 · 설치 (${q.done2}/${q.total})`;
+      el.step2.classList.toggle('done', q.done2 >= q.total);
+      el.top.replaceChildren(...q.top.map((r, i) => {
+        const row = document.createElement('div');
+        row.textContent = `${i + 1}위 · ${r.name} · ${r.pct}%`;
+        return row;
+      }));
+      left = q.left;
+      el.time.textContent = fmt(left);
+    } else if (d.action === 'quotaHide') {
+      panel.classList.add('quota-hidden');
+    }
+  });
+
+  // 서버는 2초마다 보내므로 화면에서는 1초마다 줄여 보여줘요
+  setInterval(() => {
+    if (left > 0 && !panel.classList.contains('quota-hidden')) {
+      left -= 1;
+      el.time.textContent = fmt(left);
+    }
+  }, 1000);
+})();
+</script>
 </body>
 </html>
