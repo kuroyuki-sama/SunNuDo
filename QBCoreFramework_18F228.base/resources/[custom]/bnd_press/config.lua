@@ -54,3 +54,32 @@ Config.ContentMax = 3000         -- 본문 최대 글자 수
 Config.MaxPendingPerAuthor = 3   -- 기자 한 명이 동시에 검토 받을 수 있는 기사 수
 Config.ListLimit = 40            -- 신문에 보여 줄 최근 기사 수
 Config.BannerSeconds = 12        -- 발행될 때 모든 사람 화면 위에 뜨는 속보 배너 시간 (초)
+
+--------------------------------------------------------------------------------
+-- 방송국 출퇴근 · 취재 차량
+--------------------------------------------------------------------------------
+-- 경찰서/EMS와 같은 구조로 기자도 방송국 데스크에서 출근·퇴근하고,
+-- 주차장에서 본인 전용 취재 차량을 꺼낼 수 있어요.
+Config.Workplace = {
+    Job = 'reporter',
+    VehicleNeedDuty = true,
+    PlatePrefix = 'NEWS',
+    OwnerOnlyDrive = true,
+    MarkerColor = { 255, 179, 107 },
+    ShowGarageBlip = true,
+    DeskRange = 8.0,
+    GarageRange = 12.0,
+    -- 기본값은 기존 방송국 시작 지점과 Weazel News 차량 작업 위치를 기준으로 잡았어요.
+    -- 실제 서버에서 자리를 맞출 때는 /presspoint desk|garage|spawn 을 사용해 주세요.
+    Station = {
+        name = '선누도 방송국',
+        desk = vector4(-589.898, -910.753, 22.974, 180.0),
+        garage = vector3(-562.711, -888.325, 24.266),
+        spawn = vector4(-529.419, -899.066, 23.863, 60.0),
+    },
+    VehicleModels = {
+        -- newsvan은 취재용 뉴스 밴이고, 서버에 해당 모델이 없으면 rumpo로 자동 대체해요.
+        { model = 'newsvan', fallback = 'rumpo', label = '뉴스 취재 밴', livery = 2 },
+    },
+}
+

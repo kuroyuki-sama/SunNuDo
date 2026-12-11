@@ -121,15 +121,24 @@ local function endQuota(key, msg)
 end
 
 local function complete(key)
+    local q = Quotas[key]
     local members = membersOf(key)
     local share = math.floor(C.Bonus / math.max(#members, 1))
+
+    -- 1) 설치된 오브젝트 전부 삭제
+    if q then clearProps(q) end
+
+    -- 2) 보너스 지급
     for _, id in ipairs(members) do
         local P = QBCore.Functions.GetPlayer(id)
         if P and share > 0 then P.Functions.AddMoney('cash', share, 'bnd-work-construction-bonus') end
     end
+
+    -- 3) 할당량 종료 + 각 플레이어에게 완료 알림 (클라이언트 상태 정리용)
     Quotas[key] = nil
     for _, id in ipairs(members) do
         Carry[id] = nil
+        TriggerClientEvent('bnd_work:client:finished', id)
         TriggerClientEvent('bnd_work:client:quota', id, nil)
         notifyP(id, ('벽체 시공 완료! 보너스 %s을 나눠 받았어요.'):format(won(share)), 'success', 7000)
     end

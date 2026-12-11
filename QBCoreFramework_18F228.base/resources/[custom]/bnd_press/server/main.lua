@@ -44,6 +44,79 @@ local function ulen(s)
     return utf8.len(s) or -1 -- 깨진 글자가 섞이면 -1
 end
 
+
+-- 방송국 MDT 본문 서식은 허용된 태그/스타일만 저장해요.
+local function cleanStyle(style)
+    if type(style) ~= 'string' then return '' end
+    local out = {}
+    for k, v in style:gmatch('([%w%-]+)%s*:%s*([^;]+)') do
+        k = k:lower():gsub('%s+', '')
+        v = v:gsub('^%s+', ''):gsub('%s+$', '')
+        if k == 'font-weight' and v == 'bold' then
+            out[#out+1] = 'font-weight:700'
+        elseif k == 'font-weight' and v == 'normal' then
+            out[#out+1] = 'font-weight:400'
+        elseif k == 'font-weight' and v:match('^%d+$') and tonumber(v) >= 300 and tonumber(v) <= 900 then
+            out[#out+1] = ('font-weight:%d'):format(tonumber(v))
+        elseif k == 'font-style' and (v == 'italic' or v == 'normal') then
+            out[#out+1] = 'font-style:' .. v
+        elseif k == 'text-decoration' and (v == 'underline' or v == 'line-through' or v == 'none') then
+            out[#out+1] = 'text-decoration:' .. v
+        elseif k == 'font-size' and v:match('^%d+px$') then
+            local n = tonumber(v:match('^(%d+)'))
+            if n and n >= 10 and n <= 40 then out[#out+1] = ('font-size:%dpx'):format(n) end
+        elseif k == 'text-align' and (v == 'left' or v == 'center' or v == 'right' or v == 'justify') then
+            out[#out+1] = 'text-align:' .. v
+        elseif k == 'color' and v:match('^#%x%x%x%x%x%x$') then
+            out[#out+1] = 'color:' .. v:lower()
+        end
+    end
+    return table.concat(out, ';')
+end
+
+local function sanitizeRichText(html)
+    html = tostring(html or '')
+    html = html:gsub('<(.-)>', function(tag)
+        local lower = tag:lower():gsub('^%s+', ''):gsub('%s+$', '')
+        if lower == 'br' or lower == 'br/' then return '<br>' end
+        local close = lower:match('^/%s*([%w]+)')
+        if close then
+            if close == 'b' or close == 'strong' or close == 'i' or close == 'em' or close == 'u' or close == 's' or close == 'p' or close == 'div' or close == 'ul' or close == 'ol' or close == 'li' or close == 'span' then
+                return '</' .. close .. '>'
+            end
+            return ''
+        end
+        local name = lower:match('^([%w]+)%s+')
+        if name == 'span' then
+            local style = lower:match('^span%s+style%s*=%s*["\'](.-)["\']%s*$')
+            local st = cleanStyle(style)
+            return st ~= '' and ('<span style="%s">'):format(st) or '<span>'
+        end
+        if lower == 'b' or lower == 'strong' or lower == 'i' or lower == 'em' or lower == 'u' or lower == 's' or lower == 'p' or lower == 'div' or lower == 'ul' or lower == 'ol' or lower == 'li' or lower == 'span' then
+            return '<' .. lower .. '>'
+        end
+        return ''
+    end)
+    return html
+end
+
+local function richPlainText(html)
+    html = tostring(html or '')
+    html = html:gsub('<br%s*/?>', '\n')
+    html = html:gsub('</%s*(p|div|li)%s*>', '\n')
+    html = html:gsub('<[^>]->', '')
+    html = html:gsub('&nbsp;', ' ')
+    html = html:gsub('&lt;', '<'):gsub('&gt;', '>'):gsub('&quot;', '"'):gsub('&#39;', "'"):gsub('&amp;', '&')
+    return html
+end
+
+local function utf8take(s, n)
+    if n <= 0 then return '' end
+    local ok, pos = pcall(utf8.offset, s, n + 1)
+    if ok and pos then return s:sub(1, pos - 1) end
+    return s
+end
+
 local function isReporter(P)
     local job = P and P.PlayerData.job
     return job ~= nil and job.name == Config.Job
@@ -261,7 +334,7 @@ local function toClient(row, full)
         publishedAt = row.published_at,
     }
     if full then
-        a.content = row.content
+        a.content = sanitizeRichText(row.content)
     else
         a.excerpt = row.excerpt
     end
@@ -270,8 +343,8 @@ end
 
 local function listPublished()
     local limit = math.max(1, math.floor(tonumber(Config.ListLimit) or 40))
-    local rows = MySQL.query.await(([[
-        SELECT id, status, kind, title, LEFT(content, 140) AS excerpt, image, author_name, subject_name,
+    local rows = MySQL.query.await(([[]]
+        SELECT id, status, kind, title, content, image, author_name, subject_name,
                gang_label, scale, reviewer_name, created_at, published_at
         FROM bnd_press_articles
         WHERE status = 'published'
@@ -279,7 +352,12 @@ local function listPublished()
         LIMIT %d
     ]]):format(limit)) or {}
     local list = {}
-    for i, row in ipairs(rows) do list[i] = toClient(row, false) end
+    for i, row in ipairs(rows) do
+        local plain = richPlainText(row.content or '')
+        row.excerpt = utf8take(plain, 140)
+        if (utf8.len(plain) or 0) > 140 then row.excerpt = row.excerpt .. '…' end
+        list[i] = toClient(row, false)
+    end
     return list
 end
 
@@ -296,10 +374,9 @@ local function onCooldown(citizenid)
     return type(last) == 'number' and (os.time() - last) < Config.SubjectCooldownHours * 3600
 end
 
--- 검토 요청 알림: 방송국 직원(기자 · 편집국장)에게만 (서버 관리자라도 방송국 직원이 아니면 안 보내요)
-local function notifyEditors(msg, exceptSrc)
+local function notifyEditors(msg)
     for src, P in pairs(QBCore.Functions.GetQBPlayers()) do
-        if src ~= exceptSrc and isReporter(P) then notify(src, msg, 'primary', 9000) end
+        if isEditor(src, P) then notify(src, msg, 'primary', 9000) end
     end
 end
 
@@ -357,7 +434,8 @@ QBCore.Functions.CreateCallback('bnd_press:server:submit', function(source, cb, 
     if type(data) ~= 'table' then return cb(fail('잘못된 요청이에요.')) end
 
     local title = trim(data.title)
-    local content = trim(data.content)
+    local content = sanitizeRichText(trim(data.content))
+    local plainContent = trim(richPlainText(content))
     local image = trim(data.image)
     local kind = data.kind == 'gang' and 'gang' or 'normal'
 
@@ -365,7 +443,7 @@ QBCore.Functions.CreateCallback('bnd_press:server:submit', function(source, cb, 
     if tl < 2 or tl > Config.TitleMax then
         return cb(fail(('제목은 2~%d글자로 써 주세요.'):format(Config.TitleMax)))
     end
-    local cl = ulen(content)
+    local cl = ulen(plainContent)
     if cl < Config.ContentMin or cl > Config.ContentMax then
         return cb(fail(('본문은 %d~%d글자로 써 주세요.'):format(Config.ContentMin, Config.ContentMax)))
     end
@@ -409,7 +487,7 @@ QBCore.Functions.CreateCallback('bnd_press:server:submit', function(source, cb, 
     ]], { kind, title, content, image, cid, authorName, subjectCid, subjectName, gangApp, gangLabel, os.time() })
     if not id then return cb(fail('기사를 저장하지 못했어요. 서버 콘솔을 확인해 주세요.')) end
 
-    notifyEditors(('새 기사 검토 요청 "%s" (기자 %s) · /%s > 데스크'):format(title, authorName, Config.Command), source)
+    notifyEditors(('새 기사 검토 요청 "%s" (기자 %s) · /%s > 데스크'):format(title, authorName, Config.Command))
     cb({ ok = true, id = id, message = '검토 요청을 보냈어요. 편집국장이 발행하면 신문에 실려요.' })
 end)
 
@@ -641,4 +719,212 @@ QBCore.Functions.CreateCallback('bnd_press:server:takedown', function(source, cb
     if not n or n < 1 then return cb(fail('내릴 수 없는 기사예요.')) end
     print(('^3[bnd_press] 기사 #%d 내림 (%s)^7'):format(id, charName(P)))
     cb({ ok = true, message = '기사를 내렸어요. (이미 바뀐 평판은 그대로예요)' })
+end)
+
+--------------------------------------------------------------------------------
+-- 방송국 출퇴근 · 취재 차량 서버
+--------------------------------------------------------------------------------
+local Work = Config.Workplace or {}
+local WorkStation = Work.Station or {}
+local PressCars = {}     -- [citizenid] = { src, plate, net }
+
+local function pressNotify(src, msg, nType)
+    TriggerClientEvent('QBCore:Notify', src, msg, nType or 'primary', 5000)
+end
+
+local function pressPlayer(src)
+    return QBCore.Functions.GetPlayer(src)
+end
+
+local function isPress(P, needDuty)
+    local j = P and P.PlayerData and P.PlayerData.job
+    if not j or j.name ~= (Work.Job or Config.Job) then return false end
+    if needDuty and not j.onduty then return false end
+    return true
+end
+
+local function pressNear(src, point, range)
+    local ped = GetPlayerPed(src)
+    if ped == 0 or not point then return false end
+    return #(GetEntityCoords(ped) - vector3(point.x, point.y, point.z)) < (range or 8.0)
+end
+
+local function pressPlateFor(cid)
+    local n = 0
+    for i = 1, #cid do n = (n * 31 + cid:byte(i)) % 100000 end
+    return ((Work.PlatePrefix or 'NEWS') .. ('%05d'):format(n)):sub(1, 8)
+end
+
+local function removePressCar(cid, why)
+    local c = PressCars[cid]
+    if not c then return end
+    PressCars[cid] = nil
+    if c.net then
+        local e = NetworkGetEntityFromNetworkId(c.net)
+        if e and e ~= 0 and DoesEntityExist(e) then DeleteEntity(e) end
+    end
+    if why and c.src and GetPlayerName(c.src) then
+        pressNotify(c.src, why, 'error')
+    end
+    if c.src then TriggerClientEvent('bnd_press:client:workCar', c.src, nil) end
+end
+
+local function cidOfPress(src)
+    local P = pressPlayer(src)
+    return P and P.PlayerData and P.PlayerData.citizenid
+end
+
+RegisterNetEvent('bnd_press:server:duty', function()
+    local src = source
+    local P = pressPlayer(src)
+    if not isPress(P) or not pressNear(src, WorkStation.desk, Work.DeskRange or 8.0) then return end
+    local on = not P.PlayerData.job.onduty
+    P.Functions.SetJobDuty(on)
+    TriggerEvent('QBCore:Server:SetDuty', src, on)
+    TriggerClientEvent('QBCore:Client:SetDuty', src, on)
+    if not on then
+        local cid = P.PlayerData.citizenid
+        if PressCars[cid] then removePressCar(cid, '퇴근해서 취재 차량을 방송국에 반납했어요.') end
+    end
+    pressNotify(src, on and '방송국에 출근했어요. 기자 호출을 받을 수 있어요.' or '퇴근했어요.', on and 'success' or 'primary')
+end)
+
+QBCore.Functions.CreateCallback('bnd_press:server:takeWorkCar', function(src, cb, index)
+    local P = pressPlayer(src)
+    if not isPress(P, true) then return cb(false, '출근한 기자만 취재 차량을 받을 수 있어요.') end
+    if not pressNear(src, WorkStation.garage, Work.GarageRange or 12.0) then return cb(false, '방송국 취재 차량 주차장에서만 꺼낼 수 있어요.') end
+    local i = tonumber(index) or 1
+    local spec = Work.VehicleModels and Work.VehicleModels[i]
+    if not spec then return cb(false, '고를 수 있는 취재 차량이 없어요. (config.lua)') end
+    local cid = P.PlayerData.citizenid
+    if PressCars[cid] then removePressCar(cid) end
+    local plate = pressPlateFor(cid)
+    PressCars[cid] = { src = src, plate = plate }
+    cb(true, plate)
+end)
+
+RegisterNetEvent('bnd_press:server:workCarSpawned', function(net)
+    local src = source
+    local cid = cidOfPress(src)
+    local c = cid and PressCars[cid]
+    if not c or c.src ~= src or type(net) ~= 'number' then return end
+    c.net = net
+    CreateThread(function()
+        local t = GetGameTimer() + 5000
+        local e = NetworkGetEntityFromNetworkId(net)
+        while (not e or e == 0 or not DoesEntityExist(e)) and GetGameTimer() < t do
+            Wait(100)
+            e = NetworkGetEntityFromNetworkId(net)
+        end
+        if e and e ~= 0 and DoesEntityExist(e) then
+            if GetResourceState('qb-vehiclekeys') == 'started' then
+                pcall(function() exports['qb-vehiclekeys']:GiveKeys(src, c.plate) end)
+            end
+            Entity(e).state:set('pressOwner', cid, true)
+            Entity(e).state:set('pressPlate', c.plate, true)
+        end
+    end)
+    TriggerClientEvent('bnd_press:client:workCar', src, net)
+end)
+
+RegisterNetEvent('bnd_press:server:returnWorkCar', function()
+    local src = source
+    local cid = cidOfPress(src)
+    if cid and PressCars[cid] then
+        removePressCar(cid)
+        pressNotify(src, '취재 차량을 반납했어요.', 'success')
+    end
+end)
+
+local function pressCheck(src)
+    local P = pressPlayer(src)
+    if not P then return end
+    local cid = P.PlayerData.citizenid
+    if PressCars[cid] and not isPress(P, Work.VehicleNeedDuty ~= false) then
+        removePressCar(cid, '근무가 끝나서 취재 차량을 방송국에 반납했어요.')
+    end
+end
+
+AddEventHandler('QBCore:Server:SetDuty', function(src)
+    SetTimeout(300, function() pressCheck(src) end)
+end)
+AddEventHandler('QBCore:Server:OnJobUpdate', function(src)
+    SetTimeout(300, function() pressCheck(src) end)
+end)
+AddEventHandler('QBCore:Server:OnPlayerUnload', function(src)
+    local cid = cidOfPress(src)
+    if cid then removePressCar(cid) end
+end)
+AddEventHandler('playerDropped', function()
+    local src = source
+    local cid = cidOfPress(src)
+    if cid then removePressCar(cid) end
+end)
+
+CreateThread(function()
+    while true do
+        Wait(15000)
+        for cid, c in pairs(PressCars) do
+            local P = QBCore.Functions.GetPlayer(c.src)
+            if not P or P.PlayerData.citizenid ~= cid then
+                removePressCar(cid)
+            elseif not isPress(P, Work.VehicleNeedDuty ~= false) then
+                removePressCar(cid, '근무가 끝나서 취재 차량을 방송국에 반납했어요.')
+            elseif c.net then
+                local e = NetworkGetEntityFromNetworkId(c.net)
+                if not e or e == 0 or not DoesEntityExist(e) then
+                    PressCars[cid] = nil
+                    TriggerClientEvent('bnd_press:client:workCar', c.src, nil)
+                end
+            end
+        end
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 관리자: 방송국 자리 저장 /presspoint [desk|garage|spawn]
+--------------------------------------------------------------------------------
+local PressPointKinds = { desk = 'vec4', garage = 'vec3', spawn = 'vec4' }
+local PressPointNames = { desk = '방송국 기자 데스크', garage = '취재 차량 주차장', spawn = '취재 차량 나오는 자리' }
+
+QBCore.Commands.Add('presspoint', '방송국 자리를 내 위치로 저장 (관리자)', {
+    { name = '종류', help = 'desk (데스크) · garage (주차장) · spawn (취재 차량 자리)' },
+}, false, function(src, args)
+    local kind = args[1]
+    if not PressPointKinds[kind] then
+        return pressNotify(src, '예: /presspoint desk · /presspoint garage · /presspoint spawn (취재 차량 자리는 차에 타서)', 'primary')
+    end
+    local ped = GetPlayerPed(src)
+    local veh = GetVehiclePedIsIn(ped, false)
+    local ent = (kind == 'spawn' and veh ~= 0) and veh or ped
+    local p, w = GetEntityCoords(ent), GetEntityHeading(ent)
+    local val = { x = p.x, y = p.y, z = p.z }
+    if PressPointKinds[kind] == 'vec4' then val.w = w end
+    local path = ('Workplace.Station.%s'):format(kind)
+    local saved = false
+    if GetResourceState('bnd_dev') == 'started' then
+        local ok = pcall(function()
+            exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), path, val)
+        end)
+        saved = ok
+    end
+    if not saved then
+        WorkStation[kind] = PressPointKinds[kind] == 'vec4'
+            and vector4(val.x, val.y, val.z, val.w)
+            or vector3(val.x, val.y, val.z)
+        TriggerClientEvent('bnd_press:client:workPoint', -1, kind, val)
+        pressNotify(src, 'bnd_dev가 꺼져 있어서 이번 서버 실행 동안만 바뀌어요.', 'error')
+    else
+        WorkStation[kind] = PressPointKinds[kind] == 'vec4'
+            and vector4(val.x, val.y, val.z, val.w)
+            or vector3(val.x, val.y, val.z)
+        TriggerClientEvent('bnd_press:client:workPoint', -1, kind, val)
+    end
+    pressNotify(src, ('%s 를 지금 자리로 바꿨어요.'):format(PressPointNames[kind]), 'success')
+    print(('[bnd_press] %s 님이 %s = %.2f, %.2f, %.2f, %.1f'):format(GetPlayerName(src), path, val.x, val.y, val.z, val.w or 0.0))
+end, 'admin')
+
+AddEventHandler('onResourceStop', function(r)
+    if r ~= GetCurrentResourceName() then return end
+    for cid in pairs(PressCars) do removePressCar(cid) end
 end)

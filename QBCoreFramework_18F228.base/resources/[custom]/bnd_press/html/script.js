@@ -208,8 +208,8 @@ function articleBody(a, box) {
         box.appendChild(el('div', 'view-subject', `기사 속 인물 · ${a.subject}`));
     }
     if (a.image) box.appendChild(picture(a.image, 'view-img'));
-    const body = el('div', 'view-body');
-    paragraphs(a.content).forEach((p) => body.appendChild(el('p', null, p)));
+    const body = el('div', 'view-body rich-body');
+    body.innerHTML = richArticleHtml(a.content || '');
     box.appendChild(body);
 }
 
@@ -261,6 +261,9 @@ async function openArticle(id) {
 //------------------------------------------------------------------------------
 // 기사 쓰기 (기자)
 //------------------------------------------------------------------------------
+
+function richArticleHtml(html) { return String(html || "").replace(/<script[\s\S]*?<\/script>/gi, ""); }
+
 function updateCounters() {
     $('titleCount').textContent = `${ulen($('titleInput').value)} / ${state.limits.title}`;
     $('contentCount').textContent = `${ulen($('contentInput').value)} / ${state.limits.content}`;

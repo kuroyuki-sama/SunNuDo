@@ -74,6 +74,7 @@ local function drop(spotIdx)
         if ok then gz = z end
     end
     BW.Progress(spotIdx and '설치 중...' or '내려놓는 중...', C.Seconds, { task = 'WORLD_HUMAN_HAMMERING' }, function()
+        ClearPedTasksImmediately(PlayerPedId())     -- 진행 후 건설 동작 바로 끝내기
         QBCore.Functions.TriggerCallback('bnd_work:server:cDrop', function(ok, msg)
             if not ok then return QBCore.Functions.Notify(msg or '실패했어요.', 'error') end
             clearCarry()
@@ -81,11 +82,24 @@ local function drop(spotIdx)
         end, spotIdx, gz)
     end)
 end
+-- 노가다 완료/종료: 애니메이션과 들고 있던 자재를 모두 정리
+RegisterNetEvent('bnd_work:client:finished', function()
+    carrying = false
+    if prop and DoesEntityExist(prop) then DeleteEntity(prop) end
+    prop = nil
+    ClearPedTasksImmediately(PlayerPedId())
+    FreezeEntityPosition(PlayerPedId(), false)
+    BW.SetPrompt(nil)
+    refreshNui()
+end)
 
 -- 서버가 준 파티 할당량 받기
 RegisterNetEvent('bnd_work:client:quota', function(q)
     lastQuota = q
-    if not q and carrying then clearCarry() end
+    if not q then
+        if carrying then clearCarry() end
+        ClearPedTasksImmediately(PlayerPedId())
+    end
     refreshNui()
 end)
 
