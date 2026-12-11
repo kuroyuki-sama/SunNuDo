@@ -230,10 +230,6 @@ end)
 --------------------------------------------------------------------------------
 -- 명령어
 --------------------------------------------------------------------------------
-QBCore.Commands.Add('pinvite', '파티 초대하기', {
-    { name = 'ID', help = '초대할 플레이어 번호' },
-}, true, function(source, args) invite(source, args[1]) end, 'user')
-
 QBCore.Commands.Add('pleave', '파티에서 나가기', {}, false, function(source) leave(source) end, 'user')
 
 QBCore.Commands.Add('pkick', '파티원 내보내기 (파티장)', {
@@ -346,4 +342,17 @@ end)
 exports('IsPartyLeader', function(src)
     local p = partyOf(src)
     return p ~= nil and p.leader == src
+end)
+
+-- 근처 목록에 쓸 이름을 서버 번호 → 이름으로 돌려줘요 (최대 20명)
+QBCore.Functions.CreateCallback('bnd_party:server:names', function(src, cb, ids)
+    local out = {}
+    if type(ids) == 'table' then
+        for i, id in ipairs(ids) do
+            if i > 20 then break end
+            id = tonumber(id)
+            if id and GetPlayerName(id) then out[tostring(id)] = charName(id) end
+        end
+    end
+    cb(out)
 end)
