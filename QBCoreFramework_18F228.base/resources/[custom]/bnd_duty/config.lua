@@ -125,12 +125,12 @@ Config.Uniforms = {
         female = {
             label = '방송국 · 기자 코트 정장',
             outfitData = {
-                ['pants'] = { item = 57, texture = 2, defaultItem = 0, defaultTexture = 0 },
+                ['pants'] = { item = 64, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['arms'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['t-shirt'] = { item = 34, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['t-shirt'] = { item = 26, texture = 2, defaultItem = 0, defaultTexture = 0 },
                 ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['torso2'] = { item = 105, texture = 7, defaultItem = 0, defaultTexture = 0 },
-                ['shoes'] = { item = 8, texture = 5, defaultItem = 0, defaultTexture = 0 },
+                ['torso2'] = { item = 70, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['shoes'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['accessory'] = { item = 11, texture = 3, defaultItem = 0, defaultTexture = 0 },
                 ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
@@ -163,13 +163,13 @@ Config.Uniforms = {
         female = {
             label = '교통공사 · 택시기사',
             outfitData = {
-                ['pants'] = { item = 57, texture = 2, defaultItem = 0, defaultTexture = 0 },
+                ['pants'] = { item = 6, texture = 2, defaultItem = 0, defaultTexture = 0 },
                 ['arms'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['t-shirt'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['t-shirt'] = { item = 14, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 -- GTA 기본 흰 셔츠 (female top drawable 9, texture 1)
-                ['torso2'] = { item = 9, texture = 1, defaultItem = 0, defaultTexture = 0 },
-                ['shoes'] = { item = 8, texture = 5, defaultItem = 0, defaultTexture = 0 },
+                ['torso2'] = { item = 333, texture = 1, defaultItem = 0, defaultTexture = 0 },
+                ['shoes'] = { item = 29, texture = 5, defaultItem = 0, defaultTexture = 0 },
                 ['accessory'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
