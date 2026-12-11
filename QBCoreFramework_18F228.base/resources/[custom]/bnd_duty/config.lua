@@ -13,9 +13,9 @@ Config.ShowBadge = true
 Config.UseUniforms = true
 Config.ChangeAnim = true
 
--- 교통정비공사는 출근할 때 복장을 선택해요.
-Config.ShowStylePickerFor = { traffic = true }
-Config.RememberStyle = true
+-- 교통정비공사는 택시기사 복장 1종만 사용해요.
+Config.ShowStylePickerFor = {}
+Config.RememberStyle = false
 
 --
 -- 중요: 근무복은 qb-clothing과 같은 OutfitData 형식을 사용해요.
@@ -144,80 +144,40 @@ Config.Uniforms = {
 
     traffic = {
         male = {
-            hi_vis = {
-                label = '교통공사 · 현장 근무복',
-                outfitData = {
-                    -- 기본 경찰 OutfitData와 동일한 적용 경로를 사용해요.
-                    -- 실제 형광조끼가 들어오는 슬롯은 서버 의상 구성에 따라 달라질 수 있어요.
-                    ['pants'] = { item = 24, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['arms'] = { item = 19, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['t-shirt'] = { item = 58, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['vest'] = { item = 7, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['torso2'] = { item = 59, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['shoes'] = { item = 51, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['accessory'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
-                    ['glass'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['mask'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                },
-            },
-            taxi = {
-                label = '교통공사 · 택시기사',
-                outfitData = {
-                    ['pants'] = { item = 28, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['arms'] = { item = 1, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['t-shirt'] = { item = 31, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['torso2'] = { item = 294, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['shoes'] = { item = 10, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['accessory'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
-                    ['glass'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['mask'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                },
+            label = '교통공사 · 택시기사',
+            -- 현재 서버의 qb-clothing realestate Worker 프리셋을 그대로 사용해요.
+            -- 정장바지 + 셔츠/재킷 계열의 검증된 기본 OutfitData예요.
+            outfitData = {
+                ['pants'] = { item = 28, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['arms'] = { item = 1, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['t-shirt'] = { item = 31, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['torso2'] = { item = 294, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['shoes'] = { item = 10, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['accessory'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
+                ['glass'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['mask'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
             },
         },
         female = {
-            hi_vis = {
-                label = '교통공사 · 현장 근무복',
-                outfitData = {
-                    ['pants'] = { item = 57, texture = 2, defaultItem = 0, defaultTexture = 0 },
-                    ['arms'] = { item = 31, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['t-shirt'] = { item = 34, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['vest'] = { item = 7, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['torso2'] = { item = 105, texture = 7, defaultItem = 0, defaultTexture = 0 },
-                    ['shoes'] = { item = 8, texture = 5, defaultItem = 0, defaultTexture = 0 },
-                    ['accessory'] = { item = 11, texture = 3, defaultItem = 0, defaultTexture = 0 },
-                    ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
-                    ['glass'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['mask'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                },
-            },
-            taxi = {
-                label = '교통공사 · 택시기사',
-                outfitData = {
-                    ['pants'] = { item = 57, texture = 2, defaultItem = 0, defaultTexture = 0 },
-                    ['arms'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['t-shirt'] = { item = 34, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['torso2'] = { item = 105, texture = 7, defaultItem = 0, defaultTexture = 0 },
-                    ['shoes'] = { item = 8, texture = 5, defaultItem = 0, defaultTexture = 0 },
-                    ['accessory'] = { item = 11, texture = 3, defaultItem = 0, defaultTexture = 0 },
-                    ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
-                    ['glass'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                    ['mask'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                },
+            label = '교통공사 · 택시기사',
+            -- 현재 서버의 qb-clothing realestate Worker 여성 프리셋을 그대로 사용해요.
+            outfitData = {
+                ['pants'] = { item = 57, texture = 2, defaultItem = 0, defaultTexture = 0 },
+                ['arms'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['t-shirt'] = { item = 34, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['torso2'] = { item = 105, texture = 7, defaultItem = 0, defaultTexture = 0 },
+                ['shoes'] = { item = 8, texture = 5, defaultItem = 0, defaultTexture = 0 },
+                ['accessory'] = { item = 11, texture = 3, defaultItem = 0, defaultTexture = 0 },
+                ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
+                ['glass'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['mask'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
             },
         },
     },
 }
 
-Config.UniformChoiceOrder = { 'hi_vis', 'taxi' }
-Config.UniformChoiceLabels = {
-    hi_vis = '형광조끼 근무복',
-    taxi = '택시기사 근무복',
-}

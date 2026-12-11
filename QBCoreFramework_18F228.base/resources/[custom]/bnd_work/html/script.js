@@ -17,6 +17,8 @@ window.addEventListener('message', function (event) {
             openCookingGame(data);
         } else if (data.game === 'task') {
             openTaskGame(data);
+        } else if (data.game === 'cleaning') {
+            openCleaningGame(data);
         }
     } else if (data.action === 'closeMinigame') {
         closeAllGames();
@@ -170,6 +172,14 @@ window.addEventListener('keydown', function (e) {
 window.addEventListener('keydown', function (e) {
     let mc = document.getElementById('mining-game');
     if ((e.code === 'Escape' || e.code === 'KeyX') && mc.style.display === 'block') {
+        let cleaningGame = document.getElementById('cleaning-game');
+        if (cleaningGame && cleaningGame.style.display === 'block') {
+            fetch('https://bnd_work/cleaningResult', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ success: false })
+            });
+        }
         closeAllGames();
         return sendResult({ success: false, cancel: true });
     }
@@ -199,3 +209,41 @@ window.addEventListener('keydown', function (e) {
         }
     }
 });
+
+// ★ [맨 아래 추가] 청소 미니게임 실행 함수
+let cleanedValue = 0;
+
+function openCleaningGame(data) {
+    closeAllGames();
+    document.getElementById('cleaning-game').style.display = 'block';
+    
+    const overlay = document.getElementById('dirt-overlay');
+    cleanedValue = 0;
+    if (overlay) {
+        overlay.style.opacity = '1';
+        document.getElementById('clean-percent').innerText = '0';
+        
+        overlay.onmousemove = function(e) {
+            if (e.buttons === 1) { // 마우스 좌클릭한 채 문지를 때
+                let currentOpacity = parseFloat(overlay.style.opacity || 1);
+                if (currentOpacity > 0) {
+                    let newOpacity = currentOpacity - 0.04;
+                    if (newOpacity < 0) newOpacity = 0;
+                    overlay.style.opacity = newOpacity;
+                    
+                    cleanedValue = Math.floor((1 - newOpacity) * 100);
+                    document.getElementById('clean-percent').innerText = cleanedValue;
+                    
+                    if (cleanedValue >= 90) { // 90% 이상 닦으면 성공
+                        fetch('https://bnd_work/cleaningResult', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ success: true, jobId: data.jobId, coords: data.coords, node: data.node })
+                        });
+                        closeAllGames();
+                    }
+                }
+            }
+        };
+    }
+}
