@@ -62,21 +62,6 @@ local function hidePrompt()
     pcall(function() exports['qb-core']:HideText() end)
 end
 
-local function draw3DText(coords, text)
-    local onScreen, sx, sy = World3dToScreen2d(coords.x, coords.y, coords.z)
-    if not onScreen then return end
-    SetTextScale(0.32, 0.32)
-    SetTextFont(0)
-    SetTextProportional(1)
-    SetTextColour(235, 242, 238, 225)
-    SetTextDropshadow(1, 0, 0, 0, 200)
-    SetTextEdge(1, 0, 0, 0, 200)
-    SetTextCentre(true)
-    BeginTextCommandDisplayText('STRING')
-    AddTextComponentSubstringPlayerName(text)
-    EndTextCommandDisplayText(sx, sy)
-end
-
 --------------------------------------------------------------------------------
 -- 잔액 HUD 동기화
 --------------------------------------------------------------------------------

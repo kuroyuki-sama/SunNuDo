@@ -218,6 +218,20 @@ function banner(app, title, body, onClick, isError = false) {
     bannerTimer = setTimeout(() => b.classList.add('hidden'), isError ? 3200 : 4500);
 }
 function showError(msg) { banner(null, '알림', msg, null, true); }
+// 큰 결제 · 입금 카드: 계좌에서 큰 돈이 나가거나 들어오면 몇 초 동안 떠요 (휴대폰이 닫혀 있어도)
+let payTimer = null;
+function payCard(d) {
+    const el = $('#paycard');
+    const amt = Number(d.amount) || 0;
+    const won = n => Math.abs(Math.floor(n)).toLocaleString('ko-KR') + '원';
+    el.className = (amt < 0 ? 'out' : 'in') + (S.open ? ' beside' : '');
+    el.innerHTML = `<div class="pc-top"><div class="mini i-bank">${APP_ICON.bank}</div>은행 · ${amt < 0 ? '결제 · 출금' : '입금'}</div>` +
+        `<div class="pc-label">${esc(d.label || '')}</div>` +
+        `<div class="pc-amt">${amt < 0 ? '−' : '+'}${won(amt)}</div>` +
+        `<div class="pc-bal">계좌 잔액 ${won(d.balance || 0)}</div>`;
+    clearTimeout(payTimer);
+    payTimer = setTimeout(() => el.classList.add('hidden'), 6000);
+}
 // 휴대폰이 닫혀 있을 때 앱 알림: 오른쪽 아래에 휴대폰 윗부분만 쏙 올라와서 알려 줘요 (다이내믹 아일랜드 모양)
 const PEEK = { cur: null, ring: null, timer: null };
 function peekShow(item) {
@@ -1196,9 +1210,10 @@ function appBank() {
         body.innerHTML = `<div class="bank-card"><div class="bn">입출금 통장 · ${esc(r.name)}</div><div class="bb">${money(r.bank)}</div><div class="bc"><span>현금 ${money(r.cash)}</span><span>계좌 ${esc(r.account)}</span></div></div>` +
             `<button class="big" id="bk-send" style="background:#17a673">송금하기</button>` +
             `<div class="section-title">거래 내역</div>` +
-            ((r.log || []).length ? `<div class="card">${r.log.map(l => `<div class="row" style="cursor:default"><div class="main"><div class="t" style="font-weight:500;font-size:14px">${esc(nameify(l.label))}</div><div class="s">${ago(l.created)}</div></div><div class="amount ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '-'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>` : '<div class="empty">휴대폰으로 주고받은 내역이 여기에 나와요.</div>');
+            ((r.log || []).length ? `<div class="card">${r.log.map(l => `<div class="row" style="cursor:default"><div class="main"><div class="t" style="font-weight:500;font-size:14px">${esc(nameify(l.label))}</div><div class="s">${ago(l.created)}</div></div><div class="amount ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '-'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>` : '<div class="empty">계좌로 주고받은 내역이 여기에 나와요.</div>');
         $('#bk-send', body).onclick = () => bankTransfer('');
     };
+    v.dataset.bank = '1';   // 큰 결제 카드가 오면 거래내역을 새로 불러와요
     v.refresh = () => draw();
     draw();
 }
@@ -1642,6 +1657,13 @@ function onPush(kind, d) {
             banner('police', '경찰청', d.text || '');
             break;
         }
+        case 'bankBig': {
+            S.badges.bank++;
+            payCard(d);
+            const t = topView();
+            if (S.open && t && t.dataset.bank && t.refresh) t.refresh();
+            break;
+        }
         case 'bank':
             S.badges.bank++;
             banner('bank', '은행', nameify(d.text), () => { goHome(); S.badges.bank = 0; appBank(); });
@@ -1742,10 +1764,10 @@ function camKeys() {
     if (!k) return;
     const key = (b, t) => `<span class="ck"><b>${b}</b>${t}</span>`;
     if (CAM.busy) { k.innerHTML = `<span class="ck">${CAM.mode === 'video' ? '동영상' : '사진'}을 올리는 중이에요…</span>`; return; }
-    if (CAM.recOn) { k.innerHTML = key('ENTER', '녹화 멈추기') + key('BACKSPACE', '나가기'); return; }
+    if (CAM.recOn) { k.innerHTML = key('ENTER', '녹화 멈추기') + key('X', '나가기'); return; }
     k.innerHTML = key('ENTER', CAM.mode === 'video' ? '녹화' : '촬영') + key('ALT', CAM.cursor ? '커서 끄기' : '커서 전환') + key('SCROLL', '확대/축소') +
         key('←', CAM.land ? '세로 모드' : '가로 모드') + key('→', '카메라 전환') + key('↑', '사진/동영상') +
-        key('우클릭+드래그', '구도 옮기기') + key('R', '구도 가운데') + key('BACKSPACE', '나가기');
+        key('우클릭+드래그', '구도 옮기기') + key('R', '구도 가운데') + key('X', '나가기');
 }
 
 function camLayout() {

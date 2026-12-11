@@ -81,7 +81,63 @@ local function refreshBlips()
             EndTextCommandSetBlipName(b)
             Blips[id] = b
         end
+        -- 낚시터 (자리마다 하나씩)
+        for i, sp in ipairs(job.spots or {}) do
+            local p, bl = sp.pos, job.spotBlip or job.blip
+            if p and bl then
+                local b = AddBlipForCoord(p.x, p.y, p.z)
+                SetBlipSprite(b, bl.sprite)
+                SetBlipColour(b, bl.colour)
+                SetBlipScale(b, 0.6)
+                SetBlipAsShortRange(b, true)
+                BeginTextCommandSetBlipName('STRING')
+                AddTextComponentSubstringPlayerName(sp.label or '낚시터')
+                EndTextCommandSetBlipName(b)
+                Blips[id .. ':spot' .. i] = b
+            end
+        end
     end
+end
+
+--------------------------------------------------------------------------------
+-- 낚시터 표시: 바닥에 낚싯대 몇 개가 박혀 있어요 (내 화면에만, 가까이 가면 생겨요)
+--------------------------------------------------------------------------------
+local SpotProps = {}   -- [직업:번호] = { 오브젝트 ... }
+local ROD_MODEL = 'prop_fishing_rod_01'   -- GTA 낚시 동작이 쓰는 낚싯대
+
+local function clearSpotProps(key)
+    for _, o in ipairs(SpotProps[key] or {}) do if DoesEntityExist(o) then DeleteEntity(o) end end
+    SpotProps[key] = nil
+end
+
+local function makeSpotProps(key, p)
+    SpotProps[key] = {}
+    local hash = BW.LoadModel(ROD_MODEL)
+    if not hash then return end
+    -- 모델의 긴 쪽을 찾아서, 물 쪽으로 기울어진 채 땅에 꽂히게 세워요
+    local mn, mx = GetModelDimensions(hash)
+    local dx, dy, dz = mx.x - mn.x, mx.y - mn.y, mx.z - mn.z
+    local w = p.w or 0.0
+    local r = math.rad(w)
+    local fx, fy = -math.sin(r), math.cos(r)   -- 물 쪽 (앞)
+    local rx, ry = fy, -fx                     -- 오른쪽
+    for k, off in ipairs({ -1.2, 0.0, 1.2 }) do
+        local x, y = p.x + rx * off - fx * 1.0, p.y + ry * off - fy * 1.0
+        local gz = BW.GroundZ(x, y, p.z)
+        local o = CreateObjectNoOffset(hash, x, y, gz, false, false, false)
+        local lean = 20.0 + k * 4.0
+        if dz >= dx and dz >= dy then
+            SetEntityRotation(o, lean, 0.0, w, 2, true)          -- 세로로 긴 모델: 앞으로 조금 기울이기
+        elseif dy >= dx then
+            SetEntityRotation(o, 90.0 - lean, 0.0, w, 2, true)   -- 앞뒤로 긴 모델: 세우고 조금 기울이기
+        else
+            SetEntityRotation(o, 0.0, 90.0 - lean, w + 90.0, 2, true)
+        end
+        FreezeEntityPosition(o, true)
+        SetEntityCollision(o, false, false)
+        SpotProps[key][#SpotProps[key] + 1] = o
+    end
+    SetModelAsNoLongerNeeded(hash)
 end
 
 local function deletePed(id)
@@ -232,6 +288,23 @@ local function actionFor(id, job, where, node)
     }
 end
 
+-- 수산 시장처럼 파는 것도 있는 NPC: 메뉴 (팔기 · 낚싯대 사기)
+RegisterNetEvent('bnd_work:client:menuSell', function(id) TriggerServerEvent('bnd_work:server:sell', id) end)
+RegisterNetEvent('bnd_work:client:menuRod', function(id) TriggerServerEvent('bnd_work:server:buyRod', id) end)
+
+local function marketAction(id, job)
+    return {
+        prompt = ('[E] %s'):format(job.hubLabel),
+        run = function()
+            exports['qb-menu']:openMenu({
+                { header = job.hubLabel, txt = '낚시터는 지도의 물고기 표시예요.', isMenuHeader = true },
+                { header = ('%s 팔기'):format(job.unit), txt = ('1마리 %d~%d원'):format(job.price[1], job.price[2]), params = { event = 'bnd_work:client:menuSell', args = id } },
+                { header = '낚싯대 사기', txt = ('%d원 · 낚시할 때 필요해요'):format(job.rod.price), params = { event = 'bnd_work:client:menuRod', args = id } },
+            })
+        end,
+    }
+end
+
 local function sellAction(id, job)
     return {
         prompt = ('[E] %s에 팔기'):format(job.unit),
@@ -258,7 +331,8 @@ CreateThread(function()
                 local d = #(pos - vec(hub))
                 if d < 60.0 and not Peds[id] then spawnPed(id, job, hub) elseif d > 80.0 and Peds[id] then deletePed(id) end
                 if onFoot and not found and d < 2.2 then
-                    if job.type == 'gather' then found = sellAction(id, job)
+                    if job.rod then found = marketAction(id, job)
+                    elseif job.type == 'gather' then found = sellAction(id, job)
                     elseif BW.RouteHubAction then found = BW.RouteHubAction(id, job) end
                 end
             end
@@ -309,10 +383,18 @@ CreateThread(function()
                 end
             end
 
-            -- 낚시
-            if job.anywhere == 'water' and onFoot and not found and GetEntitySpeed(ped) < 0.5 then
-                local ok = waterAhead(ped, pos)
-                if ok then found = actionFor(id, job, pos) end
+            -- 낚시터: 가까이 가면 낚싯대 표시, 낚시터 안에서 물을 보고 서면 [E] 낚시하기
+            for i, sp in ipairs(job.spots or {}) do
+                local p = sp.pos
+                if p then
+                    local key = id .. ':' .. i
+                    local d = #(vector2(pos.x, pos.y) - vector2(p.x, p.y))
+                    if d < 90.0 and not SpotProps[key] then makeSpotProps(key, p)
+                    elseif d > 130.0 and SpotProps[key] then clearSpotProps(key) end
+                    if onFoot and not found and d <= (job.spotRadius or 12.0) and GetEntitySpeed(ped) < 0.5 and waterAhead(ped, pos) then
+                        found = actionFor(id, job, pos)
+                    end
+                end
             end
         end
 
@@ -395,8 +477,20 @@ end)
 --------------------------------------------------------------------------------
 -- 위치 받기 / 정리
 --------------------------------------------------------------------------------
+local function clearAllSpots()
+    for key in pairs(SpotProps) do clearSpotProps(key) end
+end
+
+-- /fishpoint 로 낚시터가 바뀌면 (cfgsync 가 Config 를 먼저 바꿔 둬요) 지도 표시 · 낚싯대를 다시 그려요
+RegisterNetEvent('bnd_cfg:set', function(res)
+    if res ~= GetCurrentResourceName() then return end
+    clearAllSpots()
+    refreshBlips()
+end)
+
 local function applyPlaces(data)
     WorkOverrides = type(data) == 'table' and data or {}
+    clearAllSpots()
     for id in pairs(Peds) do deletePed(id) end
     for id in pairs(Zones) do clearZone(id) end
     for id in pairs(Stations) do clearStations(id) end
@@ -416,5 +510,6 @@ AddEventHandler('onResourceStop', function(resourceName)
     for id in pairs(Zones) do clearZone(id) end
     for id in pairs(Stations) do clearStations(id) end
     for _, b in pairs(Blips) do RemoveBlip(b) end
+    clearAllSpots()
     BW.SetPrompt(nil)
 end)

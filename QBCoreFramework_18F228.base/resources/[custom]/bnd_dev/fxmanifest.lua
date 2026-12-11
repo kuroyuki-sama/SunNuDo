@@ -12,4 +12,4 @@ files { 'html/index.html', 'cfgsync.lua' }
 client_script 'client.lua'
 server_script 'server.lua'
 
-dependencies { 'qb-core' }
+dependencies { 'qb-core', 'bnd_label' }
