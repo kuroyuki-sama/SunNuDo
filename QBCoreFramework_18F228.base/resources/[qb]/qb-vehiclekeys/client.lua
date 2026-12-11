@@ -131,6 +131,10 @@ local function robKeyLoop()
 end
 
 function isBlacklistedVehicle(vehicle)
+    if GetEntityPopulationType(vehicle) == 7 then
+        return true
+    end
+
     local isBlacklisted = false
     for _, v in ipairs(Config.NoLockVehicles) do
         if joaat(v) == GetEntityModel(vehicle) then
