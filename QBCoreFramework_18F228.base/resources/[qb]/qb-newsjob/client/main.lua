@@ -122,7 +122,7 @@ CreateThread(function()
     while true do
         Wait(1)
         local inRange = false
-        if LocalPlayer.state.isLoggedIn then
+        if Config.UseDoor ~= false and LocalPlayer.state.isLoggedIn then
             local pos = GetEntityCoords(PlayerPedId())
             if #(pos - vector3(Config.Locations['main'].coords.x, Config.Locations['main'].coords.y, Config.Locations['main'].coords.z)) < 1.5 or #(pos - vector3(Config.Locations['inside'].coords.x, Config.Locations['inside'].coords.y, Config.Locations['inside'].coords.z)) < 1.5 then
                 inRange = true
