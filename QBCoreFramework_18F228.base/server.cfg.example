@@ -43,22 +43,6 @@ setr qb_locale "en"
 # QBCore UseTarget
 setr UseTarget false
 
-# These resources will start by default
-ensure mapmanager
-ensure chat
-ensure spawnmanager
-ensure sessionmanager
-ensure basic-gamemode
-ensure hardcap
-ensure baseevents
-
-# QBCore & Extra stuff
-ensure qb-core
-ensure [qb]
-ensure [standalone]
-ensure [voice]
-ensure [defaultmaps]
-
 ## Permissions
 add_ace group.admin command allow # allow all commands
 add_principal identifier.fivem:20240570 group.admin #sunjae000523
@@ -69,6 +53,7 @@ add_principal qbcore.god group.admin # Allow gods access to the main admin group
 add_principal qbcore.god qbcore.admin # Allow gods access to admin commands
 add_principal qbcore.admin qbcore.mod # Allow admins access to mod commands
 add_principal identifier.license:25e937cd4400ea90938d3fbbcc6df1aee9c97257 qbcore.god
-ensure screenshot-basic
 sv_master1 ""
-ensure [custom]
+
+# 리소스 켜기 목록은 resources.cfg 에 있어요 (GitHub 으로 관리, 맨 아래에 두기)
+exec resources.cfg

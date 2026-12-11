@@ -20,14 +20,16 @@ Config.StationTypes = {
     jog     = { label = '제자리 달리기', stat = 'stamina',  scenario = 'WORLD_HUMAN_JOG_STANDING' },
     yoga    = { label = '요가 호흡',     stat = 'lung',     scenario = 'WORLD_HUMAN_YOGA', mat = true },
 }
-Config.MatModel = 'prop_yoga_mat_01'   -- 팔굽혀펴기 · 윗몸일으키기 · 요가 자리에 까는 매트 (빈 글자면 안 깔아요)
+Config.MatModel = 'prop_yoga_mat_01'   -- 팔굽혀펴기 · 윗몸일으키기 · 요가 자리에 까는 매트 (빈 글자면 안 깔아요, 헬스장마다 mats = false 로 끌 수 있어요)
 Config.StationRadius = 1.2             -- 이만큼 가까이 가면 [E] 안내가 떠요 (m)
 
 -- 헬스장 목록
 --   blip      : 지도 표시 자리
 --   stations  : 운동 자리 (type 은 위 StationTypes 중 하나, pos 는 서 있을 자리와 바라볼 방향)
 --   머슬 비치는 맵에 원래 있는 운동 기구를 써서 stations 가 없어요.
---   ⚠️ 2~4번 좌표는 추정값이에요. 관리자가 게임 안에서 /gympoint 로 맞춰 주세요.
+--   2~4번은 헬스장 맵(MLO)이에요: [maps] 폴더의 lks_gym · moreo_gym · int_gym 이 켜져 있어야 해요.
+--   ⚠️ 운동 자리는 아직 건물 기준점 근처에 임시로 놓았어요. 관리자가 헬스장 안 기구 옆에서
+--      /gympoint 번호 1~5 로 맞춰 주세요. (지도 표시는 /gympoint 번호 blip)
 Config.Gyms = {
     {
         label = '머슬 비치 헬스장',
@@ -35,36 +37,39 @@ Config.Gyms = {
         stations = {},
     },
     {
-        label = '레기온 광장 야외 헬스장',
-        blip = vector3(196.0, -934.0, 30.7),
+        label = 'Pump & Run 헬스장 (모닝우드)',
+        blip = vector3(-1258.90, -360.75, 37.29),
+        mats = false,   -- 헬스장 맵에 기구가 있어서 매트는 안 깔아요
         stations = {
-            { type = 'weights', pos = vector4(190.0, -938.0, 30.7, 340.0) },
-            { type = 'pushups', pos = vector4(192.5, -938.0, 30.7, 340.0) },
-            { type = 'situps',  pos = vector4(195.0, -938.0, 30.7, 340.0) },
-            { type = 'jog',     pos = vector4(197.5, -938.0, 30.7, 340.0) },
-            { type = 'yoga',    pos = vector4(200.0, -938.0, 30.7, 340.0) },
+            { type = 'weights', pos = vector4(-1261.90, -360.75, 38.29, 30.0) },
+            { type = 'pushups', pos = vector4(-1260.40, -360.75, 38.29, 30.0) },
+            { type = 'situps', pos = vector4(-1258.90, -360.75, 38.29, 30.0) },
+            { type = 'jog', pos = vector4(-1257.40, -360.75, 38.29, 30.0) },
+            { type = 'yoga', pos = vector4(-1255.90, -360.75, 38.29, 30.0) },
         },
     },
     {
-        label = '샌디쇼어 헬스장',
-        blip = vector3(1863.0, 3705.0, 33.6),
+        label = '로스산토스 헬스장 (버튼)',
+        blip = vector3(-453.70, -10.87, 48.93),
+        mats = false,   -- 헬스장 맵에 기구가 있어서 매트는 안 깔아요
         stations = {
-            { type = 'weights', pos = vector4(1858.0, 3702.0, 33.6, 30.0) },
-            { type = 'pushups', pos = vector4(1860.5, 3703.5, 33.6, 30.0) },
-            { type = 'situps',  pos = vector4(1863.0, 3705.0, 33.6, 30.0) },
-            { type = 'jog',     pos = vector4(1865.5, 3706.5, 33.6, 30.0) },
-            { type = 'yoga',    pos = vector4(1868.0, 3708.0, 33.6, 30.0) },
+            { type = 'weights', pos = vector4(-456.70, -10.87, 49.93, 0.0) },
+            { type = 'pushups', pos = vector4(-455.20, -10.87, 49.93, 0.0) },
+            { type = 'situps', pos = vector4(-453.70, -10.87, 49.93, 0.0) },
+            { type = 'jog', pos = vector4(-452.20, -10.87, 49.93, 0.0) },
+            { type = 'yoga', pos = vector4(-450.70, -10.87, 49.93, 0.0) },
         },
     },
     {
         label = '팔레토 베이 헬스장',
-        blip = vector3(-420.0, 6030.0, 31.5),
+        blip = vector3(-364.84, 6050.86, 30.34),
+        mats = false,   -- 헬스장 맵에 기구가 있어서 매트는 안 깔아요
         stations = {
-            { type = 'weights', pos = vector4(-425.0, 6027.0, 31.5, 315.0) },
-            { type = 'pushups', pos = vector4(-422.5, 6028.5, 31.5, 315.0) },
-            { type = 'situps',  pos = vector4(-420.0, 6030.0, 31.5, 315.0) },
-            { type = 'jog',     pos = vector4(-417.5, 6031.5, 31.5, 315.0) },
-            { type = 'yoga',    pos = vector4(-415.0, 6033.0, 31.5, 315.0) },
+            { type = 'weights', pos = vector4(-367.84, 6050.86, 31.34, 314.0) },
+            { type = 'pushups', pos = vector4(-366.34, 6050.86, 31.34, 314.0) },
+            { type = 'situps', pos = vector4(-364.84, 6050.86, 31.34, 314.0) },
+            { type = 'jog', pos = vector4(-363.34, 6050.86, 31.34, 314.0) },
+            { type = 'yoga', pos = vector4(-361.84, 6050.86, 31.34, 314.0) },
         },
     },
 }
