@@ -104,6 +104,37 @@ function openTaskGame(data) {
     document.getElementById('task-game').style.display = 'block';
     // 노가다 미니게임 로직 (향후 구현)
 }
+// 청소 미니게임 
+let cleanedPixels = 0;
+const totalPixels = 100; // 100% 기준
+
+function openCleaningGame(data) {
+    document.getElementById('cleaning-game').style.display = 'block';
+    const overlay = document.getElementById('dirt-overlay');
+    cleanedPixels = 0;
+    document.getElementById('clean-percent').innerText = '0';
+    
+    // 마우스 드래그 이벤트
+    overlay.onmousemove = function(e) {
+        if (e.buttons === 1) { // 왼쪽 버튼 클릭한 채 이동 시
+            let opacity = parseFloat(overlay.style.opacity || 1);
+            if (opacity > 0) {
+                overlay.style.opacity = opacity - 0.05;
+                cleanedPixels += 5;
+                document.getElementById('clean-percent').innerText = Math.min(Math.floor(cleanedPixels), 100);
+                
+                if (cleanedPixels >= 100) {
+                    fetch('https://bnd_work/cleaningResult', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ success: true })
+                    });
+                    closeAllGames();
+                }
+            }
+        }
+    };
+}
 
 function closeAllGames() {
     document.querySelectorAll('.game-container').forEach(el => {

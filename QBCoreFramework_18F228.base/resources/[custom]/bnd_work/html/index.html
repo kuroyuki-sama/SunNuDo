@@ -19,7 +19,17 @@
             <div class="keys"><kbd>Space</kbd> 내리치기 · <kbd>ESC</kbd> 그만두기</div>
         </div>
     </div>
-
+    <!-- 청소 미니게임 -->
+    <div id="cleaning-game" class="game-container" style="display: none;">
+        <div class="cleaning-box">
+            <div class="title">🧹 청소 구역을 닦으세요!</div>
+            <!-- 마우스로 닦을 캔버스(영역) -->
+            <div id="cleaning-area" class="cleaning-area">
+                <div id="dirt-overlay"></div>
+            </div>
+            <div class="info">청소 진행도: <span id="clean-percent">0</span>%</div>
+        </div>
+    </div>
     <!-- 낚시 미니게임 (입질 기다리기 → 스페이스바 연타) -->
     <div id="fishing-game" class="game-container" style="display: none;">
         <div class="fishing-box">
