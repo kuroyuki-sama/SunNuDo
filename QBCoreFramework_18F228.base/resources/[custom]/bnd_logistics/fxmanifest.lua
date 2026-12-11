@@ -14,4 +14,4 @@ shared_script '@bnd_dev/cfgsync.lua'   -- 게임 안 설정 (F9 › 설정 탭)
 client_script 'client.lua'
 server_script 'server.lua'
 
-dependencies { 'qb-core' }
+dependencies { 'qb-core', 'bnd_label' }

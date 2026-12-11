@@ -306,7 +306,7 @@ RegisterNetEvent('bnd_phone:client:push', function(kind, data)
         if data and data.on then QBCore.Functions.Notify('옆 사람 스피커폰 통화가 들려요. 말하면 상대에게도 들려요.', 'primary', 4000) end
     end
     local silent = loadSettings().silent == true
-    if not silent and (kind == 'sms' or kind == 'talk' or kind == 'talkInvite' or kind == 'service' or kind == 'svcNew' or kind == 'svcUpdate' or kind == 'bank' or kind == 'insta') then
+    if not silent and (kind == 'sms' or kind == 'talk' or kind == 'talkInvite' or kind == 'service' or kind == 'svcNew' or kind == 'svcUpdate' or kind == 'bank' or kind == 'bankBig' or kind == 'insta') then
         PlaySoundFrontend(-1, 'Text_Arrive_Tone', 'Phone_SoundSet_Default', true)
     end
     SendNUIMessage({ action = 'push', kind = kind, data = data, open = isOpen })
@@ -472,7 +472,7 @@ local function cameraLoop()
                 SendNUIMessage({ action = 'camKey', k = 'zoomIn' })
             elseif IsDisabledControlJustPressed(0, 14) or IsDisabledControlJustPressed(0, 16) or IsDisabledControlJustPressed(0, 262) then
                 SendNUIMessage({ action = 'camKey', k = 'zoomOut' })
-            elseif IsDisabledControlJustPressed(0, 194) or IsDisabledControlJustPressed(0, 200) or IsDisabledControlJustPressed(0, 202) then -- Backspace / ESC: 나가기
+            elseif IsDisabledControlJustPressed(0, 73) or IsDisabledControlJustPressed(0, 200) or IsDisabledControlJustPressed(0, 202) then -- X / ESC: 나가기 (선누도 공통 취소 키 X)
                 inCamera = false
             end
         end
