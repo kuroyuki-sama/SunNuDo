@@ -1,5 +1,6 @@
 Config = {}
 
+Config.UseDoor = false -- 선누도: 정문 출입은 bnd_portal (방송국 스튜디오) 이 맡아요. true 면 원래 qb 문(옥상 실내)이 같이 떠요
 Config.UseableItems = true -- Set to false if you want to use commands instead of usable items
 
 Config.Locations = {

@@ -92,6 +92,30 @@ CreateThread(function()
     end
 end)
 
+-- 지도 표시 (blip 이 있는 포탈만)
+local Blips = {}
+local function makeBlips()
+    for _, b in ipairs(Blips) do RemoveBlip(b) end
+    Blips = {}
+    for _, p in ipairs(Config.Portals) do
+        local bl = p.blip
+        local here = bl and p[bl.side or 'a']
+        if here then
+            local b = AddBlipForCoord(here.at.x, here.at.y, here.at.z)
+            SetBlipSprite(b, bl.sprite or 1)
+            SetBlipColour(b, bl.color or 0)
+            SetBlipScale(b, 0.8)
+            SetBlipAsShortRange(b, true)
+            BeginTextCommandSetBlipName('STRING')
+            AddTextComponentSubstringPlayerName(bl.name or p.label or '')
+            EndTextCommandSetBlipName(b)
+            Blips[#Blips + 1] = b
+        end
+    end
+end
+CreateThread(makeBlips)
+RegisterNetEvent('bnd_cfg:set', function(res) if res == GetCurrentResourceName() then SetTimeout(100, makeBlips) end end)
+
 -- 서버가 확인하고 보내 줘요
 RegisterNetEvent('bnd_portal:client:go', function(dest)
     if type(dest) ~= 'table' then Busy = false return end
@@ -105,5 +129,6 @@ end)
 AddEventHandler('onResourceStop', function(r)
     if r ~= GetCurrentResourceName() then return end
     setPrompt(nil)
+    for _, b in ipairs(Blips) do RemoveBlip(b) end
     if not IsScreenFadedIn() then DoScreenFadeIn(0) end
 end)
