@@ -167,7 +167,7 @@ end
 Config.Construction = {
     Quota = 32,                                  -- 1단계 내려놓기 개수, 2단계 설치 개수 (각각)
     TimeLimit = 1800,                            -- 제한 시간 (초)
-    Model = 'prop_board_patch_01',
+    Model = 'prop_wood_board_01',
     PropScale = 0.5,
     ProgressDelay = 1000,
     EndKey = 'F5',                               -- 파티장 노가다 끝내기 키

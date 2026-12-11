@@ -227,7 +227,7 @@ function openCleaningGame(data) {
             if (e.buttons === 1) { // 마우스 좌클릭한 채 문지를 때
                 let currentOpacity = parseFloat(overlay.style.opacity || 1);
                 if (currentOpacity > 0) {
-                    let newOpacity = currentOpacity - 0.04;
+                    let newOpacity = currentOpacity - 0.005;
                     if (newOpacity < 0) newOpacity = 0;
                     overlay.style.opacity = newOpacity;
                     
