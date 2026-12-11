@@ -5,7 +5,7 @@ function vector4(x, y, z, w) return setmetatable({ x = x, y = y, z = z, w = w },
 dofile('bnd_gym/config.lua')
 local EV, CB, CMD, notes, now = {}, {}, {}, {}, 1000
 os.time = function() return now end
-local pos = { [1] = vector3(190.3, -938.2, 30.7), [2] = vector3(0, 0, 0) }
+local pos = { [1] = vector3(-1261.6, -360.9, 38.3), [2] = vector3(0, 0, 0) }  -- 2번 헬스장(Pump & Run) 1번 자리 근처
 local function mk(id) local P = { PlayerData = { source = id, citizenid = 'C' .. id, metadata = {} } }
   P.Functions = { SetMetaData = function(k, v) P.PlayerData.metadata[k] = v end } return P end
 local Ps = { [1] = mk(1), [2] = mk(2) }
@@ -34,7 +34,7 @@ for i = 2, 4 do
 end
 
 _G.source = 1; EV['bnd_gym:server:train']('strength', 'station', 2, 1)
-check(str(Ps[1]) == 2, '레기온 덤벨 자리에서 근력 +2')
+check(str(Ps[1]) == 2, 'Pump & Run 덤벨 자리에서 근력 +2')
 now = now + 5; EV['bnd_gym:server:train']('strength', 'station', 2, 1)
 check(str(Ps[1]) == 2, '너무 빨리 반복하면 무시')
 now = now + 30; EV['bnd_gym:server:train']('stamina', 'station', 2, 1)

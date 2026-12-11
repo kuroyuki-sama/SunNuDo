@@ -182,7 +182,7 @@ CreateThread(function()
                     if def then
                         local sp = standPos(gi, si, st)
                         near[#near + 1] = sp
-                        if def.mat then spawnMat(gi, si, sp) end
+                        if def.mat and gym.mats ~= false then spawnMat(gi, si, sp) end
                         if alive and not Busy and not found and #(pos - vector3(sp.x, sp.y, sp.z)) < Config.StationRadius then
                             found = { kind = 'station', def = def, gi = gi, si = si, pos = sp, label = def.label, stat = def.stat }
                         end

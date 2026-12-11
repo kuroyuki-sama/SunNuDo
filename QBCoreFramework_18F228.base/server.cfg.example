@@ -58,6 +58,7 @@ ensure [qb]
 ensure [standalone]
 ensure [voice]
 ensure [defaultmaps]
+ensure [maps]          # 헬스장 맵 등 (GitHub 에 없어요, 서버 PC 에만)
 
 ## Permissions
 add_ace group.admin command allow # allow all commands
