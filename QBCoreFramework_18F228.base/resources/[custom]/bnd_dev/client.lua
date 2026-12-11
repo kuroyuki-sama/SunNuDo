@@ -24,15 +24,9 @@ local Look = nil        -- 살펴보는 중인 물체 정보
 local function notify(m, t) QBCore.Functions.Notify(m, t or 'primary') end
 local function f2(n) return ('%.2f'):format(n) end
 
+-- 화면 글자: GTA 글꼴은 한글이 깨져서 bnd_label(HTML)로 그려요
 local function txt(str, x, y, scale, r, g, b, right)
-    SetTextFont(4)
-    SetTextScale(scale, scale)
-    SetTextColour(r or 255, g or 255, b or 255, 235)
-    SetTextOutline()
-    if right then SetTextRightJustify(true) SetTextWrap(0.0, x) end
-    BeginTextCommandDisplayText('STRING')
-    AddTextComponentSubstringPlayerName(str)
-    EndTextCommandDisplayText(x, y)
+    exports.bnd_label:Text2D(str, x, y, scale, r, g, b, right)
 end
 
 local function copy(text, label)

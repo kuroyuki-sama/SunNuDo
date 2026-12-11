@@ -806,6 +806,33 @@ local function bankLog(cid, amount, label)
     MySQL.insert('INSERT INTO bnd_phone_bank_log (citizenid, amount, label, created) VALUES (?, ?, ?, ?)', { cid, amount, label, now() })
 end
 
+-- 계좌 돈이 바뀔 때마다 (다른 모드의 치료비 · 택시비 · 월급 등) 거래내역에 남기고, 큰 금액은 카드로 알려요
+--   QBCore 가 돈을 바꿀 때 보내는 이벤트를 받아요. 다른 모드는 고칠 필요가 없어요.
+local function bankLabel(reason, op)
+    reason = tostring(reason or '')
+    for _, l in ipairs(Config.BankLabels or {}) do
+        if reason:sub(1, #l[1]) == l[1] then return l[2] end
+    end
+    return op == 'add' and '입금' or '출금'
+end
+
+AddEventHandler('QBCore:Server:OnMoneyChange', function(src, moneytype, amount, op, reason)
+    if moneytype ~= 'bank' or (op ~= 'add' and op ~= 'remove') then return end
+    amount = math.floor(tonumber(amount) or 0)
+    if amount <= 0 then return end
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return end
+    local signed = op == 'add' and amount or -amount
+    local transfer = reason == 'phone-transfer' or reason == 'phone-transfer-refund'
+    local label = bankLabel(reason, op)
+    -- 휴대폰 송금은 bank.transfer 가 받는 사람 번호까지 적어서 따로 남겨요
+    if Config.Bank.LogAll and not transfer then bankLog(P.PlayerData.citizenid, signed, label) end
+    if amount >= (Config.Bank.PopupAmount or 100000) and reason ~= 'phone-transfer-refund' then
+        push(src, 'bankBig', { amount = signed, label = transfer and (op == 'add' and '송금 받음' or '송금') or label,
+            balance = math.floor(P.PlayerData.money.bank or 0) })
+    end
+end)
+
 H['bank.info'] = function(_, P)
     local m = P.PlayerData.money or {}
     local rows = MySQL.query.await('SELECT amount, label, created FROM bnd_phone_bank_log WHERE citizenid = ? ORDER BY id DESC LIMIT 30', { P.PlayerData.citizenid }) or {}
@@ -832,7 +859,9 @@ H['bank.transfer'] = function(src, P, d)
     local TP, tsrc = onlineByCid(tcid)
     if TP then
         TP.Functions.AddMoney('bank', amount, 'phone-transfer')
-        push(tsrc, 'bank', { text = commas(('%s 님이 %s원 보냈어요.%s'):format(me, amount, label)) })
+        if amount < (Config.Bank.PopupAmount or 100000) then
+            push(tsrc, 'bank', { text = commas(('%s 님이 %s원 보냈어요.%s'):format(me, amount, label)) })
+        end
     else
         local n = MySQL.update.await([[UPDATE players SET money = JSON_SET(money, '$.bank', CAST(JSON_EXTRACT(money, '$.bank') AS DECIMAL(20,0)) + ?)
             WHERE citizenid = ? AND JSON_VALID(money)]], { amount, tcid })

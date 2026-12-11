@@ -11,6 +11,8 @@ window.addEventListener('message', function (event) {
     if (data.action === 'openMinigame') {
         if (data.game === 'mining') {
             openMiningGame(data);
+        } else if (data.game === 'fishing') {
+            openFishingGame(data);
         } else if (data.game === 'cooking') {
             openCookingGame(data);
         } else if (data.game === 'task') {
@@ -44,6 +46,55 @@ function updateMiningBar() {
     document.getElementById('mining-bar').style.left = position + 'px';
 }
 
+// ───────── 낚시: 입질 기다리기 → 스페이스바 연타 ─────────
+const FG = { phase: null, gauge: 0, perPress: 9, decay: 22, left: 0, timer: null, waitTimer: null, last: 0 };
+
+function fishEl(id) { return document.getElementById(id); }
+
+function openFishingGame(data) {
+    fishEl('fishing-game').style.display = 'block';
+    const box = document.querySelector('.fishing-box');
+    box.classList.remove('bite');
+    FG.phase = 'wait';
+    FG.gauge = 0;
+    FG.perPress = data.perPress || 9;
+    FG.decay = data.decay || 22;
+    FG.left = data.time || 6;
+    fishEl('fish-fill').style.width = '0%';
+    fishEl('fish-title').innerText = '🎣 입질을 기다리는 중...';
+    fishEl('fish-info').innerText = '찌를 지켜보세요';
+    clearTimeout(FG.waitTimer);
+    clearInterval(FG.timer);
+    FG.waitTimer = setTimeout(startBite, (data.wait || 4) * 1000);
+}
+
+function startBite() {
+    if (FG.phase !== 'wait') return;
+    FG.phase = 'bite';
+    document.querySelector('.fishing-box').classList.add('bite');
+    fishEl('fish-title').innerText = '❗ 물었다! 스페이스바 연타!';
+    FG.last = performance.now();
+    FG.timer = setInterval(() => {
+        const now = performance.now();
+        const dt = (now - FG.last) / 1000;
+        FG.last = now;
+        FG.left -= dt;
+        FG.gauge = Math.max(0, FG.gauge - FG.decay * dt);
+        fishEl('fish-fill').style.width = FG.gauge + '%';
+        fishEl('fish-info').innerHTML = `남은 시간 <b>${Math.max(0, FG.left).toFixed(1)}초</b>`;
+        if (FG.left <= 0) endFishing({ success: false });
+    }, 50);
+}
+
+function endFishing(result) {
+    if (!FG.phase) return;
+    FG.phase = null;
+    clearTimeout(FG.waitTimer);
+    clearInterval(FG.timer);
+    closeAllGames();
+    post('fishingResult', result);
+}
+
 function openCookingGame(data) {
     document.getElementById('cooking-game').style.display = 'block';
     // 요리 미니게임 로직 (향후 구현)
@@ -61,11 +112,28 @@ function closeAllGames() {
     if (animInterval) clearInterval(animInterval);
 }
 
-function sendResult(body) {
-    fetch(`https://${typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_work'}/miningResult`, {
+function post(name, body) {
+    fetch(`https://${typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_work'}/${name}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     }).catch(() => {});
 }
+
+function sendResult(body) { post('miningResult', body); }
+
+// 낚시 키 (연타 · 그만두기)
+window.addEventListener('keydown', function (e) {
+    if (!FG.phase) return;
+    if (e.code === 'Escape' || e.code === 'KeyX') { e.preventDefault(); return endFishing({ success: false, cancel: true }); }
+    if (e.code !== 'Space') return;
+    e.preventDefault();
+    if (e.repeat) return;   // 꾹 누르기는 안 쳐요 (연타만)
+    if (FG.phase === 'wait') return;   // 입질 전에는 아무 일도 없어요
+    FG.gauge = Math.min(100, FG.gauge + FG.perPress);
+    fishEl('fish-fill').style.width = FG.gauge + '%';
+    const box = document.querySelector('.fishing-box');
+    box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit');
+    if (FG.gauge >= 100) endFishing({ success: true });
+});
 
 // 스페이스바 입력 감지 (ESC · X = 그만두기)
 window.addEventListener('keydown', function (e) {

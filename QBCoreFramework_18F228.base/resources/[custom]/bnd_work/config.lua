@@ -70,12 +70,34 @@ Config.Jobs = {
         cost = 5000, gain = { 1, 1 }, capacity = 10, unit = '요리', price = { 15000, 25000 },
     },
     fishing = {
-        label = '낚시', type = 'gather', anywhere = 'water', order = 6,
-        desc = '바다나 강 앞이면 어디서든 낚시하고 수산 시장에 팔아요.',
+        label = '낚시', type = 'gather', spots = true, order = 6,
+        desc = '수산 시장에서 낚싯대를 사서, 낚시터(베스푸치 · 샌디 · 팔레토)에서 낚시하고 수산 시장에 팔아요.',
         hub = vector4(-1638.0, -1066.0, 13.1, 50.0), hubLabel = '수산 시장', ped = 'a_m_m_salton_01',
         blip = { sprite = 68, colour = 3 },
-        action = { prompt = '[E] 낚시하기', label = '낚시하는 중...', seconds = 20, scenario = 'WORLD_HUMAN_STAND_FISHING' },
-        gain = { 1, 1 }, emptyChance = 25, capacity = 30, unit = '물고기', price = { 15000, 30000 },
+        action = {
+            prompt = '[E] 낚시하기', label = '낚시하는 중...', seconds = 20, scenario = 'WORLD_HUMAN_STAND_FISHING',
+            gap = 6,                                      -- 서버: 낚시 한 번 최소 간격 (초)
+            minigame = {
+                wait = { 3, 8 },                          -- 입질까지 기다리는 시간 (초, 무작위)
+                time = 6,                                 -- 입질이 오면 이 시간(초) 안에 연타
+                perPress = 9,                             -- 스페이스바 한 번에 오르는 게이지 (100이 꽉 참)
+                decay = 22,                               -- 1초마다 줄어드는 게이지
+            },
+        },
+        gain = { 1, 1 }, capacity = 30, unit = '물고기', price = { 15000, 30000 },
+        rod = { item = 'fishingrod', price = 50000 },    -- 수산 시장 NPC 가 파는 낚싯대
+        spotRadius = 12.0,                               -- 낚시터 표시에서 이만큼 안에서 물을 보고 낚시해요 (m)
+        spotBlip = { sprite = 68, colour = 3 },
+        -- 낚시터 (지도 표시 · 바닥에 박힌 낚싯대). w 는 물 쪽 방향
+        -- 관리자: 물을 보고 서서 /fishpoint 번호 로 지금 자리 저장
+        spots = {
+            { label = '베스푸치 낚시터 1', pos = vector4(-1850.02, -1248.19, 8.61, 135.0) },  -- 델 페로 부두 끝
+            { label = '베스푸치 낚시터 2', pos = vector4(-1814.75, -951.19, 1.70, 110.0) },   -- 해변 북쪽
+            { label = '샌디 낚시터 1',     pos = vector4(1301.00, 4231.00, 33.90, 170.0) },   -- 알라모 호수 (추정값)
+            { label = '샌디 낚시터 2',     pos = vector4(1335.00, 4229.00, 33.90, 170.0) },   -- 알라모 호수 (추정값)
+            { label = '팔레토 낚시터 1',   pos = vector4(-283.98, 6602.14, 1.33, 55.6) },     -- 팔레토 해안
+            { label = '팔레토 낚시터 2',   pos = vector4(-272.00, 6593.00, 1.80, 55.6) },     -- 팔레토 해안 (추정값)
+        },
     },
     construction = {
         label = '노가다', type = 'task', order = 7,

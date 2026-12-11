@@ -16,6 +16,7 @@ RegisterNetEvent('QBCore:Server:UpdateObject', function()
 end)
 
 local Last = {}    -- [citizenid][직업] = 마지막으로 일한 시각 (너무 빠른 반복 막기)
+local FishStart = {} -- [플레이어] = { job, at } 낚시 미니게임을 시작한 시각 (서버 기록)
 local Routes = {}  -- [플레이어] = { job, stops, earned, last = {x,y}, lastAt }
 
 --------------------------------------------------------------------------------
@@ -70,9 +71,16 @@ local function pickOre(job)
     return job.ores[1]
 end
 
-local function pay(P, amount)
+local function hasItem(src, item)
+    if not item then return true end
+    local ok, has = pcall(function() return exports['qb-inventory']:HasItem(src, item, 1) end)
+    return ok and has and true or false
+end
+
+local function pay(P, amount, reason)
     if amount <= 0 then return true end
-    return P.Functions.RemoveMoney('cash', amount, 'bnd-work') or P.Functions.RemoveMoney('bank', amount, 'bnd-work')
+    reason = reason or 'bnd-work'
+    return P.Functions.RemoveMoney('cash', amount, reason) or P.Functions.RemoveMoney('bank', amount, reason)
 end
 
 --------------------------------------------------------------------------------
@@ -136,8 +144,17 @@ end, 'admin')
 --------------------------------------------------------------------------------
 -- 채취 / 작업 (gather, task)
 --------------------------------------------------------------------------------
+-- 가장 가까운 낚시터 번호 (spotRadius + 3m 안)
+local function nearSpot(job, coords)
+    for i, sp in ipairs(job.spots or {}) do
+        local p = sp.pos
+        if p and dist2d(p, coords) <= (job.spotRadius or 12.0) + 3.0 then return i end
+    end
+    return nil
+end
+
 local function inWorkArea(jobId, job, coords)
-    if job.anywhere == 'water' then return true end
+    if job.spots then return nearSpot(job, coords) ~= nil end
     local place = WorkPlace(jobId)
     if job.stations then
         return place.hub ~= nil and dist2d(place.hub, coords) <= 12.0
@@ -151,6 +168,16 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     local P = QBCore.Functions.GetPlayer(src)
     if not job or job.type == 'route' or not P then return end
     if not near(src, coords, 4.0) or not inWorkArea(jobId, job, coords) then return end
+
+    -- 낚시: 서버가 기록한 미니게임 시작이 있어야 하고, 입질까지 최소 시간이 지나야 해요
+    if job.spots then
+        local f = FishStart[src]
+        FishStart[src] = nil
+        local mg = job.action.minigame or {}
+        local minWait = (mg.wait and mg.wait[1]) or 3
+        if not f or f.job ~= jobId or os.time() - f.at < minWait or os.time() - f.at > 60 then return end
+        if not hasItem(src, job.rod and job.rod.item) then return notify(src, '낚싯대가 없어요.', 'error') end
+    end
 
     local cid = P.PlayerData.citizenid
     Last[cid] = Last[cid] or {}
@@ -191,6 +218,72 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     P.Functions.SetMetaData('bnd_work', stock)
     notify(src, ('%s +%d (%d/%d)'):format(job.unit, gained, have + gained, job.capacity), 'success', 3000)
 end)
+
+--------------------------------------------------------------------------------
+-- 낚시: 미니게임 시작 (서버가 낚시터 · 낚싯대 · 가방 · 간격을 확인하고 시작 시각을 기록해요)
+--------------------------------------------------------------------------------
+QBCore.Functions.CreateCallback('bnd_work:server:fishStart', function(source, cb, jobId)
+    local src = source
+    local job = Config.Jobs[jobId]
+    local P = QBCore.Functions.GetPlayer(src)
+    if not job or not job.spots or not P then return cb(false) end
+    local pos = playerPos(src)
+    if not nearSpot(job, pos) then return cb(false, '낚시터에서만 낚시할 수 있어요.') end
+    if not hasItem(src, job.rod and job.rod.item) then
+        return cb(false, ('낚싯대가 필요해요. %s에서 살 수 있어요.'):format(job.hubLabel))
+    end
+    local stock = stockOf(P)
+    local have = tonumber(stock[jobId]) or 0
+    if have >= job.capacity then
+        return cb(false, ('%s 가득 찼어요 (%d/%d). %s에 팔고 오세요.'):format(WorkJosa(job.unit, '이', '가'), have, job.capacity, job.hubLabel))
+    end
+    local cid = P.PlayerData.citizenid
+    if os.time() - ((Last[cid] or {})[jobId] or 0) < (job.action.gap or 6) - 1 then return cb(false, '조금 쉬었다가 다시 던져요.') end
+    FishStart[src] = { job = jobId, at = os.time() }
+    cb(true)
+end)
+
+-- 낚싯대 사기 (수산 시장 NPC)
+RegisterNetEvent('bnd_work:server:buyRod', function(jobId)
+    local src = source
+    local job = Config.Jobs[jobId]
+    local P = QBCore.Functions.GetPlayer(src)
+    if not job or not job.rod or not P then return end
+    if not near(src, WorkPlace(jobId).hub, 5.0) then return end
+    if hasItem(src, job.rod.item) then return notify(src, '낚싯대가 이미 있어요.', 'error') end
+    if not pay(P, job.rod.price, 'bnd-work-rod') then return notify(src, ('낚싯대 값 %d원이 모자라요.'):format(job.rod.price), 'error') end
+    local ok, added = pcall(function() return exports['qb-inventory']:AddItem(src, job.rod.item, 1, false, nil, 'bnd-work-rod') end)
+    if not ok or not added then
+        P.Functions.AddMoney('cash', job.rod.price, 'bnd-work-rod-refund')
+        return notify(src, '가방에 자리가 없어요. 돈은 돌려받았어요.', 'error')
+    end
+    if QBCore.Shared.Items and QBCore.Shared.Items[job.rod.item] then
+        TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[job.rod.item], 'add')
+    end
+    notify(src, ('낚싯대를 %d원에 샀어요. 지도의 낚시터에서 낚시해요.'):format(job.rod.price), 'success', 6000)
+end)
+
+-- 관리자: 낚시터 자리 저장  /fishpoint 번호  (물을 보고 서서)
+QBCore.Commands.Add('fishpoint', '낚시터 자리를 지금 자리 · 방향으로 (관리자, 물을 보고 서서)', { { name = '번호', help = '낚시터 번호 (번호 없이 쓰면 목록)' } }, false, function(src, args)
+    local job = Config.Jobs.fishing
+    local i = tonumber(args[1])
+    local sp = job and i and job.spots and job.spots[i]
+    if not sp then
+        for n, v in ipairs((job and job.spots) or {}) do notify(src, ('%d · %s'):format(n, v.label or '낚시터'), 'primary', 10000) end
+        return notify(src, '예: /fishpoint 3 (물 쪽을 보고 서서)', 'primary', 10000)
+    end
+    local ped = GetPlayerPed(src)
+    local c, w = GetEntityCoords(ped), GetEntityHeading(ped)
+    local val = { x = c.x, y = c.y, z = c.z, w = w }
+    local path = ('Jobs.fishing.spots.%d.pos'):format(i)
+    local ok = GetResourceState('bnd_dev') == 'started' and pcall(function() return exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), path, val) end)
+    if not ok then
+        sp.pos = vector4(val.x, val.y, val.z, val.w)
+        TriggerClientEvent('bnd_cfg:set', -1, GetCurrentResourceName(), path, val)
+        notify(src, '저장은 안 되고 서버를 끌 때까지만 바뀌어요. (bnd_dev 를 켜 주세요)', 'error')
+    end
+    notify(src, ('%s 자리를 지금 자리로 바꿨어요.'):format(sp.label or ('낚시터 ' .. i)), 'success')
+end, 'admin')
 
 RegisterNetEvent('bnd_work:server:sell', function(jobId)
     local src = source
@@ -367,5 +460,5 @@ end)
 
 AddEventHandler('playerDropped', function()
     local src = source
-    if src then Routes[src] = nil end
+    if src then Routes[src] = nil FishStart[src] = nil end
 end)
