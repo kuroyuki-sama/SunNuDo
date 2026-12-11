@@ -108,8 +108,10 @@ function WorkPlace(jobId)
     if not hub and job.hub then hub = { x = job.hub.x, y = job.hub.y, z = job.hub.z, h = job.hub.w } end
     local center = o.center
     if not center and job.center then center = { x = job.center.x, y = job.center.y, z = job.center.z } end
+    
     local car = o.car
     if not car and job.carSpawn then car = { x = job.carSpawn.x, y = job.carSpawn.y, z = job.carSpawn.z, h = job.carSpawn.w } end
+    
     return { hub = hub, center = center or hub, car = car }
 end
 
