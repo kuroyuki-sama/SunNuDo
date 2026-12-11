@@ -9,3 +9,6 @@ db/
 logs/
 txData/
 .replxx_history
+
+# 자동 업데이트 기록 (서버 PC 에만)
+update_log.txt
