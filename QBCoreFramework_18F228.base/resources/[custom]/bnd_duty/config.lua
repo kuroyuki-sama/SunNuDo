@@ -13,9 +13,6 @@ Config.ShowBadge = true
 Config.UseUniforms = true
 Config.ChangeAnim = true
 
--- 교통정비공사는 출근할 때 복장을 선택해요.
-Config.ShowStylePickerFor = {}
-Config.RememberStyle = false
 
 --
 -- 중요: 근무복은 qb-clothing과 같은 OutfitData 형식을 사용해요.
