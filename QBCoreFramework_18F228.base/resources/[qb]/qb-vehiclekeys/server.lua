@@ -52,6 +52,40 @@ RegisterNetEvent('qb-vehiclekeys:server:AcquireVehicleKeys', function(vehicleNet
     GiveKeys(src, Trim(GetVehicleNumberPlateText(vehicle)))
 end)
 
+-- 선누도: 스크립트로 만든 차 열쇠 (vehiclekeys:client:SetOwner 가 보내요)
+--   확인: 차가 있음 · 서버가 본 번호판 == 보낸 번호판 (막 만든 차는 최대 3초 기다려요)
+--         · 그 차를 이 손님이 갖고 있음(만든 사람) 또는 7.5m 안
+--   번호판으로 열쇠를 줘서, 6~80m 떨어진 곳에 나온 차도 받아요.
+local SpawnAsk = {}   -- [src] = 마지막 요청 시각 (너무 잦은 요청 막기)
+
+RegisterNetEvent('qb-vehiclekeys:server:AcquireSpawnedKeys', function(vehicleNetId, plate)
+    local src = source
+    if type(vehicleNetId) ~= 'number' or type(plate) ~= 'string' then return end
+    plate = Trim(plate)
+    if plate == '' or #plate > 8 then return end
+    local now = GetGameTimer()
+    if SpawnAsk[src] and now - SpawnAsk[src] < 300 then return end
+    SpawnAsk[src] = now
+
+    CreateThread(function()
+        local vehicle, t = 0, GetGameTimer() + 3000
+        repeat
+            vehicle = NetworkGetEntityFromNetworkId(vehicleNetId)
+            if vehicle ~= 0 and DoesEntityExist(vehicle) and Trim(GetVehicleNumberPlateText(vehicle)) == plate then break end
+            Wait(100)
+        until GetGameTimer() > t
+        if vehicle == 0 or not DoesEntityExist(vehicle) then return end
+        if Trim(GetVehicleNumberPlateText(vehicle)) ~= plate then return end
+        local mine = NetworkGetEntityOwner(vehicle) == src
+        local close = #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(vehicle)) <= 7.5
+        if not mine and not close then return end
+        if HasKeys(src, plate) then return end   -- 이미 있으면 알림을 두 번 띄우지 않아요
+        GiveKeys(src, plate)
+    end)
+end)
+
+AddEventHandler('playerDropped', function() SpawnAsk[source] = nil end)
+
 RegisterNetEvent('qb-vehiclekeys:server:RemoveVehicleKeys', function(plate)
     local src = source
     local hasKey = HasKeys(src, plate)

@@ -92,11 +92,11 @@ end
 
 local function removeCards(P)
     local src = P.PlayerData.source
-    local item = P.Functions.GetItemByName and P.Functions.GetItemByName('driver_license')
-    local amount = item and (item.amount or item.count) or 0
+    -- 새 QBCore: 가방은 qb-inventory 로만 다뤄요 (Player.Functions.GetItemByName/RemoveItem 없음)
+    local ok, amount = pcall(function() return exports['qb-inventory']:GetItemCount(src, 'driver_license') end)
+    amount = ok and tonumber(amount) or 0
     if amount > 0 then
-        local ok = pcall(function() exports['qb-inventory']:RemoveItem(src, 'driver_license', amount, false, 'bnd-license-revoke') end)
-        if not ok then P.Functions.RemoveItem('driver_license', amount) end
+        pcall(function() exports['qb-inventory']:RemoveItem(src, 'driver_license', amount, false, 'bnd-license-revoke') end)
     end
 end
 
@@ -105,7 +105,7 @@ local function giveCard(P)
     local ci = P.PlayerData.charinfo or {}
     local info = { firstname = ci.firstname, lastname = ci.lastname, birthdate = ci.birthdate, type = 'Class C Driver License' }
     local ok, added = pcall(function() return exports['qb-inventory']:AddItem(src, 'driver_license', 1, false, info, 'bnd-license') end)
-    if not ok then added = P.Functions.AddItem('driver_license', 1, false, info) end
+    if not ok then added = false end
     if added and QBCore.Shared.Items and QBCore.Shared.Items['driver_license'] then
         TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items['driver_license'], 'add')
     end

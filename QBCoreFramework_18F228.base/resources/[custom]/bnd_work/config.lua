@@ -100,9 +100,6 @@ Config.Jobs = {
 --------------------------------------------------------------------------------
 WorkOverrides = WorkOverrides or {}
 
--- ... (기존 Config 내용) ...
-
--- WorkPlace 함수 (shared/utils.lua로 옮기는 것을 권장하나, 현재 파일에 두실 거라면 이렇게!)
 function WorkPlace(jobId)
     local job = Config.Jobs[jobId]
     if not job then return nil end
