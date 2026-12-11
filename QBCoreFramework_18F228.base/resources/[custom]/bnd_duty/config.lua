@@ -148,7 +148,7 @@ Config.Uniforms = {
             outfitData = {
                 ['pants'] = { item = 28, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['arms'] = { item = 1, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['t-shirt'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['t-shirt'] = { item = 15, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 -- GTA 기본 흰색 버튼업 셔츠 (component 11 / drawable 322 / texture 0)
                 ['torso2'] = { item = 322, texture = 0, defaultItem = 0, defaultTexture = 0 },
