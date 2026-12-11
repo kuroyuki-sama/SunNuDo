@@ -13,7 +13,7 @@ Config.ShowBadge = true
 Config.UseUniforms = true
 Config.ChangeAnim = true
 
--- 교통정비공사는 택시기사 복장 1종만 사용해요.
+-- 교통정비공사는 출근할 때 복장을 선택해요.
 Config.ShowStylePickerFor = {}
 Config.RememberStyle = false
 
@@ -28,8 +28,9 @@ Config.RememberStyle = false
 -- decals, mask, hat, glass, ear 등.
 --
 -- 경찰/EMS 값은 현재 서버의 qb-clothing/config.lua의 기본 직업복을 그대로 복사했습니다.
--- 기자는 현재 서버에 이미 존재하는 realestate "Worker" OutfitData를 기반으로,
--- 교통공사 기본형/택시형도 같은 OutfitData 방식으로 정의했습니다.
+-- 기자는 현재 서버에 이미 존재하는 realestate "Worker" OutfitData를 기반으로 하고,
+-- 남성 기자에게 네이비 넥타이를 추가했습니다.
+-- 교통공사는 남녀 공통으로 셔츠 + 정장바지 1종만 사용합니다.
 --
 Config.Uniforms = {
     police = {
@@ -117,7 +118,7 @@ Config.Uniforms = {
                 ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['torso2'] = { item = 294, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['shoes'] = { item = 10, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['accessory'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['accessory'] = { item = 10, texture = 4, defaultItem = 0, defaultTexture = 0 }, -- 네이비 넥타이
                 ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['hat'] = { item = 12, texture = -1, defaultItem = 0, defaultTexture = 0 },
                 ['glass'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
@@ -143,16 +144,17 @@ Config.Uniforms = {
     },
 
     traffic = {
+        -- 교통공사는 이제 형광조끼 선택 없이
+        -- 남녀 모두 "흰 셔츠 + 정장바지" 1종만 사용해요.
         male = {
             label = '교통공사 · 택시기사',
-            -- 현재 서버의 qb-clothing realestate Worker 프리셋을 그대로 사용해요.
-            -- 정장바지 + 셔츠/재킷 계열의 검증된 기본 OutfitData예요.
             outfitData = {
                 ['pants'] = { item = 28, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['arms'] = { item = 1, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['t-shirt'] = { item = 31, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['t-shirt'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['torso2'] = { item = 294, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                -- GTA의 White Work Shirt (component 11 / drawable 123 / texture 0)
+                ['torso2'] = { item = 123, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['shoes'] = { item = 10, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['accessory'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
@@ -163,15 +165,15 @@ Config.Uniforms = {
         },
         female = {
             label = '교통공사 · 택시기사',
-            -- 현재 서버의 qb-clothing realestate Worker 여성 프리셋을 그대로 사용해요.
             outfitData = {
                 ['pants'] = { item = 57, texture = 2, defaultItem = 0, defaultTexture = 0 },
                 ['arms'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['t-shirt'] = { item = 34, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                ['t-shirt'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                ['torso2'] = { item = 105, texture = 7, defaultItem = 0, defaultTexture = 0 },
+                -- GTA 기본 흰 셔츠 (female top drawable 9, texture 1)
+                ['torso2'] = { item = 9, texture = 1, defaultItem = 0, defaultTexture = 0 },
                 ['shoes'] = { item = 8, texture = 5, defaultItem = 0, defaultTexture = 0 },
-                ['accessory'] = { item = 11, texture = 3, defaultItem = 0, defaultTexture = 0 },
+                ['accessory'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['hat'] = { item = -1, texture = -1, defaultItem = 0, defaultTexture = 0 },
                 ['glass'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
@@ -179,5 +181,3 @@ Config.Uniforms = {
             },
         },
     },
-}
-
