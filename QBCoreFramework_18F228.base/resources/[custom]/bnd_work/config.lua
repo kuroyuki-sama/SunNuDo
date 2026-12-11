@@ -101,10 +101,11 @@ Config.Jobs = {
     },
     construction = {
         label = '노가다', type = 'task', order = 7,
-        desc = '자재를 날라 설치하면 파티 할당량이 줄어들어요.',
-        center = vector3(-142.0, -1012.0, 27.3), radius = 25.0,
-        nodes = 0,      -- 기존 노드 방식은 끔 (새 방식은 아래 Config.Construction 사용)
-        hub = vector4(-142.0, -1012.0, 27.3, 0.0),   -- ★ 자재 보관소 (임시 값. 게임 안에서 /worksethub construction 으로 맞추세요)
+        desc = '파티원과 함께 자재를 날라 공사를 완성해요.',
+        center = vector3(-123.49, -1091.66, 21.69), radius = 25.0,
+        nodes = 0,
+        ped = 's_m_y_construct_01',
+        hub = vector4(-123.49, -1091.66, 21.69, 0.0),   -- ★ 1단계 자재 보관소 (게임 안 /worksethub construction 으로 맞추세요)
         blip = { sprite = 566, colour = 46 },
         action = { prompt = '[E] 작업하기', label = '작업하는 중...', seconds = 12, scenarios = { 'WORLD_HUMAN_HAMMERING' } },
         pay = { 12000, 20000 },
@@ -162,29 +163,40 @@ end
 -- 노가다 (자재 운반 · 파티 공유 할당량)
 --------------------------------------------------------------------------------
 Config.Construction = {
-    Quota = 8,                              -- 1단계 내려놓기 개수, 2단계 설치 개수 (각각)
-    TimeLimit = 1800,                        -- 제한 시간 (초)
-    Model = 'prop_cons_plank',               -- 자재 모델 (들고 다니는 것과 놓이는 것 모두)
+    Quota = 32,                                  -- 1단계 내려놓기 개수, 2단계 설치 개수 (각각)
+    TimeLimit = 1800,                            -- 제한 시간 (초)
+    Model = 'prop_cons_plank',                   -- ★ 큰 판자 모델로 바꾸세요 (없으면 이대로 사용)
+    EndKey = 'F5',                               -- 파티장 노가다 끝내기 키
     CarryDict = 'anim@heists@box_carry@',
     CarryAnim = 'idle',
-    CarryBone = 28422,                       -- 오른손
-    CarryOffset = { 0.0, 0.35, 0.1, 0.0, 0.0, 0.0 },   -- 손에 붙는 위치 (x, y, z, 회전 x, y, z)
+    CarryBone = 28422,
+    CarryOffset = { 0.0, 0.35, 0.1, 0.0, 0.0, 0.0 },
 
-    DropPoint = vector3(-164.18, -1072.24, 42.14),     -- 1단계 내려놓기 위치 / 2단계 보관소
-    InstallSpots = {                                    -- 2단계 설치 위치 4곳 (x, y, z, 방향)
+    NpcPos = vector3(-122.32, -1089.46, 21.69),  -- 노가다 NPC 위치 (NPC에서 E로 시작)
+    DropPoint = vector3(-164.18, -1072.24, 42.14),   -- 1단계 내려놓기 / 2단계 설치용 가져오기
+    InstallSpots = {
         vector4(-157.61, -1093.22, 42.47, 238.10),
         vector4(-158.05, -1103.43, 42.14, 329.15),
         vector4(-147.68, -1100.91, 42.14, 56.13),
         vector4(-151.83, -1093.11, 42.14, 159.44),
     },
-    Range = 4.0,                             -- 위치에서 이 거리(m) 안에서 내려놓기/설치 가능
-    Seconds = 3,                             -- 내려놓기/설치에 걸리는 시간 (초)
+    Range = 4.0,
+    Seconds = 3,
 
-    PickupPrompt = '[E] 자재 가져오기',       -- 1단계 보관소
-    PickupPrompt2 = '[E] 자재 가져오기 (설치용)', -- 2단계 보관소
+    PickupPrompt = '[E] 자재 가져오기',
+    PickupPrompt2 = '[E] 자재 가져오기 (설치용)',
     DropPrompt = '[E] 자재 내려놓기',
     InstallPrompt = '[E] 자재 설치하기',
+    StartPrompt = '[E] 노가다 시작',
 
-    -- ★★★ 보너스 금액 (원화, 임시 값). 100% 달성 시 파티원 전원이 똑같이 나눠 받아요 ★★★
+    -- 빛기둥 색 (R, G, B)
+    Colors = {
+        npc = { 255, 120, 60 },
+        pickup = { 255, 220, 60 },
+        drop = { 80, 200, 255 },
+        install = { 120, 255, 120 },
+    },
+
+    -- ★★★ 보너스 (원화, 임시 값). 진행도 100% 달성 시 파티원 온라인 인원이 똑같이 나눠 받아요 ★★★
     Bonus = 300000,
 }

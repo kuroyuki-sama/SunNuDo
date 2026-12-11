@@ -513,3 +513,5 @@ AddEventHandler('onResourceStop', function(resourceName)
     clearAllSpots()
     BW.SetPrompt(nil)
 end)
+
+BW.SpawnPed = spawnPed    -- 노가다 NPC 등 다른 파일에서 쓰기 위해 공개
