@@ -116,7 +116,7 @@ Config.Jobs = {
         center = vector3(195.0, -933.0, 30.7), radius = 25.0, nodes = 8, -- 노드 수를 늘려주세요
         blip = { sprite = 365, colour = 2 },
         action = { prompt = '[E] 청소하기', label = '청소하는 중...', seconds = 8, scenario = 'WORLD_HUMAN_JANITOR' },
-        prop = 'prop_box_pile_07a', -- 쓰레기 봉투 프롭
+        prop = 'prop_cs_rub_binbag_01', -- 쓰레기 봉투 프롭
         -- propscale = 0.8,
         pay = { 10000, 16000 },
     },

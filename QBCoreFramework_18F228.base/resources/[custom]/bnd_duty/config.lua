@@ -178,3 +178,4 @@ Config.Uniforms = {
             },
         },
     },
+}
