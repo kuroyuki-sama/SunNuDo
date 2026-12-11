@@ -26,8 +26,8 @@ local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 print(
 local function str(P) return (P.PlayerData.metadata.bnd_gym or {}).strength or 0 end
 local function sta(P) return (P.PlayerData.metadata.bnd_gym or {}).stamina or 0 end
 
-check(#Config.Gyms == 4, '헬스장 4곳 (머슬 비치 + 3곳)')
-for i = 2, 4 do
+check(#Config.Gyms == 2, '헬스장 2곳 (머슬 비치 + Pump & Run)')
+for i = 2, 2 do
   local ok = #Config.Gyms[i].stations == 5
   for _, s in ipairs(Config.Gyms[i].stations) do ok = ok and Config.StationTypes[s.type] ~= nil end
   check(ok, i .. '번 헬스장 운동 자리 5개, 종류 모두 있음')
@@ -51,11 +51,11 @@ check(str(Ps[1]) == Config.DailyCap, '하루 한도까지만')
 
 -- /gympoint (bnd_dev 없을 때: 이번 서버 동안만 바뀜)
 pos[1] = vector3(500, 500, 40)
-CMD.gympoint(1, { '3', '2' })
-local p = Config.Gyms[3].stations[2].pos
-check(p.x == 500 and p.y == 500 and p.w == 90.0, '/gympoint 3 2 로 운동 자리 옮김')
-CMD.gympoint(1, { '3', 'blip' })
-check(Config.Gyms[3].blip.x == 500, '/gympoint 3 blip 로 지도 표시 옮김')
+CMD.gympoint(1, { '2', '2' })
+local p = Config.Gyms[2].stations[2].pos
+check(p.x == 500 and p.y == 500 and p.w == 90.0, '/gympoint 2 2 로 운동 자리 옮김')
+CMD.gympoint(1, { '2', 'blip' })
+check(Config.Gyms[2].blip.x == 500, '/gympoint 2 blip 로 지도 표시 옮김')
 local before = #notes; CMD.gympoint(1, { '1', '1' })
 check(#notes > before and Config.Gyms[1].stations[1] == nil, '머슬 비치는 운동 자리 없음 → 목록만 보여 줌')
 
