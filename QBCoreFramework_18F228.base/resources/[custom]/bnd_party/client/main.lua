@@ -1,3 +1,4 @@
+local QBCore = exports['qb-core']:GetCoreObject()
 local Party = nil       -- 서버에서 받은 파티 정보
 local Pending = nil     -- 받은 초대 { from, name, expires }
 local UiOpen = false
