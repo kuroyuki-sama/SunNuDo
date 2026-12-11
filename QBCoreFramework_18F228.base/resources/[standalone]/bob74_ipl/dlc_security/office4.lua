@@ -20,7 +20,7 @@ MpSecurityOffice4 = {
         end,
     },
     Entities = {
-        Entity_Set_Armoury = true,
+        Entity_Set_Armoury = false,   -- 선누도: 방송국 사무실로 써서 무기 진열장은 꺼요
         Entity_Set_Standard_Office = false,
         Entity_Set_Blocker = false,
         Entity_Set_Wpaper_1 = false,
