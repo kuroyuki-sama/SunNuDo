@@ -150,8 +150,8 @@ Config.Uniforms = {
                 ['arms'] = { item = 1, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['t-shirt'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['vest'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
-                -- GTA의 White Work Shirt (component 11 / drawable 123 / texture 0)
-                ['torso2'] = { item = 123, texture = 0, defaultItem = 0, defaultTexture = 0 },
+                -- GTA 기본 흰색 버튼업 셔츠 (component 11 / drawable 322 / texture 0)
+                ['torso2'] = { item = 322, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['shoes'] = { item = 10, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['accessory'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
                 ['bag'] = { item = 0, texture = 0, defaultItem = 0, defaultTexture = 0 },
