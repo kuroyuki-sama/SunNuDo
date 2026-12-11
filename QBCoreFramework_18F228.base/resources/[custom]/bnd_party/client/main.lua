@@ -284,9 +284,9 @@ RegisterCommand('+bnd_party_accept', function() answerInvite(true) end, false)
 RegisterCommand('-bnd_party_accept', function() end, false)
 RegisterKeyMapping('+bnd_party_accept', '파티 초대 수락', 'keyboard', Config.AcceptKey)
 
-RegisterCommand('+bnd_party_decline', function() answerInvite(false) end, false)
-RegisterCommand('-bnd_party_decline', function() end, false)
-RegisterKeyMapping('+bnd_party_decline', '파티 초대 거절', 'keyboard', Config.DeclineKey)
+RegisterCommand('+bnd_party_decline_x', function() answerInvite(false) end, false)
+RegisterCommand('-bnd_party_decline_x', function() end, false)
+RegisterKeyMapping('+bnd_party_decline_x', '파티 초대 거절', 'keyboard', Config.DeclineKey)
 
 RegisterNUICallback('close', function(_, cb) setUi(false) cb('ok') end)
 RegisterNUICallback('leave', function(_, cb) TriggerServerEvent('bnd_party:server:leave') cb('ok') end)
