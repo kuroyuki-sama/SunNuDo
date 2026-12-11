@@ -48,7 +48,6 @@ local function spawnJobVehicle(gi, vi)
             if started('bnd_fuel') then pcall(function() exports['bnd_fuel']:SetFuel(veh, 100) end) end
             local plate = QBCore.Functions.GetPlate(veh)
             TriggerEvent('vehiclekeys:client:SetOwner', plate)
-            TriggerServerEvent('qb-vehiclekeys:server:AcquireVehicleKeys', NetworkGetNetworkIdFromEntity(veh))   -- 새 qb-vehiclekeys 는 번호판이 아니라 차 번호(netId)를 받아요
             TaskWarpPedIntoVehicle(PlayerPedId(), veh, -1)
             SetVehicleEngineOn(veh, true, true, false)
             jobVeh = veh

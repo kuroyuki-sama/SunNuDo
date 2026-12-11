@@ -294,16 +294,25 @@ RegisterNetEvent('lockpicks:UseLockpick', function(isAdvanced)
         TriggerServerEvent('qb-vehiclekeys:server:breakLockpick', pickType)
     end
 end)
--- Backwards Compatibility ONLY -- Remove at some point --
+-- 선누도: 스크립트로 만든 차 열쇠 (모든 bnd 모드 · qb 직업 · /car · 차고가 이 이벤트를 써요)
+--   손님은 "차 번호(netId) + 번호판" 만 보내고, 서버가 확인한 뒤 번호판으로 열쇠를 줘요.
+--   (예전에는 서버가 막 만든 차에서 번호판을 바로 읽어서, 가끔 열쇠가 안 생기거나 엉뚱한 번호판으로 저장됐어요)
 RegisterNetEvent('vehiclekeys:client:SetOwner', function(plate)
-    for _, vehicle in ipairs(GetGamePool('CVehicle')) do
-        if QBCore.Functions.GetPlate(vehicle) == plate then
-            TriggerServerEvent('qb-vehiclekeys:server:AcquireVehicleKeys', NetworkGetNetworkIdFromEntity(vehicle))
-            return
+    plate = plate and tostring(plate):match('^%s*(.-)%s*$')
+    if not plate or plate == '' then return end
+    CreateThread(function()
+        local t = GetGameTimer() + 2000   -- 차가 네트워크에 등록될 때까지 조금 기다려요
+        while GetGameTimer() < t do
+            for _, vehicle in ipairs(GetGamePool('CVehicle')) do
+                if QBCore.Functions.GetPlate(vehicle) == plate and NetworkGetEntityIsNetworked(vehicle) then
+                    TriggerServerEvent('qb-vehiclekeys:server:AcquireSpawnedKeys', NetworkGetNetworkIdFromEntity(vehicle), plate)
+                    return
+                end
+            end
+            Wait(100)
         end
-    end
+    end)
 end)
--- Backwards Compatibility ONLY -- Remove at some point --
 
 -----------------------
 ----   Functions   ----
