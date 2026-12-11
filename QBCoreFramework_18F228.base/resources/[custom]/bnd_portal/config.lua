@@ -17,11 +17,11 @@ Config.Portals = {
         b = { name = '카지노 앞',  at = vector3(922.51, 48.33, 81.11),  arrive = vector4(922.51, 48.33, 81.11, 145.43) },
     },
     {
-        -- 방송국: Weazel News 정문 ↔ 녹음 스튜디오 (GTA 온라인 Record A Studios, bob74_ipl 이 불러와요)
-        -- ⚠️ 스튜디오 쪽(b) 자리는 추정값이에요. 안에서 /portalset 2 b 로 맞춰 주세요.
+        -- 방송국: Weazel News 정문 ↔ 리틀 서울 고층 빌딩 사무실 (GTA 온라인 Agency 사무실 4, bob74_ipl 이 불러와요)
+        -- ⚠️ 사무실 쪽(b) 자리는 추정값이에요. 안에서 /portalset 2 b 로 맞춰 주세요.
         label = '방송국 (Weazel News)',
         a = { name = '방송국 정문', at = vector3(-597.89, -929.95, 24.0), arrive = vector4(-598.25, -929.86, 24.0, 86.5) },
-        b = { name = '방송국 스튜디오', at = vector3(-1000.73, -70.56, -98.1), arrive = vector4(-1000.73, -70.56, -98.1, 0.0) },
+        b = { name = '방송국 사무실', at = vector3(-587.87, -716.85, 118.1), arrive = vector4(-587.87, -716.85, 118.1, 0.0) },
         blip = { side = 'a', sprite = 184, color = 1, name = '방송국 (Weazel News)' },
     },
 }
