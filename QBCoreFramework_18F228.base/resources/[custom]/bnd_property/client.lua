@@ -453,7 +453,8 @@ CreateThread(function()
                         if not data.owned then
                             text = '[E] 부동산 MDT에서 매물 보기'
                         elseif data.isOwner then
-                            text = data.locked and '[E] 문 잠금 해제' or '[E] 문 잠그기'
+                            -- 집주인: E = 들어가기 (잠겨 있어도), G = 문 잠그기 · 풀기
+                            text = data.locked and '[E] 집 들어가기 · [G] 문 잠금 해제' or '[E] 집 들어가기 · [G] 문 잠그기'
                         elseif data.locked then
                             text = '[E] 문 잠김'
                         else
@@ -464,8 +465,10 @@ CreateThread(function()
                             if not data.owned then
                                 openPropertyMdt(id)
                             else
-                                TriggerServerEvent('bnd_property:server:doorAction', id)
+                                TriggerServerEvent('bnd_property:server:doorAction', id, 'enter')
                             end
+                        elseif data.isOwner and IsControlJustReleased(0, 47) then -- G
+                            TriggerServerEvent('bnd_property:server:doorAction', id, 'lock')
                         end
                     end
                 end
