@@ -2,6 +2,11 @@ Config = {}
 
 Config.MoneyType = 'bank'
 Config.SellRate = 0.80
+-- 없앤 매물을 가진 사람은 접속하면 돈을 전부 돌려받고 집이 지워져요 (그래야 새 집을 살 수 있어요)
+Config.RemovedRefund = {
+    la_fuente_blanca = 320000,   -- 12-12 에 뺀 La Fuente Blanca (산 값 그대로)
+}
+Config.RemovedRefundDefault = 300000   -- 목록에 없는 없앤 매물
 Config.BuyDistance = 3.0
 Config.EnterDistance = 2.5
 Config.InteriorPromptDistance = 2.2

@@ -74,6 +74,36 @@ end
 --------------------------------------------------------------------------------
 -- 진짜 문 (qb-doorlock): 열쇠 = 집주인 + 허용 목록, 안 팔린 집은 잠김
 --------------------------------------------------------------------------------
+--------------------------------------------------------------------------------
+-- 없앤 매물(설정에서 빠진 집) 환불: 접속해 있으면 바로, 아니면 다음 접속 때
+--------------------------------------------------------------------------------
+function refundRemoved(src)
+    if not DbReady or not src then return end
+    local P = exports['qb-core']:GetPlayer(src)
+    if not P then return end
+    local cid = P.PlayerData.citizenid
+    local rows = MySQL.query.await('SELECT property_id FROM bnd_property_ownership WHERE citizenid = ?', { cid }) or {}
+    for _, r in ipairs(rows) do
+        local id = r.property_id
+        if not Config.Properties[id] then
+            local amount = tonumber((Config.RemovedRefund or {})[id]) or tonumber(Config.RemovedRefundDefault) or 0
+            local del = MySQL.query.await('DELETE FROM bnd_property_ownership WHERE property_id = ? AND citizenid = ?', { id, cid })
+            local n = type(del) == 'table' and (del.affectedRows or 0) or (tonumber(del) or 0)
+            if n > 0 then
+                if amount > 0 then P.Functions.AddMoney(Config.MoneyType, amount, 'bnd-property-removed-refund') end
+                print(('[bnd_property] 없앤 매물 %s 환불: %s (%s) %d원'):format(id, cid, GetPlayerName(src) or '?', amount))
+                TriggerClientEvent('QBCore:Notify', src, ('갖고 있던 집(%s)이 없어져서 %d원을 은행으로 돌려드렸어요. 새 집을 살 수 있어요.'):format(id, amount), 'success', 10000)
+            end
+        end
+    end
+end
+
+RegisterNetEvent('QBCore:Server:OnPlayerLoaded', function() local src = source SetTimeout(5000, function() refundRemoved(src) end) end)
+AddEventHandler('QBCore:Server:PlayerLoaded', function(P)
+    local src = P and P.PlayerData and P.PlayerData.source
+    if src then SetTimeout(5000, function() refundRemoved(src) end) end
+end)
+
 local function doorlockOn() return GetResourceState('qb-doorlock') == 'started' end
 
 local function doorsLocked(property, row)
@@ -345,6 +375,9 @@ CreateThread(function()
                 DbReady = true
                 refreshCache()
                 SetTimeout(3000, syncAllDoors)
+                SetTimeout(2000, function()
+                    for _, pid in ipairs(GetPlayers()) do refundRemoved(tonumber(pid)) end
+                end)
                 break
             end
         end
