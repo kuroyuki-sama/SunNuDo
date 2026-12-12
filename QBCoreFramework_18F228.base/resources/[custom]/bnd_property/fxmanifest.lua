@@ -10,7 +10,10 @@ shared_script 'config.lua'
 shared_script '@bnd_dev/cfgsync.lua'
 
 client_script 'client.lua'
-server_script 'server.lua'
+server_scripts {
+    '@oxmysql/lib/MySQL.lua',   -- 이게 없으면 MySQL 이 비어서 "부동산 DB가 아직 준비되지 않았어요" 가 떠요
+    'server.lua',
+}
 
 files {
     'README_설치및사용법.txt'
