@@ -458,8 +458,13 @@ RegisterCommand('propertyenable', function(_, args)
 end, false)
 
 -- 현관 글자 · [E] 동작 (집 하나)
-local function doorText(data)
-    if not data.owned then return '[E] 부동산 MDT에서 매물 보기' end
+local function doorText(data, p)
+    local lift = p and p.elevator
+    if not data.owned then return lift and '[E] 엘리베이터 · 매물 보기' or '[E] 부동산 MDT에서 매물 보기' end
+    if lift then
+        if data.isOwner then return data.locked and '[E] 엘리베이터 (내 집) · [G] 문 잠금 해제' or '[E] 엘리베이터 (내 집) · [G] 문 잠그기' end
+        return data.locked and '[E] 엘리베이터 · 문 잠김' or '[E] 엘리베이터 타기'
+    end
     if data.isOwner then
         -- 집주인: E = 들어가기 (잠겨 있어도), G = 문 잠그기 · 풀기
         return data.locked and '[E] 집 들어가기 · [G] 문 잠금 해제' or '[E] 집 들어가기 · [G] 문 잠그기'
@@ -483,7 +488,7 @@ end)
 
 local function openBuildingMenu(near)
     table.sort(near, function(x, y) return (x.p.label or x.id) < (y.p.label or y.id) end)
-    local menu = { { header = '🏢 이 건물의 집', txt = '들어갈 집이나 볼 매물을 골라요.', isMenuHeader = true } }
+    local menu = { { header = near[1].p.elevator and '🛗 엘리베이터' or '🏢 이 건물의 집', txt = '들어갈 집이나 볼 매물을 골라요.', isMenuHeader = true } }
     for _, n in ipairs(near) do
         local d, label = n.data, n.p.label or n.id
         local status = not d.owned and ('매물 · %s원'):format(n.p.price or 0) or d.isOwner and (d.locked and '내 집 · 잠김' or '내 집 · 열림') or (d.locked and '잠김' or '열림')
@@ -517,7 +522,7 @@ CreateThread(function()
             if #near == 1 then
                 sleep = 0
                 local id, data, p = near[1].id, near[1].data, near[1].p
-                exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), doorText(data), 0.36)
+                exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), doorText(data, p), 0.36)
                 if IsControlJustReleased(0, 38) then
                     doorUse(id, data)
                 elseif data.isOwner and IsControlJustReleased(0, 47) then -- G
@@ -526,7 +531,7 @@ CreateThread(function()
             elseif #near > 1 then
                 sleep = 0
                 local p = near[1].p
-                exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), ('[E] 이 건물 집 고르기 (%d곳)'):format(#near), 0.36)
+                exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), (near[1].p.elevator and '[E] 엘리베이터 타기 (%d곳)' or '[E] 이 건물 집 고르기 (%d곳)'):format(#near), 0.36)
                 if IsControlJustReleased(0, 38) then openBuildingMenu(near) end
             end
         else
@@ -538,7 +543,7 @@ CreateThread(function()
                 local exitDist = #(pos - exitWorld)
                 if exitDist <= Config.InteriorPromptDistance then
                     sleep = 0
-                    exports['bnd_label']:Text3D(exitWorld + vector3(0.0, 0.0, 1.0), '[E] 집 나가기', 0.36)
+                    exports['bnd_label']:Text3D(exitWorld + vector3(0.0, 0.0, 1.0), p.elevator and '[E] 엘리베이터 (로비로)' or '[E] 집 나가기', 0.36)
                     if IsControlJustReleased(0, 38) then TriggerServerEvent('bnd_property:server:exit', State.inside) end
                 end
                 if State.editMode and not State.editing then
@@ -581,3 +586,53 @@ RegisterCommand('propertyinside', function()
     local p = GetEntityCoords(PlayerPedId())
     TriggerServerEvent('bnd_property:server:setInside', State.inside, { x = p.x, y = p.y, z = p.z, w = GetEntityHeading(PlayerPedId()) })
 end, false)
+
+-- 같은 집에 있는 사람이 가구를 저장하면 내 화면도 다시 그려요
+RegisterNetEvent('bnd_property:client:furniture', function(id, list)
+    if State.inside ~= id then return end
+    for _, ent in ipairs(State.furnitureEntities or {}) do if DoesEntityExist(ent) then DeleteEntity(ent) end end
+    State.furnitureEntities = {}
+    State.furniture = type(list) == 'table' and list or {}
+    spawnFurniture(shellOrigin(getProperty(id)))
+end)
+
+-- 본 세상 집(world): 문을 안 거치고 멀리 가면(죽음 · 순간이동) 집 안 상태를 정리해요
+-- 접속했더니 집 안에 있으면(집 안에서 나갔다 들어옴) 나가기 글자를 보여 줘요
+CreateThread(function()
+    while true do
+        local sleep = 1500
+        local pos = GetEntityCoords(PlayerPedId())
+        if State.inside then
+            local p = getProperty(State.inside)
+            local it = p and Config.Interiors[p.interior]
+            if it and it.world and #(pos - shellOrigin(p)) > 80.0 then
+                local id = State.inside
+                for _, ent in ipairs(State.furnitureEntities or {}) do if DoesEntityExist(ent) then DeleteEntity(ent) end end
+                State.furnitureEntities, State.furniture, State.inside, State.editMode, State.editing = {}, {}, nil, false, nil
+                TriggerServerEvent('bnd_property:server:left', id)
+            end
+        elseif LocalPlayer.state.isLoggedIn then
+            for id, p in pairs(Config.Properties) do
+                local it = Config.Interiors[p.interior]
+                if p.enabled and it and it.world and it.pos then
+                    local spot = vector3(it.pos.x, it.pos.y, it.pos.z)
+                    local d = #(pos - spot)
+                    if d < 2.2 and #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z)) > 6.0 then
+                        sleep = 0
+                        exports['bnd_label']:Text3D(spot + vector3(0.0, 0.0, 1.0), p.elevator and '[E] 엘리베이터 (로비로)' or '[E] 집 나가기', 0.36)
+                        if IsControlJustReleased(0, 38) then
+                            DoScreenFadeOut(300)
+                            while not IsScreenFadedOut() do Wait(10) end
+                            SetEntityCoords(PlayerPedId(), p.entrance.x, p.entrance.y, p.entrance.z, false, false, false, false)
+                            SetEntityHeading(PlayerPedId(), p.entrance.w or 0.0)
+                            Wait(200)
+                            DoScreenFadeIn(400)
+                        end
+                        break
+                    end
+                end
+            end
+        end
+        Wait(sleep)
+    end
+end)

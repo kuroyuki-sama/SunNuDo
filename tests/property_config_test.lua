@@ -19,6 +19,14 @@ for id, p in pairs(Config.Properties) do
   else check(o.z == Config.ShellOrigin.z, id .. ': 쉘 기준점 = 하늘 위 격자') end
 end
 check(n >= 20, '매물 ' .. n .. '개')
+-- 본 세상(world) 내부는 매물 하나만 써야 해요 (같이 쓰면 남의 집에 들어가요)
+local used = {}
+for id, p in pairs(Config.Properties) do
+  local it = Config.Interiors[p.interior]
+  if it and it.world then check(not used[p.interior], id .. ': world 내부 ' .. p.interior .. ' 혼자 씀') used[p.interior] = id end
+end
+check(Config.Properties.la_fuente_blanca == nil, 'La Fuente Blanca 빠짐')
+check(Config.Properties.eclipse_penthouse_1.elevator == true and Config.Properties.wild_oats_estate.elevator == nil, '엘리베이터는 아파트 · 펜트하우스만')
 for k, it in pairs(Config.Interiors) do
   if it.type ~= 'ipl' then check(it.model ~= nil, k .. ': 쉘 모델 이름 있음') end
 end

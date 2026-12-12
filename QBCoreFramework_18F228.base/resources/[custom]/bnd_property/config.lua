@@ -19,7 +19,8 @@ Config.MinimapBlipDistance = 300.0 -- (지금은 안 써요: 아이콘이 short 
 Config.DefaultLocked = true
 
 -- 매물: 밖에서 보는 건물과 들어가는 내부가 같은 집이에요 (bob74_ipl 이 불러오는 GTA 온라인 · 스토리 내부)
---   같은 내부를 여러 매물이 써도 slot 마다 인스턴스(버킷)가 달라서 서로 안 보여요. slot 은 겹치면 안 돼요
+--   world = true 내부는 본 세상 그대로라 매물마다 내부가 하나씩 달라야 해요 (지금 목록은 모두 달라요)
+--   elevator = true : 입구 [E] 가 '엘리베이터' (아파트 · 펜트하우스)
 --   가격은 원 단위 (예전 값에서 0 네 개를 뺐어요)
 --   ⚠️ 추정값 표시된 입구는 /propertypoint 이름 entrance, 내부 도착 자리는 집 안에서 /propertyinside
 Config.Properties = {
@@ -79,70 +80,65 @@ Config.Properties = {
         garage = vector4(-813.000, 182.000, 72.500, 110.0),
         interior = 'story_michael', slot = 10, enabled = true, photos = {},
     },
-    la_fuente_blanca = {
-        label = 'La Fuente Blanca 목장 저택', district = 'Tataviam Mountains', price = 320000, tier = 'luxury',
-        entrance = vector4(1389.610, 1141.640, 115.150, 90.0),
-        interior = 'ranch', slot = 11, enabled = true, photos = {},
-    },
     eclipse_penthouse_1 = {
         label = '이클립스 타워 펜트하우스 1', district = 'Rockford Hills', price = 480000, tier = 'executive',
         entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
-        interior = 'exec_eclipse_1', slot = 12, enabled = true, photos = {},
+        interior = 'exec_eclipse_1', slot = 12, enabled = true, elevator = true, photos = {},
     },
     eclipse_penthouse_2 = {
         label = '이클립스 타워 펜트하우스 2', district = 'Rockford Hills', price = 520000, tier = 'executive',
         entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
-        interior = 'exec_eclipse_2', slot = 13, enabled = true, photos = {},
+        interior = 'exec_eclipse_2', slot = 13, enabled = true, elevator = true, photos = {},
     },
     eclipse_penthouse_3 = {
         label = '이클립스 타워 펜트하우스 3', district = 'Rockford Hills', price = 500000, tier = 'executive',
         entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
-        interior = 'exec_eclipse_3', slot = 14, enabled = true, photos = {},
+        interior = 'exec_eclipse_3', slot = 14, enabled = true, elevator = true, photos = {},
     },
     eclipse_apt_3 = {
         label = '이클립스 타워 아파트 3호', district = 'Rockford Hills', price = 300000, tier = 'high',
         entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
-        interior = 'hl_eclipse_3', slot = 15, enabled = true, photos = {},
+        interior = 'hl_eclipse_3', slot = 15, enabled = true, elevator = true, photos = {},
     },
     integrity_apt_28 = {
         label = '4 Integrity Way 아파트 28호', district = 'Pillbox Hill', price = 260000, tier = 'high',
         entrance = vector4(-47.400, -585.900, 37.950, 70.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
-        interior = 'hl_integrity_28', slot = 16, enabled = true, photos = {},
+        interior = 'hl_integrity_28', slot = 16, enabled = true, elevator = true, photos = {},
     },
     integrity_apt_30 = {
         label = '4 Integrity Way 아파트 30호', district = 'Pillbox Hill', price = 280000, tier = 'high',
         entrance = vector4(-47.400, -585.900, 37.950, 70.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
-        interior = 'apt_integrity_30', slot = 17, enabled = true, photos = {},
+        interior = 'apt_integrity_30', slot = 17, enabled = true, elevator = true, photos = {},
     },
     delperro_apt_4 = {
         label = 'Del Perro Heights 아파트 4호', district = 'Del Perro', price = 240000, tier = 'high',
         entrance = vector4(-1447.000, -537.800, 34.740, 215.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
-        interior = 'hl_delperro_4', slot = 18, enabled = true, photos = {},
+        interior = 'hl_delperro_4', slot = 18, enabled = true, elevator = true, photos = {},
     },
     delperro_apt_7 = {
         label = 'Del Perro Heights 아파트 7호', district = 'Del Perro', price = 250000, tier = 'high',
         entrance = vector4(-1447.000, -537.800, 34.740, 215.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
-        interior = 'apt_delperro_7', slot = 19, enabled = true, photos = {},
+        interior = 'apt_delperro_7', slot = 19, enabled = true, elevator = true, photos = {},
     },
     majestic_apt_2 = {
         label = 'Richard Majestic 아파트 2호', district = 'Little Seoul', price = 270000, tier = 'high',
         entrance = vector4(-936.400, -378.900, 38.960, 115.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
-        interior = 'hl_majestic_2', slot = 20, enabled = true, photos = {},
+        interior = 'hl_majestic_2', slot = 20, enabled = true, elevator = true, photos = {},
     },
     tinsel_apt_42 = {
         label = 'Tinsel Towers 아파트 42호', district = 'Rockford Hills', price = 280000, tier = 'high',
         entrance = vector4(-619.290, 37.690, 43.590, 180.0),
-        interior = 'hl_tinsel_42', slot = 21, enabled = true, photos = {},
+        interior = 'hl_tinsel_42', slot = 21, enabled = true, elevator = true, photos = {},
     },
     forum_bungalow = {
-        label = 'Forum Drive 방갈로', district = 'Strawberry', price = 32000, tier = 'low',
+        label = 'Forum Drive 집 (프랭클린 이모 집)', district = 'Strawberry', price = 32000, tier = 'low',
         entrance = vector4(-14.300, -1438.600, 31.100, 180.0),
-        interior = 'low_apt', slot = 22, enabled = true, photos = {},
+        interior = 'story_franklin_aunt', slot = 22, enabled = true, photos = {},
     },
     vespucci_apartment = {
-        label = 'Vespucci Beach 아파트', district = 'Vespucci', price = 48000, tier = 'mid',
+        label = 'Vespucci Beach 아파트 (플로이드 집)', district = 'Vespucci', price = 48000, tier = 'mid',
         entrance = vector4(-1150.700, -1520.700, 10.600, 35.0),
-        interior = 'mid_apt', slot = 23, enabled = true, photos = {},
+        interior = 'story_floyd', slot = 23, enabled = true, photos = {},
     },
     sandy_trailer = {
         label = 'Sandy Shores 트레일러 (트레버 트레일러)', district = 'Sandy Shores', price = 18000, tier = 'low',
@@ -150,40 +146,47 @@ Config.Properties = {
         garage = vector4(1966.800, 3823.800, 32.500, 210.0),
         interior = 'story_trailer', slot = 24, enabled = true, photos = {},
     },
+    lester_house = {
+        label = 'Murrieta Heights 집 (레스터 집)', district = 'Murrieta Heights', price = 60000, tier = 'mid',
+        entrance = vector4(1273.900, -1719.300, 54.770, 25.0),  -- ⚠️ 입구 추정값 → /propertypoint lester_house entrance
+        interior = 'story_lester', slot = 25, enabled = true, photos = {},
+    },
 }
 
 -- 집 내부
 --   type = 'ipl' : 게임에 원래 있는 내부 (bob74_ipl). pos = 도착 자리 (나가기 자리도 여기). 관리자는 집 안에서 /propertyinside
+--   world = true : 따로 인스턴스를 만들지 않고 본 세상 그대로 (집주인 · 손님이 같은 공간, 진짜 집처럼)
+--                  스토리 집은 진짜 현관문이 있어서 qb-doorlock 으로 잠가 둬요 (README 참고)
 --   그 밖     : qb-interior 쉘 (하늘 위 격자에 만들어요). model 이 서버에 없으면 들어가기 전에 막아요
 Config.Interiors = {
     -- 비네우드 힐스 스틸트 하우스 (bob74: gta_online/house_hi_1~8)
-    hi_house_1 = { type = 'ipl', pos = vector4(-169.286, 486.494, 137.444, 0.0) },     -- 3655 Wild Oats Drive
-    hi_house_2 = { type = 'ipl', pos = vector4(340.941, 437.180, 149.393, 0.0) },      -- 2044 North Conker Avenue
-    hi_house_3 = { type = 'ipl', pos = vector4(373.023, 416.105, 145.701, 0.0) },      -- 2045 North Conker Avenue
-    hi_house_4 = { type = 'ipl', pos = vector4(-676.127, 588.612, 145.170, 0.0) },     -- 2862 Hillcrest Avenue
-    hi_house_5 = { type = 'ipl', pos = vector4(-763.107, 615.906, 144.140, 0.0) },     -- 2868 Hillcrest Avenue
-    hi_house_6 = { type = 'ipl', pos = vector4(-857.798, 682.563, 152.653, 0.0) },     -- 2874 Hillcrest Avenue
-    hi_house_7 = { type = 'ipl', pos = vector4(120.500, 549.952, 184.097, 0.0) },      -- 2677 Whispymound Drive
-    hi_house_8 = { type = 'ipl', pos = vector4(-1288.000, 440.748, 97.695, 0.0) },     -- 2133 Mad Wayne Thunder
+    hi_house_1 = { type = 'ipl', world = true, pos = vector4(-169.286, 486.494, 137.444, 0.0) },     -- 3655 Wild Oats Drive
+    hi_house_2 = { type = 'ipl', world = true, pos = vector4(340.941, 437.180, 149.393, 0.0) },      -- 2044 North Conker Avenue
+    hi_house_3 = { type = 'ipl', world = true, pos = vector4(373.023, 416.105, 145.701, 0.0) },      -- 2045 North Conker Avenue
+    hi_house_4 = { type = 'ipl', world = true, pos = vector4(-676.127, 588.612, 145.170, 0.0) },     -- 2862 Hillcrest Avenue
+    hi_house_5 = { type = 'ipl', world = true, pos = vector4(-763.107, 615.906, 144.140, 0.0) },     -- 2868 Hillcrest Avenue
+    hi_house_6 = { type = 'ipl', world = true, pos = vector4(-857.798, 682.563, 152.653, 0.0) },     -- 2874 Hillcrest Avenue
+    hi_house_7 = { type = 'ipl', world = true, pos = vector4(120.500, 549.952, 184.097, 0.0) },      -- 2677 Whispymound Drive
+    hi_house_8 = { type = 'ipl', world = true, pos = vector4(-1288.000, 440.748, 97.695, 0.0) },     -- 2133 Mad Wayne Thunder
     -- 고층 아파트 (bob74: gta_online/apartment_hi_1~2, dlc_high_life/apartment1~5)
-    apt_integrity_30 = { type = 'ipl', pos = vector4(-35.313, -580.420, 88.712, 0.0) },
-    apt_delperro_7 = { type = 'ipl', pos = vector4(-1477.140, -538.750, 55.526, 0.0) },
-    hl_delperro_4 = { type = 'ipl', pos = vector4(-1468.140, -541.815, 73.444, 0.0) },
-    hl_majestic_2 = { type = 'ipl', pos = vector4(-915.811, -379.432, 113.675, 0.0) },
-    hl_tinsel_42 = { type = 'ipl', pos = vector4(-614.860, 40.678, 97.600, 0.0) },
-    hl_eclipse_3 = { type = 'ipl', pos = vector4(-773.407, 341.766, 211.397, 0.0) },
-    hl_integrity_28 = { type = 'ipl', pos = vector4(-18.079, -583.673, 79.466, 0.0) },
+    apt_integrity_30 = { type = 'ipl', world = true, pos = vector4(-35.313, -580.420, 88.712, 0.0) },
+    apt_delperro_7 = { type = 'ipl', world = true, pos = vector4(-1477.140, -538.750, 55.526, 0.0) },
+    hl_delperro_4 = { type = 'ipl', world = true, pos = vector4(-1468.140, -541.815, 73.444, 0.0) },
+    hl_majestic_2 = { type = 'ipl', world = true, pos = vector4(-915.811, -379.432, 113.675, 0.0) },
+    hl_tinsel_42 = { type = 'ipl', world = true, pos = vector4(-614.860, 40.678, 97.600, 0.0) },
+    hl_eclipse_3 = { type = 'ipl', world = true, pos = vector4(-773.407, 341.766, 211.397, 0.0) },
+    hl_integrity_28 = { type = 'ipl', world = true, pos = vector4(-18.079, -583.673, 79.466, 0.0) },
     -- 이클립스 타워 펜트하우스 (bob74: dlc_executive/apartment1~3)
-    exec_eclipse_1 = { type = 'ipl', pos = vector4(-787.781, 334.923, 215.838, 0.0) },
-    exec_eclipse_2 = { type = 'ipl', pos = vector4(-773.226, 322.825, 194.886, 0.0) },
-    exec_eclipse_3 = { type = 'ipl', pos = vector4(-787.781, 334.923, 186.113, 0.0) },
-    -- 저가 · 중가 아파트 (bob74: gta_online/house_low_1, house_mid_1)
-    low_apt = { type = 'ipl', pos = vector4(261.459, -998.820, -99.009, 0.0) },
-    mid_apt = { type = 'ipl', pos = vector4(347.269, -999.296, -99.196, 0.0) },
+    exec_eclipse_1 = { type = 'ipl', world = true, pos = vector4(-787.781, 334.923, 215.838, 0.0) },
+    exec_eclipse_2 = { type = 'ipl', world = true, pos = vector4(-773.226, 322.825, 194.886, 0.0) },
+    exec_eclipse_3 = { type = 'ipl', world = true, pos = vector4(-787.781, 334.923, 186.113, 0.0) },
     -- 스토리 주인공 집 (그 자리에 진짜 있는 내부)
-    story_franklin = { type = 'ipl', pos = vector4(7.119, 536.615, 176.028, 0.0) },
-    story_michael = { type = 'ipl', pos = vector4(-813.603, 179.474, 72.153, 0.0) },
-    story_trailer = { type = 'ipl', pos = vector4(1972.610, 3817.040, 33.428, 0.0) },
+    story_franklin = { type = 'ipl', world = true, pos = vector4(7.119, 536.615, 176.028, 0.0) },
+    story_michael = { type = 'ipl', world = true, pos = vector4(-813.603, 179.474, 72.153, 0.0) },
+    story_trailer = { type = 'ipl', world = true, pos = vector4(1972.610, 3817.040, 33.428, 0.0) },
+    story_franklin_aunt = { type = 'ipl', world = true, pos = vector4(-12.000, -1437.000, 31.100, 0.0) },   -- ⚠️ 추정값 → 집 안에서 /propertyinside
+    story_floyd = { type = 'ipl', world = true, pos = vector4(-1155.000, -1517.600, 10.630, 0.0) },         -- ⚠️ 추정값
+    story_lester = { type = 'ipl', world = true, pos = vector4(1274.000, -1714.600, 54.770, 0.0) },         -- ⚠️ 추정값
     -- qb-interior 쉘 (지금 서버에 모델이 있는 것만)
     mid = { exportName = 'CreateTier1House', model = 'shell_v16mid' },
     michael = { exportName = 'CreateMichael', model = 'shell_michael' },

@@ -1,15 +1,30 @@
-선누도 부동산 — 매물 개편 (12-12)
+선누도 부동산 — 진짜 집처럼 (12-12)
 
-밖에서 보는 건물과 들어가는 내부가 같은 집으로 바꿨어요. 내부는 bob74_ipl 이 불러오는 게임 원래 내부라 새 맵 파일이 없어요.
-같은 내부를 여러 매물이 써도 slot 마다 인스턴스(버킷)가 달라서 서로 안 보여요.
+모든 집이 밖 건물 = 안 내부, 그리고 본 세상 그대로예요 (인스턴스 없음). 집주인 · 손님이 같은 공간에 있어요.
+- 스틸트 하우스 8채: 현관 [E] 문 → 그 집 안으로 (GTA 온라인처럼 현관이 가짜라서 순간이동)
+- 아파트 · 펜트하우스 10곳: 로비 [E] 엘리베이터 → 층(집) 고르기 → 그 집 안 / 집 안 [E] 엘리베이터 (로비로)
+- 스토리 집 6채 (프랭클린 · 마이클 · 트레버 트레일러 · 프랭클린 이모 · 플로이드 · 레스터): 현관 [E] → 그 집 안
+  진짜 현관문이 있어서 그냥 걸어 들어오지 못하게 qb-doorlock 으로 잠가 둬요 (아래 4번)
+가격은 원 단위.
 
-매물 (가격은 원, 예전 값에서 0 네 개를 뺐어요)
-- 비네우드 힐스 스틸트 하우스 8채 (GTA 온라인 고급 주택, 그 주소 그대로)
-- 프랭클린 집 · 마이클 집 · 트레버 트레일러 (스토리 주인공 집 안으로)
-- 이클립스 타워 펜트하우스 3 · 아파트 1, 4 Integrity Way 2, Del Perro Heights 2, Richard Majestic 1, Tinsel Towers 1
-- Forum Drive 방갈로 (저가 아파트 내부), Vespucci 아파트 (중가 아파트 내부), La Fuente Blanca 목장 (쉘)
-- 빠진 매물: 도심 빌딩 3채(쉘 모델 없음), Milton · North Sheldon · South Mo Milton · Mad Wayne 별채 (맞는 내부 없음)
+처음 세팅 (관리자, 순서대로)
+1. PR 머지 → 서버 PC 에서 update.bat → 서버 재시작
+2. 입구 맞추기: 매물마다 진짜 현관(아파트는 로비 문) 앞에서, 나올 때 볼 방향을 보고
+     /propertypoint 매물이름 entrance
+   같은 건물 집들(이클립스 4곳 · Integrity Way 2곳 · Del Perro 2곳)은 모두 같은 자리에서 해야 엘리베이터 하나로 묶여요
+3. 집 안 도착 자리(= 나가기 자리) 맞추기: [E] 로 들어가서 원하는 자리(아파트는 집 현관 쪽)에서
+     /propertyinside
+4. 스토리 집 진짜 현관문 잠그기 (qb-doorlock, god 권한)
+     /newdoor → 메뉴에서
+       문 종류: door (양문이면 double)   설정 파일 이름: sunnudo_houses
+       잠김(locked) 켜기 · 잠금 해제 불가(cantunlock) 켜기 · 직업/갱/아이템 비우기
+     → 안내에 따라 문을 조준해서 고르기
+   할 문: 프랭클린 집 현관 · 마이클 집 현관(+ 정원 쪽 문) · 트레버 트레일러 문 · 프랭클린 이모 집 현관 · 플로이드 집 현관 · 레스터 집 현관
+   만든 문은 서버 PC 의 qb-doorlock/configs/sunnudo_houses.lua 에 저장돼요 (GitHub 에는 안 올라가요, update.bat 도 안 막아요)
+   그 파일을 보내 주면 저장소에 넣어 둘 수 있어요
 
-관리자
-- 입구 맞추기: 입구 앞에서  /propertypoint 매물이름 entrance   (config 에 '추정값' 표시된 곳)
-- 내부 도착 자리 맞추기: 집 안 원하는 자리에서  /propertyinside   (같은 내부를 쓰는 매물 모두 바뀌어요)
+매물 이름 (/propertypoint 에 쓰는 이름)
+  wild_oats_estate · north_conker_2044 · north_conker_2045 · hillcrest_2862 · hillcrest_2868 · hillcrest_2874
+  whispymound_estate · mad_wayne_estate · vinewood_residence(프랭클린) · rockford_mansion(마이클)
+  eclipse_penthouse_1~3 · eclipse_apt_3 · integrity_apt_28 · integrity_apt_30 · delperro_apt_4 · delperro_apt_7
+  majestic_apt_2 · tinsel_apt_42 · forum_bungalow(프랭클린 이모) · vespucci_apartment(플로이드) · sandy_trailer(트레버) · lester_house
