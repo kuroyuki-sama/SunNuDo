@@ -5,13 +5,14 @@
 <title>택시 미터기</title>
 <style>
   /* ★ 화면에서 미터기 위치를 옮기고 싶으면 아래 두 값만 바꾸세요 */
-  :root { --pos-right: 28px; --pos-bottom: calc(5.5vh + 320px); --yellow: #f1d36b; --ink: #14161a; }
+  :root { --pos-right: 28px; --pos-bottom: 200px; --yellow: #f1d36b; --ink: #14161a; }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: transparent; overflow: hidden; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; }
 
   #meter {
     position: fixed; right: var(--pos-right); bottom: var(--pos-bottom);
+    zoom: 2;
     width: 270px; border-radius: 16px; overflow: hidden;
     background: var(--ink); color: #fff;
     box-shadow: 0 8px 28px rgba(0, 0, 0, .5);
@@ -55,6 +56,7 @@
   <div class="head"><span>TAXI</span><small>선누도 택시</small></div>
   <div class="body">
     <div class="label">요금</div>
+    <div id="surge-tag" style="display:none;margin-bottom:8px;padding:4px 10px;border-radius:999px;background:#f0b35a;color:#14161a;font-size:12px;font-weight:800;text-align:center;">할증 ON</div>
     <div class="fare"><b id="fare">0</b><span>원</span></div>
     <div class="row">
       <div>
@@ -80,39 +82,24 @@
   function show() { clearTimeout(hideTimer); el.result.style.display = 'none'; meter.classList.add('show'); }
   function hide() { clearTimeout(hideTimer); meter.classList.remove('show'); }
 
+  const surgeTag = document.getElementById('surge-tag');
+  function paintSurge(on) {
+    surgeTag.style.display = on ? 'block' : 'none';
+  }
+  
   window.addEventListener('message', (e) => {
     const d = e.data || {};
     if (d.action === 'show') {
       show(); el.fare.textContent = '0'; el.km.textContent = '0.00'; setState('run', '운행 중');
-
-    } else if (d.action === 'view') {
-      // 택시에 타 있는 동안 계속 보이는 미터기 (기사 · 손님)
-      if (d.show === false) { if (!el.result.style.display || el.result.style.display === 'none') hide(); return; }
-      if (!meter.classList.contains('show')) show();
-      el.fare.textContent = fmt(d.fare || 0);
-      el.km.textContent = Number(d.km || 0).toFixed(2);
-      const st = d.state;
-      if (st !== 'end') el.result.style.display = 'none';
-      if (st === 'idle') setState('idle', '대기');
-      else if (st === 'pause') setState('pause', '일시정지');
-      else if (st === 'end') setState('end', '정산 완료');
-      else setState('run', '운행 중');
-      const keys = document.getElementById('keys'), cap = document.getElementById('kCap'), txt = document.getElementById('kTxt');
-      if (d.mode === 'passenger') {
-        keys.style.display = 'none';          // 손님에게는 키 안내를 숨겨요
-      } else {
-        keys.style.display = '';
-        cap.style.display = '';
-        cap.textContent = d.on ? (d.stopKey || 'F10') : (d.startKey || 'F6');
-        txt.textContent = d.on ? '운행 정지 · 정산' : '운행 시작';
-      }
+      paintSurge(false);
     } else if (d.action === 'update') {
       el.fare.textContent = fmt(d.fare);
       el.km.textContent = Number(d.km).toFixed(2);
+      paintSurge(!!d.surge);
       if (d.state === 'pause') setState('pause', '일시정지'); else setState('run', '운행 중');
     } else if (d.action === 'end') {
       setState('end', '정산 중…');
-      hideTimer = setTimeout(hide, 8000);   // 서버 답이 없어도 8초 뒤엔 사라져요
+      hideTimer = setTimeout(hide, 8000);
     } else if (d.action === 'result') {
       clearTimeout(hideTimer);
       setState('end', '정산 완료');

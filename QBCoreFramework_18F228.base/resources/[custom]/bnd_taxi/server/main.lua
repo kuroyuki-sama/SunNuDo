@@ -78,7 +78,7 @@ RegisterNetEvent('bnd_taxi:server:meter', function(meters, state)
     setMeter(src, { on = true, fare = BndTaxiFare(m), km = m / 1000.0, state = state == 'pause' and 'pause' or 'run' })
 end)
 
-RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids)
+RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids, surgeM)
     local src = source
     local startedAt = Trips[src]
     Trips[src] = nil
@@ -87,17 +87,16 @@ RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids)
     local P = QBCore.Functions.GetPlayer(src)
     if not isDriver(P, Config.NeedDuty) then return end
     local cid = P.PlayerData.citizenid
-    local car = taxiOf(cid)
-    if not car then return end                         -- 내 택시가 있어야 정산해요
+    if not Cars[cid] then return end
 
     -- 거리 검증: 켠 시간 동안 갈 수 있는 거리보다 많으면 잘라내요
     local elapsed = math.max(os.time() - startedAt, 1)
     meters = math.max(0, math.min(tonumber(meters) or 0, elapsed * Config.MaxMeterSpeed))
-    local fare = BndTaxiFare(meters)
+    local surge = math.max(0, math.min(tonumber(surgeM) or 0, meters))
+    local fare = BndTaxiFare(meters, surge)
 
-    -- 승객 확인: 실제 접속한 사람 · 기사 근처 · 중복 없음 · 내 택시에 타 있는 사람만
+    -- 승객 확인: 실제 접속한 사람 · 기사 근처 · 중복 없음
     local driverPed = GetPlayerPed(src)
-    local taxi = NetworkGetEntityFromNetworkId(car.net) or 0
     local valid, seen = {}, { [src] = true }
     for _, id in ipairs(type(ids) == 'table' and ids or {}) do
         id = tonumber(id)
@@ -105,24 +104,18 @@ RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids)
             seen[id] = true
             local pp = QBCore.Functions.GetPlayer(id)
             local ped = GetPlayerPed(id)
-            local inTaxi = taxi ~= 0 and DoesEntityExist(taxi) and GetVehiclePedIsIn(ped, false) == taxi
-            if pp and ped ~= 0 and inTaxi and #(GetEntityCoords(ped) - GetEntityCoords(driverPed)) <= Config.PassengerRange then
+            if pp and ped ~= 0 and #(GetEntityCoords(ped) - GetEntityCoords(driverPed)) <= Config.PassengerRange then
                 valid[#valid + 1] = pp
             end
         end
     end
 
-    setMeter(src, { on = false, fare = fare, km = meters / 1000.0, state = 'end' })
-    SetTimeout(12000, function()   -- 정산 결과를 잠깐 보여 준 뒤 대기로
-        if not Trips[src] then setMeter(src, { on = false, fare = 0, km = 0, state = 'idle' }) end
-    end)
     if #valid == 0 then
         notify(src, ('승객이 없어서 요금을 받지 못했어요. (미터 요금 %s)'):format(won(fare)), 'primary')
         TriggerClientEvent('bnd_taxi:client:result', src, fare, 0, 0)
         return
     end
 
-    -- 요금을 승객 수대로 똑같이 나눠요 (나누어떨어지지 않으면 올림)
     local share = math.ceil(fare / #valid)
     local paid = 0
     for _, pp in ipairs(valid) do
