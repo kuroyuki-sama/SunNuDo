@@ -379,7 +379,7 @@ RegisterNetEvent('bnd_property:server:exit', function(propertyId)
     TriggerClientEvent('bnd_property:client:exit', src, propertyId)
 end)
 
-RegisterNetEvent('bnd_property:server:doorAction', function(propertyId)
+RegisterNetEvent('bnd_property:server:doorAction', function(propertyId, action)
     local src = source
     local id = tostring(propertyId or '')
     local P = getPlayer(src)
@@ -389,8 +389,14 @@ RegisterNetEvent('bnd_property:server:doorAction', function(propertyId)
     if not nearEntrance(src, property) then return end
 
     if row.citizenid == P.PlayerData.citizenid then
-        local result = toggleLock(src, id)
-        TriggerClientEvent('QBCore:Notify', src, result.message or result.error or '', result.ok and 'success' or 'error')
+        -- 집주인: 'lock' 이면 문 잠그기 · 풀기, 아니면 들어가기 (잠겨 있어도 집주인은 들어가요)
+        if action == 'lock' then
+            local result = toggleLock(src, id)
+            TriggerClientEvent('QBCore:Notify', src, result.message or result.error or '', result.ok and 'success' or 'error')
+        else
+            local result = enterProperty(src, id, false)
+            if not result.ok then TriggerClientEvent('QBCore:Notify', src, result.error or '입장할 수 없어요.', 'error') end
+        end
         return
     end
 
