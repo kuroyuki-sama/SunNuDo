@@ -104,9 +104,7 @@
       clearTimeout(hideTimer);
       setState('end', '정산 완료');
       el.result.style.display = 'block';
-      el.result.innerHTML = d.count > 0
-        ? `미터 요금 <b>${fmt(d.fare)}원</b><br>받은 요금 <b>${fmt(d.paid)}원</b> (승객 ${d.count}명)`
-        : `미터 요금 <b>${fmt(d.fare)}원</b><br>승객이 없어서 요금을 받지 못했어요.`;
+      el.result.innerHTML = `미터 요금 <b>${fmt(d.fare)}원</b><br>`;
       hideTimer = setTimeout(hide, 6000);
     } else if (d.action === 'hide') {
       hide();
