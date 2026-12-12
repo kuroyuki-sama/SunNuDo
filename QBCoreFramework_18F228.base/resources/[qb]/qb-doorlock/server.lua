@@ -343,8 +343,10 @@ end
 
 local function findDoorId(name)
 	if Config.DoorList[name] then return name end
+	if tonumber(name) and Config.DoorList[tonumber(name)] then return tonumber(name) end
 	for id in pairs(Config.DoorList) do
-		if id:sub(-(#name + 1)) == '-' .. name then return id end
+		-- 원본 config.lua 문은 번호(숫자) 키라서 건너뛰어요
+		if type(id) == 'string' and id:sub(-(#name + 1)) == '-' .. name then return id end
 	end
 end
 
@@ -367,7 +369,7 @@ QBCore.Commands.Add('deldoor', '문 등록 지우기 (이름 없이 쓰면 가�
 
 	local id = findDoorId(tostring(args[1]))
 	if not id then return TriggerClientEvent('QBCore:Notify', src, '그 이름의 문이 없어요. (/deldoor 로 가까운 문 이름 보기)', 'error') end
-	local file = id:match('^(.-)%-')
+	local file = type(id) == 'string' and id:match('^(.-)%-') or nil
 	if not file or file == '' then return TriggerClientEvent('QBCore:Notify', src, '원본 config.lua 의 문은 여기서 못 지워요.', 'error') end
 
 	local path = 'configs/' .. file .. '.lua'
