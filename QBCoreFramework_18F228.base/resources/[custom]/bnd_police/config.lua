@@ -38,6 +38,14 @@ Config.VehicleModels = {
     { model = 'police3', label = '순찰차 (인터셉터)' },
 }
 
+-- 경찰차 성능
+--   Upgrades     = 꺼낼 때 엔진 · 변속기 · 브레이크 최고 단계 + 터보
+--   PowerPercent = 출근한 경찰이 운전할 때만 힘 +N% (훔친 사람에겐 보통 차). 0 이면 꺼짐, 40 넘으면 다루기 어려워요
+Config.CarBoost = {
+    Upgrades = true,
+    PowerPercent = 20,
+}
+
 -- 경찰서 (게임 안에서 /policepoint 로 내 자리를 바로 저장할 수 있어요)
 --   desk   = 경찰서 안 경찰 데스크 (출근 · 퇴근 · 다른 경찰서로 이동, 이동하면 여기 도착)
 --   garage = 경찰차 꺼내는 곳

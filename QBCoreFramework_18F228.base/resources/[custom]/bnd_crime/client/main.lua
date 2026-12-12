@@ -46,7 +46,7 @@ local PROMPTS = {
     atm = '[E] ATM 털기',
     tire = '[E] 타이어 빼기',
     chop = '[E] 차 분해해서 팔기',
-    sell = '[E] 장물아비 (타이어 팔기 · 도구 사기)',
+    sell = '[E] 장물아비 (도구 사기)',
 }
 
 --------------------------------------------------------------------------------
@@ -144,8 +144,10 @@ end
 --------------------------------------------------------------------------------
 local function doAction(a)
     if a.kind == 'sell' then
-        local menu = { { header = '🕶️ 장물아비', isMenuHeader = true },
-            { header = '타이어 팔기', txt = '들고 있는 타이어를 전부 팔아요', params = { isServer = true, event = 'bnd_crime:server:sellTires' } } }
+        local menu = { { header = '🕶️ 장물아비', isMenuHeader = true } }
+        if Config.Tire.Enabled then
+            menu[#menu + 1] = { header = '타이어 팔기', txt = '들고 있는 타이어를 전부 팔아요', params = { isServer = true, event = 'bnd_crime:server:sellTires' } }
+        end
         for i, t in ipairs(Config.ToolShop or {}) do
             menu[#menu + 1] = { header = t.label, txt = ('현금 %s원'):format(tostring(t.price):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')), params = { isServer = true, event = 'bnd_crime:server:buyTool', args = i } }
         end

@@ -220,6 +220,7 @@ end)
 
 RegisterNetEvent('bnd_crime:server:sellTires', function()
     local src = source
+    if not Config.Tire.Enabled then return end
     local P = QBCore.Functions.GetPlayer(src)
     if not P or not near(src, Shop, 4.0) then return end
     local n = tonumber(P.PlayerData.metadata.bnd_tires) or 0
