@@ -144,17 +144,9 @@ end, 'admin')
 --------------------------------------------------------------------------------
 -- 채취 / 작업 (gather, task)
 --------------------------------------------------------------------------------
--- 가장 가까운 낚시터 번호 (spotRadius + 3m 안)
-local function nearSpot(job, coords)
-    for i, sp in ipairs(job.spots or {}) do
-        local p = sp.pos
-        if p and dist2d(p, coords) <= (job.spotRadius or 12.0) + 3.0 then return i end
-    end
-    return nil
-end
-
 local function inWorkArea(jobId, job, coords)
-    if job.spots then return nearSpot(job, coords) ~= nil end
+    -- 낚시: 물 확인은 서버에서 못 해서(물 높이 함수가 클라이언트 전용) 미니게임 시작 기록 · 시간 · 낚싯대로 확인해요
+    if job.water then return true end
     local place = WorkPlace(jobId)
     if job.stations then
         return place.hub ~= nil and dist2d(place.hub, coords) <= 12.0
@@ -170,7 +162,7 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     if not near(src, coords, 4.0) or not inWorkArea(jobId, job, coords) then return end
 
     -- 낚시: 서버가 기록한 미니게임 시작이 있어야 하고, 입질까지 최소 시간이 지나야 해요
-    if job.spots then
+    if job.water then
         local f = FishStart[src]
         FishStart[src] = nil
         local mg = job.action.minigame or {}
@@ -220,15 +212,15 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
 end)
 
 --------------------------------------------------------------------------------
--- 낚시: 미니게임 시작 (서버가 낚시터 · 낚싯대 · 가방 · 간격을 확인하고 시작 시각을 기록해요)
+-- 낚시: 미니게임 시작 (서버가 낚싯대 · 가방 · 간격을 확인하고 시작 시각을 기록해요)
 --------------------------------------------------------------------------------
 QBCore.Functions.CreateCallback('bnd_work:server:fishStart', function(source, cb, jobId)
     local src = source
     local job = Config.Jobs[jobId]
     local P = QBCore.Functions.GetPlayer(src)
-    if not job or not job.spots or not P then return cb(false) end
-    local pos = playerPos(src)
-    if not nearSpot(job, pos) then return cb(false, '낚시터에서만 낚시할 수 있어요.') end
+    if not job or not job.water or not P then return cb(false) end
+    local ped = GetPlayerPed(src)
+    if ped == 0 or GetVehiclePedIsIn(ped, false) ~= 0 then return cb(false, '차에서 내려서 낚시해요.') end
     if not hasItem(src, job.rod and job.rod.item) then
         return cb(false, ('낚싯대가 필요해요. %s에서 살 수 있어요.'):format(job.hubLabel))
     end
@@ -260,30 +252,8 @@ RegisterNetEvent('bnd_work:server:buyRod', function(jobId)
     if QBCore.Shared.Items and QBCore.Shared.Items[job.rod.item] then
         TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[job.rod.item], 'add')
     end
-    notify(src, ('낚싯대를 %d원에 샀어요. 지도의 낚시터에서 낚시해요.'):format(job.rod.price), 'success', 6000)
+    notify(src, ('낚싯대를 %d원에 샀어요. 물을 보고 서서 낚시해요.'):format(job.rod.price), 'success', 6000)
 end)
-
--- 관리자: 낚시터 자리 저장  /fishpoint 번호  (물을 보고 서서)
-QBCore.Commands.Add('fishpoint', '낚시터 자리를 지금 자리 · 방향으로 (관리자, 물을 보고 서서)', { { name = '번호', help = '낚시터 번호 (번호 없이 쓰면 목록)' } }, false, function(src, args)
-    local job = Config.Jobs.fishing
-    local i = tonumber(args[1])
-    local sp = job and i and job.spots and job.spots[i]
-    if not sp then
-        for n, v in ipairs((job and job.spots) or {}) do notify(src, ('%d · %s'):format(n, v.label or '낚시터'), 'primary', 10000) end
-        return notify(src, '예: /fishpoint 3 (물 쪽을 보고 서서)', 'primary', 10000)
-    end
-    local ped = GetPlayerPed(src)
-    local c, w = GetEntityCoords(ped), GetEntityHeading(ped)
-    local val = { x = c.x, y = c.y, z = c.z, w = w }
-    local path = ('Jobs.fishing.spots.%d.pos'):format(i)
-    local ok = GetResourceState('bnd_dev') == 'started' and pcall(function() return exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), path, val) end)
-    if not ok then
-        sp.pos = vector4(val.x, val.y, val.z, val.w)
-        TriggerClientEvent('bnd_cfg:set', -1, GetCurrentResourceName(), path, val)
-        notify(src, '저장은 안 되고 서버를 끌 때까지만 바뀌어요. (bnd_dev 를 켜 주세요)', 'error')
-    end
-    notify(src, ('%s 자리를 지금 자리로 바꿨어요.'):format(sp.label or ('낚시터 ' .. i)), 'success')
-end, 'admin')
 
 RegisterNetEvent('bnd_work:server:sell', function(jobId)
     local src = source
