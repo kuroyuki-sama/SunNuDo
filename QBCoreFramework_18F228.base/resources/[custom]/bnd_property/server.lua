@@ -1,4 +1,4 @@
-local QBCore = exports['qb-core']:GetCoreObject({ 'Functions' })
+local QBCore = exports['qb-core']:GetCoreObject({ 'Functions', 'Commands' })   -- Commands 없으면 QBCore.Commands.Add 에서 멈춰서 그 뒤가 전부 안 돼요
 
 local Inside = {}
 local Cache = {}
