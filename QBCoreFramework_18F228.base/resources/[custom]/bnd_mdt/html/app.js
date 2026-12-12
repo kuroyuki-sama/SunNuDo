@@ -10,6 +10,7 @@ const roleConfig = {
   ems:{ label:'EMS', sub:'구조 · 의료 · 병원 이송', color:'#d93636', icon:'🚑' },
   cityhall:{ label:'시청', sub:'민원 · 운영 문의 · 불편 신고', color:'#2e8b57', icon:'🏛️' },
   property:{ label:'선누도 부동산', sub:'매물 사진 · 구매 · 사유지 관리', color:'#3ddc84', icon:'🏠' },
+  group:{ label:'그룹', sub:'구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color:'#8a4fd6', icon:'👥' },
 };
 const navs = {
   police:[['home','대시보드','⌂'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['crew','인원','👥'],['chief','청장','▣']],
@@ -18,6 +19,7 @@ const navs = {
   ems:[['home','대시보드','⌂'],['calls','구조 요청','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
+  group:[['home','내 정보','⌂'],['members','구성원','👥'],['notice','공지 사항','📢'],['board','사내 게시판','▤'],['chat','전체 채팅방','💬'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
 };
 
 function esc(v){return String(v ?? '').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
@@ -84,7 +86,7 @@ function setContext(ctx){
   $('#dutyPill').className='pill '+((propertyMode||ctx.onduty)?'good':'');
 }
 function renderNav(){
-  nav.innerHTML=(navs[state.role]||navs.police).filter(x=>x[0]!=='chief'||state.cache.police?.chief).map(x=>`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}</button>`).join('');
+  nav.innerHTML=(navs[state.role]||navs.police).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}</button>`).join('');
   $$('.nav button').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});
 }
 function header(title,sub,actions=''){
@@ -122,6 +124,7 @@ function render(){
       ems:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       property:{home:propertyHome,my:propertyMy,detail:propertyDetail},
+      group:{home:grpHome,members:grpMembers,notice:grpNotice,board:grpBoard,chat:grpChat,account:grpAccount,hr:grpHr,admin:grpAdmin},
     }[viewRole]||{})[viewTab]||null;
     if(!fn){
       state.tab='home';
@@ -164,6 +167,7 @@ window.addEventListener('message',e=>{
   if(m.action==='serviceUpdate'){state.cache.calls=null;if(state.open)render();}
   if(m.action==='refresh'){state.cache={};if(state.open)render();}
   if(m.action==='jobUpdate'){if(state.open)boot();}
+  if(m.action==='groupUpdate'&&state.open&&state.role==='group'&&typeof grpOnUpdate==='function'){grpOnUpdate(m.kind,m.data);}
   if(m.action==='propertySelect'){state.pendingPropertyId=m.id; if(state.open&&state.role==='property'){state.cache.propertySelected=m.id;state.tab='detail';render();}}
 });
 

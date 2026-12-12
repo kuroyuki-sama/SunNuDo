@@ -25,6 +25,9 @@ Config.Apps = {
     cityhall = {
         job = 'cityhall', label = '시청', sub = '민원 · 운영 문의 · 불편 신고', color = '#2e8b57', icon = '🏛️',
     },
+    group = {
+        label = '그룹', sub = '구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color = '#8a4fd6', icon = '👥',
+    },
     property = {
         label = '선누도 부동산', sub = '매물 사진 · 구매 · 사유지 관리', color = '#3ddc84', icon = '🏠',
     },

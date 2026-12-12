@@ -104,6 +104,7 @@ const APP_ICON = {
     traffic: '<svg viewBox="0 0 40 40"><rect x="7" y="15" width="26" height="14" rx="4" fill="#3a3630"/><path d="M11 15l3-6h12l3 6M11 29v4M29 29v4" fill="none" stroke="#8f6b16" stroke-width="2.4" stroke-linecap="round"/><circle cx="13" cy="25" r="2" fill="#b43d3d"/><circle cx="27" cy="25" r="2" fill="#b43d3d"/></svg>',
     ems: '<svg viewBox="0 0 40 40"><rect x="7" y="11" width="26" height="22" rx="6" fill="#fff"/><path d="M20 15v14M13 22h14" stroke="#d93636" stroke-width="3" stroke-linecap="round"/><path d="M12 8h16" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>',
     cityhall: '<svg viewBox="0 0 40 40" fill="#45484d"><path d="M20 5l15 8H5zM8 15h4v15H8zM18 15h4v15h-4zM28 15h4v15h-4zM5 33h30v3H5z"/><circle cx="20" cy="10" r="1.6" fill="#2e8b57"/></svg>',
+    group: '<svg viewBox="0 0 40 40"><circle cx="14" cy="15" r="5" fill="#fff"/><circle cx="27" cy="15" r="5" fill="#fff" opacity=".75"/><path d="M5 32c.8-6 4.4-9 9-9s8.2 3 9 9z" fill="#fff"/><path d="M22 24.5c1.3-1 2.9-1.5 5-1.5 4.6 0 8.2 3 9 9H24c-.3-3-1-5.5-2-7.5z" fill="#fff" opacity=".75"/></svg>',
     property: '<svg viewBox="0 0 40 40"><path d="M5 19L20 7l15 12v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#fff"/><path d="M15 35V23h10v12" fill="#3a9d68"/><path d="M20 13l3 4h-2v3h-2v-3h-2z" fill="#3a9d68"/></svg>',
     phone: '<svg viewBox="0 0 40 40"><path transform="translate(8 8)" fill="#fff" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1z"/></svg>',
     sms: '<svg viewBox="0 0 40 40"><path d="M20 9c7.7 0 13 4.6 13 10.3S27.7 29.5 20 29.5c-1.6 0-3.1-.2-4.5-.6L9 31.5l2-4.8c-2.5-1.9-4-4.5-4-7.4C7 13.6 12.3 9 20 9z" fill="#fff"/></svg>',
@@ -124,6 +125,7 @@ const APPS = {
     ems:      { label: 'EMS', open: () => post('openMdt', { app: 'ems' }) },
     cityhall: { label: '시청', open: () => post('openMdt', { app: 'cityhall' }) },
     property: { label: '부동산', open: () => post('openMdt', { app: 'property' }) },
+    group:    { label: '그룹', open: () => post('openMdt', { app: 'group' }) },   // 갱단 · 사업체 소속만 보여요 (그룹 MDT)
     bank:     { label: '은행', open: () => appBank() },
     talk:     { label: '톡톡', open: () => appTalk() },
     rec:      { label: '녹음', open: () => appRec() },
@@ -151,7 +153,7 @@ function appHtml(id) {
 }
 function renderHome() {
     const jobApp = ({ reporter: 'press', police: 'police', traffic: 'traffic', ambulance: 'ems', cityhall: 'cityhall' })[S.job];
-    $('#grid').innerHTML = HOME_APPS.concat(jobApp ? [jobApp] : []).map(appHtml).join('');
+    $('#grid').innerHTML = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.gang ? ['group'] : []).map(appHtml).join('');
     $('#dock').innerHTML = DOCK_APPS.map(appHtml).join('');
     $$('#home .app').forEach(b => b.onclick = () => { const id = b.dataset.app; if (CLEAR_ON_OPEN.includes(id)) S.badges[id] = 0; APPS[id].open(); });
 }
@@ -1638,7 +1640,7 @@ async function onOpen(m) {
     if (!topView()) renderHome();
     const r = await rpc('init', {}, true);
     if (r.ok) {
-        S.phone = r.phone; S.contacts = r.contacts || []; S.job = r.job; S.cameraReady = !!r.camera;
+        S.phone = r.phone; S.contacts = r.contacts || []; S.job = r.job; S.gang = r.gang || ''; S.cameraReady = !!r.camera;
         Object.assign(S.badges, r.badges || {});
         if (!topView()) renderHome();
         checkNews();

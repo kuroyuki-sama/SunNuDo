@@ -188,6 +188,7 @@ H.init = function(src, P)
         contacts = H['contacts.list'](src, P).list,
         badges = { sms = tonumber(unreadSms) or 0, talk = tonumber(unreadTalk) or 0, phone = tonumber(missed) or 0 },
         job = jobName,
+        gang = (P.PlayerData.gang and P.PlayerData.gang.name ~= 'none') and P.PlayerData.gang.name or '',
         camera = Config.Camera.Provider ~= '',
     }
 end

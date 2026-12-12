@@ -537,3 +537,5 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 
 .i-property { background: linear-gradient(160deg, #55c989, #2b8a5f); }
 .i-property svg { filter: drop-shadow(0 1px 1px rgba(0,0,0,.18)); }
+
+.i-group { background: linear-gradient(160deg, #a06be6, #5a2aa8); }
