@@ -124,37 +124,41 @@ local function updateCamera()
     PointCamAtEntity(cam, ped, 0.0, 0.0, 0.75, true)
 end
 
-RegisterCommand('hideui', function()
+RegisterNetEvent('bnd_cinematic:client:hideUI', function()
     setHudHidden(true)
-end, false)
+end)
 
-RegisterCommand('showui', function()
+RegisterNetEvent('bnd_cinematic:client:showUI', function()
     setHudHidden(false)
-end, false)
+end)
 
-RegisterCommand('toggleui', function()
+RegisterNetEvent('bnd_cinematic:client:toggleUI', function()
     setHudHidden(not hidden)
-end, false)
+end)
 
-RegisterCommand('cam', function()
+RegisterNetEvent('bnd_cinematic:client:toggleCamera', function()
     startCamera()
-end, false)
+end)
 
-RegisterCommand('camslow', function()
+RegisterNetEvent('bnd_cinematic:client:toggleSlow', function()
     setSlowMotion(not slowMotion)
-end, false)
+end)
 
-RegisterCommand('camoff', function()
+RegisterNetEvent('bnd_cinematic:client:stopAll', function()
     if cinematic then
         stopCamera()
     else
         hidden = false
         SetTimeScale(1.0)
         slowMotion = false
+        DisplayRadar(true)
         notify('촬영 설정을 원래대로 복구했어요.')
     end
-end, false)
+end)
 
+-- 리소스가 실제로 시작되었는지 확인하기 위한 키 바인딩입니다.
+RegisterKeyMapping('cam', '시네마틱 촬영 시작/종료', 'keyboard', 'F6')
+RegisterKeyMapping('camoff', '시네마틱 촬영 종료', 'keyboard', 'F7')
 CreateThread(function()
     while true do
         if hidden or cinematic then
