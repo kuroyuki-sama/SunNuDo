@@ -815,6 +815,8 @@ RegisterNetEvent('bnd_property:client:setupMain', function()
     QBCore.Functions.TriggerCallback('bnd_property:server:setupList', function(list)
         if not list then return notify('관리자만 쓸 수 있어요.', 'error') end
         local menu = { { header = '집 세팅', txt = '집을 골라 입구 · 도착 자리 · 문을 정해요', isMenuHeader = true } }
+        local total = 0
+        for _, r in ipairs(list) do for _, d in ipairs(r.doors) do if d.exists then total = total + 1 end end end
         for _, r in ipairs(list) do
             local done, total = 0, #r.doors
             for _, d in ipairs(r.doors) do if d.exists then done = done + 1 end end
@@ -825,8 +827,23 @@ RegisterNetEvent('bnd_property:client:setupMain', function()
                 params = { event = 'bnd_property:client:setupProperty', args = { id = r.id } },
             }
         end
+        menu[#menu + 1] = { header = '🗑 집 문 전부 지우기', txt = ('등록된 집 문 %d개 (%s)'):format(total, DOOR_FILE), params = { event = 'bnd_property:client:setupWipe' } }
         exports['qb-menu']:openMenu(menu)
     end)
+end)
+
+RegisterNetEvent('bnd_property:client:setupWipe', function(args)
+    if args and args.confirm then
+        TriggerServerEvent('qb-doorlock:server:deleteDoorsInFile', DOOR_FILE)
+        for id in pairs(Config.Properties) do TriggerServerEvent('bnd_property:server:doorsChanged', id) end
+        SetTimeout(1500, function() TriggerEvent('bnd_property:client:setupMain') end)
+        return
+    end
+    exports['qb-menu']:openMenu({
+        { header = '집 문을 전부 지울까요?', txt = DOOR_FILE .. ' 의 문이 모두 없어져요. 되돌릴 수 없어요.', isMenuHeader = true },
+        { header = '네, 전부 지워요', params = { event = 'bnd_property:client:setupWipe', args = { confirm = true } } },
+        { header = '← 아니요', params = { event = 'bnd_property:client:setupMain' } },
+    })
 end)
 
 RegisterCommand('housesetup', function() TriggerEvent('bnd_property:client:setupMain') end, false)

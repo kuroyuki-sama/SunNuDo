@@ -376,6 +376,28 @@ local function deleteDoor(src, name)
 	TriggerClientEvent('QBCore:Notify', src, ('문 %s 를 지웠어요.'):format(id), 'success')
 end
 
+-- 선누도: 설정 파일 하나의 문 전부 지우기 (god)  예: sunnudo_houses
+RegisterNetEvent('qb-doorlock:server:deleteDoorsInFile', function(file)
+	local src = source
+	if not QBCore.Functions.HasPermission(src, Config.CommandPermission) and not IsPlayerAceAllowed(src, 'command') then return end
+	file = tostring(file or '')
+	if not file:match('^[%w_]+$') then return end
+	local ids = {}
+	for id in pairs(Config.DoorList) do
+		if type(id) == 'string' and id:sub(1, #file + 1) == file .. '-' then ids[#ids + 1] = id end
+	end
+	for _, id in ipairs(ids) do
+		Config.DoorList[id] = nil
+		if Config.DoorStates and Config.DoorStates[id] ~= nil then Config.DoorStates[id] = nil end
+		TriggerClientEvent('qb-doorlock:client:removeDoor', -1, id)
+	end
+	SaveDoorStates()
+	-- 파일은 비워 둬요 (파일이 없으면 /newdoor 가 다시 만들어요)
+	SaveResourceFile(GetCurrentResourceName(), 'configs/' .. file .. '.lua', '', -1)
+	print(('[qb-doorlock] %s 가 %s 의 문 %d개를 모두 지웠어요.'):format(GetPlayerName(src) or src, file, #ids))
+	TriggerClientEvent('QBCore:Notify', src, ('%s 의 문 %d개를 모두 지웠어요.'):format(file, #ids), 'success', 7000)
+end)
+
 -- 선누도: bnd_property 문 세팅 메뉴에서 지우기 (god)
 RegisterNetEvent('qb-doorlock:server:deleteDoor', function(name)
 	local src = source
