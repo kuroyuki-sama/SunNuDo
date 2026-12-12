@@ -53,43 +53,49 @@ local function pushMeter(state)
 end
 
 local function startMeter()
-    local veh = myDrivenTaxi()
-    if not veh then
+    local ped = PlayerPedId()
+    local veh = GetVehiclePedIsIn(ped, false)
+    if veh == 0 or GetPedInVehicleSeat(veh, -1) ~= ped then
         return QBCore.Functions.Notify('내 택시의 운전석에서만 미터기를 켤 수 있어요.', 'error')
     end
-    meter.on, meter.meters, meter.surgeM, meter.surge = true, 0.0, 0.0, false
-    meter.last, meter.veh = GetEntityCoords(veh), veh
-    TriggerServerEvent('bnd_taxi:server:startTrip')
-    SendNUIMessage({ action = 'show' })
-    pushMeter('run')
+    local net = NetworkGetNetworkIdFromEntity(veh)
 
-    CreateThread(function()
-        while meter.on do
-            Wait(250)
-            local v = meter.veh
-            if not v or not DoesEntityExist(v) then    -- 택시가 사라짐: 정산 없이 끄기
-                meter.on = false
-                SendNUIMessage({ action = 'hide' })
-                break
-            end
-            local driving = GetPedInVehicleSeat(v, -1) == PlayerPedId()
-            if driving then
-                local pos = GetEntityCoords(v)
-                if meter.last and GetEntitySpeed(v) > 0.5 then
-                    local d = #(pos - meter.last)
-                    if d < 100.0 then
-                        meter.meters = meter.meters + d
-                        if meter.surge then meter.surgeM = meter.surgeM + d end
-                    end
+    QBCore.Functions.TriggerCallback('bnd_taxi:server:checkMeter', function(ok, msg)
+        if not ok then return QBCore.Functions.Notify(msg or '미터기를 켤 수 없어요.', 'error') end
+
+        meter.on, meter.meters, meter.surgeM, meter.surge = true, 0.0, 0.0, false
+        meter.last, meter.veh = GetEntityCoords(veh), veh
+        TriggerServerEvent('bnd_taxi:server:startTrip')
+        SendNUIMessage({ action = 'show' })
+        pushMeter('run')
+
+        CreateThread(function()
+            while meter.on do
+                Wait(250)
+                local v = meter.veh
+                if not v or not DoesEntityExist(v) then
+                    meter.on = false
+                    SendNUIMessage({ action = 'hide' })
+                    break
                 end
-                meter.last = pos
-                pushMeter('run')
-            else                                        -- 운전석에서 내림: 일시정지
-                meter.last = nil
-                pushMeter('pause')
+                if GetPedInVehicleSeat(v, -1) == PlayerPedId() then
+                    local pos = GetEntityCoords(v)
+                    if meter.last and GetEntitySpeed(v) > 0.5 then
+                        local d = #(pos - meter.last)
+                        if d < 100.0 then
+                            meter.meters = meter.meters + d
+                            if meter.surge then meter.surgeM = meter.surgeM + d end
+                        end
+                    end
+                    meter.last = pos
+                    pushMeter('run')
+                else
+                    meter.last = nil
+                    pushMeter('pause')
+                end
             end
-        end
-    end)
+        end)
+    end, net)
 end
 
 local function stopMeter()
