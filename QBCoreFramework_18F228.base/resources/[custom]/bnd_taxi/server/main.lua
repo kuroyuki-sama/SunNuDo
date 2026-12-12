@@ -78,7 +78,7 @@ RegisterNetEvent('bnd_taxi:server:meter', function(meters, state)
     setMeter(src, { on = true, fare = BndTaxiFare(m), km = m / 1000.0, state = state == 'pause' and 'pause' or 'run' })
 end)
 
-RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids, surgeM)
+RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, surgeM)
     local src = source
     local startedAt = Trips[src]
     Trips[src] = nil
@@ -86,52 +86,14 @@ RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, ids, surgeM)
 
     local P = QBCore.Functions.GetPlayer(src)
     if not isDriver(P, Config.NeedDuty) then return end
-    local cid = P.PlayerData.citizenid
-    if not Cars[cid] then return end
 
-    -- 거리 검증: 켠 시간 동안 갈 수 있는 거리보다 많으면 잘라내요
     local elapsed = math.max(os.time() - startedAt, 1)
     meters = math.max(0, math.min(tonumber(meters) or 0, elapsed * Config.MaxMeterSpeed))
     local surge = math.max(0, math.min(tonumber(surgeM) or 0, meters))
     local fare = BndTaxiFare(meters, surge)
 
-    -- 승객 확인: 실제 접속한 사람 · 기사 근처 · 중복 없음
-    local driverPed = GetPlayerPed(src)
-    local valid, seen = {}, { [src] = true }
-    for _, id in ipairs(type(ids) == 'table' and ids or {}) do
-        id = tonumber(id)
-        if id and not seen[id] and #valid < 6 then
-            seen[id] = true
-            local pp = QBCore.Functions.GetPlayer(id)
-            local ped = GetPlayerPed(id)
-            if pp and ped ~= 0 and #(GetEntityCoords(ped) - GetEntityCoords(driverPed)) <= Config.PassengerRange then
-                valid[#valid + 1] = pp
-            end
-        end
-    end
-
-    if #valid == 0 then
-        notify(src, ('승객이 없어서 요금을 받지 못했어요. (미터 요금 %s)'):format(won(fare)), 'primary')
-        TriggerClientEvent('bnd_taxi:client:result', src, fare, 0, 0)
-        return
-    end
-
-    local share = math.ceil(fare / #valid)
-    local paid = 0
-    for _, pp in ipairs(valid) do
-        local psrc = pp.PlayerData.source
-        if charge(pp, share) then
-            paid = paid + share
-            notify(psrc, ('택시 요금 %s을 냈어요.'):format(won(share)), 'success')
-        else
-            notify(psrc, ('택시 요금 %s이 부족해서 내지 못했어요.'):format(won(share)), 'error')
-        end
-    end
-
-    local pay = math.floor(paid * Config.DriverShare)
-    if pay > 0 then P.Functions.AddMoney('cash', pay, 'bnd_taxi-fare') end
-    notify(src, ('정산했어요. 받은 요금 %s (승객 %d명)'):format(won(pay), #valid), pay > 0 and 'success' or 'error')
-    TriggerClientEvent('bnd_taxi:client:result', src, fare, pay, #valid)
+    notify(src, ('미터 요금은 %s이에요. 요금은 승객과 직접 송금으로 주고받으세요.'):format(won(fare)), 'primary')
+    TriggerClientEvent('bnd_taxi:client:result', src, fare, 0, 0)
 end)
 
 AddEventHandler('playerDropped', function() Trips[source] = nil end)
