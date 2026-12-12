@@ -2,6 +2,7 @@ Config = {}
 
 Config.Deposit = 100000          -- 보증금 (반납하면 돌려받아요)
 Config.Blips = true
+Config.SpeedPercent = 40        -- 자전거(모든 자전거) 힘 +N%, 0 이면 꺼짐
 
 Config.Bikes = {
     { model = 'cruiser',  label = '크루저 (편한 자전거)',    fee = 20000 },
