@@ -490,6 +490,10 @@ RegisterNetEvent('bnd_property:client:buildingPick', function(a)
     else doorUse(a.id, data) end
 end)
 
+local function nearRealDoor()
+    return GetResourceState('qb-doorlock') == 'started' and exports['qb-doorlock']:IsNearDoor() == true
+end
+
 local function openBuildingMenu(near)
     table.sort(near, function(x, y) return (x.p.label or x.id) < (y.p.label or y.id) end)
     local menu = { { header = near[1].p.elevator and '🛗 엘리베이터' or '🏢 이 건물의 집', txt = '들어갈 집이나 볼 매물을 골라요.', isMenuHeader = true } }
@@ -520,7 +524,7 @@ CreateThread(function()
             for id, data in pairs(State.properties) do
                 local p = getProperty(id)
                 -- 스토리 집(walkin)은 팔린 뒤에는 [E] 가 없어요 (진짜 문으로)
-                if p and p.enabled and not (p.walkin and data.owned) and #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z)) <= Config.BuyDistance then
+                if p and p.enabled and not (p.walkin and data.owned) and not (p.walkin and nearRealDoor()) and #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z)) <= Config.BuyDistance then
                     near[#near + 1] = { id = id, data = data, p = p }
                 end
             end
@@ -547,7 +551,9 @@ CreateThread(function()
                 local exit = State.exitOffset or { x = 1.5, y = -10.0, z = 0.0, h = 0.0 }
                 local exitWorld = vector3(origin.x + (exit.x or 1.5), origin.y + (exit.y or -10.0), origin.z + (exit.z or 0.0))
                 local exitDist = #(pos - exitWorld)
-                if exitDist <= Config.InteriorPromptDistance and not State.walkin then
+                -- 진짜 문 E 범위 안이면 문이 먼저 (엘리베이터 [E] 는 문에서 한 발 떨어지면 떠요)
+                local doorNear = p.doors and GetResourceState('qb-doorlock') == 'started' and exports['qb-doorlock']:IsNearDoor()
+                if exitDist <= Config.InteriorPromptDistance and not State.walkin and not doorNear then
                     sleep = 0
                     exports['bnd_label']:Text3D(exitWorld + vector3(0.0, 0.0, 1.0), p.elevator and '[E] 엘리베이터 (로비로)' or '[E] 집 나가기', 0.36)
                     if IsControlJustReleased(0, 38) then TriggerServerEvent('bnd_property:server:exit', State.inside) end
