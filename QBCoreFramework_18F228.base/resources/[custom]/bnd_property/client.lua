@@ -24,46 +24,92 @@ local function getProperty(id)
 end
 
 local function shellOrigin(property)
-    local slot = tonumber(property.slot) or 1
-    local perRow = 8
-    local col = (slot - 1) % perRow
-    local row = math.floor((slot - 1) / perRow)
-    return vector3(Config.ShellOrigin.x + col * Config.ShellSpacing, Config.ShellOrigin.y + row * Config.ShellSpacing, Config.ShellOrigin.z)
+    return Config.InteriorOrigin(property)   -- config.lua (ipl 내부면 그 자리, 쉘이면 하늘 위 격자)
 end
 
 local function clearBlips()
-    for _, b in pairs(State.blips) do
-        if DoesBlipExist(b) then RemoveBlip(b) end
+    for _, group in pairs(State.blips) do
+        if type(group) == 'table' then
+            if group.map and DoesBlipExist(group.map) then RemoveBlip(group.map) end
+            if group.mini and DoesBlipExist(group.mini) then RemoveBlip(group.mini) end
+        elseif DoesBlipExist(group) then
+            -- 이전 버전 형식과도 호환해요.
+            RemoveBlip(group)
+        end
     end
     State.blips = {}
 end
 
+local function setupBlip(blip, data, display)
+    SetBlipSprite(blip, Config.Blip.sprite)
+    SetBlipDisplay(blip, display)
+    SetBlipScale(blip, Config.Blip.scale)
+    SetBlipColour(blip, data.owned and (data.isOwner and 3 or 4) or Config.Blip.colour)
+    SetBlipRoute(blip, false)
+    SetBlipCategory(blip, Config.Blip.category or 10)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentString(data.owned and (data.isOwner and '내 집' or '주택') or '선누도 부동산')
+    EndTextCommandSetBlipName(blip)
+end
+
 local function rebuildBlips()
     clearBlips()
+    if Config.ShowBlips ~= true then return end
+
     for id, data in pairs(State.properties) do
         local p = getProperty(id)
         if p and p.enabled then
-            local show = data.owned and data.isOwner
-            if not data.owned then show = true end
-            if show then
-                local b = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
-                SetBlipSprite(b, Config.Blip.sprite)
-                SetBlipDisplay(b, 4)
-                SetBlipScale(b, Config.Blip.scale)
-                SetBlipColour(b, data.owned and 5 or Config.Blip.colour)
-                SetBlipAsShortRange(true)
-                BeginTextCommandSetBlipName('STRING')
-                AddTextComponentString(data.owned and '내 집' or '선누도 부동산')
-                EndTextCommandSetBlipName(b)
-                State.blips[#State.blips + 1] = b
-            end
+            -- 하나만 만들어요: 큰 지도에는 항상, 미니맵에는 미니맵 화면 안에 들어올 때만 보여요 (short range)
+            -- (예전엔 SetBlipAsShortRange(false) 처럼 블립 없이 불러서 아무 효과가 없었고, 미니맵 가장자리에 붙어 보였어요)
+            local mapBlip = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
+            setupBlip(mapBlip, data, 2)
+            SetBlipAsShortRange(mapBlip, true)
+            local miniBlip = nil
+
+            State.blips[#State.blips + 1] = { map = mapBlip, mini = miniBlip, propertyId = id }
         end
     end
 end
 
-local function sync(cb)
+CreateThread(function()
+    while true do
+        local wait = 1000
+        local ped = PlayerPedId()
+        local pos = GetEntityCoords(ped)
+        local maxDistance = tonumber(Config.MinimapBlipDistance) or 300.0
+
+        for _, group in pairs(State.blips) do
+            if type(group) == 'table' and group.mini and DoesBlipExist(group.mini) then
+                local property = getProperty(group.propertyId)
+                if property and property.entrance then
+                    local dx = pos.x - property.entrance.x
+                    local dy = pos.y - property.entrance.y
+                    local dz = pos.z - property.entrance.z
+                    local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+                    if distance <= maxDistance then
+                        SetBlipDisplay(group.mini, 2)
+                    else
+                        SetBlipDisplay(group.mini, 0)
+                    end
+                else
+                    SetBlipDisplay(group.mini, 0)
+                end
+            end
+        end
+
+        if #State.blips > 0 then wait = 500 end
+        Wait(wait)
+    end
+end)
+
+local function sync(cb, attempt)
+    attempt = attempt or 0
     QBCore.Functions.TriggerCallback('bnd_property:server:list', function(data)
-        State.properties = data or {}
+        if type(data) ~= 'table' and attempt < 5 then
+            SetTimeout(1000, function() sync(cb, attempt + 1) end)
+            return
+        end
+        State.properties = type(data) == 'table' and data or {}
         rebuildBlips()
         if cb then cb() end
     end)
@@ -73,57 +119,15 @@ local function closeMenu()
     ExecuteCommand('close')
 end
 
-local function openPropertyMenu(id)
-    local p = getProperty(id)
-    local data = State.properties[id]
-    if not p or not data then return end
-
-    local menu = {
-        { header = p.label, isMenuHeader = true, txt = ('%s · %s'):format(p.district, fmtWon(p.price)) },
-    }
-
-    if not data.owned then
-        menu[#menu + 1] = {
-            header = '🏠 집 둘러보기',
-            txt = '구매 전에 내부를 실제로 둘러봐요.',
-            params = { event = 'bnd_property:client:preview', args = { id = id } }
-        }
-        menu[#menu + 1] = {
-            header = '💰 구매하기',
-            txt = fmtWon(p.price),
-            params = { event = 'bnd_property:client:buy', args = { id = id } }
-        }
-    elseif data.isOwner or data.hasKey then
-        menu[#menu + 1] = {
-            header = '🚪 집 들어가기',
-            params = { event = 'bnd_property:client:enterRequest', args = { id = id } }
-        }
-        if data.isOwner then
-            menu[#menu + 1] = {
-                header = '🪑 집 꾸미기',
-                txt = '집 안에서 가구를 배치하고 저장해요.',
-                params = { event = 'bnd_property:client:manageDecor', args = { id = id } }
-            }
-            menu[#menu + 1] = {
-                header = '🔑 열쇠 관리',
-                params = { event = 'bnd_property:client:keys', args = { id = id } }
-            }
-            menu[#menu + 1] = {
-                header = '💵 집 판매하기',
-                txt = ('판매 시 %s원을 받아요.'):format(fmtWon(math.floor((p.price or 0) * Config.SellRate))),
-                params = { event = 'bnd_property:client:sell', args = { id = id } }
-            }
-        end
-    else
-        menu[#menu + 1] = {
-            header = '🔔 초인종',
-            txt = '집주인에게 방문 알림을 보내요.',
-            params = { event = 'bnd_property:client:ring', args = { id = id } }
-        }
+local function openPropertyMdt(id)
+    if GetResourceState('bnd_mdt') ~= 'started' then
+        return notify('부동산 MDT가 준비되지 않았어요.', 'error')
     end
+    TriggerEvent('bnd_mdt:client:openProperty', id)
+end
 
-    menu[#menu + 1] = { header = '닫기', params = { event = 'qb-menu:client:closeMenu' } }
-    exports['qb-menu']:openMenu(menu)
+local function openPropertyMenu(id)
+    openPropertyMdt(id)
 end
 
 RegisterNetEvent('bnd_property:client:buy', function(args)
@@ -146,40 +150,12 @@ RegisterNetEvent('bnd_property:client:confirmBuy', function(args)
     TriggerServerEvent('bnd_property:server:buy', args.id)
 end)
 
-RegisterNetEvent('bnd_property:client:preview', function(args)
-    TriggerServerEvent('bnd_property:server:preview', args.id)
-end)
-
 RegisterNetEvent('bnd_property:client:enterRequest', function(args)
     TriggerServerEvent('bnd_property:server:enter', args.id)
 end)
 
-local function loadShell(id, furniture)
-    local property = getProperty(id)
-    if not property then return false end
-    local origin = shellOrigin(property)
-    local interior = Config.Interiors[property.interior]
-    if not interior then return false end
-    if GetResourceState('qb-interior') ~= 'started' then return false end
-
-    DoScreenFadeOut(400)
-    while not IsScreenFadedOut() do Wait(10) end
-
-    local ok, shell = pcall(function()
-        return exports['qb-interior'][interior.exportName](origin)
-    end)
-    if not ok or type(shell) ~= 'table' then
-        DoScreenFadeIn(400)
-        return false
-    end
-
-    State.shell = shell
-    State.exitOffset = shell[2] and shell[2].exit or { x = 1.5, y = -10.0, z = 0.0, h = 0.0 }
-    State.inside = id
-    State.furniture = furniture or {}
-    State.furnitureEntities = {}
-
-    for _, item in ipairs(State.furniture) do
+local function spawnFurniture(origin)
+    for _, item in ipairs(State.furniture or {}) do
         local def = Config.Furniture[item.key]
         if def then
             local model = joaat(def.model)
@@ -194,6 +170,63 @@ local function loadShell(id, furniture)
             end
         end
     end
+end
+
+local function loadShell(id, furniture)
+    local property = getProperty(id)
+    if not property then return false end
+    local origin = shellOrigin(property)
+    local interior = Config.Interiors[property.interior]
+    if not interior then return false end
+
+    -- 게임에 원래 있는 내부 (bob74_ipl): 그 자리로 옮겨 주기만 해요 (서버가 인스턴스를 나눠 줘요)
+    if interior.type == 'ipl' then
+        local p = interior.pos
+        DoScreenFadeOut(400)
+        while not IsScreenFadedOut() do Wait(10) end
+        RequestCollisionAtCoord(p.x, p.y, p.z)
+        local ped = PlayerPedId()
+        SetEntityCoords(ped, p.x, p.y, p.z, false, false, false, false)
+        SetEntityHeading(ped, p.w or 0.0)
+        local t = GetGameTimer() + 3000
+        while not HasCollisionLoadedAroundEntity(ped) and GetGameTimer() < t do Wait(50) end
+        State.shell = nil
+        State.exitOffset = { x = 0.0, y = 0.0, z = 0.0, h = p.w or 0.0 }
+        State.inside = id
+        State.furniture = furniture or {}
+        State.furnitureEntities = {}
+        spawnFurniture(origin)
+        Wait(200)
+        DoScreenFadeIn(500)
+        return true
+    end
+
+    if GetResourceState('qb-interior') ~= 'started' then return false, 'qb-interior 가 꺼져 있어요.' end
+    -- 쉘 모델이 서버에 없으면 qb-interior 가 모델을 끝없이 기다려서 화면이 계속 까매요 → 미리 막아요
+    if interior.model and not IsModelInCdimage(joaat(interior.model)) then
+        return false, '이 집 내부 모델이 서버에 없어요. 관리자에게 알려 주세요.'
+    end
+
+    DoScreenFadeOut(400)
+    while not IsScreenFadedOut() do Wait(10) end
+
+    local ok, shell = pcall(function()
+        -- exports 는 꼭 자기 자신(self)을 첫 인자로 넘겨야 해요. 안 넘기면 origin 이 빠져서 쉘을 못 만들어요
+        return exports['qb-interior'][interior.exportName](exports['qb-interior'], origin)
+    end)
+    if not ok or type(shell) ~= 'table' then
+        print(('[bnd_property] 집 내부 만들기 실패 (%s): %s'):format(tostring(interior.exportName), tostring(shell)))
+        DoScreenFadeIn(400)
+        return false
+    end
+
+    State.shell = shell
+    State.exitOffset = shell[2] and shell[2].exit or { x = 1.5, y = -10.0, z = 0.0, h = 0.0 }
+    State.inside = id
+    State.furniture = furniture or {}
+    State.furnitureEntities = {}
+
+    spawnFurniture(origin)
 
     Wait(300)
     DoScreenFadeIn(500)
@@ -217,10 +250,13 @@ local function unloadShell()
 end
 
 RegisterNetEvent('bnd_property:client:enter', function(id, furniture)
-    local ok = loadShell(id, furniture)
+    if GetResourceState('bnd_mdt') == 'started' then TriggerEvent('bnd_mdt:client:close') end
+    local ok, why = loadShell(id, furniture)
     if not ok then
         State.inside = nil
-        notify('집 내부를 불러오지 못했어요.', 'error')
+        if not IsScreenFadedIn() then DoScreenFadeIn(300) end
+        TriggerServerEvent('bnd_property:server:exit', id)   -- 서버의 '집 안' 기록 · 인스턴스(버킷)도 되돌려요
+        notify(why or '집 내부를 불러오지 못했어요.', 'error')
         return
     end
 end)
@@ -238,6 +274,28 @@ RegisterNetEvent('bnd_property:client:exit', function(id)
     State.inside = nil
     State.editMode = false
     State.editing = nil
+end)
+
+RegisterNetEvent('bnd_property:client:eject', function(id, reason)
+    if State.inside ~= id then return end
+    DoScreenFadeOut(250)
+    while not IsScreenFadedOut() do Wait(10) end
+    unloadShell()
+    local p = getProperty(id)
+    if p then
+        SetEntityCoords(PlayerPedId(), p.entrance.x, p.entrance.y, p.entrance.z, false, false, false, false)
+        SetEntityHeading(PlayerPedId(), p.entrance.w)
+    end
+    State.inside = nil
+    State.editMode = false
+    State.editing = nil
+    DoScreenFadeIn(350)
+    notify(reason or '집이 더 이상 이용할 수 없어요.', 'error')
+end)
+
+
+RegisterNetEvent('bnd_property:client:doorState', function(id, locked)
+    if State.properties[id] then State.properties[id].locked = locked == true end
 end)
 
 RegisterNetEvent('bnd_property:client:update', function(data)
@@ -373,26 +431,12 @@ RegisterCommand(Config.DecorateCommand, function()
     end
 end, false)
 
-RegisterCommand(Config.PropertyCommand, function()
-    sync(function()
-        local menu = { { header = '🏠 선누도 부동산', isMenuHeader = true, txt = '1인 1채 · 실제 맵 외관 · 개인 인테리어' } }
-        for id, data in pairs(State.properties) do
-            local p = getProperty(id)
-            if p and p.enabled then
-                menu[#menu + 1] = {
-                    header = (data.owned and (data.isOwner and '🏠 내 집 · ' or '🔑 열쇠 · ') or '🏷 매물 · ') .. p.label,
-                    txt = ('%s · %s'):format(p.district, fmtWon(p.price)),
-                    params = { event = 'bnd_property:client:mapMenu', args = { id = id } }
-                }
-            end
-        end
-        menu[#menu + 1] = { header = '닫기', params = { event = 'qb-menu:client:closeMenu' } }
-        exports['qb-menu']:openMenu(menu)
-    end)
+RegisterCommand(Config.PropertyCommand, function(_, args)
+    openPropertyMdt(args and args[1] or nil)
 end, false)
 
 RegisterNetEvent('bnd_property:client:mapMenu', function(args)
-    openPropertyMenu(args.id)
+    openPropertyMdt(args and args.id)
 end)
 
 RegisterCommand('propertypoint', function(_, args)
@@ -413,6 +457,46 @@ RegisterCommand('propertyenable', function(_, args)
     TriggerServerEvent('bnd_property:server:setEnabled', id, enabled)
 end, false)
 
+-- 현관 글자 · [E] 동작 (집 하나)
+local function doorText(data)
+    if not data.owned then return '[E] 부동산 MDT에서 매물 보기' end
+    if data.isOwner then
+        -- 집주인: E = 들어가기 (잠겨 있어도), G = 문 잠그기 · 풀기
+        return data.locked and '[E] 집 들어가기 · [G] 문 잠금 해제' or '[E] 집 들어가기 · [G] 문 잠그기'
+    end
+    return data.locked and '[E] 문 잠김' or '[E] 집 들어가기'
+end
+
+local function doorUse(id, data)
+    if not data.owned then return openPropertyMdt(id) end
+    TriggerServerEvent('bnd_property:server:doorAction', id, 'enter')
+end
+
+-- 한 건물에 집이 여러 채: 메뉴로 골라요
+RegisterNetEvent('bnd_property:client:buildingPick', function(a)
+    if type(a) ~= 'table' or not a.id then return end
+    local data = State.properties[a.id]
+    if not data then return end
+    if a.act == 'lock' then TriggerServerEvent('bnd_property:server:doorAction', a.id, 'lock')
+    else doorUse(a.id, data) end
+end)
+
+local function openBuildingMenu(near)
+    table.sort(near, function(x, y) return (x.p.label or x.id) < (y.p.label or y.id) end)
+    local menu = { { header = '🏢 이 건물의 집', txt = '들어갈 집이나 볼 매물을 골라요.', isMenuHeader = true } }
+    for _, n in ipairs(near) do
+        local d, label = n.data, n.p.label or n.id
+        local status = not d.owned and ('매물 · %s원'):format(n.p.price or 0) or d.isOwner and (d.locked and '내 집 · 잠김' or '내 집 · 열림') or (d.locked and '잠김' or '열림')
+        menu[#menu + 1] = { header = label, txt = status, disabled = d.owned and not d.isOwner and d.locked,
+            params = { event = 'bnd_property:client:buildingPick', args = { id = n.id, act = 'use' } } }
+        if d.isOwner then
+            menu[#menu + 1] = { header = ('   ↳ %s'):format(d.locked and '문 잠금 해제' or '문 잠그기'), txt = label,
+                params = { event = 'bnd_property:client:buildingPick', args = { id = n.id, act = 'lock' } } }
+        end
+    end
+    exports['qb-menu']:openMenu(menu)
+end
+
 CreateThread(function()
     Wait(1500)
     sync()
@@ -422,17 +506,28 @@ CreateThread(function()
         local pos = GetEntityCoords(ped)
 
         if not State.inside then
+            -- 가까운 입구 모으기: 한 건물에 집이 여러 채면(이클립스 타워 등) 글자 · [E] 가 겹쳐서 하나로 묶어요
+            local near = {}
             for id, data in pairs(State.properties) do
                 local p = getProperty(id)
-                if p and p.enabled then
-                    local dist = #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z))
-                    if dist <= Config.BuyDistance then
-                        sleep = 0
-                        local text = data.owned and (data.isOwner and '[E] 내 집 관리' or (data.hasKey and '[E] 집 들어가기' or '[E] 초인종')) or ('[E] 매물 보기 · %s'):format(fmtWon(p.price))
-                        exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), text, 0.36)
-                        if IsControlJustReleased(0, 38) then openPropertyMenu(id) end
-                    end
+                if p and p.enabled and #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z)) <= Config.BuyDistance then
+                    near[#near + 1] = { id = id, data = data, p = p }
                 end
+            end
+            if #near == 1 then
+                sleep = 0
+                local id, data, p = near[1].id, near[1].data, near[1].p
+                exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), doorText(data), 0.36)
+                if IsControlJustReleased(0, 38) then
+                    doorUse(id, data)
+                elseif data.isOwner and IsControlJustReleased(0, 47) then -- G
+                    TriggerServerEvent('bnd_property:server:doorAction', id, 'lock')
+                end
+            elseif #near > 1 then
+                sleep = 0
+                local p = near[1].p
+                exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), ('[E] 이 건물 집 고르기 (%d곳)'):format(#near), 0.36)
+                if IsControlJustReleased(0, 38) then openBuildingMenu(near) end
             end
         else
             local p = getProperty(State.inside)
@@ -448,7 +543,9 @@ CreateThread(function()
                 end
                 if State.editMode and not State.editing then
                     sleep = 0
-                    exports['bnd_label']:Text3D(vector3(origin.x - 2.0, origin.y - 2.0, origin.z + 1.0), '[E] 가구 카탈로그', 0.34)
+                    local it = Config.Interiors[p.interior] or {}
+                    local cat = it.type == 'ipl' and vector3(origin.x + 1.2, origin.y, origin.z + 1.0) or vector3(origin.x - 2.0, origin.y - 2.0, origin.z + 1.0)
+                    exports['bnd_label']:Text3D(cat, '[E] 가구 카탈로그', 0.34)
                     if IsControlJustReleased(0, 38) then openFurnitureCatalog() end
                 end
             end
@@ -474,3 +571,13 @@ RegisterNetEvent('QBCore:Client:OnPlayerUnload', function()
     end
     clearBlips()
 end)
+
+-- 다른 모드용 (bnd_cook): 가구 목록 (cook = true 인 가구에서 요리)
+exports('GetFurnitureDefs', function() return Config.Furniture end)
+
+-- 관리자: 집 안 도착 자리(= 나가기 자리) 저장. ipl 내부만 (같은 내부를 쓰는 매물 모두 바뀌어요)
+RegisterCommand('propertyinside', function()
+    if not State.inside then return notify('집 안에서 써 주세요.', 'error') end
+    local p = GetEntityCoords(PlayerPedId())
+    TriggerServerEvent('bnd_property:server:setInside', State.inside, { x = p.x, y = p.y, z = p.z, w = GetEntityHeading(PlayerPedId()) })
+end, false)

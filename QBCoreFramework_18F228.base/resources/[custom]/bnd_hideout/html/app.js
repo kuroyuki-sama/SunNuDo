@@ -4,18 +4,14 @@ let currentState = {
     cash: 0,
     dirtyMoney: 0,
     gang: { name: 'none', label: '무소속', rank: '없음', isBoss: false },
-    gangRules: null,
+    gangCost: 500000,
     launderConfig: { FeePercent: 15, MinAmount: 10000, MaxAmount: 5000000 },
-    sites: [],
+    operations: [],
     marketItems: []
 };
 
 function formatDollar(num) {
-    return Number(num || 0).toLocaleString('ko-KR') + '원';
-}
-
-function esc(t) {
-    return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return '$' + Number(num || 0).toLocaleString('ko-KR');
 }
 
 function postNUI(endpoint, data = {}) {
@@ -47,37 +43,27 @@ function updateLaunderCalc() {
     document.getElementById('launder-net-amount').textContent = formatDollar(net);
 }
 
-const STATUS = { idle: '작전 가능', cooldown: '보안 복구 중', hacking: '다른 팀 작전 중', fighting: '다른 팀 작전 중', looting: '다른 팀 작전 중', pursuit: '다른 팀 작전 중' };
-
 function renderOperations() {
     const container = document.getElementById('operations-list');
     container.innerHTML = '';
-    const sites = currentState.sites || [];
-    if (sites.length === 0) {
-        container.innerHTML = '<div class="glass-card"><p class="desc">지금 받을 수 있는 작전이 없어요.</p></div>';
-        return;
-    }
-    sites.forEach(site => {
-        const free = site.status === 'idle' || (site.status === 'cooldown' && !(site.cooldownLeft > 0));
-        let state = STATUS[site.status] || site.status;
-        if (site.status === 'cooldown' && site.cooldownLeft > 0) state += ` (약 ${Math.ceil(site.cooldownLeft / 60)}분)`;
+
+    (currentState.operations || []).forEach(op => {
         const card = document.createElement('div');
         card.className = 'glass-card';
         card.innerHTML = `
             <div>
-                <h2>${esc(site.name)}</h2>
-                <p class="desc">${esc(site.briefing)}</p>
+                <h2>${op.title}</h2>
+                <p class="desc">${op.description}</p>
                 <div class="op-meta">
-                    <span>난이도: <strong>${esc(site.difficulty)}</strong></span>
-                    <span>무장 경비: <strong>${site.totalGuards || 0}명</strong></span>
-                    <span>상태: <strong>${esc(state)}</strong></span>
+                    <span>난이도: <strong>${op.difficulty}</strong></span>
+                    <span>필요 인원: <strong>${op.minMembers}명+</strong> (파티)</span>
                 </div>
-                <div class="price-tag text-red">예상 검은돈: ${formatDollar(site.cashMin)} ~ ${formatDollar(site.cashMax)}</div>
+                <div class="price-tag text-red">예상 보상: ${op.rewardText}</div>
             </div>
-            <button class="primary-btn" ${free ? '' : 'disabled'}>작전 받기</button>
+            <button class="primary-btn" data-op-id="${op.id}">작전 브리핑 개시</button>
         `;
         card.querySelector('button').addEventListener('click', () => {
-            postNUI('startPveBriefing', { siteId: site.id });
+            postNUI('startPveBriefing', { opId: op.id });
         });
         container.appendChild(card);
     });
@@ -88,7 +74,7 @@ function renderMarket() {
     container.innerHTML = '';
 
     (currentState.marketItems || []).forEach(item => {
-        const isDirty = item.currency === 'dirty';
+        const isDirty = item.currency === 'dirty_money';
         const currencyLabel = isDirty ? '검은돈' : '현금';
         const priceClass = isDirty ? 'text-red' : 'text-green';
 
@@ -96,8 +82,8 @@ function renderMarket() {
         card.className = 'glass-card';
         card.innerHTML = `
             <div>
-                <h2>${esc(item.name)}</h2>
-                <p class="desc">${esc(item.description)}</p>
+                <h2>${item.name}</h2>
+                <p class="desc">${item.description}</p>
                 <div class="price-tag ${priceClass}">${currencyLabel} ${formatDollar(item.price)}</div>
             </div>
             <button class="secondary-btn">물품 구매</button>
@@ -117,14 +103,7 @@ function applyPayload(payload) {
     document.getElementById('stat-cash').textContent = formatDollar(currentState.cash);
     document.getElementById('stat-dirty').textContent = formatDollar(currentState.dirtyMoney);
 
-    const r = currentState.gangRules;
-    let rules = '지금은 갱단을 만들 수 없어요.';
-    if (r) {
-        rules = `평판 ${r.maxRep} 이하만 신청할 수 있어요 · 최대 ${r.maxMembers}명`;
-        if (r.cost > 0) rules += ` · 창설 비용 ${formatDollar(r.cost)}`;
-        if (r.requireArticle) rules += ' · 방송국 기자가 창설 기사를 내면 만들어져요';
-    }
-    document.getElementById('gang-create-cost').textContent = rules;
+    document.getElementById('gang-create-cost').textContent = formatDollar(currentState.gangCost);
     document.getElementById('gang-detail-name').textContent = currentState.gang.label || '무소속';
     document.getElementById('gang-detail-rank').textContent = currentState.gang.rank || '없음';
 
@@ -158,8 +137,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('btn-create-gang').addEventListener('click', () => {
+        const gangCode = document.getElementById('input-gang-code').value;
         const gangLabel = document.getElementById('input-gang-label').value;
-        postNUI('createGang', { gangLabel });
+        postNUI('createGang', { gangCode, gangLabel });
     });
 
     document.getElementById('btn-invite-member').addEventListener('click', () => {

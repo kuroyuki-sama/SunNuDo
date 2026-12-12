@@ -60,6 +60,14 @@ input, textarea { font-family: inherit; user-select: text; }
 .i-camera { background: linear-gradient(160deg, #d9d9de, #a9a9b0); }
 .i-gallery { background: #fff; }
 
+/* 직업 앱은 휴대폰 배경색을 따라가지 않고 이름표(bnd_identity) 색을 그대로 사용해요. */
+.i-police { background: linear-gradient(160deg, #3d6fe0, #244b9c); }
+.i-ems { background: linear-gradient(160deg, #e0453f, #b92f2a); }
+.i-press { background: linear-gradient(160deg, #ffb36b, #d8893f); }
+.i-traffic { background: linear-gradient(160deg, #ffe07a, #d5aa28); }
+.i-cityhall { background: linear-gradient(160deg, #ffffff, #d9dde3); }
+.i-cityhall svg { filter: drop-shadow(0 1px 1px rgba(0,0,0,.16)); }
+
 /* ───────── 앱 공통 ───────── */
 #apps { position: absolute; inset: 0; pointer-events: none; }
 .view { position: absolute; inset: 0; background: #f2f2f7; display: flex; flex-direction: column; pointer-events: auto;
@@ -515,3 +523,19 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 .pol-pick { max-height: 230px; overflow-y: auto; margin-top: 8px; }
 .pol-row.sel { box-shadow: 0 0 0 2px #ff3b30 inset; }
 .seg button { white-space: nowrap; } .seg .cnt { min-width: 15px; padding: 0 4px; margin-left: 2px; font-size: 10px; line-height: 15px; }
+
+.rich-news p { margin: 0 0 10px; }
+.rich-news ul, .rich-news ol { padding-left: 22px; }
+
+
+/* 직업 앱 색상은 아래가 최종 우선순위예요. 배경화면/테마 색과 무관하게 고정합니다. */
+.i-police { background: linear-gradient(160deg, #3d6fe0, #244b9c) !important; }
+.i-ems { background: linear-gradient(160deg, #e0453f, #b92f2a) !important; }
+.i-press { background: linear-gradient(160deg, #ffb36b, #d8893f) !important; }
+.i-traffic { background: linear-gradient(160deg, #ffe07a, #d5aa28) !important; }
+.i-cityhall { background: linear-gradient(160deg, #ffffff, #d9dde3) !important; }
+
+.i-property { background: linear-gradient(160deg, #55c989, #2b8a5f); }
+.i-property svg { filter: drop-shadow(0 1px 1px rgba(0,0,0,.18)); }
+
+.i-group { background: linear-gradient(160deg, #a06be6, #5a2aa8); }

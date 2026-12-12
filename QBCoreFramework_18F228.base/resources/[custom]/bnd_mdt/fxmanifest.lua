@@ -16,9 +16,11 @@ files {
     'html/index.html',
     'html/style.css',
     'html/app.js',
+    'html/group.js',
 }
 
 dependencies {
     'qb-core',
     'bnd_phone',
+    'bnd_property',
 }

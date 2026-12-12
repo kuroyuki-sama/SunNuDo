@@ -89,9 +89,10 @@ local function spawnBroker()
     TaskStartScenarioInPlace(BrokerPed, 'WORLD_HUMAN_SMOKING', 0, true)
 end
 
+local BrokerBlipAllowed = false   -- 서버가 알려줘요 (평판이 blipMaxRep 이하면 true)
 local function updateBrokerBlip()
     if BrokerBlip then RemoveBlip(BrokerBlip) BrokerBlip = nil end
-    if not Config.Broker.showBlip or not Broker then return end
+    if not (Config.Broker.showBlip or BrokerBlipAllowed) or not Broker then return end
     BrokerBlip = AddBlipForCoord(Broker.x, Broker.y, Broker.z)
     SetBlipSprite(BrokerBlip, 84)
     SetBlipColour(BrokerBlip, 1)
@@ -110,11 +111,27 @@ end
 
 RegisterNetEvent('bnd_ug:client:setBroker', setBroker)
 
-CreateThread(function()
-    QBCore.Functions.TriggerCallback('bnd_ug:server:getBroker', function(data)
+-- 평판이 바뀌면 서버가 보내요: 지도 표시 켜기 · 끄기
+RegisterNetEvent('bnd_ug:client:brokerBlip', function(allowed)
+    allowed = allowed == true
+    if allowed == BrokerBlipAllowed then return end
+    BrokerBlipAllowed = allowed
+    updateBrokerBlip()
+    if allowed then BNDC.Notify('뒷골목 소문을 들었어요. 언더그라운드 위치가 지도에 표시돼요.', 'primary', 8000) end
+end)
+
+RegisterNetEvent('bnd_ug:client:brokerWaypoint', function(b)
+    if b and b.x then SetNewWaypoint(b.x + 0.0, b.y + 0.0) end
+end)
+
+local function fetchBroker()
+    QBCore.Functions.TriggerCallback('bnd_ug:server:getBroker', function(data, allowed)
+        BrokerBlipAllowed = allowed == true
         if data then setBroker(data) end
     end)
-end)
+end
+CreateThread(fetchBroker)
+RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() SetTimeout(1500, fetchBroker) end)
 
 --------------------------------------------------------------------------------
 -- 메뉴

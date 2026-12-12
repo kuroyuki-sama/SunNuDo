@@ -39,7 +39,18 @@ end
 
 -- 이름 위 배지 (직업별 색 · 글자: config.lua 의 Config.Tags)
 local function badgeOf(P)
-    return Config.TagFor(P.PlayerData.job, P.PlayerData.gang)
+    local b = Config.TagFor(P.PlayerData.job, P.PlayerData.gang)
+    -- 그룹(갱단 · 사업체)이 정한 이름표 이모지 (bnd_group MDT › 관리자)
+    -- 갱단이면 '갱단 이름 · 계급' (계급 이름은 bnd_group MDT 계급표 기준)
+    local gang = P.PlayerData.gang or {}
+    if gang.name and gang.name ~= 'none' and GetResourceState('bnd_group') == 'started' then
+        local ok, tag = pcall(function() return exports.bnd_group:TagOf(P.PlayerData.source) end)
+        if ok and type(tag) == 'table' and tag.label then
+            b.t = (tag.rank and tag.rank ~= '') and (tag.label .. ' · ' .. tag.rank) or tag.label
+            if tag.emoji then b.t = tag.emoji .. ' ' .. b.t end
+        end
+    end
+    return b
 end
 
 -- 소속 (갱단이 있으면 갱단, 아니면 직업) - 신분증에 써요
@@ -79,7 +90,7 @@ local function cardOf(P)
         citizenid = P.PlayerData.citizenid,
         name = nameOf(P),
         cls = rankOf(P),
-        rank = rankOf(P) .. '등급',
+        rank = rankOf(P) .. '등급 시민',
         belong = belongOf(P),
         birthdate = ci.birthdate,
         gender = ci.gender,
@@ -211,6 +222,10 @@ local function onBadgeChange(src)
 end
 AddEventHandler('QBCore:Server:OnJobUpdate', function(src) onBadgeChange(src) end)
 AddEventHandler('QBCore:Server:OnGangUpdate', function(src) onBadgeChange(src) end)
+-- 그룹 이모지가 바뀌면 모든 갱단원 배지를 다시 보내요 (bnd_group)
+AddEventHandler('bnd_id:server:refreshBadges', function()
+    for osrc in pairs(QBCore.Functions.GetQBPlayers()) do onBadgeChange(osrc) end
+end)
 
 -- 생년월일 고치기 (관리자): /setbirth 번호 1998-03-04
 QBCore.Commands.Add('setbirth', '생년월일 고치기 (관리자)', {

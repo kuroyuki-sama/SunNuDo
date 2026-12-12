@@ -75,12 +75,19 @@ end
 
 local function jobOf(Player) return Player.PlayerData.job and Player.PlayerData.job.name or nil end
 
+-- 브로커 지도 표시: 평판이 Config.Broker.blipMaxRep 이하인 사람에게만
+local function brokerBlipFor(rep)
+    local max = Config.Broker.blipMaxRep
+    return Config.Broker.showBlip == true or (type(max) == 'number' and type(rep) == 'number' and rep <= max)
+end
+
 function BND.SetRep(src, value)
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return nil end
     local before = Config.ClassOf(BND.GetRep(Player), jobOf(Player))
     value = math.floor(math.max(Config.Rep.Min, math.min(Config.Rep.Max, value)))
     Player.Functions.SetMetaData(Config.Rep.Key, value)
+    TriggerClientEvent('bnd_ug:client:brokerBlip', src, brokerBlipFor(value))
     local after = Config.ClassOf(value, jobOf(Player))
     if after ~= before then
         BND.Notify(src, after < before and ('평판이 올라서 %d등급 시민이 됐어요!'):format(after) or ('평판이 떨어져서 %d등급 시민이 됐어요.'):format(after), after < before and 'success' or 'error', 8000)
@@ -280,12 +287,32 @@ end
 function BND.NearBroker(src)
     local c = BND.PlayerCoords(src)
     if not c then return false end
-    return BND.Dist2D(c, Broker) <= Config.Broker.interactDistance + 5.0
+    local brokerNear = BND.Dist2D(c, Broker) <= Config.Broker.interactDistance + 5.0
+    if brokerNear then return true end
+
+    -- 공장지대 범죄자 소굴의 한실장 자리에서도 동일한 갱 창설 신청을 허용해요.
+    if GetResourceState('bnd_hideout') == 'started' then
+        local ok, point = pcall(function()
+            return exports['bnd_hideout']:GetGangPoint()
+        end)
+        if ok and point and point.x and point.y then
+            local d = #(vector2(c.x, c.y) - vector2(point.x, point.y))
+            if d <= 7.0 then return true end
+        end
+    end
+    return false
 end
 
-QBCore.Functions.CreateCallback('bnd_ug:server:getBroker', function(_, cb)
-    cb(Broker)
+QBCore.Functions.CreateCallback('bnd_ug:server:getBroker', function(src, cb)
+    cb(Broker, brokerBlipFor(BND.GetRep(QBCore.Functions.GetPlayer(src))))
 end)
+
+-- 브로커가 지금 어디 있는지 (관리자): 좌표 안내 + 지도에 경로
+QBCore.Commands.Add('ugbroker', '언더그라운드 브로커 위치 확인 · 지도 경로 (관리자)', {}, false, function(source)
+    local b = Broker
+    BND.Notify(source, ('브로커 위치: %.1f, %.1f, %.1f (지도에 경로를 찍었어요)'):format(b.x, b.y, b.z), 'primary')
+    TriggerClientEvent('bnd_ug:client:brokerWaypoint', source, b)
+end, 'admin')
 
 QBCore.Commands.Add('ugsetbroker', '지금 서 있는 곳으로 언더그라운드 브로커를 옮겨요 (관리자)', {}, false, function(source)
     local src = source
@@ -585,10 +612,11 @@ local function finishFounding(Player, label, reporterName, articleText)
     return true
 end
 
--- 갱단 창설 신청 (브로커 NPC · 범죄자 소굴 한실장 둘 다 여기로 와요)
-local function applyGang(src, label)
+RegisterNetEvent('bnd_ug:server:applyGang', function(label)
+    local src = source
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return end
+    if not BND.NearBroker(src) then return end
     expireApplications()
 
     if type(label) ~= 'string' then return end
@@ -652,18 +680,6 @@ local function applyGang(src, label)
     if #reporters == 0 then
         BND.Notify(src, '지금 접속한 기자가 없어요. 기자가 들어오면 /gangapps 로 신청을 볼 수 있어요.', 'primary', 8000)
     end
-end
-
-RegisterNetEvent('bnd_ug:server:applyGang', function(label)
-    local src = source
-    if not BND.NearBroker(src) then return end
-    applyGang(src, label)
-end)
-
--- 다른 모드(bnd_hideout)에서 신청할 때: 그 모드가 NPC 거리를 확인해요
-exports('ApplyGang', function(src, label) return applyGang(src, label) end)
-exports('GetGangRules', function()
-    return { maxRep = Config.Gang.MaxRep, requireArticle = Config.Gang.RequireArticle, cost = Config.Gang.Cost, maxMembers = Config.Gang.MaxMembers, nameMin = Config.Gang.NameMin, nameMax = Config.Gang.NameMax }
 end)
 
 QBCore.Commands.Add('gangapps', '기다리는 갱단 창설 신청 보기 (기자)', {}, false, function(source)

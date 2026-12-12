@@ -17,6 +17,12 @@ local function myRole()
     return nil
 end
 
+local function hasGroup()
+    local pd = QBCore.Functions.GetPlayerData()
+    local g = pd and pd.gang or {}
+    return g.name ~= nil and g.name ~= 'none'
+end
+
 local function setFocus(on)
     SetNuiFocus(on, on)
     SetNuiFocusKeepInput(false)
@@ -29,11 +35,19 @@ local function closeMdt()
     SendNUIMessage({ action = 'close' })
 end
 
-local function openMdt(_, silent)
-    -- MDT의 역할은 UI가 요청한 app 값이 아니라 현재 QBCore 직업으로만 결정해요.
+local function openMdt(roleHint, silent)
+    -- 직업 MDT는 현재 QBCore 직업으로만 결정하고, property만 시민 공용 모드로 허용해요.
     -- 휴대폰의 오래된 화면 상태나 잘못된 앱 요청 때문에 다른 직업 MDT가 뜨지 않게 합니다.
-    local currentRole = myRole()
-    if not currentRole or not Config.Apps[currentRole] then
+    local hint = tostring(roleHint or '')
+    local currentRole = hint == 'property' and 'property' or myRole()
+    -- 그룹 MDT (갱단 · 사업체): 소속 그룹이 있으면 열려요. 직업 MDT 가 없는 사람은 /mdt 로도 그룹 MDT 가 열려요
+    if hint == 'group' or (not currentRole and hint == '') then
+        if hasGroup() then currentRole = 'group' elseif hint == 'group' then
+            if not silent then QBCore.Functions.Notify('소속된 그룹(갱단 · 사업체)이 없어요.', 'error') end
+            return
+        end
+    end
+    if currentRole ~= 'property' and currentRole ~= 'group' and (not currentRole or not Config.Apps[currentRole]) then
         if not silent then QBCore.Functions.Notify('사용할 수 있는 직업용 MDT가 없어요.', 'error') end
         return
     end
@@ -52,10 +66,21 @@ if Config.OpenKey and Config.OpenKey ~= '' then
     RegisterKeyMapping(Config.Command, '선누도 MDT 열기', 'keyboard', Config.OpenKey)
 end
 
-RegisterNetEvent('bnd_mdt:client:open', function()
+RegisterNetEvent('bnd_mdt:client:open', function(app)
     closeMdt()
     Wait(50)
-    openMdt(nil, false)
+    openMdt(app, false)
+end)
+
+RegisterNetEvent('bnd_mdt:client:openProperty', function(propertyId)
+    closeMdt()
+    Wait(50)
+    openMdt('property', false)
+    if propertyId then SendNUIMessage({ action = 'propertySelect', id = propertyId }) end
+end)
+
+RegisterNetEvent('bnd_mdt:client:close', function()
+    closeMdt()
 end)
 
 RegisterNetEvent('bnd_mdt:client:serviceCall', function(data)
@@ -84,7 +109,7 @@ RegisterNetEvent('bnd_mdt:client:policeInfo', function()
 end)
 
 RegisterNetEvent('QBCore:Client:OnJobUpdate', function(job)
-    if not isOpen then return end
+    if not isOpen or role == 'property' or role == 'group' then return end
     local currentRole = myRole()
     if currentRole ~= role then
         closeMdt()
@@ -95,7 +120,11 @@ RegisterNetEvent('QBCore:Client:OnJobUpdate', function(job)
 end)
 
 RegisterNetEvent('QBCore:Player:SetPlayerData', function()
-    if not isOpen then return end
+    if not isOpen or role == 'property' then return end
+    if role == 'group' then
+        if not hasGroup() then closeMdt() QBCore.Functions.Notify('그룹에서 나와서 MDT를 닫았어요.', 'primary') end
+        return
+    end
     local currentRole = myRole()
     if currentRole ~= role then
         closeMdt()
@@ -116,15 +145,24 @@ RegisterNUICallback('openFromUi', function(data, cb)
 end)
 
 RegisterNUICallback('getContext', function(_, cb)
-    local r = myRole()
     local pd = QBCore.Functions.GetPlayerData()
     local job = pd and pd.job or {}
+    local r = (role == 'property' or role == 'group') and role or myRole()
+    if r == 'group' then
+        local g = pd and pd.gang or {}
+        return cb({
+            ok = true, role = 'group',
+            name = (pd and pd.charinfo and ((pd.charinfo.lastname or '') .. (pd.charinfo.firstname or ''))) or GetPlayerName(PlayerId()),
+            grade = g.grade and g.grade.name or '', onduty = false, groupLabel = g.label or '',
+            app = Config.Apps.group,
+        })
+    end
     cb({
         ok = true,
         role = r,
         name = (pd and pd.charinfo and ((pd.charinfo.lastname or '') .. (pd.charinfo.firstname or ''))) or GetPlayerName(PlayerId()),
-        grade = job.grade and (job.grade.name or '') or '',
-        onduty = job.onduty == true,
+        grade = r == 'property' and '부동산' or (job.grade and (job.grade.name or '') or ''),
+        onduty = r == 'property' and false or job.onduty == true,
         app = r and Config.Apps[r] or nil,
     })
 end)
@@ -151,6 +189,26 @@ RegisterNUICallback('pressRpc', function(data, cb)
     QBCore.Functions.TriggerCallback(cbName, function(res)
         cb(res or { ok = false, error = '서버 응답이 없어요.' })
     end, type(data and data.data) == 'table' and data.data or {})
+end)
+
+RegisterNUICallback('propertyRpc', function(data, cb)
+    if GetResourceState('bnd_property') ~= 'started' then return cb({ ok = false, error = '부동산 모드가 꺼져 있어요.' }) end
+    local name = tostring(data and data.name or '')
+    local payload = type(data and data.data) == 'table' and data.data or {}
+    QBCore.Functions.TriggerCallback('bnd_property:server:mdt', function(res)
+        cb(res or { ok = false, error = '부동산 서버 응답이 없어요.' })
+    end, name, payload)
+end)
+
+-- 그룹 MDT (bnd_group)
+RegisterNUICallback('groupRpc', function(data, cb)
+    if GetResourceState('bnd_group') ~= 'started' then return cb({ ok = false, error = '그룹 모드(bnd_group)가 꺼져 있어요.' }) end
+    QBCore.Functions.TriggerCallback('bnd_group:server:rpc', function(res)
+        cb(res or { ok = false, error = '서버 응답이 없어요.' })
+    end, tostring(data and data.name or ''), type(data and data.data) == 'table' and data.data or {})
+end)
+AddEventHandler('bnd_mdt:client:groupUpdate', function(kind, data)
+    if isOpen and role == 'group' then SendNUIMessage({ action = 'groupUpdate', kind = kind, data = data }) end
 end)
 
 RegisterNUICallback('waypoint', function(data, cb)

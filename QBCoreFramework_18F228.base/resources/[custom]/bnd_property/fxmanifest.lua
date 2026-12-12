@@ -2,30 +2,27 @@ fx_version 'cerulean'
 game 'gta5'
 lua54 'yes'
 
-name 'bnd_property'
 author 'SunNuDo'
-description '선누도 1인 1채 부동산 · 개인 인테리어 · 가구 배치'
-version '1.0.0'
+description '선누도 부동산 · 1인 1채 · 사유지 · 집꾸미기 · MDT 매물 사진'
+version '1.1.0'
 
-shared_scripts {
-    'config.lua',
-    '@bnd_dev/cfgsync.lua',
-}
+shared_script 'config.lua'
+shared_script '@bnd_dev/cfgsync.lua'
 
+client_script 'client.lua'
 server_scripts {
-    '@oxmysql/lib/MySQL.lua',
+    '@oxmysql/lib/MySQL.lua',   -- 이게 없으면 MySQL 이 비어서 "부동산 DB가 아직 준비되지 않았어요" 가 떠요
     'server.lua',
 }
 
-client_scripts {
-    'client.lua',
+files {
+    'README_설치및사용법.txt'
 }
 
 dependencies {
     'qb-core',
-    'qb-menu',
     'qb-interior',
     'oxmysql',
     'bnd_dev',
-    'qb-input',
+    'bnd_label',
 }

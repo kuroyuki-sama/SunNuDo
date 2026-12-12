@@ -1,0 +1,40 @@
+Config = {}
+
+--------------------------------------------------------------------------------
+-- 선누도 요리 (bnd_cook)
+--   어디서: 식당 주방 (아래 Restaurants) · 집 (bnd_property 가구 '가스레인지 (요리)' 옆)
+--   무엇을: Config.Recipes 의 레시피 (재료 아이템 → 요리 아이템)
+--   서버가 위치 · 재료 · 요리 시간을 다시 확인해요 (개발 규칙 5)
+--------------------------------------------------------------------------------
+
+Config.InteractDistance = 1.6      -- 요리 자리에서 [E] 가 뜨는 거리
+Config.ServerDistance = 3.0        -- 서버가 허용하는 거리
+Config.Scenario = 'PROP_HUMAN_BBQ' -- 요리하는 동작
+Config.CancelKey = 73              -- X: 요리 그만두기
+
+-- 식당 주방 요리 자리 (관리자: 그 자리에서 바라보는 방향을 보고 /cookpoint 식당번호 자리번호)
+-- 바닐라 장소 (맵 파일 없음). ⚠️ 바 안쪽 자리는 추정값이에요. 게임 안에서 꼭 맞춰 주세요.
+Config.Restaurants = {
+    {
+        label = '옐로 잭 인 (샌디 쇼어스)',
+        blip = { pos = vector3(1986.0, 3054.0, 47.2), sprite = 93, colour = 47 },     -- 지도 표시 (없애려면 blip = false)
+        stations = {
+            vector4(1984.6, 3052.9, 47.22, 240.0),   -- 바 카운터 안쪽 1
+            vector4(1983.2, 3050.6, 47.22, 240.0),   -- 바 카운터 안쪽 2
+        },
+    },
+}
+
+-- 레시피 (나중에 추가해요)
+--   id          : 영어 이름 (겹치지 않게)
+--   label       : 메뉴에 보이는 이름
+--   seconds     : 요리 시간
+--   where       : { restaurant = true, home = true } 둘 중 어디서 만들 수 있는지
+--   ingredients : { { item = '아이템이름', count = 개수 }, ... }   (qb-core shared/items.lua 에 있어야 해요)
+--   result      : { item = '아이템이름', count = 개수 }
+-- 예)
+--   { id = 'burger', label = '버거', seconds = 10, where = { restaurant = true, home = true },
+--     ingredients = { { item = 'bread', count = 1 }, { item = 'meat', count = 1 } },
+--     result = { item = 'burger', count = 1 } },
+Config.Recipes = {
+}
