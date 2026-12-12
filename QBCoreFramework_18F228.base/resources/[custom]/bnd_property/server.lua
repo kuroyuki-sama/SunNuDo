@@ -175,6 +175,7 @@ local function propertyStateFor(src, propertyId)
         photos = property.photos or {},
         owned = row ~= nil,
         ownedByMe = isOwner(row, cid),
+        isOwner = isOwner(row, cid) and true or false,   -- 입구 글자 · [X] 잠그기 · 블립 '내 집' 은 이 이름을 봐요
         locked = row and doorsLocked(property, row) or false,
         accessible = row and (isOwner(row, cid) or not doorsLocked(property, row)) or false,
         walkin = property.walkin == true,
@@ -469,7 +470,12 @@ end)
 RegisterNetEvent('bnd_property:server:exit', function(propertyId)
     local src = source
     propertyId = tostring(propertyId or '')
-    if Inside[src] ~= propertyId then return end
+    if Inside[src] ~= propertyId then
+        -- 서버(bnd_property)를 다시 켜면 '집 안' 기록이 지워져요 → 그 집 내부 근처(40m)면 나가게 해 줘요 (안 그러면 갇혀요)
+        local property = getProperty(propertyId)
+        if not property then return end
+        if #(GetEntityCoords(GetPlayerPed(src)) - Config.InteriorOrigin(property)) > 40.0 then return end
+    end
     Inside[src] = nil
     QBCore.Functions.SetPlayerBucket(src, 0)
     TriggerClientEvent('bnd_property:client:exit', src, propertyId)
@@ -778,7 +784,8 @@ CreateThread(function()
         for src, propertyId in pairs(Inside) do
             local P = getPlayer(src)
             local row = Cache[propertyId]
-            if not P or not row then
+            -- 안 팔린 집에 관리자가 세팅하러 들어간 건 그대로 둬요 (/propertygo · /housesetup)
+            if not P or (not row and not isAdmin(src)) or not Config.Properties[propertyId] then
                 if GetPlayerName(src) then ejectPlayer(src, propertyId, '이 집은 더 이상 이용할 수 없어요.') end
             end
         end
@@ -810,7 +817,7 @@ QBCore.Functions.CreateCallback('bnd_property:server:setupList', function(src, c
         local doors = {}
         for _, d in ipairs(p.doors or {}) do
             local ok, exists = pcall(function() return exports['qb-doorlock']:DoorExists(d) end)
-            doors[#doors + 1] = { id = d, exists = ok and exists == true }
+            doors[#doors + 1] = { id = d, exists = ok and exists == true, double = (p.doubleDoors or {})[d] == true }
         end
         out[#out + 1] = { id = id, label = p.label, elevator = p.elevator == true, walkin = p.walkin == true, doors = doors, owned = Cache[id] ~= nil }
     end
