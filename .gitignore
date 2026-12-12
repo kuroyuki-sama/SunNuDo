@@ -13,3 +13,6 @@ txData/
 # 자동 업데이트 기록 (서버 PC 에만)
 update_log.txt
 
+
+# qb-doorlock 문 잠금 상태 (서버가 계속 바꿔서 올리지 않아요. 올리면 update.bat 이 멈춰요)
+QBCoreFramework_18F228.base/resources/[[]qb[]]/qb-doorlock/saves/doorstates.json

@@ -235,7 +235,9 @@ local function enterProperty(src, propertyId)
         return { ok = false, error = '문이 잠겨 있어요.' }
     end
     Inside[src] = propertyId
-    QBCore.Functions.SetPlayerBucket(src, bucketFor(property))
+    local it = Config.Interiors[property.interior]
+    -- world = true: 본 세상 그대로 (집주인 · 손님이 같은 공간), 아니면 집마다 인스턴스
+    QBCore.Functions.SetPlayerBucket(src, (it and it.world) and 0 or bucketFor(property))
     TriggerClientEvent('bnd_property:client:enter', src, propertyId, row.furniture or {})
     return { ok = true }
 end
@@ -469,6 +471,18 @@ RegisterNetEvent('bnd_property:server:saveFurniture', function(propertyId, furni
     MySQL.update.await('UPDATE bnd_property_ownership SET furniture = ? WHERE property_id = ? AND citizenid = ?', { encoded, propertyId, getPlayer(src).PlayerData.citizenid })
     if Cache[propertyId] then Cache[propertyId].furniture = safe end
     TriggerClientEvent('QBCore:Notify', src, '가구 배치를 저장했어요.', 'success')
+    -- 같은 집 안에 있는 다른 사람 화면의 가구도 바로 바꿔요
+    for other, pid in pairs(Inside) do
+        if pid == propertyId and other ~= src then TriggerClientEvent('bnd_property:client:furniture', other, propertyId, safe) end
+    end
+end)
+
+-- 집 문을 안 거치고 나간 경우 (죽어서 병원 · 순간이동 등): '집 안' 기록만 지워요
+RegisterNetEvent('bnd_property:server:left', function(propertyId)
+    local src = source
+    if Inside[src] ~= tostring(propertyId or '') then return end
+    Inside[src] = nil
+    if GetPlayerRoutingBucket(src) ~= 0 then QBCore.Functions.SetPlayerBucket(src, 0) end
 end)
 
 RegisterNetEvent('bnd_property:server:setPoint', function(propertyId, kind, coords)
