@@ -16,7 +16,8 @@ client_scripts {
     'client/mining.lua',
     'client/fishing.lua',
     'client/construction.lua',
-    'client/cleaning.lua',           -- ★ 신규
+    'client/cleaning.lua',
+    'client/logging.lua',           -- ★ 신규
 }
 server_scripts {
     'server/main.lua',

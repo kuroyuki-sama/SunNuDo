@@ -19,6 +19,8 @@ window.addEventListener('message', function (event) {
             openTaskGame(data);
         } else if (data.game === 'cleaning') {
             openCleaningGame(data);
+        } else if (data.game === 'logging') {
+            openLoggingGame(data);
         }
     } else if (data.action === 'closeMinigame') {
         closeAllGames();
@@ -143,6 +145,7 @@ function closeAllGames() {
         el.style.display = 'none';
     });
     if (animInterval) clearInterval(animInterval);
+    if (typeof loggingAnimInterval !== 'undefined' && loggingAnimInterval) clearInterval(loggingAnimInterval); // ★ 추가
 }
 
 function post(name, body) {
@@ -207,6 +210,35 @@ window.addEventListener('keydown', function (e) {
                 closeAllGames();
             }
         }
+        let loggingContainer = document.getElementById('logging-game');
+        if (loggingContainer && loggingContainer.style.display === 'block') {
+            e.preventDefault();
+            
+            let bar = document.getElementById('logging-bar');
+            let barPos = parseInt(bar.style.left);
+            
+            // 성공 구역 (120px ~ 180px)
+            if (barPos >= 120 && barPos <= 180) {
+                loggingCurrentSuccess++;
+                document.getElementById('logging-count').innerText = loggingCurrentSuccess;
+                
+                if (loggingCurrentSuccess >= loggingTargetSuccess) {
+                    fetch('https://bnd_work/loggingResult', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ success: true, jobId: currentJobData.jobId, coords: currentJobData.coords })
+                    });
+                    closeAllGames();
+                }
+            } else {
+                fetch('https://bnd_work/loggingResult', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ success: false })
+                });
+                closeAllGames();
+            }
+        }
     }
 });
 
@@ -246,4 +278,36 @@ function openCleaningGame(data) {
             }
         };
     }
+}
+
+// 벌목 미니게임
+let loggingAnimInterval = null;
+let loggingPosition = 0;
+let loggingDirection = 1;
+let loggingSpeed = 3;
+let loggingCurrentSuccess = 0;
+let loggingTargetSuccess = 3;
+
+function openLoggingGame(data) {
+    closeAllGames();
+    document.getElementById('logging-game').style.display = 'block';
+    loggingCurrentSuccess = 0;
+    loggingTargetSuccess = data.target || 3;
+    document.getElementById('logging-count').innerText = loggingCurrentSuccess;
+    document.getElementById('logging-target').innerText = loggingTargetSuccess;
+
+    loggingPosition = 0;
+    loggingDirection = 1;
+
+    if (loggingAnimInterval) clearInterval(loggingAnimInterval);
+    loggingAnimInterval = setInterval(updateLoggingBar, 10);
+}
+
+function updateLoggingBar() {
+    loggingPosition += loggingSpeed * loggingDirection;
+    if (loggingPosition >= 290 || loggingPosition <= 0) {
+        loggingDirection *= -1;
+    }
+    let bar = document.getElementById('logging-bar');
+    if (bar) bar.style.left = loggingPosition + 'px';
 }
