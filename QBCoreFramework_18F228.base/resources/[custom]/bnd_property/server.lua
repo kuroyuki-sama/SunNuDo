@@ -816,7 +816,7 @@ QBCore.Functions.CreateCallback('bnd_property:server:setupList', function(src, c
         local doors = {}
         for _, d in ipairs(p.doors or {}) do
             local ok, exists = pcall(function() return exports['qb-doorlock']:DoorExists(d) end)
-            doors[#doors + 1] = { id = d, exists = ok and exists == true }
+            doors[#doors + 1] = { id = d, exists = ok and exists == true, double = (p.doubleDoors or {})[d] == true }
         end
         out[#out + 1] = { id = id, label = p.label, elevator = p.elevator == true, walkin = p.walkin == true, doors = doors, owned = Cache[id] ~= nil }
     end

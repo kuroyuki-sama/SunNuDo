@@ -709,9 +709,9 @@ local function camDirection()
 end
 
 -- 문 고르기: 조준점이 가리키는 물체에 테두리 · [좌클릭] 이 문 · [우클릭] 취소
-local function pickDoor()
+local function pickDoor(prompt)
     local picked, last = nil, 0
-    exports['qb-core']:DrawText('문을 바라보고 [좌클릭] 이 문으로 · [우클릭] 취소', 'left')
+    exports['qb-core']:DrawText(prompt or '문을 바라보고 [좌클릭] 이 문으로 · [우클릭] 취소', 'left')
     while true do
         DisablePlayerFiring(PlayerId(), true)
         DisableControlAction(0, 24, true) DisableControlAction(0, 25, true)
@@ -735,20 +735,39 @@ local function pickDoor()
     return picked
 end
 
-local function registerDoor(propertyId, doorName, exists)
-    local ent = pickDoor()
-    if not ent then return notify('문 등록을 취소했어요.', 'primary') end
+local function registerDoor(propertyId, doorName, exists, double)
+    local ent, ent2
+    if double then
+        ent = pickDoor('양문 [1/2] 왼쪽(첫 번째) 문을 바라보고 [좌클릭] · [우클릭] 취소')
+        if ent then
+            Wait(300)
+            ent2 = pickDoor('양문 [2/2] 오른쪽(두 번째) 문을 바라보고 [좌클릭] · [우클릭] 취소')
+            if ent2 == ent then ent2 = nil notify('같은 문을 두 번 골랐어요.', 'error') end
+        end
+        if not ent or not ent2 then return notify('문 등록을 취소했어요.', 'primary') end
+    else
+        ent = pickDoor()
+        if not ent then return notify('문 등록을 취소했어요.', 'primary') end
+    end
     local name = doorName:gsub('^' .. DOOR_FILE .. '%-', '')
     if exists then
         TriggerServerEvent('qb-doorlock:server:deleteDoor', doorName)
         Wait(700)
     end
-    TriggerServerEvent('qb-doorlock:server:saveNewDoor', {
+    local data = {
         configfile = DOOR_FILE, dooridentifier = name,
         locked = true, pickable = false, cantunlock = false, hidelabel = false,
-        distance = 2.0, doortype = 'door',
-        model = GetEntityModel(ent), heading = GetEntityHeading(ent), coords = GetEntityCoords(ent),
-    }, false)
+        distance = 2.5, doortype = double and 'double' or 'door',
+    }
+    if double then
+        data.model = { GetEntityModel(ent), GetEntityModel(ent2) }
+        data.heading = { GetEntityHeading(ent), GetEntityHeading(ent2) }
+        data.coords = { GetEntityCoords(ent), GetEntityCoords(ent2) }
+    else
+        data.distance = 2.0
+        data.model, data.heading, data.coords = GetEntityModel(ent), GetEntityHeading(ent), GetEntityCoords(ent)
+    end
+    TriggerServerEvent('qb-doorlock:server:saveNewDoor', data, double == true)
     TriggerServerEvent('bnd_property:server:doorsChanged', propertyId)
     notify(('문 %s 등록했어요. 열쇠는 곧 집주인에게 가요.'):format(name), 'success', 6000)
     SetTimeout(1200, function() TriggerEvent('bnd_property:client:setupProperty', { id = propertyId }) end)
@@ -756,7 +775,7 @@ end
 
 RegisterNetEvent('bnd_property:client:setupDoor', function(args)
     if args.action == 'register' then
-        registerDoor(args.property, args.door, args.exists)
+        registerDoor(args.property, args.door, args.exists, args.double)
     elseif args.action == 'delete' then
         TriggerServerEvent('qb-doorlock:server:deleteDoor', args.door)
         TriggerServerEvent('bnd_property:server:doorsChanged', args.property)
@@ -764,7 +783,7 @@ RegisterNetEvent('bnd_property:client:setupDoor', function(args)
     elseif args.action == 'menu' then
         exports['qb-menu']:openMenu({
             { header = args.door, txt = '이미 등록된 문이에요', isMenuHeader = true },
-            { header = '다시 고르기', txt = '다른 문(또는 같은 문)을 바라보고 좌클릭', params = { event = 'bnd_property:client:setupDoor', args = { action = 'register', property = args.property, door = args.door, exists = true } } },
+            { header = '다시 고르기', txt = args.double and '양문: 두 문을 차례로 좌클릭' or '다른 문(또는 같은 문)을 바라보고 좌클릭', params = { event = 'bnd_property:client:setupDoor', args = { action = 'register', property = args.property, door = args.door, exists = true, double = args.double } } },
             { header = '등록 지우기', txt = '이 문을 문 시스템에서 빼요', params = { event = 'bnd_property:client:setupDoor', args = { action = 'delete', property = args.property, door = args.door } } },
             { header = '← 뒤로', params = { event = 'bnd_property:client:setupProperty', args = { id = args.property } } },
         })
@@ -801,9 +820,9 @@ RegisterNetEvent('bnd_property:client:setupProperty', function(args)
         for _, d in ipairs(row.doors) do
             local short = d.id:gsub('^' .. DOOR_FILE .. '%-', '')
             if d.exists then
-                menu[#menu + 1] = { header = '✓ 문: ' .. short, txt = '등록됨 · 눌러서 다시 고르기 / 지우기', params = { event = 'bnd_property:client:setupDoor', args = { action = 'menu', property = row.id, door = d.id } } }
+                menu[#menu + 1] = { header = '✓ 문: ' .. short .. (d.double and ' (양문)' or ''), txt = '등록됨 · 눌러서 다시 고르기 / 지우기', params = { event = 'bnd_property:client:setupDoor', args = { action = 'menu', property = row.id, door = d.id, double = d.double } } }
             else
-                menu[#menu + 1] = { header = '✗ 문: ' .. short, txt = '아직 없어요 · 눌러서 문을 바라보고 좌클릭', params = { event = 'bnd_property:client:setupDoor', args = { action = 'register', property = row.id, door = d.id, exists = false } } }
+                menu[#menu + 1] = { header = '✗ 문: ' .. short .. (d.double and ' (양문)' or ''), txt = d.double and '아직 없어요 · 두 문을 차례로 좌클릭' or '아직 없어요 · 눌러서 문을 바라보고 좌클릭', params = { event = 'bnd_property:client:setupDoor', args = { action = 'register', property = row.id, door = d.id, exists = false, double = d.double } } }
             end
         end
         menu[#menu + 1] = { header = '← 집 목록', params = { event = 'bnd_property:client:setupMain' } }

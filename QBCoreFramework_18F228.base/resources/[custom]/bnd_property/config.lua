@@ -89,7 +89,7 @@ Config.Properties = {
         entrance = vector4(-802.310, 175.060, 72.840, 110.0),
         garage = vector4(-813.000, 182.000, 72.500, 110.0),
         interior = 'story_michael', slot = 10, enabled = true, photos = {},
-        doors = { 'sunnudo_houses-michael_front', 'sunnudo_houses-michael_garden' }, walkin = true,
+        doors = { 'sunnudo_houses-michael_front', 'sunnudo_houses-michael_garden' }, doubleDoors = { ['sunnudo_houses-michael_front'] = true }, walkin = true,   -- 현관은 양문
     },
     eclipse_penthouse_1 = {
         label = '이클립스 타워 펜트하우스 1', district = 'Rockford Hills', price = 480000, tier = 'executive',
