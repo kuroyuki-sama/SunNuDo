@@ -179,7 +179,6 @@ Config.Construction = {
 -- 낚시 (수산 시장 · 낚시 구역 · 확률 · 가격)
 --------------------------------------------------------------------------------
 Config.Fishing = {
-    -- 낚시 구역 (이 중심에서 ZoneRadius 안에서만 낚시할 수 있어요)
     Zones = {
         vector4(-1833.36, -1264.42, 8.62, 138.79),
         vector4(-1850.00, -1250.17, 8.62, 138.77),
@@ -188,19 +187,17 @@ Config.Fishing = {
         vector4(-274.13, 6642.04, 7.40, 42.76),
         vector4(-283.36, 6632.86, 7.42, 42.34),
     },
-    ZoneRadius = 25.0,
-    Cooldown = 5,                               -- 낚시 한 번 후 다음까지 (초)
-    RodModel = 'prop_fishing_rod_01',           -- 구역에 세우는 낚싯대 모델
-    RodFallback = 'prop_cs_cardbox_01',         -- 위 모델이 없을 때 쓰는 일반 프롭
+    ZoneRadius = 4.0,                          -- 블롭 안 4m 에서만 낚시
+    Cooldown = 5,
 
-    -- 확률 (합계 100000 = 100%)
-    Odds = { fish = 95000, money = 4985, glasses = 15 },   -- 95% · 4.985% · 0.015%
-    CashBundle = 20000,                         -- 돈뭉치 사용 시 받는 현금
+    BlipName = '시민 직업 : 낚시',
+    BlipSprite = 68,
+    BlipColour = 3,
 
-    -- 미니게임 (스페이스바 연타)
+    Odds = { fish = 95000, money = 4985, glasses = 15 },
+    CashBundle = 20000,
     Minigame = { waitMin = 3, waitMax = 8, time = 6, need = 20 },
 
-    -- 수산 시장 NPC
     NpcModel = 'a_m_m_salton_01',
     Shops = {
         vector4(-1800.17, -1174.52, 13.02, 233.59),
@@ -208,6 +205,6 @@ Config.Fishing = {
         vector4(110.65, -2250.95, 6.08, 271.85),
     },
 
-    -- ★ 가격 (원화, 임시 5000). 구매 · 판매 가격을 여기서 바꾸세요
+    -- ★ 가격 (원화, 임시 5000)
     Prices = { fishingrod = 5000, fish = 5000, namgung_glasses = 5000 },
 }
