@@ -60,6 +60,28 @@ end
 
 local function vec(t) return vector3(t.x, t.y, t.z) end
 
+-- 일터 NPC (판매소 · 회사 직원). 12-12 낚시 바꿀 때 실수로 지워졌던 걸 되살렸어요
+local function deletePed(id)
+    if Peds[id] and DoesEntityExist(Peds[id]) then DeleteEntity(Peds[id]) end
+    Peds[id] = nil
+end
+local function spawnPed(id, job, hub)
+    local hash = BW.LoadModel(job.ped or 's_m_m_gentransport')
+    if not hash then return end
+    
+    -- ★ Z축 높이 보정 (땅에 박히는 현상 방지)
+    local groundZ = BW.GroundZ(hub.x, hub.y, hub.z)
+    local ped = CreatePed(4, hash, hub.x, hub.y, groundZ, hub.h or 0.0, false, true)
+    
+    SetModelAsNoLongerNeeded(hash)
+    FreezeEntityPosition(ped, true)
+    SetEntityInvincible(ped, true)
+    SetBlockingOfNonTemporaryEvents(ped, true)
+    TaskStartScenarioInPlace(ped, 'WORLD_HUMAN_CLIPBOARD', 0, true)
+    Peds[id] = ped
+end
+
+
 --------------------------------------------------------------------------------
 -- 지도 표시 / NPC
 --------------------------------------------------------------------------------
