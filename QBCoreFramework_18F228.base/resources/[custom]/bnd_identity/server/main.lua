@@ -41,10 +41,14 @@ end
 local function badgeOf(P)
     local b = Config.TagFor(P.PlayerData.job, P.PlayerData.gang)
     -- 그룹(갱단 · 사업체)이 정한 이름표 이모지 (bnd_group MDT › 관리자)
+    -- 갱단이면 '갱단 이름 · 계급' (계급 이름은 bnd_group MDT 계급표 기준)
     local gang = P.PlayerData.gang or {}
     if gang.name and gang.name ~= 'none' and GetResourceState('bnd_group') == 'started' then
-        local ok, e = pcall(function() return exports.bnd_group:EmojiOf(gang.name) end)
-        if ok and e then b.t = e .. ' ' .. b.t end
+        local ok, tag = pcall(function() return exports.bnd_group:TagOf(P.PlayerData.source) end)
+        if ok and type(tag) == 'table' and tag.label then
+            b.t = (tag.rank and tag.rank ~= '') and (tag.label .. ' · ' .. tag.rank) or tag.label
+            if tag.emoji then b.t = tag.emoji .. ' ' .. b.t end
+        end
     end
     return b
 end

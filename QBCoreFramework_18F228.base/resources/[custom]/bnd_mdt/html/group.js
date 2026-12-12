@@ -12,9 +12,10 @@ async function grpLoad(seq, role, force) {
   if (r.ok) {
     state.cache.group = r;
     $('#roleLabel').textContent = r.label;
-    $('#meGrade').textContent = `${r.me.rankName} · ${r.me.duty ? '근무 중' : '근무 아님'}`;
-    $('#dutyPill').textContent = r.me.duty ? '근무 중' : '근무 아님';
-    $('#dutyPill').className = 'pill ' + (r.me.duty ? 'good' : '');
+    const d = grpHasDuty(r);
+    $('#meGrade').textContent = d ? `${r.me.rankName} · ${r.me.duty ? '근무 중' : '근무 아님'}` : (r.me.rankName || '구성원');
+    $('#dutyPill').textContent = d ? (r.me.duty ? '근무 중' : '근무 아님') : grpType(r);
+    $('#dutyPill').className = 'pill ' + ((!d || r.me.duty) ? 'good' : '');
   } else {
     content.innerHTML = `<div class="empty">${esc(r.error || '그룹 정보를 불러오지 못했어요.')}</div>`;
   }
@@ -31,6 +32,8 @@ function grpOnUpdate(kind) {
   state.cache.group = null;
   if (['home', 'members', 'notice'].includes(state.tab)) render();
 }
+// 갱단은 근무가 없어요 (사업체만 근무 시작 · 끝)
+function grpHasDuty(g) { return g && g.type !== 'gang'; }
 function grpType(g) { return g.type === 'gang' ? '갱단' : g.type === 'illegal' ? '불법 사업체' : '사업체'; }
 function grpRail(g) {
   const on = g.members.filter(m => m.online).length, duty = g.members.filter(m => m.duty).length;
@@ -38,22 +41,22 @@ function grpRail(g) {
     <div class="grid" style="margin-top:10px;grid-template-columns:1fr 1fr">
       <div class="card"><div class="stat">${g.count}<span class="muted">/${g.max}</span></div><div class="muted">구성원</div></div>
       <div class="card"><div class="stat">${on}</div><div class="muted">접속</div></div>
-      <div class="card"><div class="stat">${duty}</div><div class="muted">근무 중</div></div>
+      ${grpHasDuty(g) ? `<div class="card"><div class="stat">${duty}</div><div class="muted">근무 중</div></div>` : ''}
       <div class="card"><div class="stat" style="font-size:16px">${g.rate}%</div><div class="muted">수익 입금</div></div>
     </div>
     <div class="card" style="margin-top:8px"><div class="muted">공용 계좌</div><div class="stat" style="font-size:19px">${money(g.balance)}</div></div>
     <div class="notice" style="margin-top:10px">권한은 화면이 아니라 서버에서 다시 확인해요. 내 권한: ${Object.keys(g.perms).filter(k => g.perms[k] && g.permLabels[k]).map(k => g.permLabels[k]).join(' · ') || '일반 구성원'}</div>`;
 }
-const memberPill = m => m.duty ? '<span class="pill good">근무 중</span>' : m.online ? '<span class="pill blue">접속</span>' : '<span class="pill">미접속</span>';
+const memberPill = m => (m.duty && grpHasDuty(state.cache.group)) ? '<span class="pill good">근무 중</span>' : m.online ? '<span class="pill blue">접속</span>' : '<span class="pill">미접속</span>';
 
 // 내 정보 (대시보드)
 async function grpHome(seq = state.renderSeq, role = state.role, tab = state.tab) {
   const g = await grpLoad(seq, role); if (!g || !viewActive(seq, role, tab)) return;
   renderNav();
   header(`${g.emoji ? g.emoji + ' ' : ''}${g.label}`, `${grpType(g)} MDT · ${g.me.rankName} ${g.me.name}`,
-    `<button class="btn ${g.me.duty ? 'danger' : 'primary'}" id="gDuty">${g.me.duty ? '근무 끝내기' : '근무 시작'}</button>`);
+    grpHasDuty(g) ? `<button class="btn ${g.me.duty ? 'danger' : 'primary'}" id="gDuty">${g.me.duty ? '근무 끝내기' : '근무 시작'}</button>` : '');
   const n = g.notices.slice().reverse();
-  content.innerHTML = `<div class="hero"><div><h2>내 정보</h2><p>${esc(g.me.rankName)} · ${esc(g.me.name)}<br>가입 ${fmtDate(g.me.joined)} · ${g.me.duty ? '지금 근무 중이에요.' : '지금 근무 중이 아니에요.'}</p></div><div class="big">${esc(g.emoji || '👥')}</div></div>
+  content.innerHTML = `<div class="hero"><div><h2>내 정보</h2><p>${esc(g.me.rankName)} · ${esc(g.me.name)}<br>가입 ${fmtDate(g.me.joined)}${grpHasDuty(g) ? (g.me.duty ? ' · 지금 근무 중이에요.' : ' · 지금 근무 중이 아니에요.') : ''}</p></div><div class="big">${esc(g.emoji || '👥')}</div></div>
     <div class="grid three" style="margin-top:12px">
       <div class="card"><div class="muted">내 계급</div><div style="font-size:15px;font-weight:800;margin-top:5px">${esc(g.me.rankName)}</div></div>
       <div class="card"><div class="muted">구성원</div><div class="stat">${g.count}<span class="muted"> / ${g.max}</span></div></div>
@@ -61,10 +64,10 @@ async function grpHome(seq = state.renderSeq, role = state.role, tab = state.tab
     </div>
     <div class="section"><div class="section-head"><b>최근 공지</b><span><button class="mini" data-go="notice">전체 보기</button></span></div>
       ${n.length ? n.map(x => `<div class="call"><div class="call-title">📢 ${esc(x.title)}</div><div class="call-sub">${esc(x.by)} · ${ago(x.at)}</div><div class="call-body">${esc(x.body)}</div></div>`).join('') : '<div class="empty">아직 공지가 없어요.</div>'}</div>
-    <div class="section"><div class="section-head"><b>지금 근무 중</b><span>${g.members.filter(m => m.duty).length}명</span></div>
+    <div class="section"><div class="section-head"><b>${grpHasDuty(g) ? '지금 근무 중' : '지금 접속 중'}</b><span>${grpHasDuty(g) ? g.members.filter(m => m.duty).length : g.members.filter(m => m.online).length}명</span></div>
       <div class="grid">${g.members.filter(m => m.online).map(m => `<div class="card"><b>${esc(m.name)}</b><div class="muted">${esc(m.rankName)}</div><div style="margin-top:6px">${memberPill(m)}</div></div>`).join('') || '<div class="empty" style="grid-column:1/-1">접속한 구성원이 없어요.</div>'}</div></div>
     ${g.me.rankName && !g.perms.boss ? '<div class="section"><button class="btn danger" id="gLeave">그룹 나가기</button></div>' : ''}`;
-  $('#gDuty').onclick = async () => { const r = await groupRpc('duty'); if (r.ok) { toast(r.duty ? '근무를 시작했어요.' : '근무를 끝냈어요.'); state.cache.group = null; render(); } };
+  if ($('#gDuty')) $('#gDuty').onclick = async () => { const r = await groupRpc('duty'); if (r.ok) { toast(r.duty ? '근무를 시작했어요.' : '근무를 끝냈어요.'); state.cache.group = null; render(); } };
   $$('[data-go]', content).forEach(b => b.onclick = () => { state.tab = b.dataset.go; render(); });
   const lv = $('#gLeave'); if (lv) lv.onclick = async () => { if (!await ask(`${g.label}에서 나갈까요?`)) return; const r = await groupRpc('leave'); if (r.ok) { toast('그룹에서 나왔어요.'); close(); } };
   grpRail(g);
@@ -73,7 +76,7 @@ async function grpHome(seq = state.renderSeq, role = state.role, tab = state.tab
 // 구성원
 async function grpMembers(seq = state.renderSeq, role = state.role, tab = state.tab) {
   const g = await grpLoad(seq, role, true); if (!g || !viewActive(seq, role, tab)) return;
-  header('그룹 구성원', '구성원의 계급 · 접속 · 근무 상태를 확인해요.');
+  header('그룹 구성원', grpHasDuty(g) ? '구성원의 계급 · 접속 · 근무 상태를 확인해요.' : '구성원의 계급 · 접속 상태를 확인해요.');
   content.innerHTML = `<table class="table"><thead><tr><th>이름</th><th>계급</th><th>상태</th><th>연락처</th><th>가입</th></tr></thead><tbody>${g.members.map(m => `<tr>
     <td><b>${esc(m.name)}</b>${m.me ? ' <span class="pill good">나</span>' : ''}</td><td>${m.boss ? '👑 ' : ''}${esc(m.rankName)}</td><td>${memberPill(m)}</td>
     <td>${m.phone ? esc(fmtPhone(m.phone)) : '-'}</td><td class="muted">${fmtDate(m.joined).slice(0, 10)}</td></tr>`).join('')}</tbody></table>`;

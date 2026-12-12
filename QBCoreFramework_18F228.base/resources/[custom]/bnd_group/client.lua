@@ -21,7 +21,12 @@ end)
 RegisterNetEvent('bnd_group:client:update', function(kind, data)
     if GetResourceState('bnd_mdt') == 'started' then TriggerEvent('bnd_mdt:client:groupUpdate', kind, data) end
     if kind == 'chat' and data and not data.mine then
-        QBCore.Functions.Notify(('💬 %s: %s'):format(data.name or '', data.text or ''), 'primary', 4000)
+        -- 휴대폰 앱 알림 (휴대폰이 닫혀 있으면 오른쪽 아래에서 쏙 올라와요)
+        if GetResourceState('bnd_phone') == 'started' then
+            exports.bnd_phone:AppNotify('group', ('💬 %s'):format(data.label or '그룹 채팅'), ('%s: %s'):format(data.name or '', data.text or ''))
+        else
+            QBCore.Functions.Notify(('💬 %s: %s'):format(data.name or '', data.text or ''), 'primary', 4000)
+        end
     elseif kind == 'notice' and data then
         QBCore.Functions.Notify(('📢 새 공지 · %s'):format(data.title or ''), 'primary', 6000)
     end

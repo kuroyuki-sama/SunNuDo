@@ -29,17 +29,24 @@ Config.Tags = {
     cityhall  = { color = '#ffffff', border = '#d9dde3', boss = '시청 · 시장',        member = '시청 · 공무원',      dark = true },
 }
 Config.CivilianTag = { color = '#2ea862', border = '#86e0ab', text = '시민' }   -- 일반 시민
-Config.GangTag     = { color = '#8a4fd6', border = '#c7a6ff', text = '시민' }   -- 갱단원 (표시는 시민, 색만 보라)
+Config.GangTag     = { color = '#8a4fd6', border = '#c7a6ff', text = '갱단' }   -- 갱단원: 머리 위에 '갱단 이름 · 계급' (보라색)
 
 -- 직업 · 갱으로 배지 정하기 (서버 · 게임 둘 다 써요)
 function Config.TagFor(job, gang)
     job, gang = job or {}, gang or {}
+    -- 갱단 소속이면 직업보다 먼저: '갱단 이름 · 계급' (보라색)
+    if gang.name and gang.name ~= 'none' then
+        local g = Config.GangTag
+        local label = (gang.label and gang.label ~= gang.name) and gang.label or g.text
+        local rank = type(gang.grade) == 'table' and gang.grade.name or ''
+        return { t = (rank ~= '' and (label .. ' · ' .. rank) or label), c = g.color, b = g.border, dark = false }
+    end
     local t = Config.Tags[job.name or '']
     if t then
         local boss = job.isboss == true or (type(job.grade) == 'table' and job.grade.isboss == true)
         return { t = boss and t.boss or t.member, c = t.color, b = t.border, dark = t.dark == true }
     end
-    local g = (gang.name and gang.name ~= 'none') and Config.GangTag or Config.CivilianTag
+    local g = Config.CivilianTag
     return { t = g.text, c = g.color, b = g.border, dark = false }
 end
 

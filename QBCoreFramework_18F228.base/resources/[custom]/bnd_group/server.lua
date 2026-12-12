@@ -41,9 +41,25 @@ local function charName(P)
 end
 local function trim(list, n) while #list > n do table.remove(list, 1) end end
 local function gangOf(P) local g = P and P.PlayerData.gang or {} return (g.name and g.name ~= 'none') and g.name or nil end
-local function gangLabel(key)
-    local g = QBCore.Shared.Gangs and QBCore.Shared.Gangs[key]
-    return g and g.label or key
+-- 갱단 이름: 언더그라운드에서 새로 만든 갱단(ug…)은 이 모드가 처음 받은 QBCore 사본에 없어서
+-- 이름 대신 키(ug9707419552)가 보였어요 → qb-core 에서 최신 목록을 다시 받아요 (찾으면 기억)
+local LabelCache = {}
+local function gangLabel(key, P)
+    if not key or key == 'none' then return key end
+    if LabelCache[key] then return LabelCache[key] end
+    local label
+    local ok, core = pcall(function() return exports['qb-core']:GetCoreObject() end)
+    local def = ok and core and core.Shared and core.Shared.Gangs and core.Shared.Gangs[key]
+    if def and def.label then label = def.label end
+    if not label then
+        local g = QBCore.Shared.Gangs and QBCore.Shared.Gangs[key]
+        label = g and g.label or nil
+    end
+    if not label and P and P.PlayerData.gang and P.PlayerData.gang.name == key and P.PlayerData.gang.label and P.PlayerData.gang.label ~= key then
+        label = P.PlayerData.gang.label
+    end
+    if label and label ~= key then LabelCache[key] = label return label end
+    return key
 end
 
 local function newGroup(key, P)
@@ -99,6 +115,10 @@ local function groupOf(P)
     end
     if not rankById(g, m.rank) then m.rank = lowestRank(g).id end
     m.name = charName(P)
+    if g.label == g.key or not g.label then
+        local l = gangLabel(key, P)
+        if l ~= g.label then g.label = l save() end
+    end
     return g, m
 end
 
@@ -196,6 +216,7 @@ end
 H.overview = function(src, P, g, m) return overview(src, P, g, m) end
 
 H.duty = function(src, P, g, m)
+    if g.type == 'gang' then return fail('갱단은 근무가 없어요.') end
     local cid = P.PlayerData.citizenid
     Duty[cid] = not Duty[cid] or nil
     pushMembers(g, 'members', {})
@@ -221,7 +242,7 @@ H['notice.del'] = function(src, P, g, m, d)
     return fail('이미 지워진 공지예요.')
 end
 
--- 사내 게시판 (익명 가능)
+-- 사내 게시판: 사용자 요청으로 뺐어요 (12-12). 아래 요청은 남겨 두지만 MDT 에서 부르지 않아요
 H.posts = function(src, P, g, m)
     local me, admin = P.PlayerData.citizenid, permsOf(g, m).admin
     local out = {}
@@ -279,7 +300,7 @@ H['chat.send'] = function(src, P, g, m, d)
     g.chat[#g.chat + 1] = c
     trim(g.chat, Config.KeepChat)
     save()
-    pushMembers(g, 'chat', { name = m.name, text = text }, P.PlayerData.citizenid)
+    pushMembers(g, 'chat', { name = m.name, text = text, label = g.label }, P.PlayerData.citizenid)
     return { ok = true }
 end
 
@@ -442,6 +463,7 @@ H['ranks.save'] = function(src, P, g, m, d)
         setGang(cid, g.key, gradeForRank(g, mm.rank))
     end
     addLog(g, ('%s 님이 계급표를 바꿨어요. (%d개)'):format(m.name, #newRanks))
+    if GetResourceState('bnd_identity') == 'started' then TriggerEvent('bnd_id:server:refreshBadges') end -- 이름표 계급 이름도 바로 바꿔요
     return { ok = true }
 end
 H.emoji = function(src, P, g, m, d)
@@ -503,6 +525,16 @@ end)
 -- 다른 모드에서 쓰는 것
 --------------------------------------------------------------------------------
 exports('EmojiOf', function(key) local g = key and G[key] return g and g.emoji ~= '' and g.emoji or nil end)
+-- 이름표용: 갱단 이름 · 내 계급 (bnd_identity)
+exports('TagOf', function(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    local key = gangOf(P)
+    if not key then return nil end
+    local g, m = groupOf(P)
+    if not g then return nil end
+    local r = m and rankById(g, m.rank)
+    return { label = g.label or gangLabel(key, P), rank = r and r.name or '', emoji = g.emoji ~= '' and g.emoji or nil }
+end)
 exports('GroupOf', function(src) local P = QBCore.Functions.GetPlayer(src) local key = gangOf(P) return key and G[key] end)
 exports('Deposit', function(key, amount, note)
     local g = G[key]
