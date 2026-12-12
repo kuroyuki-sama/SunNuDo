@@ -47,9 +47,15 @@ CreateThread(function()
     local h = loadModel(F.NpcModel)
     if not h then return print('[bnd_work] 수산 시장 NPC 모델을 불러오지 못했어요.') end
     for _, s in ipairs(F.Shops) do
-        local ok, gz = GetGroundZFor_3dCoord(s.x, s.y, s.z + 5.0, false)
-        local z = ok and gz or s.z
-        local ped = CreatePed(4, h, s.x, s.y, z, s.w, false, true)
+        RequestCollisionAtCoord(s.x, s.y, s.z)
+        local t = GetGameTimer() + 3000
+        local found, gz = false, s.z
+        while GetGameTimer() < t and not found do
+            found, gz = GetGroundZFor_3dCoord(s.x, s.y, s.z + 10.0, false)
+            Wait(100)
+        end
+        local ped = CreatePed(4, h, s.x, s.y, gz, s.w, false, true)
+        SetEntityCoordsNoOffset(ped, s.x, s.y, gz, false, false, false)
         SetEntityInvincible(ped, true)
         SetBlockingOfNonTemporaryEvents(ped, true)
         FreezeEntityPosition(ped, true)
@@ -63,26 +69,25 @@ local function minigame()
     local m = F.Minigame
     local waitMs = math.random(m.waitMin, m.waitMax) * 1000
     local t0 = GetGameTimer()
+    setPrompt('입질을 기다리는 중...')
     while GetGameTimer() - t0 < waitMs do
-        if IsControlJustReleased(0, 22) then
+        if IsControlJustReleased(0, 38) then
             notify('너무 일찍 챘어요!', 'error')
             return false
         end
-        setPrompt('입질을 기다리는 중...')
         Wait(0)
     end
 
     local count, limit = 0, m.time * 1000
+    setPrompt('입질! [E]를 연타하세요')
     t0 = GetGameTimer()
     while GetGameTimer() - t0 < limit do
-        if IsControlJustReleased(0, 22) then count = count + 1 end
+        if IsControlJustReleased(0, 38) then count = count + 1 end
         if count >= m.need then return true end
-        setPrompt(('입질! 스페이스를 연타하세요 %d/%d (%d초)'):format(count, m.need, math.ceil((limit - (GetGameTimer() - t0)) / 1000)))
         Wait(0)
     end
     return false
 end
-
 -- 낚시: 서버에서 낚싯대 · 구역 · 쿨타임 확인 → 미니게임 → 결과
 -- 낚시 끝나고 떨어진 낚싯대 프롭을 찾아서 삭제
 local function removeDroppedRod(ped)
