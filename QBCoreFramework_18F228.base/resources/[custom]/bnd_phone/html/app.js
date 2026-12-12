@@ -1653,6 +1653,7 @@ window.addEventListener('message', e => {
         case 'open': onOpen(m); break;
         case 'close':
             S.open = false;
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
             closeOverlays();
             $('#phone').classList.add('hidden');
             if (S.call && S.call.state === 'ringing') S.ringToast = toast('phone', nameOf(S.call.number), '전화가 왔어요 · M 키로 휴대폰을 열어 받기', true);
@@ -1690,7 +1691,8 @@ window.addEventListener('message', e => {
 document.addEventListener('keydown', e => {
     if (!S.open || S.camera || e.repeat) return;
     const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName);
-    if (e.key === 'Escape' || ((e.key === 'm' || e.key === 'M') && !typing)) { e.preventDefault(); post('close'); return; }
+    // M 은 게임 키(휴대폰 열기)가 닫아 줘요 (걸으면서 쓸 수 있게 게임 입력이 살아 있어서, 여기서도 닫으면 두 번 눌린 셈이 돼요)
+    if (e.key === 'Escape') { e.preventDefault(); post('close'); return; }
     if (e.key === 'Backspace' && !typing) {
         e.preventDefault();
         if ($('.sheet-wrap, .viewer')) closeOverlays();
@@ -1907,3 +1909,12 @@ window.addEventListener('resize', camSize);
 
 $('#homebar').onclick = goHome;
 renderHome();
+
+// 글자 칠 때는 게임 입력을 막아 달라고 알려요 (걸으면서 휴대폰 쓰기)
+(function () {
+    const isField = el => el && (['INPUT', 'TEXTAREA'].includes(el.tagName) || el.isContentEditable);
+    let last = false;
+    const tell = on => { if (on !== last) { last = on; post('typing', { on }); } };
+    document.addEventListener('focusin', e => tell(isField(e.target)));
+    document.addEventListener('focusout', () => setTimeout(() => tell(isField(document.activeElement)), 0));
+})();
