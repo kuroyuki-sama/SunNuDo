@@ -18,175 +18,186 @@ Config.MinimapBlipDistance = 300.0 -- (지금은 안 써요: 아이콘이 short 
 -- 집은 문 잠금으로만 출입을 제한해요. 문이 열려 있으면 누구나 들어갈 수 있고, 잠긴 집은 집주인만 잠금을 해제할 수 있어요.
 Config.DefaultLocked = true
 
--- 작은 집/아파트/트레일러는 매물에서 제외하고, 대형 주택과 저택 위주로 구성해요.
+-- 매물: 밖에서 보는 건물과 들어가는 내부가 같은 집이에요 (bob74_ipl 이 불러오는 GTA 온라인 · 스토리 내부)
+--   같은 내부를 여러 매물이 써도 slot 마다 인스턴스(버킷)가 달라서 서로 안 보여요. slot 은 겹치면 안 돼요
+--   가격은 원 단위 (예전 값에서 0 네 개를 뺐어요)
+--   ⚠️ 추정값 표시된 입구는 /propertypoint 이름 entrance, 내부 도착 자리는 집 안에서 /propertyinside
 Config.Properties = {
-    vinewood_residence = {
-        label = 'Vinewood Hills 대저택', district = 'Vinewood Hills', price = 1800000000, tier = 'luxury',
-        entrance = vector4(7.000, 528.000, 175.000, 57.0), garage = vector4(-4.600, 541.700, 174.600, 160.0),
-        -- legacy intrusion point unused: vector3(8.510, 528.980, 175.150),
-        interior = 'michael', slot = 1, enabled = true,
-        photos = { 'https://cfx-nui-bnd_mdt/property_previews/vinewood_villa.webp' },
-    },
-    rockford_mansion = {
-        label = 'Rockford Hills 대저택', district = 'Rockford Hills', price = 2200000000, tier = 'luxury',
-        entrance = vector4(-802.310, 175.060, 72.840, 110.0), garage = vector4(-813.000, 182.000, 72.500, 110.0),
-        -- legacy intrusion point unused: vector3(-800.619, 174.444, 72.990),
-        interior = 'michael', slot = 2, enabled = true,
-        photos = {  },
-    },
-    whispymound_estate = {
-        label = 'Whispymound Drive 저택', district = 'Vinewood Hills', price = 1950000000, tier = 'luxury',
-        entrance = vector4(119.384, 564.890, 182.959, 185.4), garage = vector4(119.249, 567.798, 182.131, 185.4),
-        -- legacy intrusion point unused: vector3(119.215, 563.098, 183.109),
-        interior = 'michael', slot = 3, enabled = true,
-        photos = {  },
-    },
     wild_oats_estate = {
-        label = '3655 Wild Oats 대저택', district = 'Vinewood Hills', price = 2050000000, tier = 'luxury',
-        entrance = vector4(-176.003, 502.696, 136.421, 280.0), garage = vector4(-177.927, 506.412, 135.066, 280.0),
-        -- legacy intrusion point unused: vector3(-177.776, 503.009, 136.571),
-        interior = 'michael', slot = 4, enabled = true,
-        photos = {  },
+        label = '3655 Wild Oats Drive 저택', district = 'Vinewood Hills', price = 205000, tier = 'luxury',
+        entrance = vector4(-176.003, 502.696, 136.421, 280.0),
+        garage = vector4(-177.927, 506.412, 135.066, 280.0),
+        interior = 'hi_house_1', slot = 1, enabled = true, photos = {},
     },
     north_conker_2044 = {
-        label = '2044 North Conker 고급 저택', district = 'Vinewood Hills', price = 1900000000, tier = 'luxury',
-        entrance = vector4(346.964, 440.800, 146.702, 51.2), garage = vector4(350.535, 443.329, 145.764, 51.2),
-        -- legacy intrusion point unused: vector3(348.367, 441.928, 146.852),
-        interior = 'michael', slot = 5, enabled = true,
-        photos = {  },
+        label = '2044 North Conker Avenue 저택', district = 'Vinewood Hills', price = 190000, tier = 'luxury',
+        entrance = vector4(346.964, 440.800, 146.702, 51.2),
+        garage = vector4(350.535, 443.329, 145.764, 51.2),
+        interior = 'hi_house_2', slot = 2, enabled = true, photos = {},
     },
     north_conker_2045 = {
-        label = '2045 North Conker 고급 저택', district = 'Vinewood Hills', price = 1850000000, tier = 'luxury',
-        entrance = vector4(372.796, 428.327, 144.685, 180.0), garage = vector4(372.454, 432.886, 143.443, 180.0),
-        -- legacy intrusion point unused: vector3(372.796, 426.527, 144.835),
-        interior = 'michael', slot = 6, enabled = true,
-        photos = {  },
+        label = '2045 North Conker Avenue 저택', district = 'Vinewood Hills', price = 185000, tier = 'luxury',
+        entrance = vector4(372.796, 428.327, 144.685, 180.0),
+        garage = vector4(372.454, 432.886, 143.443, 180.0),
+        interior = 'hi_house_3', slot = 3, enabled = true, photos = {},
     },
     hillcrest_2862 = {
-        label = '2862 Hillcrest Avenue 빌라', district = 'Vinewood Hills', price = 2350000000, tier = 'luxury',
-        entrance = vector4(-686.554, 596.580, 142.641, 155.6), garage = vector4(-689.492, 599.019, 142.059, 155.6),
-        -- legacy intrusion point unused: vector3(-685.810, 594.941, 142.791),
-        interior = 'michael', slot = 7, enabled = true,
-        photos = {  },
-    },
-    hillcrest_2874 = {
-        label = '2874 Hillcrest Avenue 모던 빌라', district = 'Vinewood Hills', price = 2500000000, tier = 'luxury',
-        entrance = vector4(-853.346, 696.678, 147.782, 179.6), garage = vector4(-855.007, 701.628, 147.773, 179.6),
-        -- legacy intrusion point unused: vector3(-853.333, 694.878, 147.932),
-        interior = 'michael', slot = 8, enabled = true,
-        photos = {  },
-    },
-    mad_wayne_estate = {
-        label = 'Mad Wayne Thunder 대저택', district = 'Vinewood Hills', price = 2750000000, tier = 'luxury',
-        entrance = vector4(-1294.433, 454.955, 96.462, 185.2), garage = vector4(-1298.851, 455.453, 96.517, 185.2),
-        -- legacy intrusion point unused: vector3(-1294.596, 453.162, 96.612),
-        interior = 'michael', slot = 9, enabled = true,
-        photos = {  },
-    },
-    la_fuente_blanca = {
-        label = 'La Fuente Blanca 대저택', district = 'Tongva Hills', price = 3200000000, tier = 'luxury',
-        entrance = vector4(1389.610, 1141.640, 115.150, 90.0), garage = vector4(1383.500, 1146.100, 114.900, 90.0),
-        -- legacy intrusion point unused: vector3(1391.410, 1141.640, 115.300),
-        interior = 'ranch', slot = 10, enabled = true,
-        photos = {  },
+        label = '2862 Hillcrest Avenue 빌라', district = 'Vinewood Hills', price = 235000, tier = 'luxury',
+        entrance = vector4(-686.554, 596.580, 142.641, 155.6),
+        interior = 'hi_house_4', slot = 4, enabled = true, photos = {},
     },
     hillcrest_2868 = {
-        label = '2868 Hillcrest Avenue 빌라', district = 'Vinewood Hills', price = 2450000000, tier = 'luxury',
-        entrance = vector4(-763.421, 620.226, 141.852, 180.0), garage = vector4(-769.000, 621.500, 141.500, 180.0),
-        -- legacy intrusion point unused: vector3(-763.421, 618.426, 142.002),
-        interior = 'michael', slot = 11, enabled = true,
-        photos = {  },
+        label = '2868 Hillcrest Avenue 빌라', district = 'Vinewood Hills', price = 245000, tier = 'luxury',
+        entrance = vector4(-763.421, 620.226, 141.852, 180.0),
+        interior = 'hi_house_5', slot = 5, enabled = true, photos = {},
     },
-    milton_2117 = {
-        label = '2117 Milton Road 저택', district = 'Vinewood Hills', price = 2100000000, tier = 'luxury',
-        entrance = vector4(-559.616, 663.603, 144.519, 220.0), garage = vector4(-564.000, 660.500, 143.900, 220.0),
-        -- legacy intrusion point unused: vector3(-560.774, 662.225, 144.669),
-        interior = 'michael', slot = 12, enabled = true,
-        photos = {  },
+    hillcrest_2874 = {
+        label = '2874 Hillcrest Avenue 모던 빌라', district = 'Vinewood Hills', price = 250000, tier = 'luxury',
+        entrance = vector4(-853.346, 696.678, 147.782, 179.6),
+        interior = 'hi_house_6', slot = 6, enabled = true, photos = {},
     },
-    north_sheldon_6 = {
-        label = 'North Sheldon Avenue 대저택', district = 'Vinewood Hills', price = 2600000000, tier = 'luxury',
-        entrance = vector4(-1165.530, 727.001, 155.607, 145.0), garage = vector4(-1170.500, 730.000, 155.200, 145.0),
-        -- legacy intrusion point unused: vector3(-1164.498, 725.527, 155.757),
-        interior = 'michael', slot = 13, enabled = true,
-        photos = {  },
+    whispymound_estate = {
+        label = '2677 Whispymound Drive 저택', district = 'Vinewood Hills', price = 195000, tier = 'luxury',
+        entrance = vector4(119.384, 564.890, 182.959, 185.4),
+        garage = vector4(119.249, 567.798, 182.131, 185.4),
+        interior = 'hi_house_7', slot = 7, enabled = true, photos = {},
     },
-    north_sheldon_14 = {
-        label = 'North Sheldon Avenue 전망 저택', district = 'Vinewood Hills', price = 2850000000, tier = 'luxury',
-        entrance = vector4(-921.161, 813.821, 184.336, 160.0), garage = vector4(-926.000, 817.000, 183.800, 160.0),
-        -- legacy intrusion point unused: vector3(-920.545, 812.130, 184.486),
-        interior = 'michael', slot = 14, enabled = true,
-        photos = {  },
+    mad_wayne_estate = {
+        label = '2133 Mad Wayne Thunder Drive 저택', district = 'Richman Glen', price = 275000, tier = 'luxury',
+        entrance = vector4(-1294.433, 454.955, 96.462, 185.2),
+        interior = 'hi_house_8', slot = 8, enabled = true, photos = {},
     },
-    south_mo_milton_3 = {
-        label = 'South Mo Milton Drive 빌라', district = 'Vinewood Hills', price = 2250000000, tier = 'luxury',
-        entrance = vector4(-1193.090, 563.924, 100.339, 250.0), garage = vector4(-1195.500, 558.000, 99.800, 250.0),
-        -- legacy intrusion point unused: vector3(-1194.781, 563.308, 100.489),
-        interior = 'michael', slot = 15, enabled = true,
-        photos = {  },
+    vinewood_residence = {
+        label = 'Vinewood Hills 대저택 (프랭클린 집)', district = 'Vinewood Hills', price = 180000, tier = 'luxury',
+        entrance = vector4(7.000, 528.000, 175.000, 57.0),
+        garage = vector4(-4.600, 541.700, 174.600, 160.0),
+        interior = 'story_franklin', slot = 9, enabled = true, photos = { 'https://cfx-nui-bnd_mdt/property_previews/vinewood_villa.webp' },
     },
-    mad_wayne_6 = {
-        label = 'Mad Wayne Thunder 별채 저택', district = 'Vinewood Hills', price = 2400000000, tier = 'luxury',
-        entrance = vector4(-1174.470, 440.179, 86.850, 100.0), garage = vector4(-1169.500, 441.200, 86.600, 100.0),
-        -- legacy intrusion point unused: vector3(-1172.697, 439.866, 87.000),
-        interior = 'michael', slot = 16, enabled = true,
-        photos = {  },
+    rockford_mansion = {
+        label = 'Rockford Hills 대저택 (마이클 집)', district = 'Rockford Hills', price = 220000, tier = 'luxury',
+        entrance = vector4(-802.310, 175.060, 72.840, 110.0),
+        garage = vector4(-813.000, 182.000, 72.500, 110.0),
+        interior = 'story_michael', slot = 10, enabled = true, photos = {},
     },
-
-    arcadius_executive = {
-        label = 'Arcadius Executive Residence', district = 'Pillbox Hill', price = 4200000000, tier = 'executive',
-        entrance = vector4(-110.612, -628.588, 35.069, 160.0), garage = vector4(-108.800, -637.000, 35.070, 340.0),
-        -- legacy intrusion point unused: vector3(-110.612, -630.388, 35.219),
-        interior = 'officebig', slot = 20, enabled = true,
-        photos = {  },
+    la_fuente_blanca = {
+        label = 'La Fuente Blanca 목장 저택', district = 'Tataviam Mountains', price = 320000, tier = 'luxury',
+        entrance = vector4(1389.610, 1141.640, 115.150, 90.0),
+        interior = 'ranch', slot = 11, enabled = true, photos = {},
     },
-    maze_bank_residence = {
-        label = 'Maze Bank Tower Executive Residence', district = 'Pillbox Hill', price = 5200000000, tier = 'executive',
-        entrance = vector4(75.387, -818.940, 44.572, 250.0), garage = vector4(61.700, -817.200, 44.300, 70.0),
-        -- legacy intrusion point unused: vector3(75.387, -820.740, 44.722),
-        interior = 'furnishedoffice1', slot = 21, enabled = true,
-        photos = {  },
+    eclipse_penthouse_1 = {
+        label = '이클립스 타워 펜트하우스 1', district = 'Rockford Hills', price = 480000, tier = 'executive',
+        entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
+        interior = 'exec_eclipse_1', slot = 12, enabled = true, photos = {},
     },
-    fib_executive_residence = {
-        label = 'Downtown Executive Tower', district = 'Pillbox Hill', price = 4800000000, tier = 'executive',
-        entrance = vector4(136.340, -749.840, 45.750, 160.0), garage = vector4(141.000, -756.000, 45.500, 340.0),
-        -- legacy intrusion point unused: vector3(136.340, -751.640, 45.900),
-        interior = 'furnishedoffice2', slot = 22, enabled = true,
-        photos = {  },
+    eclipse_penthouse_2 = {
+        label = '이클립스 타워 펜트하우스 2', district = 'Rockford Hills', price = 520000, tier = 'executive',
+        entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
+        interior = 'exec_eclipse_2', slot = 13, enabled = true, photos = {},
     },
-
-    -- 작은 집/아파트/트레일러는 매물에서 제외하고, 기존 DB 호환을 위해 항목만 남겨둬요.
+    eclipse_penthouse_3 = {
+        label = '이클립스 타워 펜트하우스 3', district = 'Rockford Hills', price = 500000, tier = 'executive',
+        entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
+        interior = 'exec_eclipse_3', slot = 14, enabled = true, photos = {},
+    },
+    eclipse_apt_3 = {
+        label = '이클립스 타워 아파트 3호', district = 'Rockford Hills', price = 300000, tier = 'high',
+        entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
+        interior = 'hl_eclipse_3', slot = 15, enabled = true, photos = {},
+    },
+    integrity_apt_28 = {
+        label = '4 Integrity Way 아파트 28호', district = 'Pillbox Hill', price = 260000, tier = 'high',
+        entrance = vector4(-47.400, -585.900, 37.950, 70.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
+        interior = 'hl_integrity_28', slot = 16, enabled = true, photos = {},
+    },
+    integrity_apt_30 = {
+        label = '4 Integrity Way 아파트 30호', district = 'Pillbox Hill', price = 280000, tier = 'high',
+        entrance = vector4(-47.400, -585.900, 37.950, 70.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
+        interior = 'apt_integrity_30', slot = 17, enabled = true, photos = {},
+    },
+    delperro_apt_4 = {
+        label = 'Del Perro Heights 아파트 4호', district = 'Del Perro', price = 240000, tier = 'high',
+        entrance = vector4(-1447.000, -537.800, 34.740, 215.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
+        interior = 'hl_delperro_4', slot = 18, enabled = true, photos = {},
+    },
+    delperro_apt_7 = {
+        label = 'Del Perro Heights 아파트 7호', district = 'Del Perro', price = 250000, tier = 'high',
+        entrance = vector4(-1447.000, -537.800, 34.740, 215.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
+        interior = 'apt_delperro_7', slot = 19, enabled = true, photos = {},
+    },
+    majestic_apt_2 = {
+        label = 'Richard Majestic 아파트 2호', district = 'Little Seoul', price = 270000, tier = 'high',
+        entrance = vector4(-936.400, -378.900, 38.960, 115.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
+        interior = 'hl_majestic_2', slot = 20, enabled = true, photos = {},
+    },
+    tinsel_apt_42 = {
+        label = 'Tinsel Towers 아파트 42호', district = 'Rockford Hills', price = 280000, tier = 'high',
+        entrance = vector4(-619.290, 37.690, 43.590, 180.0),
+        interior = 'hl_tinsel_42', slot = 21, enabled = true, photos = {},
+    },
     forum_bungalow = {
-        label = 'Forum Drive 방갈로', district = 'Strawberry', price = 320000000, tier = 'low',
-        entrance = vector4(-14.300, -1438.600, 31.100, 180.0), garage = vector4(-31.900, -1440.900, 31.100, 90.0),
-        -- legacy intrusion point unused: vector3(-14.300, -1440.400, 31.250),
-        interior = 'mid', slot = 17, enabled = false, photos = {},
+        label = 'Forum Drive 방갈로', district = 'Strawberry', price = 32000, tier = 'low',
+        entrance = vector4(-14.300, -1438.600, 31.100, 180.0),
+        interior = 'low_apt', slot = 22, enabled = true, photos = {},
     },
     vespucci_apartment = {
-        label = 'Vespucci Beach 아파트', district = 'Vespucci', price = 480000000, tier = 'mid',
-        entrance = vector4(-1150.700, -1520.700, 10.600, 35.0), garage = vector4(-1164.500, -1517.200, 10.630, 124.0),
-        -- legacy intrusion point unused: vector3(-1149.668, -1519.226, 10.750),
-        interior = 'mid', slot = 18, enabled = false, photos = {},
+        label = 'Vespucci Beach 아파트', district = 'Vespucci', price = 48000, tier = 'mid',
+        entrance = vector4(-1150.700, -1520.700, 10.600, 35.0),
+        interior = 'mid_apt', slot = 23, enabled = true, photos = {},
     },
     sandy_trailer = {
-        label = 'Sandy Shores 트레일러', district = 'Sandy Shores', price = 180000000, tier = 'low',
-        entrance = vector4(1973.000, 3818.000, 33.400, 118.0), garage = vector4(1966.800, 3823.800, 32.500, 210.0),
-        -- legacy intrusion point unused: vector3(1974.589, 3817.155, 33.550),
-        interior = 'ranch', slot = 19, enabled = false, photos = {},
+        label = 'Sandy Shores 트레일러 (트레버 트레일러)', district = 'Sandy Shores', price = 18000, tier = 'low',
+        entrance = vector4(1973.000, 3818.000, 33.400, 118.0),
+        garage = vector4(1966.800, 3823.800, 32.500, 210.0),
+        interior = 'story_trailer', slot = 24, enabled = true, photos = {},
     },
 }
 
--- 실제 설치된 qb-interior에서 제공하는 export만 사용해요.
+-- 집 내부
+--   type = 'ipl' : 게임에 원래 있는 내부 (bob74_ipl). pos = 도착 자리 (나가기 자리도 여기). 관리자는 집 안에서 /propertyinside
+--   그 밖     : qb-interior 쉘 (하늘 위 격자에 만들어요). model 이 서버에 없으면 들어가기 전에 막아요
 Config.Interiors = {
-    -- model: qb-interior 가 쓰는 쉘 모델 (서버에 없으면 들어가기 전에 막아요)
+    -- 비네우드 힐스 스틸트 하우스 (bob74: gta_online/house_hi_1~8)
+    hi_house_1 = { type = 'ipl', pos = vector4(-169.286, 486.494, 137.444, 0.0) },     -- 3655 Wild Oats Drive
+    hi_house_2 = { type = 'ipl', pos = vector4(340.941, 437.180, 149.393, 0.0) },      -- 2044 North Conker Avenue
+    hi_house_3 = { type = 'ipl', pos = vector4(373.023, 416.105, 145.701, 0.0) },      -- 2045 North Conker Avenue
+    hi_house_4 = { type = 'ipl', pos = vector4(-676.127, 588.612, 145.170, 0.0) },     -- 2862 Hillcrest Avenue
+    hi_house_5 = { type = 'ipl', pos = vector4(-763.107, 615.906, 144.140, 0.0) },     -- 2868 Hillcrest Avenue
+    hi_house_6 = { type = 'ipl', pos = vector4(-857.798, 682.563, 152.653, 0.0) },     -- 2874 Hillcrest Avenue
+    hi_house_7 = { type = 'ipl', pos = vector4(120.500, 549.952, 184.097, 0.0) },      -- 2677 Whispymound Drive
+    hi_house_8 = { type = 'ipl', pos = vector4(-1288.000, 440.748, 97.695, 0.0) },     -- 2133 Mad Wayne Thunder
+    -- 고층 아파트 (bob74: gta_online/apartment_hi_1~2, dlc_high_life/apartment1~5)
+    apt_integrity_30 = { type = 'ipl', pos = vector4(-35.313, -580.420, 88.712, 0.0) },
+    apt_delperro_7 = { type = 'ipl', pos = vector4(-1477.140, -538.750, 55.526, 0.0) },
+    hl_delperro_4 = { type = 'ipl', pos = vector4(-1468.140, -541.815, 73.444, 0.0) },
+    hl_majestic_2 = { type = 'ipl', pos = vector4(-915.811, -379.432, 113.675, 0.0) },
+    hl_tinsel_42 = { type = 'ipl', pos = vector4(-614.860, 40.678, 97.600, 0.0) },
+    hl_eclipse_3 = { type = 'ipl', pos = vector4(-773.407, 341.766, 211.397, 0.0) },
+    hl_integrity_28 = { type = 'ipl', pos = vector4(-18.079, -583.673, 79.466, 0.0) },
+    -- 이클립스 타워 펜트하우스 (bob74: dlc_executive/apartment1~3)
+    exec_eclipse_1 = { type = 'ipl', pos = vector4(-787.781, 334.923, 215.838, 0.0) },
+    exec_eclipse_2 = { type = 'ipl', pos = vector4(-773.226, 322.825, 194.886, 0.0) },
+    exec_eclipse_3 = { type = 'ipl', pos = vector4(-787.781, 334.923, 186.113, 0.0) },
+    -- 저가 · 중가 아파트 (bob74: gta_online/house_low_1, house_mid_1)
+    low_apt = { type = 'ipl', pos = vector4(261.459, -998.820, -99.009, 0.0) },
+    mid_apt = { type = 'ipl', pos = vector4(347.269, -999.296, -99.196, 0.0) },
+    -- 스토리 주인공 집 (그 자리에 진짜 있는 내부)
+    story_franklin = { type = 'ipl', pos = vector4(7.119, 536.615, 176.028, 0.0) },
+    story_michael = { type = 'ipl', pos = vector4(-813.603, 179.474, 72.153, 0.0) },
+    story_trailer = { type = 'ipl', pos = vector4(1972.610, 3817.040, 33.428, 0.0) },
+    -- qb-interior 쉘 (지금 서버에 모델이 있는 것만)
     mid = { exportName = 'CreateTier1House', model = 'shell_v16mid' },
     michael = { exportName = 'CreateMichael', model = 'shell_michael' },
     ranch = { exportName = 'CreateRanchShell', model = 'shell_ranch' },
-    -- ⚠️ 아래 3개는 쉘 모델이 서버에 없어요 (별도 쉘 팩). 지금은 들어가면 "내부 모델이 없어요" 로 막혀요
-    officebig = { exportName = 'CreateOfficeBig', model = 'shell_officebig' },
-    furnishedoffice1 = { exportName = 'CreateFurnishedOffice1', model = 'k4mb1_furnishedoffice1_shell' },
-    furnishedoffice2 = { exportName = 'CreateFurnishedOffice2', model = 'k4mb1_furnishedoffice2_shell' },
 }
+
+-- 집 안 기준점: 가구 좌표 · 요리 자리 계산에 같이 써요 (client · server 둘 다)
+function Config.InteriorOrigin(property)
+    local it = property and Config.Interiors[property.interior]
+    if it and it.type == 'ipl' and it.pos then return vector3(it.pos.x, it.pos.y, it.pos.z) end
+    local slot = tonumber(property and property.slot) or 1
+    local col, line = (slot - 1) % 8, math.floor((slot - 1) / 8)
+    return vector3(Config.ShellOrigin.x + col * Config.ShellSpacing, Config.ShellOrigin.y + line * Config.ShellSpacing, Config.ShellOrigin.z)
+end
 
 Config.Furniture = {
     sofa = { label = '소파', model = 'prop_couch_01', price = 0 },
