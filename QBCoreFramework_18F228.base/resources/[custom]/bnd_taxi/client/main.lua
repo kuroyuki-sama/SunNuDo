@@ -106,14 +106,18 @@ local function stopMeter()
     meter.veh = nil
 end
 
-RegisterCommand('bnd_taxi_meter', function()
+RegisterCommand('bnd_taxi_start', function()
     if not isDriver() then
         return QBCore.Functions.Notify('출근한 교통정비공사 직원만 쓸 수 있어요.', 'error')
     end
-    if meter.on then stopMeter() else startMeter() end
+    if not meter.on then startMeter() end
 end, false)
-RegisterKeyMapping('bnd_taxi_meter', '택시 미터기 켜기/끄기', 'keyboard', Config.MeterKey)
+RegisterKeyMapping('bnd_taxi_start', '택시 미터기 시작', 'keyboard', Config.StartKey)
 
+RegisterCommand('bnd_taxi_stop', function()
+    if meter.on then stopMeter() end
+end, false)
+RegisterKeyMapping('bnd_taxi_stop', '택시 미터기 정지·정산', 'keyboard', Config.StopKey)
 RegisterCommand('bnd_taxi_surge', function()
     if not meter.on then return end
     meter.surge = not meter.surge
