@@ -17,6 +17,8 @@ Config.MinimapBlipDistance = 300.0 -- (지금은 안 써요: 아이콘이 short 
 
 -- 집은 문 잠금으로만 출입을 제한해요. 문이 열려 있으면 누구나 들어갈 수 있고, 잠긴 집은 집주인만 잠금을 해제할 수 있어요.
 Config.DefaultLocked = true
+-- 문이 열려 있어도 집주인이 허용한 사람만 들어올 수 있어요 (/houseallow 서버ID · /housedeny 서버ID · /houselist)
+Config.RequireAllowed = true
 
 -- 매물: 밖에서 보는 건물과 들어가는 내부가 같은 집이에요 (bob74_ipl 이 불러오는 GTA 온라인 · 스토리 내부)
 --   world = true 내부는 본 세상 그대로라 매물마다 내부가 하나씩 달라야 해요 (지금 목록은 모두 달라요)
@@ -184,9 +186,9 @@ Config.Interiors = {
     story_franklin = { type = 'ipl', world = true, pos = vector4(7.119, 536.615, 176.028, 0.0) },
     story_michael = { type = 'ipl', world = true, pos = vector4(-813.603, 179.474, 72.153, 0.0) },
     story_trailer = { type = 'ipl', world = true, pos = vector4(1972.610, 3817.040, 33.428, 0.0) },
-    story_franklin_aunt = { type = 'ipl', world = true, pos = vector4(-12.000, -1437.000, 31.100, 0.0) },   -- ⚠️ 추정값 → 집 안에서 /propertyinside
-    story_floyd = { type = 'ipl', world = true, pos = vector4(-1155.000, -1517.600, 10.630, 0.0) },         -- ⚠️ 추정값
-    story_lester = { type = 'ipl', world = true, pos = vector4(1274.000, -1714.600, 54.770, 0.0) },         -- ⚠️ 추정값
+    story_franklin_aunt = { type = 'ipl', world = true, pos = vector4(-11.830, -1437.690, 31.110, 0.0) },  -- gtahash v_franklins 기준점 +1m
+    story_floyd = { type = 'ipl', world = true, pos = vector4(-1153.180, -1518.350, 10.630, 0.0) },         -- gtahash v_trevors 기준점 +1m
+    story_lester = { type = 'ipl', world = true, pos = vector4(1272.980, -1719.140, 54.620, 0.0) },         -- gtahash v_lesters 기준점 +1m
     -- qb-interior 쉘 (지금 서버에 모델이 있는 것만)
     mid = { exportName = 'CreateTier1House', model = 'shell_v16mid' },
     michael = { exportName = 'CreateMichael', model = 'shell_michael' },

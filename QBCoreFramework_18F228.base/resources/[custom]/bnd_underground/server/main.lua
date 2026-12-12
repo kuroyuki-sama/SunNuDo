@@ -81,6 +81,17 @@ local function brokerBlipFor(rep)
     return Config.Broker.showBlip == true or (type(max) == 'number' and type(rep) == 'number' and rep <= max)
 end
 
+-- 갱단원 평판이 일반 이상으로 오르면 갱단에서 자동으로 나가요 (봉누도2 기준)
+local function gangKickCheck(Player, rep)
+    local limit = Config.Gang.KickAboveRep
+    if type(limit) ~= 'number' or not Player or type(rep) ~= 'number' or rep <= limit then return end
+    local g = Player.PlayerData.gang
+    if not g or not g.name or g.name == 'none' then return end
+    local label = g.label or g.name
+    Player.Functions.SetGang('none', 0)
+    BND.Notify(Player.PlayerData.source, ('평판이 %s 이상이 되어 %s에서 자동으로 나왔어요.'):format(Config.RankOf(limit + 1).name, label), 'error', 10000)
+end
+
 function BND.SetRep(src, value)
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return nil end
@@ -88,6 +99,7 @@ function BND.SetRep(src, value)
     value = math.floor(math.max(Config.Rep.Min, math.min(Config.Rep.Max, value)))
     Player.Functions.SetMetaData(Config.Rep.Key, value)
     TriggerClientEvent('bnd_ug:client:brokerBlip', src, brokerBlipFor(value))
+    gangKickCheck(Player, value)
     local after = Config.ClassOf(value, jobOf(Player))
     if after ~= before then
         BND.Notify(src, after < before and ('평판이 올라서 %d등급 시민이 됐어요!'):format(after) or ('평판이 떨어져서 %d등급 시민이 됐어요.'):format(after), after < before and 'success' or 'error', 8000)
@@ -612,11 +624,11 @@ local function finishFounding(Player, label, reporterName, articleText)
     return true
 end
 
-RegisterNetEvent('bnd_ug:server:applyGang', function(label)
-    local src = source
+-- 갱단 창설 신청 (브로커 · 공장지대 소굴 한실장 공통). 돌려주는 값: 신청이 접수됐는지
+local function applyGang(src, label)
     local Player = QBCore.Functions.GetPlayer(src)
-    if not Player then return end
-    if not BND.NearBroker(src) then return end
+    if not Player then return false end
+    if not BND.NearBroker(src) then return false end
     expireApplications()
 
     if type(label) ~= 'string' then return end
@@ -624,28 +636,28 @@ RegisterNetEvent('bnd_ug:server:applyGang', function(label)
     local len = utf8.len(label) or 0
     if len < Config.Gang.NameMin or len > Config.Gang.NameMax then
         BND.Notify(src, ('갱단 이름은 %d~%d글자로 해 주세요.'):format(Config.Gang.NameMin, Config.Gang.NameMax), 'error')
-        return
+        return false
     end
     if labelTaken(label) then
         BND.Notify(src, '이미 있는 조직 이름이에요.', 'error')
-        return
+        return false
     end
     local ok, reason = canFound(Player)
     if not ok then
         BND.Notify(src, reason, 'error', 7000)
-        return
+        return false
     end
     for _, app in pairs(Applications) do
         if app.citizenid == Player.PlayerData.citizenid then
             BND.Notify(src, ('이미 신청한 갱단(#%d %s)이 있어요. 기자의 기사를 기다려 주세요.'):format(app.id, app.label), 'error', 7000)
-            return
+            return false
         end
     end
 
     if not Config.Gang.RequireArticle then
         local done, why = finishFounding(Player, label)
         if not done then BND.Notify(src, why, 'error') end
-        return
+        return done == true
     end
 
     AppSeq = AppSeq + 1
@@ -680,7 +692,11 @@ RegisterNetEvent('bnd_ug:server:applyGang', function(label)
     if #reporters == 0 then
         BND.Notify(src, '지금 접속한 기자가 없어요. 기자가 들어오면 /gangapps 로 신청을 볼 수 있어요.', 'primary', 8000)
     end
-end)
+    return true
+end
+
+RegisterNetEvent('bnd_ug:server:applyGang', function(label) applyGang(source, label) end)
+exports('ApplyGang', function(src, label) return applyGang(src, label) end)
 
 QBCore.Commands.Add('gangapps', '기다리는 갱단 창설 신청 보기 (기자)', {}, false, function(source)
     local src = source
@@ -940,4 +956,9 @@ end, 'user')
 
 AddEventHandler('playerDropped', function()
     Invites[source] = nil
+end)
+
+-- 접속할 때도 확인 (접속 안 했을 때 기사 등으로 평판이 오른 경우)
+AddEventHandler('QBCore:Server:PlayerLoaded', function(Player)
+    if Player then SetTimeout(3000, function() gangKickCheck(Player, BND.GetRep(Player)) end) end
 end)

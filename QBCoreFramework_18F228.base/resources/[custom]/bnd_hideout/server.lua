@@ -205,26 +205,17 @@ RegisterNetEvent('bnd_hideout:server:CreateGang', function(data)
         return
     end
 
-    local cost = Config.GangCreation.Cost
-    if not Player.Functions.RemoveMoney('cash', cost, 'bnd-hideout-create-gang') then
-        TriggerClientEvent('QBCore:Notify', src, ('창설 자금이 부족합니다. (필요 현금: $%s)'):format(cost), 'error')
+    -- 창설은 bnd_underground 가 맡아요: 평판(흉악 이하) · 창설 비용 · 방송국 창설 기사 · qb-core 에 갱단 등록까지
+    -- (예전처럼 여기서 바로 만들면 평판 확인도 없고, 서버 재시작하면 갱단이 사라졌어요)
+    if GetResourceState('bnd_underground') ~= 'started' then
+        TriggerClientEvent('QBCore:Notify', src, '지금은 갱단을 만들 수 없어요. (bnd_underground 꺼짐)', 'error')
         return
     end
-
-    if QBCore.Shared and QBCore.Shared.Gangs then
-        QBCore.Shared.Gangs[gangCode] = {
-            label = gangLabel,
-            grades = {
-                ['0'] = { name = '신입 조직원' },
-                ['1'] = { name = '정식 조직원' },
-                ['2'] = { name = '행동대장' },
-                ['3'] = { name = '보스', isboss = true }
-            }
-        }
+    local ok, applied = pcall(function() return exports['bnd_underground']:ApplyGang(src, gangLabel) end)
+    if not ok then
+        TriggerClientEvent('QBCore:Notify', src, '갱단 창설 신청 중 오류가 났어요.', 'error')
+        return
     end
-
-    Player.Functions.SetGang(gangCode, 3)
-    TriggerClientEvent('QBCore:Notify', src, ('[%s] 조직이 공식 창설되었습니다.'):format(gangLabel), 'success')
     TriggerClientEvent('bnd_hideout:client:SyncData', src, BuildHideoutPayload(Player, src))
 end)
 

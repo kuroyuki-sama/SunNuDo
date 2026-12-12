@@ -53,6 +53,7 @@ local function loadOwner(propertyId)
     local keyholders = decodeTable(row.keyholders, {})
     row.keyholders = keyholders
     row.furniture = decodeTable(row.furniture, {})
+    row.allowed = decodeTable(row.allowed, {})   -- { [citizenid] = '이름' }
     row.locked = tonumber(row.locked or (Config.DefaultLocked and 1 or 0)) == 1
     return row
 end
@@ -233,6 +234,9 @@ local function enterProperty(src, propertyId)
     if not row then return { ok = false, error = '아직 판매되지 않은 집이에요.' } end
     if not owner and row.locked then
         return { ok = false, error = '문이 잠겨 있어요.' }
+    end
+    if not owner and Config.RequireAllowed and not (row.allowed or {})[cid] then
+        return { ok = false, error = '집주인이 허용한 사람만 들어갈 수 있어요.' }
     end
     Inside[src] = propertyId
     local it = Config.Interiors[property.interior]
@@ -527,6 +531,79 @@ RegisterNetEvent('bnd_property:server:setEnabled', function(propertyId, enabled)
     else
         TriggerClientEvent('QBCore:Notify', src, '설정 저장에 실패했어요.', 'error')
     end
+end)
+
+--------------------------------------------------------------------------------
+-- 허용 목록 (집주인): /houseallow 서버ID · /housedeny 서버ID · /houselist
+--------------------------------------------------------------------------------
+local function myHouse(src)
+    local P = getPlayer(src)
+    if not P then return nil end
+    local cid = P.PlayerData.citizenid
+    for id, row in pairs(Cache) do
+        if row and row.citizenid == cid then return id, row end
+    end
+end
+
+local function charName(P)
+    local ci = P and P.PlayerData.charinfo or {}
+    local n = (ci.lastname or '') .. (ci.firstname or '')
+    return n ~= '' and n or ('시민 ' .. tostring(P and P.PlayerData.citizenid))
+end
+
+local function saveAllowed(id, row)
+    MySQL.update.await('UPDATE bnd_property_ownership SET allowed = ? WHERE property_id = ?', { json.encode(row.allowed or {}), id })
+end
+
+QBCore.Commands.Add('houseallow', '내 집에 들어올 수 있는 사람 추가 (서버 ID)', { { name = 'id', help = '상대 서버 ID' } }, true, function(src, args)
+    local id, row = myHouse(src)
+    if not id then return TriggerClientEvent('QBCore:Notify', src, '가진 집이 없어요.', 'error') end
+    local T = getPlayer(tonumber(args[1]))
+    if not T or T.PlayerData.source == src then return TriggerClientEvent('QBCore:Notify', src, '그 서버 ID 의 사람을 찾을 수 없어요.', 'error') end
+    row.allowed = row.allowed or {}
+    local n = 0 for _ in pairs(row.allowed) do n = n + 1 end
+    if n >= 20 then return TriggerClientEvent('QBCore:Notify', src, '허용 목록은 20명까지예요.', 'error') end
+    row.allowed[T.PlayerData.citizenid] = charName(T)
+    saveAllowed(id, row)
+    TriggerClientEvent('QBCore:Notify', src, ('%s 님이 집에 들어올 수 있어요.'):format(charName(T)), 'success')
+    TriggerClientEvent('QBCore:Notify', T.PlayerData.source, ('%s 님 집(%s)에 들어갈 수 있게 됐어요.'):format(charName(getPlayer(src)), getProperty(id).label), 'primary', 7000)
+end)
+
+QBCore.Commands.Add('housedeny', '내 집 허용 목록에서 빼기 (서버 ID 또는 목록 번호)', { { name = 'id', help = '상대 서버 ID 또는 /houselist 번호' } }, true, function(src, args)
+    local id, row = myHouse(src)
+    if not id then return TriggerClientEvent('QBCore:Notify', src, '가진 집이 없어요.', 'error') end
+    row.allowed = row.allowed or {}
+    local n = tonumber(args[1])
+    local cid, name
+    local T = n and getPlayer(n)
+    if T then cid, name = T.PlayerData.citizenid, charName(T)
+    else
+        local list = {}
+        for c, nm in pairs(row.allowed) do list[#list + 1] = { c = c, n = nm } end
+        table.sort(list, function(a, b) return tostring(a.n) < tostring(b.n) end)
+        local pick = n and list[n]
+        if pick then cid, name = pick.c, pick.n end
+    end
+    if not cid or not row.allowed[cid] then return TriggerClientEvent('QBCore:Notify', src, '허용 목록에 없는 사람이에요. (/houselist 로 확인)', 'error') end
+    row.allowed[cid] = nil
+    saveAllowed(id, row)
+    -- 집 안에 있으면 밖으로
+    for s, pid in pairs(Inside) do
+        local OP = getPlayer(s)
+        if pid == id and OP and OP.PlayerData.citizenid == cid then ejectPlayer(s, id, '집주인이 출입 허용을 취소했어요.') end
+    end
+    TriggerClientEvent('QBCore:Notify', src, ('%s 님을 허용 목록에서 뺐어요.'):format(tostring(name)), 'success')
+end)
+
+QBCore.Commands.Add('houselist', '내 집 허용 목록 보기', {}, false, function(src)
+    local id, row = myHouse(src)
+    if not id then return TriggerClientEvent('QBCore:Notify', src, '가진 집이 없어요.', 'error') end
+    local list = {}
+    for c, nm in pairs(row.allowed or {}) do list[#list + 1] = tostring(nm) end
+    table.sort(list)
+    if #list == 0 then return TriggerClientEvent('QBCore:Notify', src, '허용한 사람이 없어요. /houseallow 서버ID 로 추가해요.', 'primary', 7000) end
+    for i, nm in ipairs(list) do list[i] = ('%d. %s'):format(i, nm) end
+    TriggerClientEvent('QBCore:Notify', src, '허용 목록: ' .. table.concat(list, ' · '), 'primary', 12000)
 end)
 
 RegisterCommand(Config.PhotoCommand, function(src, args)
