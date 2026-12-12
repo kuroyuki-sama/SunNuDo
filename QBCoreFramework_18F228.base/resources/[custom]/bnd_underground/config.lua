@@ -64,7 +64,8 @@ end
 Config.Broker = {
     coords = vector4(-189.0, -1705.0, 31.8, 140.0),
     model = 'g_m_m_chiboss_01',
-    showBlip = false,      -- true 로 하면 지도에 표시돼요 (선누도처럼 숨기려면 false)
+    showBlip = false,      -- true 로 하면 모두에게 지도에 표시돼요 (선누도처럼 숨기려면 false)
+    blipMaxRep = -400,     -- 평판이 이 값 이하인 사람에게만 지도에 표시돼요 (끄려면 nil)
     blipLabel = '언더그라운드',
     interactDistance = 2.5,
 }

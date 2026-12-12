@@ -75,12 +75,19 @@ end
 
 local function jobOf(Player) return Player.PlayerData.job and Player.PlayerData.job.name or nil end
 
+-- 브로커 지도 표시: 평판이 Config.Broker.blipMaxRep 이하인 사람에게만
+local function brokerBlipFor(rep)
+    local max = Config.Broker.blipMaxRep
+    return Config.Broker.showBlip == true or (type(max) == 'number' and type(rep) == 'number' and rep <= max)
+end
+
 function BND.SetRep(src, value)
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return nil end
     local before = Config.ClassOf(BND.GetRep(Player), jobOf(Player))
     value = math.floor(math.max(Config.Rep.Min, math.min(Config.Rep.Max, value)))
     Player.Functions.SetMetaData(Config.Rep.Key, value)
+    TriggerClientEvent('bnd_ug:client:brokerBlip', src, brokerBlipFor(value))
     local after = Config.ClassOf(value, jobOf(Player))
     if after ~= before then
         BND.Notify(src, after < before and ('평판이 올라서 %d등급 시민이 됐어요!'):format(after) or ('평판이 떨어져서 %d등급 시민이 됐어요.'):format(after), after < before and 'success' or 'error', 8000)
@@ -296,8 +303,8 @@ function BND.NearBroker(src)
     return false
 end
 
-QBCore.Functions.CreateCallback('bnd_ug:server:getBroker', function(_, cb)
-    cb(Broker)
+QBCore.Functions.CreateCallback('bnd_ug:server:getBroker', function(src, cb)
+    cb(Broker, brokerBlipFor(BND.GetRep(QBCore.Functions.GetPlayer(src))))
 end)
 
 -- 브로커가 지금 어디 있는지 (관리자): 좌표 안내 + 지도에 경로
