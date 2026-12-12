@@ -449,7 +449,7 @@ QBCore.Commands.Add('doorinfo', '가까운 문 상태 보기 (이름 · 잠김 �
 	for _ in pairs(d.authorizedCitizenIDs or {}) do keys = keys + 1 end
 	local mine = cid and d.authorizedCitizenIDs and d.authorizedCitizenIDs[cid] and true or false
 	local msg = ('문 %s (%.1fm) · %s · 열쇠 %d명 · 나: %s%s'):format(tostring(best), bestD,
-		Config.DoorStates[best] and '잠김' or '열림', keys, mine and '열쇠 있음' or '열쇠 없음',
+		d.locked and "잠김" or "열림", keys, mine and '열쇠 있음' or '열쇠 없음',
 		d.cantUnlock and ' · 잠금 해제 불가 켜짐' or '')
 	print('[qb-doorlock] ' .. msg)
 	TriggerClientEvent('QBCore:Notify', src, msg, mine and 'success' or 'primary', 12000)
