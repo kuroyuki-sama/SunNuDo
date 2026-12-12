@@ -40,11 +40,11 @@ end
 
 local function rebuildBlips()
     clearBlips()
+    if Config.ShowBlips ~= true then return end
     for id, data in pairs(State.properties) do
         local p = getProperty(id)
         if p and p.enabled then
-            local show = data.owned and data.isOwner
-            if not data.owned then show = true end
+            local show = (data.owned and data.isOwner) or not data.owned
             if show then
                 local b = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
                 SetBlipSprite(b, Config.Blip.sprite)
@@ -214,6 +214,20 @@ RegisterNetEvent('bnd_property:client:eject', function(id, reason)
     State.editing = nil
     DoScreenFadeIn(350)
     notify(reason or '사유지라서 밖으로 나왔어요.', 'error')
+end)
+
+
+RegisterNetEvent('bnd_property:client:intrusionEject', function(id, reason)
+    local property = getProperty(id)
+    if not property or State.inside then return end
+    local ped = PlayerPedId()
+    DoScreenFadeOut(180)
+    while not IsScreenFadedOut() do Wait(10) end
+    SetEntityCoords(ped, property.entrance.x, property.entrance.y, property.entrance.z, false, false, false, false)
+    SetEntityHeading(ped, property.entrance.w)
+    Wait(100)
+    DoScreenFadeIn(250)
+    notify(reason or '사유지라서 들어갈 수 없어요.', 'error')
 end)
 
 RegisterNetEvent('bnd_property:client:doorState', function(id, locked)

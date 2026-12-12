@@ -315,6 +315,24 @@ QBCore.Functions.CreateCallback('bnd_property:server:list', function(src, cb)
     cb(allProperties(src))
 end)
 
+QBCore.Functions.CreateCallback('bnd_property:server:buyInfo', function(src, cb, propertyId)
+    local P = getPlayer(src)
+    local id = tostring(propertyId or '')
+    local property = getProperty(id)
+    if not P or not property or not property.enabled then
+        return cb(nil)
+    end
+    local existing = MySQL.single.await('SELECT property_id FROM bnd_property_ownership WHERE citizenid = ? LIMIT 1', { P.PlayerData.citizenid })
+    cb({
+        ok = true,
+        id = id,
+        label = property.label,
+        price = tonumber(property.price) or 0,
+        owned = Cache[id] ~= nil,
+        alreadyOwn = existing ~= nil,
+    })
+end)
+
 QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, name, data)
     if not Ready then return cb({ ok = false, error = '부동산 시스템을 준비하고 있어요.' }) end
     if type(name) ~= 'string' then return cb({ ok = false, error = '잘못된 요청이에요.' }) end
@@ -517,6 +535,7 @@ end, false)
 CreateThread(function()
     while true do
         Wait(1000)
+
         for src, propertyId in pairs(Inside) do
             local P = getPlayer(src)
             local row = Cache[propertyId]
@@ -524,6 +543,33 @@ CreateThread(function()
                 if GetPlayerName(src) then ejectPlayer(src, propertyId, '이 집은 더 이상 이용할 수 없어요.') end
             elseif not Previewing[src] and not hasAccess(row, P.PlayerData.citizenid) then
                 ejectPlayer(src, propertyId, '사유지 출입 권한이 없어 밖으로 나왔어요.')
+            end
+        end
+
+        -- 실제 GTA 건물 문이 열려 있더라도 현관 안쪽 좌표를 통과하면 서버가 사유지 권한을 확인해요.
+        -- 아직 미판매인 집도 임의로 걸어 들어가지 못하게 하고, 집주인/허용자만 통과시켜요.
+        for id, property in pairs(Config.Properties) do
+            if property.enabled and property.intrusion then
+                local row = Cache[id]
+                local ix, iy, iz = property.intrusion.x, property.intrusion.y, property.intrusion.z
+                for _, playerId in ipairs(GetPlayers()) do
+                    local src = tonumber(playerId)
+                    if src and not Inside[src] then
+                        local P = getPlayer(src)
+                        if P then
+                            local ped = GetPlayerPed(src)
+                            if ped and ped ~= 0 then
+                                local pos = GetEntityCoords(ped)
+                                local dx, dy, dz = pos.x - ix, pos.y - iy, pos.z - iz
+                                if (dx * dx + dy * dy + dz * dz) <= (Config.IntrusionDistance * Config.IntrusionDistance) then
+                                    if not row or not hasAccess(row, P.PlayerData.citizenid) then
+                                        TriggerClientEvent('bnd_property:client:intrusionEject', src, id, '사유지예요. 집주인이 허용한 사람만 들어갈 수 있어요.')
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
             end
         end
     end
