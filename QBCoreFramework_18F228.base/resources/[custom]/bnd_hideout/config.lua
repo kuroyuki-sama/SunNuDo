@@ -128,29 +128,39 @@ Config.PveOperations = {
         title = '군수 보급창 기습 작전',
         difficulty = '보통',
         minMembers = 2,
-        rewardText = '검은돈 $150,000 ~ $250,000',
+        rewardText = '검은돈 $300,000 ~ $450,000',
         description = '무장 경비 병력을 제압하고 보안 단말기를 해킹하여 보급 물자와 검은돈을 탈취합니다.',
-        event = 'bnd_pve:server:StartOperation'
+        siteId = 2, -- bnd_pve 거점: 팔레토 목재소 밀수 창고
     },
     {
         id = 'op_secret_lab',
         title = '비밀 연구소 데이터 탈취',
         difficulty = '어려움',
         minMembers = 4,
-        rewardText = '검은돈 $350,000 ~ $550,000',
+        rewardText = '검은돈 $450,000 ~ $650,000',
         description = '고위험 보안 구역에 침투해 중앙 서버를 해킹하고 10분간 경찰 추격전을 따돌려야 합니다.',
-        event = 'bnd_pve:server:StartOperation'
+        siteId = 1, -- bnd_pve 거점: 휴메인 연구소 외곽 보안구역
     },
     {
         id = 'op_port_smuggle',
         title = '부두 밀수 컨테이너 확보',
         difficulty = '쉬움',
         minMembers = 1,
-        rewardText = '검은돈 $80,000 ~ $130,000',
+        rewardText = '검은돈 $280,000 ~ $420,000',
         description = '심야 부두에 정박된 밀수 컨테이너의 자물쇠를 해제하고 불법 자금을 회수합니다.',
-        event = 'bnd_pve:server:StartOperation'
+        siteId = 3, -- bnd_pve 거점: 엘리시안 섬 컨테이너 야적장
+    },
+    {
+        id = 'op_scrapyard',
+        title = '사막 폐차장 아지트 소탕',
+        difficulty = '쉬움',
+        minMembers = 1,
+        rewardText = '검은돈 $180,000 ~ $280,000',
+        description = '사막 폐차장 안쪽의 소규모 무장 조직 아지트를 정리하고 금고 전리품을 탈취합니다.',
+        siteId = 4, -- bnd_pve 거점: 그랜드 세뇨라 폐차장 아지트
     }
 }
+-- siteId 는 bnd_pve/config.lua 의 Config.Sites 번호예요. minMembers 는 파티 인원(bnd_party, 파티가 없으면 1명) 기준으로 서버가 확인해요.
 
 -- 암시장 판매 품목
 Config.BlackMarketItems = {

@@ -56,7 +56,7 @@ function renderOperations() {
                 <p class="desc">${op.description}</p>
                 <div class="op-meta">
                     <span>난이도: <strong>${op.difficulty}</strong></span>
-                    <span>권장 인원: <strong>${op.minMembers}명+</strong></span>
+                    <span>필요 인원: <strong>${op.minMembers}명+</strong> (파티)</span>
                 </div>
                 <div class="price-tag text-red">예상 보상: ${op.rewardText}</div>
             </div>

@@ -66,7 +66,7 @@ async function grpHome(seq = state.renderSeq, role = state.role, tab = state.tab
     ${g.me.rankName && !g.perms.boss ? '<div class="section"><button class="btn danger" id="gLeave">그룹 나가기</button></div>' : ''}`;
   $('#gDuty').onclick = async () => { const r = await groupRpc('duty'); if (r.ok) { toast(r.duty ? '근무를 시작했어요.' : '근무를 끝냈어요.'); state.cache.group = null; render(); } };
   $$('[data-go]', content).forEach(b => b.onclick = () => { state.tab = b.dataset.go; render(); });
-  const lv = $('#gLeave'); if (lv) lv.onclick = async () => { if (!confirm(`${g.label}에서 나갈까요?`)) return; const r = await groupRpc('leave'); if (r.ok) { toast('그룹에서 나왔어요.'); close(); } };
+  const lv = $('#gLeave'); if (lv) lv.onclick = async () => { if (!await ask(`${g.label}에서 나갈까요?`)) return; const r = await groupRpc('leave'); if (r.ok) { toast('그룹에서 나왔어요.'); close(); } };
   grpRail(g);
 }
 
@@ -88,7 +88,7 @@ async function grpNotice(seq = state.renderSeq, role = state.role, tab = state.t
   const list = (r.list || []).slice().reverse();
   content.innerHTML = `<div id="gForm"></div>` + (list.length ? list.map(x => `<div class="call"><div class="call-head"><div class="call-ic">📢</div><div style="flex:1"><div class="call-title">${esc(x.title)}</div><div class="call-sub">${esc(x.by)} · ${fmtDate(x.at)}</div></div>${g.perms.notice ? `<button class="mini" data-del="${x.id}">삭제</button>` : ''}</div><div class="call-body" style="white-space:pre-wrap">${esc(x.body)}</div></div>`).join('') : '<div class="empty">아직 공지가 없어요.</div>');
   const nb = $('#gNew'); if (nb) nb.onclick = () => grpWriteForm('공지 쓰기', false, async (t, b) => { const x = await groupRpc('notice.add', { title: t, body: b }); if (x.ok) { toast('공지를 올렸어요.'); state.cache.group = null; render(); } });
-  $$('[data-del]', content).forEach(b => b.onclick = async () => { if (!confirm('이 공지를 지울까요?')) return; await groupRpc('notice.del', { id: +b.dataset.del }); render(); });
+  $$('[data-del]', content).forEach(b => b.onclick = async () => { if (!await ask('이 공지를 지울까요?')) return; await groupRpc('notice.del', { id: +b.dataset.del }); render(); });
   grpRail(g);
 }
 function grpWriteForm(title, withAnon, onSubmit) {
@@ -119,7 +119,7 @@ async function grpBoard(seq = state.renderSeq, role = state.role, tab = state.ta
     </div>`).join('') : '<div class="empty">아직 글이 없어요. 첫 글을 남겨 보세요.</div>');
   $('#gNew').onclick = () => grpWriteForm('글쓰기', true, async (t, b, anon) => { const x = await groupRpc('post.add', { title: t, body: b, anon }); if (x.ok) { toast(anon ? '익명으로 올렸어요.' : '글을 올렸어요.'); render(); } });
   $$('.article', content).forEach(a => a.onclick = e => { if (e.target.closest('button,input,label')) return; const id = +a.dataset.id; state.cache.grpPostOpen = open === id ? null : id; render(); });
-  $$('[data-del]', content).forEach(b => b.onclick = async () => { if (!confirm('이 글을 지울까요?')) return; await groupRpc('post.del', { id: +b.dataset.del }); render(); });
+  $$('[data-del]', content).forEach(b => b.onclick = async () => { if (!await ask('이 글을 지울까요?')) return; await groupRpc('post.del', { id: +b.dataset.del }); render(); });
   $$('[data-cs]', content).forEach(b => b.onclick = async () => { const id = +b.dataset.cs; const t = $(`[data-c="${id}"]`, content).value.trim(); if (!t) return; const x = await groupRpc('post.comment', { id, text: t, anon: $(`[data-ca="${id}"]`, content).checked }); if (x.ok) render(); });
   grpRail(g);
 }
@@ -161,7 +161,7 @@ async function grpAccount(seq = state.renderSeq, role = state.role, tab = state.
   if (r.canManage) {
     $('#gRate').oninput = e => $('#gRateV').textContent = e.target.value + '%';
     $('#gRateGo').onclick = async () => { const x = await groupRpc('account.rate', { rate: +$('#gRate').value }); if (x.ok) { toast('입금 비율을 바꿨어요.'); state.cache.group = null; render(); } };
-    $('#gWdGo').onclick = async () => { const a = +$('#gWd').value; if (!a) return; if (!confirm(`${money(a)}을 출금할까요?`)) return; const x = await groupRpc('account.withdraw', { amount: a, to: $('#gTo').value }); if (x.ok) { toast('출금했어요.'); state.cache.group = null; render(); } };
+    $('#gWdGo').onclick = async () => { const a = +$('#gWd').value; if (!a) return; if (!await ask(`${money(a)}을 출금할까요?`)) return; const x = await groupRpc('account.withdraw', { amount: a, to: $('#gTo').value }); if (x.ok) { toast('출금했어요.'); state.cache.group = null; render(); } };
   }
   grpRail(g);
 }
@@ -183,7 +183,7 @@ async function grpHr(seq = state.renderSeq, role = state.role, tab = state.tab) 
       <td>${!m.boss && !m.me && g.perms.fire ? `<button class="mini" data-fire="${m.cid}" style="color:#ffb3bc">해고</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   const hb = $('#gHireGo'); if (hb) hb.onclick = async () => { const t = +$('#gHire').value; if (!t) return; const x = await groupRpc('hire', { target: t }); if (x.ok) toast('고용 제안을 보냈어요. 상대가 [Y]를 누르면 들어와요.'); };
   $$('[data-rank]', content).forEach(s => s.onchange = async () => { const x = await groupRpc('member.rank', { cid: s.dataset.rank, rank: s.value }); if (x.ok) toast('계급을 바꿨어요.'); state.cache.group = null; render(); });
-  $$('[data-fire]', content).forEach(b => b.onclick = async () => { const m = g.members.find(x => x.cid === b.dataset.fire); if (!confirm(`${m.name} 님을 내보낼까요?`)) return; const x = await groupRpc('member.fire', { cid: m.cid }); if (x.ok) { toast('내보냈어요.'); state.cache.group = null; render(); } });
+  $$('[data-fire]', content).forEach(b => b.onclick = async () => { const m = g.members.find(x => x.cid === b.dataset.fire); if (!await ask(`${m.name} 님을 내보낼까요?`)) return; const x = await groupRpc('member.fire', { cid: m.cid }); if (x.ok) { toast('내보냈어요.'); state.cache.group = null; render(); } });
   grpRail(g);
 }
 
