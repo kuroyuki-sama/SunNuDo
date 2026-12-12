@@ -226,6 +226,44 @@ local function vehicleMenu()
 end
 
 local handsUp = false
+
+-- 이모트 (bnd_start 와 같은 동작)
+local function loadDict(dict)
+    RequestAnimDict(dict)
+    local t = GetGameTimer() + 3000
+    while not HasAnimDictLoaded(dict) and GetGameTimer() < t do Wait(10) end
+end
+
+local function playEmote(e)
+    local ped = PlayerPedId()
+    if IsPedInAnyVehicle(ped, false) then return notify('차 안에서는 할 수 없어요.', 'error') end
+    ClearPedTasks(ped)
+    if e.scenario then
+        TaskStartScenarioInPlace(ped, e.scenario, 0, true)
+    else
+        loadDict(e.dict)
+        TaskPlayAnim(ped, e.dict, e.anim, 3.0, 3.0, -1, e.flag or 1, 0, false, false, false)
+    end
+    notify('X 키를 누르면 동작을 멈춰요.', 'primary', 3000)
+end
+
+local function emoteList(from, to)
+    local items = {}
+    for i = from, to do
+        local e = Config.Emotes[i]
+        if e then items[#items + 1] = { label = e.label, icon = 'emote', run = function() playEmote(e) end } end
+    end
+    return items
+end
+
+local function emoteMenu()
+    return {
+        { label = '기본 동작', icon = 'emote', sub = emoteList(1, 7) },
+        { label = '자세', icon = 'emote', sub = emoteList(8, 13) },
+        { label = '춤', icon = 'emote', sub = emoteList(14, 15) },
+    }
+end
+
 local function citizenMenu()
     local items = {
         { label = handsUp and '손 내리기' or '손 들기', icon = 'hands', run = function()
@@ -241,6 +279,7 @@ local function citizenMenu()
             end
         end },
         { label = '신분증 보여주기', icon = 'id', run = function() ExecuteCommand('showid') end },
+        { label = '이모트', icon = 'emote', sub = emoteMenu() },
     }
     if started('bnd_phone') then
         items[#items + 1] = { label = '휴대폰 열기', icon = 'phone', run = function() ExecuteCommand('phone') end }
