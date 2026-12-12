@@ -41,21 +41,16 @@ CreateThread(function()
     end
 end)
 
+
 -- 수산 시장 NPC (땅 높이에 맞춰 생성)
 CreateThread(function()
     Wait(3000)
     local h = loadModel(F.NpcModel)
     if not h then return print('[bnd_work] 수산 시장 NPC 모델을 불러오지 못했어요.') end
     for _, s in ipairs(F.Shops) do
-        RequestCollisionAtCoord(s.x, s.y, s.z)
-        local t = GetGameTimer() + 3000
-        local found, gz = false, s.z
-        while GetGameTimer() < t and not found do
-            found, gz = GetGroundZFor_3dCoord(s.x, s.y, s.z + 10.0, false)
-            Wait(100)
-        end
-        local ped = CreatePed(4, h, s.x, s.y, gz, s.w, false, true)
-        SetEntityCoordsNoOffset(ped, s.x, s.y, gz, false, false, false)
+        local ok, gz = GetGroundZFor_3dCoord(s.x, s.y, s.z + 5.0, false)
+        local z = ok and gz or s.z
+        local ped = CreatePed(4, h, s.x, s.y, z, s.w, false, true)
         SetEntityInvincible(ped, true)
         SetBlockingOfNonTemporaryEvents(ped, true)
         FreezeEntityPosition(ped, true)
@@ -78,12 +73,18 @@ local function minigame()
         Wait(0)
     end
 
+    -- 입질 효과음
+    PlaySoundFrontend(-1, 'Event_Start_Text', 'GTAO_FM_Events_Soundset', true)
+
     local count, limit = 0, m.time * 1000
-    setPrompt('입질! [E]를 연타하세요')
+    setPrompt(('입질! [E] 연타 %d/%d'):format(count, m.need))
     t0 = GetGameTimer()
     while GetGameTimer() - t0 < limit do
-        if IsControlJustReleased(0, 38) then count = count + 1 end
-        if count >= m.need then return true end
+        if IsControlJustReleased(0, 38) then
+            count = count + 1
+            setPrompt(('입질! [E] 연타 %d/%d'):format(count, m.need))
+            if count >= m.need then return true end
+        end
         Wait(0)
     end
     return false
