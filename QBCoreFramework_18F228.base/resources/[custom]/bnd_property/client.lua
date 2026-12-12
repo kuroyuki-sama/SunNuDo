@@ -497,11 +497,10 @@ end
 
 local function openBuildingMenu(near)
     table.sort(near, function(x, y) return (x.p.label or x.id) < (y.p.label or y.id) end)
-    local menu = { { header = near[1].p.elevator and '🛗 엘리베이터' or '🏢 이 건물의 집', txt = '들어갈 집이나 볼 매물을 골라요.', isMenuHeader = true } }
+    local menu = { { header = near[1].p.elevator and '🛗 엘리베이터' or '🏢 이 건물의 집', isMenuHeader = true } }
     for _, n in ipairs(near) do
         local d, label = n.data, n.p.label or n.id
-        local status = not d.owned and ('매물 · %s원'):format(n.p.price or 0) or d.isOwner and (d.locked and '내 집 · 잠김' or '내 집 · 열림') or (d.locked and '잠김' or '열림')
-        menu[#menu + 1] = { header = label, txt = status, disabled = d.owned and not d.isOwner and d.locked and not n.p.doors,
+        menu[#menu + 1] = { header = label, disabled = d.owned and not d.isOwner and d.locked and not n.p.doors,
             params = { event = 'bnd_property:client:buildingPick', args = { id = n.id, act = 'use' } } }
         if d.isOwner then
             menu[#menu + 1] = { header = ('   ↳ %s'):format(d.locked and '문 잠금 해제' or '문 잠그기'), txt = label,
