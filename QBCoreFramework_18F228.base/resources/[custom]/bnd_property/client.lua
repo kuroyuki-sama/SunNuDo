@@ -63,15 +63,12 @@ local function rebuildBlips()
     for id, data in pairs(State.properties) do
         local p = getProperty(id)
         if p and p.enabled then
-            -- 전체 지도용: 항상 표시하지만 GPS 경로는 만들지 않아요.
+            -- 하나만 만들어요: 큰 지도에는 항상, 미니맵에는 미니맵 화면 안에 들어올 때만 보여요 (short range)
+            -- (예전엔 SetBlipAsShortRange(false) 처럼 블립 없이 불러서 아무 효과가 없었고, 미니맵 가장자리에 붙어 보였어요)
             local mapBlip = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
-            setupBlip(mapBlip, data, 3)
-            SetBlipAsShortRange(false)
-
-            -- 미니맵용: 플레이어 근처에서만 표시해요.
-            local miniBlip = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
-            setupBlip(miniBlip, data, 0)
-            SetBlipAsShortRange(false)
+            setupBlip(mapBlip, data, 2)
+            SetBlipAsShortRange(mapBlip, true)
+            local miniBlip = nil
 
             State.blips[#State.blips + 1] = { map = mapBlip, mini = miniBlip, propertyId = id }
         end
