@@ -1,30 +1,26 @@
-선누도 부동산 — 진짜 집처럼 (12-12)
+선누도 부동산 — 진짜 집처럼 (12-13)
 
-모든 집이 밖 건물 = 안 내부, 그리고 본 세상 그대로예요 (인스턴스 없음). 집주인 · 손님이 같은 공간에 있어요.
-- 스틸트 하우스 8채: 현관 [E] 문 → 그 집 안으로 (GTA 온라인처럼 현관이 가짜라서 순간이동)
-- 아파트 · 펜트하우스 10곳: 로비 [E] 엘리베이터 → 층(집) 고르기 → 그 집 안 / 집 안 [E] 엘리베이터 (로비로)
-- 스토리 집 6채 (프랭클린 · 마이클 · 트레버 트레일러 · 프랭클린 이모 · 플로이드 · 레스터): 현관 [E] → 그 집 안
-  진짜 현관문이 있어서 그냥 걸어 들어오지 못하게 qb-doorlock 으로 잠가 둬요 (아래 4번)
+| 종류 | 들어가는 법 | 잠금 |
+| 스토리 집 6채 (프랭클린 · 마이클 · 트레버 트레일러 · 프랭클린 이모 · 플로이드 · 레스터) | 진짜 현관문으로 걸어서 ([E] 없음) | 현관문 (qb-doorlock 열쇠 = 집주인 + 허용 목록) |
+| 아파트 · 펜트하우스 10곳 | 로비 [E] 엘리베이터 → 집 앞 복도 → 진짜 집 문 | 집 문 (qb-doorlock 열쇠) |
+| 스틸트 하우스 8채 | 현관 [E] (현관이 가짜라서 순간이동) | [X] 또는 MDT |
+- 잠금은 어디서든: 진짜 문 앞에서 qb-doorlock 키, 입구에서 [X], MDT '문 잠그기' (모두 같은 문을 잠가요)
+- 허용 목록: /houseallow 서버ID · /housedeny 서버ID · /houselist → 진짜 문 열쇠도 같이 바뀌어요
+- 스토리 집은 집 근처(25m)에 오면 가구가 보이고, 집 안에서 MDT '집 꾸미기'
 가격은 원 단위.
 
-처음 세팅 (관리자, 순서대로)
-1. PR 머지 → 서버 PC 에서 update.bat → 서버 재시작
-2. 입구 맞추기: 매물마다 진짜 현관(아파트는 로비 문) 앞에서, 나올 때 볼 방향을 보고
-     /propertypoint 매물이름 entrance
-   같은 건물 집들(이클립스 4곳 · Integrity Way 2곳 · Del Perro 2곳)은 모두 같은 자리에서 해야 엘리베이터 하나로 묶여요
-3. 집 안 도착 자리(= 나가기 자리) 맞추기: [E] 로 들어가서 원하는 자리(아파트는 집 현관 쪽)에서
-     /propertyinside
-4. 스토리 집 진짜 현관문 잠그기 (qb-doorlock, god 권한)
-     /newdoor → 메뉴에서
-       문 종류: door (양문이면 double)   설정 파일 이름: sunnudo_houses
-       잠김(locked) 켜기 · 잠금 해제 불가(cantunlock) 켜기 · 직업/갱/아이템 비우기
-     → 안내에 따라 문을 조준해서 고르기
-   할 문: 프랭클린 집 현관 · 마이클 집 현관(+ 정원 쪽 문) · 트레버 트레일러 문 · 프랭클린 이모 집 현관 · 플로이드 집 현관 · 레스터 집 현관
-   만든 문은 서버 PC 의 qb-doorlock/configs/sunnudo_houses.lua 에 저장돼요 (GitHub 에는 안 올라가요, update.bat 도 안 막아요)
-   그 파일을 보내 주면 저장소에 넣어 둘 수 있어요
-
-매물 이름 (/propertypoint 에 쓰는 이름)
-  wild_oats_estate · north_conker_2044 · north_conker_2045 · hillcrest_2862 · hillcrest_2868 · hillcrest_2874
-  whispymound_estate · mad_wayne_estate · vinewood_residence(프랭클린) · rockford_mansion(마이클)
-  eclipse_penthouse_1~3 · eclipse_apt_3 · integrity_apt_28 · integrity_apt_30 · delperro_apt_4 · delperro_apt_7
-  majestic_apt_2 · tinsel_apt_42 · forum_bungalow(프랭클린 이모) · vespucci_apartment(플로이드) · sandy_trailer(트레버) · lester_house
+처음 세팅 (관리자)
+1. PR 머지 → update.bat → 서버 재시작
+2. 입구: 진짜 현관(아파트는 1층 건물 문) 앞에서  /propertypoint 매물이름 entrance
+   같은 건물 집들은 같은 자리에서
+3. 아파트 복도 엘리베이터 자리: /propertygo 매물이름 → 복도의 엘리베이터 앞에서  /propertyinside
+   스토리 집 기준점(가구 기준)은 손대지 않아도 돼요
+4. 진짜 문 등록 (god, /newdoor)
+   설정 파일 이름: sunnudo_houses   잠김(locked) 켜기   잠금 해제 불가(cantunlock) 끄기   직업 · 갱 · 아이템 비우기
+   총을 들고 오른쪽 클릭으로 문 조준(하얀 테두리) → 왼쪽 클릭
+   Unique Identifier (이름 그대로):
+     franklin_front · michael_front · michael_garden · trevor_trailer · aunt_front · floyd_front · lester_front
+     eclipse_ph1_door · eclipse_ph2_door · eclipse_ph3_door · eclipse_apt3_door
+     integrity_28_door · integrity_30_door · delperro_4_door · delperro_7_door · majestic_2_door · tinsel_42_door
+   열쇠는 30초 안에 자동으로 집주인 · 허용 목록에게 가요 (안 팔린 집은 잠김)
+   잘못 만든 문: /deldoor (가까운 문 이름) → /deldoor 이름

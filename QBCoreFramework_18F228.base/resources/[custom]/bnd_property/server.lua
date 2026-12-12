@@ -71,6 +71,49 @@ local function isOwner(row, citizenid)
     return row and citizenid and row.citizenid == citizenid
 end
 
+--------------------------------------------------------------------------------
+-- 진짜 문 (qb-doorlock): 열쇠 = 집주인 + 허용 목록, 안 팔린 집은 잠김
+--------------------------------------------------------------------------------
+local function doorlockOn() return GetResourceState('qb-doorlock') == 'started' end
+
+local function doorsLocked(property, row)
+    if property and property.doors and doorlockOn() then
+        for _, d in ipairs(property.doors) do
+            local ok, exists = pcall(function() return exports['qb-doorlock']:DoorExists(d) end)
+            if ok and exists then
+                local ok2, l = pcall(function() return exports['qb-doorlock']:IsDoorLocked(d) end)
+                if ok2 then return l == true end
+            end
+        end
+    end
+    return row and row.locked or false
+end
+
+local function syncPropertyDoors(propertyId)
+    local property = Config.Properties[propertyId]
+    if not property or not property.doors or not doorlockOn() then return end
+    local row = Cache[propertyId]
+    local cids = {}
+    if row and row.citizenid then
+        cids[row.citizenid] = true
+        for cid in pairs(row.allowed or {}) do cids[cid] = true end
+    end
+    for _, d in ipairs(property.doors) do
+        pcall(function()
+            if exports['qb-doorlock']:DoorExists(d) then
+                exports['qb-doorlock']:SetDoorAuth(d, cids)
+                if not row then exports['qb-doorlock']:SetDoorLocked(d, true) end
+            end
+        end)
+    end
+end
+
+local function syncAllDoors()
+    for id, property in pairs(Config.Properties) do
+        if property.doors then syncPropertyDoors(id) end
+    end
+end
+
 local function getMoneyBalances(P)
     local cash, bank = 0, 0
     if not P then return cash, bank end
@@ -102,8 +145,9 @@ local function propertyStateFor(src, propertyId)
         photos = property.photos or {},
         owned = row ~= nil,
         ownedByMe = isOwner(row, cid),
-        locked = row and row.locked or false,
-        accessible = row and (isOwner(row, cid) or not row.locked) or false,
+        locked = row and doorsLocked(property, row) or false,
+        accessible = row and (isOwner(row, cid) or not doorsLocked(property, row)) or false,
+        walkin = property.walkin == true,
         entrance = { x = property.entrance.x, y = property.entrance.y, z = property.entrance.z },
     }
 end
@@ -200,6 +244,7 @@ local function buyProperty(src, propertyId)
     end
 
     Cache[propertyId] = loadOwner(propertyId)
+    syncPropertyDoors(propertyId)
     TriggerClientEvent('bnd_property:client:refresh', -1)
     TriggerClientEvent('QBCore:Notify', src, ('%s을(를) %s원에 구매했어요.'):format(property.label, price), 'success')
     return { ok = true, message = ('%s을(를) 구매했어요.'):format(property.label) }
@@ -218,6 +263,7 @@ local function sellProperty(src, propertyId)
     MySQL.query.await('DELETE FROM bnd_property_ownership WHERE property_id = ?', { propertyId })
     Cache[propertyId] = nil
     ejectProperty(propertyId)
+    syncPropertyDoors(propertyId)
     P.Functions.AddMoney(Config.MoneyType, refund, 'bnd-property-sell')
     TriggerClientEvent('bnd_property:client:refresh', -1)
     return { ok = true, message = ('집을 팔고 %s원을 받았어요.'):format(refund) }
@@ -231,12 +277,14 @@ local function enterProperty(src, propertyId)
     local row = Cache[propertyId]
     local cid = P.PlayerData.citizenid
     local owner = isOwner(row, cid)
+    if property.walkin and not isAdmin(src) then return { ok = false, error = '현관문으로 들어가요.' } end
     if not row and not isAdmin(src) then return { ok = false, error = '아직 판매되지 않은 집이에요.' } end
     row = row or { locked = false, allowed = {}, furniture = {} }   -- 관리자 세팅용 (안 팔린 집)
-    if not owner and row.locked and not isAdmin(src) then
+    local realDoor = property.doors ~= nil   -- 진짜 문이 있는 집은 문이 잠금을 맡아요 (엘리베이터는 복도까지 누구나)
+    if not realDoor and not owner and row.locked and not isAdmin(src) then
         return { ok = false, error = '문이 잠겨 있어요.' }
     end
-    if not owner and Config.RequireAllowed and not (row.allowed or {})[cid] and not isAdmin(src) then
+    if not realDoor and not owner and Config.RequireAllowed and not (row.allowed or {})[cid] and not isAdmin(src) then
         return { ok = false, error = '집주인이 허용한 사람만 들어갈 수 있어요.' }
     end
     Inside[src] = propertyId
@@ -252,7 +300,14 @@ local function toggleLock(src, propertyId)
     if not DbReady then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
     local row = Cache[propertyId]
     if not P or not isOwner(row, P.PlayerData.citizenid) then return { ok = false, error = '집주인만 문을 잠그거나 열 수 있어요.' } end
-    row.locked = not row.locked
+    local property = Config.Properties[propertyId]
+    if property and property.doors and doorlockOn() then
+        local want = not doorsLocked(property, row)
+        for _, d in ipairs(property.doors) do pcall(function() exports['qb-doorlock']:SetDoorLocked(d, want) end) end
+        row.locked = want
+    else
+        row.locked = not row.locked
+    end
     MySQL.update.await('UPDATE bnd_property_ownership SET locked = ? WHERE property_id = ? AND citizenid = ?', { row.locked and 1 or 0, propertyId, P.PlayerData.citizenid })
     TriggerClientEvent('bnd_property:client:doorState', -1, propertyId, row.locked)
     return { ok = true, locked = row.locked, message = row.locked and '집을 잠갔어요.' or '집 문을 열었어요.' }
@@ -289,6 +344,7 @@ CreateThread(function()
             if migration() then
                 DbReady = true
                 refreshCache()
+                SetTimeout(3000, syncAllDoors)
                 break
             end
         end
@@ -430,6 +486,27 @@ RegisterNetEvent('bnd_property:server:ring', function(propertyId)
     TriggerClientEvent('QBCore:Notify', src, '집주인이 접속 중이 아니에요.', 'primary')
 end)
 
+QBCore.Functions.CreateCallback('bnd_property:server:walkinFurniture', function(src, cb, propertyId)
+    local property = Config.Properties[tostring(propertyId or '')]
+    local row = Cache[tostring(propertyId or '')]
+    if not property or not property.walkin or not row then return cb({}) end
+    cb(row.furniture or {})
+end)
+
+RegisterNetEvent('bnd_property:server:walkin', function(propertyId, here)
+    local src = source
+    propertyId = tostring(propertyId or '')
+    local property = Config.Properties[propertyId]
+    if not property or not property.walkin then return end
+    if here then
+        local o = Config.InteriorOrigin(property)
+        if #(GetEntityCoords(GetPlayerPed(src)) - o) > 40.0 then return end
+        if not Inside[src] then Inside[src] = propertyId end
+    elseif Inside[src] == propertyId then
+        Inside[src] = nil
+    end
+end)
+
 local function ownerInside(src, propertyId)
     local P = getPlayer(src)
     local row = Cache[propertyId]
@@ -543,6 +620,7 @@ RegisterNetEvent('bnd_property:server:setEnabled', function(propertyId, enabled)
     local ok = pcall(function() exports.bnd_dev:CfgSetValue('bnd_property', ('Properties.%s.enabled'):format(id), enabled == true) end)
     if ok then
         if enabled then Cache[id] = loadOwner(id) else Cache[id] = nil; ejectProperty(id) end
+        syncPropertyDoors(id)
         TriggerClientEvent('bnd_property:client:refresh', -1)
         TriggerClientEvent('QBCore:Notify', src, enabled and '매물을 켰어요.' or '매물을 껐어요.', 'success')
     else
@@ -570,6 +648,7 @@ end
 
 local function saveAllowed(id, row)
     MySQL.update.await('UPDATE bnd_property_ownership SET allowed = ? WHERE property_id = ?', { json.encode(row.allowed or {}), id })
+    syncPropertyDoors(id)   -- 진짜 문 열쇠도 같이
 end
 
 QBCore.Commands.Add('houseallow', '내 집에 들어올 수 있는 사람 추가 (서버 ID)', { { name = 'id', help = '상대 서버 ID' } }, true, function(src, args)
@@ -667,4 +746,15 @@ end)
 
 AddEventHandler('playerDropped', function()
     Inside[source] = nil
+end)
+
+-- 진짜 문 열쇠 맞추기: 문을 나중에 /newdoor 로 등록하거나 qb-doorlock 을 다시 켜도 30초 안에 맞춰져요
+CreateThread(function()
+    while true do
+        Wait(30000)
+        if DbReady then syncAllDoors() end
+    end
+end)
+AddEventHandler('onResourceStart', function(res)
+    if res == 'qb-doorlock' and DbReady then SetTimeout(3000, syncAllDoors) end
 end)

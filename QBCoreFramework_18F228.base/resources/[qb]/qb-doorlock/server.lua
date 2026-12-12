@@ -393,3 +393,36 @@ end, Config.CommandPermission)
 QBCore.Commands.Add('doordebug', Lang:t('general.doordebug_command_description'), {}, false, function(source)
 	TriggerClientEvent('qb-doorlock:client:ToggleDoorDebug', source)
 end, Config.CommandPermission)
+
+-- 선누도: 다른 모드(bnd_property)가 문 열쇠 · 잠금을 바꿔요
+--   SetDoorAuth(문ID, { [citizenid] = true, ... })  열쇠 가진 사람 (집주인 + 허용 목록)
+--   SetDoorLocked(문ID, true|false)                  잠그기 · 열기 (모두에게 바로)
+--   IsDoorLocked(문ID) / DoorExists(문ID)
+local function sameAuth(a, b)
+	a, b = a or {}, b or {}
+	for k in pairs(a) do if not b[k] then return false end end
+	for k in pairs(b) do if not a[k] then return false end end
+	return true
+end
+exports('DoorExists', function(id) return Config.DoorList[id] ~= nil end)
+exports('IsDoorLocked', function(id) local d = Config.DoorList[id] return d and d.locked == true end)
+exports('SetDoorAuth', function(id, cids)
+	local d = Config.DoorList[id]
+	if not d then return false end
+	if d.cantUnlock == nil and sameAuth(d.authorizedCitizenIDs, cids) then return true end
+	d.authorizedCitizenIDs = cids or {}
+	d.cantUnlock = nil
+	TriggerClientEvent('qb-doorlock:client:doorAuth', -1, id, d.authorizedCitizenIDs)
+	return true
+end)
+exports('SetDoorLocked', function(id, locked)
+	local d = Config.DoorList[id]
+	if not d then return false end
+	locked = locked == true
+	if d.locked == locked then return true end
+	d.locked = locked
+	if Config.DoorStates[id] == nil then Config.DoorStates[id] = locked elseif Config.DoorStates[id] ~= locked then Config.DoorStates[id] = nil end
+	SaveDoorStates()
+	TriggerClientEvent('qb-doorlock:client:setState', -1, 0, id, locked, false, true, false)
+	return true
+end)

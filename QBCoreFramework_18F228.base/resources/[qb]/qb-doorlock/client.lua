@@ -776,6 +776,14 @@ RegisterNetEvent('qb-doorlock:client:removeDoor', function(id)
 	Config.DoorList[id] = nil
 end)
 
+-- 선누도: bnd_property 가 바꾼 문 열쇠
+RegisterNetEvent('qb-doorlock:client:doorAuth', function(id, cids)
+	local d = Config.DoorList and Config.DoorList[id]
+	if not d then return end
+	d.authorizedCitizenIDs = cids or {}
+	d.cantUnlock = nil
+end)
+
 RegisterNetEvent('qb-doorlock:client:ToggleDoorDebug', function()
 	Config.DoorDebug = not Config.DoorDebug
 	HandleDoorDebug()
