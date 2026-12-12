@@ -78,14 +78,14 @@ Config.Properties = {
         interior = 'hi_house_8', slot = 8, enabled = true, photos = {},
     },
     vinewood_residence = {
-        label = 'Vinewood Hills 대저택 (프랭클린 집)', district = 'Vinewood Hills', price = 180000, tier = 'luxury',
+        label = 'Vinewood Hills 대저택', district = 'Vinewood Hills', price = 180000, tier = 'luxury',
         entrance = vector4(7.000, 528.000, 175.000, 57.0),
         garage = vector4(-4.600, 541.700, 174.600, 160.0),
         interior = 'story_franklin', slot = 9, enabled = true, photos = { 'https://cfx-nui-bnd_mdt/property_previews/vinewood_villa.webp' },
         doors = { 'sunnudo_houses-franklin_front' }, walkin = true,
     },
     rockford_mansion = {
-        label = 'Rockford Hills 대저택 (마이클 집)', district = 'Rockford Hills', price = 220000, tier = 'luxury',
+        label = 'Rockford Hills 대저택', district = 'Rockford Hills', price = 220000, tier = 'luxury',
         entrance = vector4(-802.310, 175.060, 72.840, 110.0),
         garage = vector4(-813.000, 182.000, 72.500, 110.0),
         interior = 'story_michael', slot = 10, enabled = true, photos = {},
@@ -152,26 +152,26 @@ Config.Properties = {
         doors = { 'sunnudo_houses-tinsel_42_door' },
     },
     forum_bungalow = {
-        label = 'Forum Drive 집 (프랭클린 이모 집)', district = 'Strawberry', price = 32000, tier = 'low',
+        label = 'Forum Drive 집', district = 'Strawberry', price = 32000, tier = 'low',
         entrance = vector4(-14.300, -1438.600, 31.100, 180.0),
         interior = 'story_franklin_aunt', slot = 22, enabled = true, photos = {},
         doors = { 'sunnudo_houses-aunt_front' }, walkin = true,
     },
     vespucci_apartment = {
-        label = 'Vespucci Beach 아파트 (플로이드 집)', district = 'Vespucci', price = 48000, tier = 'mid',
+        label = 'Vespucci Beach 아파트', district = 'Vespucci', price = 48000, tier = 'mid',
         entrance = vector4(-1150.700, -1520.700, 10.600, 35.0),
         interior = 'story_floyd', slot = 23, enabled = true, photos = {},
         doors = { 'sunnudo_houses-floyd_front' }, walkin = true,
     },
     sandy_trailer = {
-        label = 'Sandy Shores 트레일러 (트레버 트레일러)', district = 'Sandy Shores', price = 18000, tier = 'low',
+        label = 'Sandy Shores 트레일러', district = 'Sandy Shores', price = 18000, tier = 'low',
         entrance = vector4(1973.000, 3818.000, 33.400, 118.0),
         garage = vector4(1966.800, 3823.800, 32.500, 210.0),
         interior = 'story_trailer', slot = 24, enabled = true, photos = {},
         doors = { 'sunnudo_houses-trevor_trailer' }, walkin = true,
     },
     lester_house = {
-        label = 'Murrieta Heights 집 (레스터 집)', district = 'Murrieta Heights', price = 60000, tier = 'mid',
+        label = 'Murrieta Heights 집', district = 'Murrieta Heights', price = 60000, tier = 'mid',
         entrance = vector4(1273.900, -1719.300, 54.770, 25.0),  -- ⚠️ 입구 추정값 → /propertypoint lester_house entrance
         interior = 'story_lester', slot = 25, enabled = true, photos = {},
         doors = { 'sunnudo_houses-lester_front' }, walkin = true,
