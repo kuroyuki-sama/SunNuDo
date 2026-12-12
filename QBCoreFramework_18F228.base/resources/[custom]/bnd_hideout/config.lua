@@ -117,7 +117,7 @@ Config.Launder = {
 
 -- 갱단 창설 설정
 Config.GangCreation = {
-    Cost = 500000,          -- 갱단 창설 비용 (현금)
+    Cost = 500000,          -- 화면 표시용. 실제 창설 비용 · 조건은 bnd_underground/config.lua 의 Config.Gang (Cost · MaxRep) 이에요
     MaxMembers = 15
 }
 

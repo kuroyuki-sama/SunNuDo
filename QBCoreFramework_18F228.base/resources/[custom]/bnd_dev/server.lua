@@ -270,9 +270,15 @@ end)
 local function giveAdminMoney(src, args)
     if src ~= 0 and not isAdmin(src) then return end
 
+    -- 두 순서 다 받아요: /givemoney ID 금액 cash|bank  (선누도)  ·  /givemoney ID cash|bank 금액  (QBCore 원래 순서)
     local target = math.floor(tonumber(args[1]) or -1)
-    local amount = math.floor(tonumber(args[2]) or 0)
-    local moneyType = tostring(args[3] or 'cash'):lower()
+    local a2, a3 = args[2], args[3]
+    local amount, moneyType
+    if tonumber(a2) then
+        amount, moneyType = math.floor(tonumber(a2)), tostring(a3 or 'cash'):lower()
+    else
+        amount, moneyType = math.floor(tonumber(a3) or 0), tostring(a2 or 'cash'):lower()
+    end
 
     if target < 1 or amount <= 0 then
         if src ~= 0 then
