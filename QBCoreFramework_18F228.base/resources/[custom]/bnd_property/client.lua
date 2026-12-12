@@ -464,7 +464,11 @@ end, false)
 -- 현관 글자 · [E] 동작 (집 하나)
 local function doorText(data, p)
     local lift = p and p.elevator
-    if not data.owned then return lift and '[E] 엘리베이터 · 매물 보기' or '[E] 매물 보기' end
+    if not data.owned then
+        local base = lift and '[E] 엘리베이터 · 매물 보기' or '[E] 매물 보기'
+        if data.admin and not (p and p.walkin) then return base .. ' · [X] 들어가기 (관리자)' end
+        return base
+    end
     if lift then
         if data.isOwner then return data.locked and '[E] 엘리베이터 (내 집) · [X] 문 잠금 해제' or '[E] 엘리베이터 (내 집) · [X] 문 잠그기' end
         return data.locked and '[E] 엘리베이터 · 문 잠김' or '[E] 엘리베이터 타기'
@@ -487,6 +491,7 @@ RegisterNetEvent('bnd_property:client:buildingPick', function(a)
     local data = State.properties[a.id]
     if not data then return end
     if a.act == 'lock' then TriggerServerEvent('bnd_property:server:doorAction', a.id, 'lock')
+    elseif a.act == 'adminEnter' then TriggerServerEvent('bnd_property:server:doorAction', a.id, 'adminEnter')
     else doorUse(a.id, data) end
 end)
 
@@ -502,6 +507,10 @@ local function openBuildingMenu(near)
         local status = not d.owned and ('매물 · %s원'):format(n.p.price or 0) or d.isOwner and (d.locked and '내 집 · 잠김' or '내 집 · 열림') or (d.locked and '잠김' or '열림')
         menu[#menu + 1] = { header = label, txt = status, disabled = d.owned and not d.isOwner and d.locked,
             params = { event = 'bnd_property:client:buildingPick', args = { id = n.id, act = 'use' } } }
+        if not d.owned and d.admin and not n.p.walkin then
+            menu[#menu + 1] = { header = '   ↳ 들어가기 (관리자)', txt = label,
+                params = { event = 'bnd_property:client:buildingPick', args = { id = n.id, act = 'adminEnter' } } }
+        end
         if d.isOwner then
             menu[#menu + 1] = { header = ('   ↳ %s'):format(d.locked and '문 잠금 해제' or '문 잠그기'), txt = label,
                 params = { event = 'bnd_property:client:buildingPick', args = { id = n.id, act = 'lock' } } }
@@ -536,6 +545,8 @@ CreateThread(function()
                     doorUse(id, data)
                 elseif data.isOwner and IsControlJustReleased(0, 73) then -- X
                     TriggerServerEvent('bnd_property:server:doorAction', id, 'lock')
+                elseif not data.owned and data.admin and not p.walkin and IsControlJustReleased(0, 73) then -- X: 관리자 세팅용
+                    TriggerServerEvent('bnd_property:server:doorAction', id, 'adminEnter')
                 end
             elseif #near > 1 then
                 sleep = 0
