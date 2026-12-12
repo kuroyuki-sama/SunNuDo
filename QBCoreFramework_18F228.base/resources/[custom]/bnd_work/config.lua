@@ -69,24 +69,6 @@ Config.Jobs = {
         action = { prompt = '[E] 요리하기 (재료 5,000원)', label = '요리하는 중...', seconds = 20, scenario = 'PROP_HUMAN_BBQ' },
         cost = 5000, gain = { 1, 1 }, capacity = 10, unit = '요리', price = { 15000, 25000 },
     },
-    fishing = {
-        label = '낚시', type = 'gather', water = true, order = 6,
-        desc = '수산 시장에서 낚싯대를 사서, 물(바다 · 호수 · 강)을 보고 서면 어디서든 낚시하고 수산 시장에 팔아요.',
-        hub = vector4(-1638.0, -1066.0, 13.1, 50.0), hubLabel = '수산 시장', ped = 'a_m_m_salton_01',
-        blip = { sprite = 68, colour = 3 },
-        action = {
-            prompt = '[E] 낚시하기', label = '낚시하는 중...', seconds = 20, scenario = 'WORLD_HUMAN_STAND_FISHING',
-            gap = 6,                                      -- 서버: 낚시 한 번 최소 간격 (초)
-            minigame = {
-                wait = { 3, 8 },                          -- 입질까지 기다리는 시간 (초, 무작위)
-                time = 6,                                 -- 입질이 오면 이 시간(초) 안에 연타
-                perPress = 9,                             -- 스페이스바 한 번에 오르는 게이지 (100이 꽉 참)
-                decay = 22,                               -- 1초마다 줄어드는 게이지
-            },
-        },
-        gain = { 1, 1 }, capacity = 30, unit = '물고기', price = { 15000, 30000 },
-        rod = { item = 'fishingrod', price = 50000 },    -- 수산 시장 NPC 가 파는 낚싯대
-    },
     construction = {
         label = '노가다', type = 'task', order = 7,
         desc = '파티원과 함께 자재를 날라 공사를 완성해요.',
@@ -191,4 +173,41 @@ Config.Construction = {
 
     -- ★★★ 보너스 (원화, 임시 값). 진행도 100% 달성 시 파티원 온라인 인원이 똑같이 나눠 받아요 ★★★
     Bonus = 300000,
+}
+
+--------------------------------------------------------------------------------
+-- 낚시 (수산 시장 · 낚시 구역 · 확률 · 가격)
+--------------------------------------------------------------------------------
+Config.Fishing = {
+    -- 낚시 구역 (이 중심에서 ZoneRadius 안에서만 낚시할 수 있어요)
+    Zones = {
+        vector4(-1833.36, -1264.42, 8.62, 138.79),
+        vector4(-1850.00, -1250.17, 8.62, 138.77),
+        vector4(84.69, -2258.54, 6.08, 188.07),
+        vector4(99.41, -2257.80, 6.08, 173.41),
+        vector4(-274.13, 6642.04, 7.40, 42.76),
+        vector4(-283.36, 6632.86, 7.42, 42.34),
+    },
+    ZoneRadius = 25.0,
+    Cooldown = 5,                               -- 낚시 한 번 후 다음까지 (초)
+    RodModel = 'prop_fishing_rod_01',           -- 구역에 세우는 낚싯대 모델
+    RodFallback = 'prop_cs_cardbox_01',         -- 위 모델이 없을 때 쓰는 일반 프롭
+
+    -- 확률 (합계 100000 = 100%)
+    Odds = { fish = 95000, money = 4985, glasses = 15 },   -- 95% · 4.985% · 0.015%
+    CashBundle = 20000,                         -- 돈뭉치 사용 시 받는 현금
+
+    -- 미니게임 (스페이스바 연타)
+    Minigame = { waitMin = 3, waitMax = 8, time = 6, need = 20 },
+
+    -- 수산 시장 NPC
+    NpcModel = 'a_m_m_salton_01',
+    Shops = {
+        vector4(-1800.17, -1174.52, 13.02, 233.59),
+        vector4(-264.46, 6628.34, 7.54, 133.42),
+        vector4(110.65, -2250.95, 6.08, 271.85),
+    },
+
+    -- ★ 가격 (원화, 임시 5000). 구매 · 판매 가격을 여기서 바꾸세요
+    Prices = { fishingrod = 5000, fish = 5000, namgung_glasses = 5000 },
 }
