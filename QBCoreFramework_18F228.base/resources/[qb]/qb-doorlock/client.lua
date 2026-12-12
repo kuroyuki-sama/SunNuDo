@@ -760,6 +760,22 @@ RegisterNetEvent('qb-doorlock:client:newDoorAdded', function(data, id, creatorSr
 	TriggerEvent('qb-doorlock:client:setState', creatorSrc, id, data.locked, false, true, true)
 end)
 
+-- 선누도: /deldoor 로 지운 문 (잠금 풀고 문 시스템에서 빼기)
+RegisterNetEvent('qb-doorlock:client:removeDoor', function(id)
+	local data = Config.DoorList and Config.DoorList[id]
+	if not data then return end
+	if data.doors then
+		for k in pairs(data.doors) do
+			local h = 'door_' .. id .. '_' .. k
+			if IsDoorRegisteredWithSystem(h) then DoorSystemSetDoorState(h, 0, false, false) RemoveDoorFromSystem(h) end
+		end
+	else
+		local h = 'door_' .. id
+		if IsDoorRegisteredWithSystem(h) then DoorSystemSetDoorState(h, 0, false, false) RemoveDoorFromSystem(h) end
+	end
+	Config.DoorList[id] = nil
+end)
+
 RegisterNetEvent('qb-doorlock:client:ToggleDoorDebug', function()
 	Config.DoorDebug = not Config.DoorDebug
 	HandleDoorDebug()
