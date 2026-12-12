@@ -300,6 +300,13 @@ QBCore.Functions.CreateCallback('bnd_ug:server:getBroker', function(_, cb)
     cb(Broker)
 end)
 
+-- 브로커가 지금 어디 있는지 (관리자): 좌표 안내 + 지도에 경로
+QBCore.Commands.Add('ugbroker', '언더그라운드 브로커 위치 확인 · 지도 경로 (관리자)', {}, false, function(source)
+    local b = Broker
+    BND.Notify(source, ('브로커 위치: %.1f, %.1f, %.1f (지도에 경로를 찍었어요)'):format(b.x, b.y, b.z), 'primary')
+    TriggerClientEvent('bnd_ug:client:brokerWaypoint', source, b)
+end, 'admin')
+
 QBCore.Commands.Add('ugsetbroker', '지금 서 있는 곳으로 언더그라운드 브로커를 옮겨요 (관리자)', {}, false, function(source)
     local src = source
     local ped = GetPlayerPed(src)

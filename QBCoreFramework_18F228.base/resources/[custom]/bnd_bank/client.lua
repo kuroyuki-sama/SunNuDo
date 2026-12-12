@@ -8,6 +8,14 @@ local creating = false
 
 local function v3(p) return vector3(p.x, p.y, p.z) end
 
+-- 1234567 → "1,234,567" (Lua string.format 은 '%,d' 를 못 써요. 쓰면 오류로 메뉴가 멈춰요)
+local function comma(n)
+    local s = tostring(math.floor(tonumber(n) or 0))
+    local sign, digits = s:match('^(-?)(%d+)$')
+    if not digits then return s end
+    return sign .. digits:reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')
+end
+
 local function notify(text, typ)
     QBCore.Functions.Notify(text, typ or 'primary')
 end
@@ -92,8 +100,8 @@ local function bankMenu()
         end
 
         local text = ('현금 %s원 · 계좌 %s원이에요. 어떤 은행 업무를 도와드릴까요?'):format(
-            string.format('%,d', math.floor(cash or 0)),
-            string.format('%,d', math.floor(bank or 0))
+            comma(cash),
+            comma(bank)
         )
 
         exports.bnd_npc:Talk({
@@ -118,8 +126,8 @@ local function bankMenu()
             if id == 'exit' then return end
             if id == 'balance' then
                 return notify(('현금 %s원 / 계좌 %s원'):format(
-                    string.format('%,d', math.floor(cash or 0)),
-                    string.format('%,d', math.floor(bank or 0))
+                    comma(cash),
+                    comma(bank)
                 ), 'primary')
             end
 

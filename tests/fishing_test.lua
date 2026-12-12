@@ -55,6 +55,8 @@ local hub = job.hub
 function GetPlayerPed(s) return s end
 local pos = vector3(hub.x, hub.y, hub.z)
 function GetEntityCoords(e) if cars[e] then return cars[e].pos or pos end return pos end
+local inCar = 0
+function GetVehiclePedIsIn() return inCar end
 dofile('bnd_work/server/main.lua')
 
 local pass, fail = 0, 0
@@ -62,12 +64,12 @@ local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 print(
 _G.source = 1
 local function stock() return tonumber((P1.PlayerData.metadata.bnd_work or {}).fishing) or 0 end
 local function at(p) pos = vector3(p.x, p.y, p.z) end
-local spot = job.spots[1].pos
+local spot = vector3(-1850.0, -1248.0, 8.6)   -- 아무 물가 (낚시터 없음)
 local function start() local r, m; CB['bnd_work:server:fishStart'](1, function(a, b) r, m = a, b end, 'fishing') return r, m end
 local function done() EV['bnd_work:server:done']('fishing', { x = pos.x, y = pos.y, z = pos.z }) end
 
 check(job.emptyChance == nil, '허탕 확률 없음')
-check(#job.spots == 6, '낚시터 6곳 (3곳 x 2)')
+check(job.spots == nil and job.water == true, '낚시터 없음 · 물만 보면 낚시')
 
 -- 낚싯대 없이
 at(spot)
@@ -81,15 +83,16 @@ check(INV.fishingrod == 1 and P1.PlayerData.money.cash == 1000000 - job.rod.pric
 EV['bnd_work:server:buyRod']('fishing')
 check(INV.fishingrod == 1, '이미 있으면 또 안 팔아요')
 
--- 낚시터 밖
-at(hub)
+-- 차 안에서는 못 함
+inCar = 5
 ok, msg = start()
-check(not ok and msg:find('낚시터'), '낚시터 밖에서는 못 함')
+check(not ok and msg:find('차'), '차 안에서는 못 함')
+inCar = 0
 
 -- 정상: 시작 → 최소 시간 뒤 성공
 at(spot)
 ok = start()
-check(ok, '낚시터 + 낚싯대면 시작')
+check(ok, '낚싯대만 있으면 어디서든 시작 (물 확인은 클라이언트)')
 now = now + 1; done()
 check(stock() == 0, '입질 전(최소 시간 전)에 성공을 보내면 무시')
 ok = start(); now = now + 6; done()
@@ -114,11 +117,6 @@ P1.PlayerData.metadata.bnd_work = { fishing = job.capacity }
 now = now + 10; ok, msg = start()
 check(not ok and msg:find('가득'), '가방이 가득 차면 시작 못 함')
 
--- 관리자 /fishpoint (bnd_dev 없음 → 이번 서버 동안)
-_G.GetResourceState = function(r) if r == 'bnd_dev' then return 'missing' end return 'started' end
-at(vector3(10, 20, 30))
-function GetEntityHeading() return 77.0 end
-CMD.fishpoint(1, { '3' })
-check(job.spots[3].pos.x == 10 and job.spots[3].pos.w == 77.0, '/fishpoint 3 으로 낚시터 자리 바꿈')
+check(CMD.fishpoint == nil, '/fishpoint 명령어 없앰')
 
 print(('fishing: %d passed, %d failed'):format(pass, fail))

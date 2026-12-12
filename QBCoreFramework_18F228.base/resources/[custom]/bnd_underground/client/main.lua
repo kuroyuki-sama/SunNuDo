@@ -110,6 +110,10 @@ end
 
 RegisterNetEvent('bnd_ug:client:setBroker', setBroker)
 
+RegisterNetEvent('bnd_ug:client:brokerWaypoint', function(b)
+    if b and b.x then SetNewWaypoint(b.x + 0.0, b.y + 0.0) end
+end)
+
 CreateThread(function()
     QBCore.Functions.TriggerCallback('bnd_ug:server:getBroker', function(data)
         if data then setBroker(data) end

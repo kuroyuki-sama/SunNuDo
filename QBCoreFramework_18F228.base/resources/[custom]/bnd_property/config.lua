@@ -13,7 +13,7 @@ Config.PhotoSlots = 3
 
 -- 부동산 아이콘은 전체 지도와 가까운 거리의 미니맵에 표시해요. GPS 경로는 만들지 않아요.
 Config.ShowBlips = true
-Config.MinimapBlipDistance = 300.0 -- 미니맵 부동산 아이콘이 보이는 최대 거리(m)
+Config.MinimapBlipDistance = 300.0 -- (지금은 안 써요: 아이콘이 short range 라 미니맵 화면 안에 들어올 때만 보여요)
 
 -- 집은 문 잠금으로만 출입을 제한해요. 문이 열려 있으면 누구나 들어갈 수 있고, 잠긴 집은 집주인만 잠금을 해제할 수 있어요.
 Config.DefaultLocked = true
@@ -196,6 +196,7 @@ Config.Furniture = {
     plant = { label = '화분', model = 'prop_plant_01a', price = 0 },
     lamp = { label = '스탠드 조명', model = 'prop_lamp_01', price = 0 },
     storage = { label = '수납장', model = 'v_res_tre_storagebox', price = 0 },
+    stove = { label = '가스레인지 (요리)', model = 'prop_cooker_03', price = 0, cook = true },  -- 집에서 요리하는 자리 (bnd_cook)
 }
 
 Config.Blip = { sprite = 350, colour = 2, scale = 0.72, category = 10 }

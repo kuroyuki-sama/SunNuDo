@@ -423,6 +423,23 @@ local function ownerInside(src, propertyId)
     return P and row and row.citizenid == P.PlayerData.citizenid and Inside[src] == propertyId
 end
 
+-- 다른 모드용 (bnd_cook): 지금 들어가 있는 집 · 그 집 요리 가구(cook = true)의 실제 좌표
+exports('GetInside', function(src) return Inside[src] end)
+exports('CookSpots', function(propertyId)
+    local property = getProperty(tostring(propertyId or ''))
+    local row = Cache[tostring(propertyId or '')]
+    if not property or not row or type(row.furniture) ~= 'table' then return {} end
+    local slot = tonumber(property.slot) or 1
+    local col, line = (slot - 1) % 8, math.floor((slot - 1) / 8)   -- client.lua shellOrigin 과 같은 계산
+    local ox, oy, oz = Config.ShellOrigin.x + col * Config.ShellSpacing, Config.ShellOrigin.y + line * Config.ShellSpacing, Config.ShellOrigin.z
+    local out = {}
+    for _, item in ipairs(row.furniture) do
+        local def = Config.Furniture[item.key]
+        if def and def.cook then out[#out + 1] = vector3(ox + (item.x or 0), oy + (item.y or 0), oz + (item.z or 0)) end
+    end
+    return out
+end)
+
 RegisterNetEvent('bnd_property:server:saveFurniture', function(propertyId, furniture)
     local src = source
     if not DbReady then return end
