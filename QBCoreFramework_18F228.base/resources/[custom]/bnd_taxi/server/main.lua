@@ -1,4 +1,5 @@
 local QBCore = exports['qb-core']:GetCoreObject()
+local Cars = {}
 
 RegisterNetEvent('QBCore:Server:UpdateObject', function()
     if source ~= '' then return false end
