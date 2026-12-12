@@ -624,6 +624,8 @@ end, 'admin')
 RegisterNetEvent('bnd_property:server:setInside', function(propertyId, coords)
     local src = source
     local function say(msg, kind) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'error', 7000) end
+    print(('[bnd_property] /propertyinside %s 요청: %s (%s)'):format(tostring(propertyId), GetPlayerName(src) or '?', src))
+    TriggerClientEvent('bnd_property:client:insideAck', src)
     if not isAdmin(src) then return say('관리자만 쓸 수 있어요. (qbcore.admin / qbcore.god 권한)') end
     local property = getProperty(tostring(propertyId or ''))
     if not property or type(coords) ~= 'table' then return say('없는 매물 이름이에요.') end
