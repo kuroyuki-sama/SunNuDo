@@ -428,3 +428,29 @@ exports('SetDoorLocked', function(id, locked)
 	TriggerClientEvent('qb-doorlock:client:setState', -1, 0, id, locked, false, true, false)
 	return true
 end)
+
+-- 선누도: 가까운 문 상태 보기 (관리자)  /doorinfo
+QBCore.Commands.Add('doorinfo', '가까운 문 상태 보기 (이름 · 잠김 · 열쇠)', {}, false, function(source)
+	local src = source
+	local pos = GetEntityCoords(GetPlayerPed(src))
+	local best, bestD
+	for id, d in pairs(Config.DoorList) do
+		local c = d.objCoords or (d.doors and d.doors[1] and d.doors[1].objCoords)
+		if c then
+			local dist = #(pos - vector3(c.x, c.y, c.z))
+			if dist < 5.0 and (not bestD or dist < bestD) then best, bestD = id, dist end
+		end
+	end
+	if not best then return TriggerClientEvent('QBCore:Notify', src, '5m 안에 등록된 문이 없어요. (/newdoor 로 등록됐는지 확인)', 'error') end
+	local d = Config.DoorList[best]
+	local P = exports['qb-core']:GetPlayer(src)
+	local cid = P and P.PlayerData.citizenid
+	local keys = 0
+	for _ in pairs(d.authorizedCitizenIDs or {}) do keys = keys + 1 end
+	local mine = cid and d.authorizedCitizenIDs and d.authorizedCitizenIDs[cid] and true or false
+	local msg = ('문 %s (%.1fm) · %s · 열쇠 %d명 · 나: %s%s'):format(tostring(best), bestD,
+		Config.DoorStates[best] and '잠김' or '열림', keys, mine and '열쇠 있음' or '열쇠 없음',
+		d.cantUnlock and ' · 잠금 해제 불가 켜짐' or '')
+	print('[qb-doorlock] ' .. msg)
+	TriggerClientEvent('QBCore:Notify', src, msg, mine and 'success' or 'primary', 12000)
+end, Config.CommandPermission)
