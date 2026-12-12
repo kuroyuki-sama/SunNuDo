@@ -32,34 +32,82 @@ local function shellOrigin(property)
 end
 
 local function clearBlips()
-    for _, b in pairs(State.blips) do
-        if DoesBlipExist(b) then RemoveBlip(b) end
+    for _, group in pairs(State.blips) do
+        if type(group) == 'table' then
+            if group.map and DoesBlipExist(group.map) then RemoveBlip(group.map) end
+            if group.mini and DoesBlipExist(group.mini) then RemoveBlip(group.mini) end
+        elseif DoesBlipExist(group) then
+            -- 이전 버전 형식과도 호환해요.
+            RemoveBlip(group)
+        end
     end
     State.blips = {}
+end
+
+local function setupBlip(blip, data, display)
+    SetBlipSprite(blip, Config.Blip.sprite)
+    SetBlipDisplay(blip, display)
+    SetBlipScale(blip, Config.Blip.scale)
+    SetBlipColour(blip, data.owned and (data.isOwner and 3 or 4) or Config.Blip.colour)
+    SetBlipRoute(blip, false)
+    SetBlipCategory(blip, Config.Blip.category or 10)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentString(data.owned and (data.isOwner and '내 집' or '사유지') or '선누도 부동산')
+    EndTextCommandSetBlipName(blip)
 end
 
 local function rebuildBlips()
     clearBlips()
     if Config.ShowBlips ~= true then return end
+
     for id, data in pairs(State.properties) do
         local p = getProperty(id)
         if p and p.enabled then
-            -- 부동산은 전체 지도와 미니맵에 보여주되, GPS 경로를 만들지는 않아요.
-            local b = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
-            SetBlipSprite(b, Config.Blip.sprite)
-            SetBlipDisplay(b, 2)
-            SetBlipScale(b, Config.Blip.scale)
-            SetBlipColour(b, data.owned and (data.isOwner and 3 or 4) or Config.Blip.colour)
-            SetBlipAsShortRange(true)
-            SetBlipRoute(b, false)
-            SetBlipCategory(b, Config.Blip.category or 10)
-            BeginTextCommandSetBlipName('STRING')
-            AddTextComponentString(data.owned and (data.isOwner and '내 집' or '사유지') or '선누도 부동산')
-            EndTextCommandSetBlipName(b)
-            State.blips[#State.blips + 1] = b
+            -- 전체 지도용: 항상 표시하지만 GPS 경로는 만들지 않아요.
+            local mapBlip = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
+            setupBlip(mapBlip, data, 3)
+            SetBlipAsShortRange(false)
+
+            -- 미니맵용: 플레이어 근처에서만 표시해요.
+            local miniBlip = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
+            setupBlip(miniBlip, data, 0)
+            SetBlipAsShortRange(false)
+
+            State.blips[#State.blips + 1] = { map = mapBlip, mini = miniBlip, propertyId = id }
         end
     end
 end
+
+CreateThread(function()
+    while true do
+        local wait = 1000
+        local ped = PlayerPedId()
+        local pos = GetEntityCoords(ped)
+        local maxDistance = tonumber(Config.MinimapBlipDistance) or 300.0
+
+        for _, group in pairs(State.blips) do
+            if type(group) == 'table' and group.mini and DoesBlipExist(group.mini) then
+                local property = getProperty(group.propertyId)
+                if property and property.entrance then
+                    local dx = pos.x - property.entrance.x
+                    local dy = pos.y - property.entrance.y
+                    local dz = pos.z - property.entrance.z
+                    local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+                    if distance <= maxDistance then
+                        SetBlipDisplay(group.mini, 2)
+                    else
+                        SetBlipDisplay(group.mini, 0)
+                    end
+                else
+                    SetBlipDisplay(group.mini, 0)
+                end
+            end
+        end
+
+        if #State.blips > 0 then wait = 500 end
+        Wait(wait)
+    end
+end)
 
 local function sync(cb, attempt)
     attempt = attempt or 0
@@ -107,10 +155,6 @@ end)
 
 RegisterNetEvent('bnd_property:client:confirmBuy', function(args)
     TriggerServerEvent('bnd_property:server:buy', args.id)
-end)
-
-RegisterNetEvent('bnd_property:client:preview', function(args)
-    TriggerServerEvent('bnd_property:server:preview', args.id)
 end)
 
 RegisterNetEvent('bnd_property:client:enterRequest', function(args)

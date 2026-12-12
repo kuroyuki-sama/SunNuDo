@@ -15,6 +15,7 @@ Config.PhotoSlots = 3
 
 -- 부동산 아이콘은 전체 지도와 가까운 거리의 미니맵에 표시해요. GPS 경로는 만들지 않아요.
 Config.ShowBlips = true
+Config.MinimapBlipDistance = 300.0 -- 미니맵 부동산 아이콘이 보이는 최대 거리(m)
 
 -- 집은 기본적으로 사유지예요. 주인이 잠금을 풀어도 허용목록에 있는 사람만 들어올 수 있어요.
 Config.DefaultLocked = true
@@ -134,6 +135,28 @@ Config.Properties = {
         photos = {  },
     },
 
+    arcadius_executive = {
+        label = 'Arcadius Executive Residence', district = 'Pillbox Hill', price = 4200000000, tier = 'executive',
+        entrance = vector4(-110.612, -628.588, 35.069, 160.0), garage = vector4(-108.800, -637.000, 35.070, 340.0),
+        intrusion = vector3(-110.612, -630.388, 35.219),
+        interior = 'officebig', slot = 20, enabled = true,
+        photos = {  },
+    },
+    maze_bank_residence = {
+        label = 'Maze Bank Tower Executive Residence', district = 'Pillbox Hill', price = 5200000000, tier = 'executive',
+        entrance = vector4(75.387, -818.940, 44.572, 250.0), garage = vector4(61.700, -817.200, 44.300, 70.0),
+        intrusion = vector3(75.387, -820.740, 44.722),
+        interior = 'furnishedoffice1', slot = 21, enabled = true,
+        photos = {  },
+    },
+    fib_executive_residence = {
+        label = 'Downtown Executive Tower', district = 'Pillbox Hill', price = 4800000000, tier = 'executive',
+        entrance = vector4(136.340, -749.840, 45.750, 160.0), garage = vector4(141.000, -756.000, 45.500, 340.0),
+        intrusion = vector3(136.340, -751.640, 45.900),
+        interior = 'furnishedoffice2', slot = 22, enabled = true,
+        photos = {  },
+    },
+
     -- 작은 집/아파트/트레일러는 매물에서 제외하고, 기존 DB 호환을 위해 항목만 남겨둬요.
     forum_bungalow = {
         label = 'Forum Drive 방갈로', district = 'Strawberry', price = 320000000, tier = 'low',
@@ -160,6 +183,9 @@ Config.Interiors = {
     mid = { exportName = 'CreateTier1House' },
     michael = { exportName = 'CreateMichael' },
     ranch = { exportName = 'CreateRanchShell' },
+    officebig = { exportName = 'CreateOfficeBig' },
+    furnishedoffice1 = { exportName = 'CreateFurnishedOffice1' },
+    furnishedoffice2 = { exportName = 'CreateFurnishedOffice2' },
 }
 
 Config.Furniture = {

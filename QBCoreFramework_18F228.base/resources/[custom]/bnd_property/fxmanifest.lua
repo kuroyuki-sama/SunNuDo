@@ -3,7 +3,7 @@ game 'gta5'
 lua54 'yes'
 
 author 'SunNuDo'
-description '선누도 부동산 · 1인 1채 · 사유지 · 집꾸미기 · MDT 미리보기'
+description '선누도 부동산 · 1인 1채 · 사유지 · 집꾸미기 · MDT 매물 사진'
 version '1.1.0'
 
 shared_script 'config.lua'

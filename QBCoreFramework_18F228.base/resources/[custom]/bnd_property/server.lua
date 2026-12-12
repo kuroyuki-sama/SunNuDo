@@ -1,7 +1,6 @@
 local QBCore = exports['qb-core']:GetCoreObject({ 'Functions' })
 
 local Inside = {}
-local Previewing = {}
 local Cache = {}
 local Ready = false
 local DbReady = false
@@ -99,6 +98,22 @@ local function allowedNames(row)
     return out
 end
 
+local function getMoneyBalances(P)
+    local cash, bank = 0, 0
+    if not P then return cash, bank end
+    local okCash, cashValue = pcall(function() return P.Functions.GetMoney('cash') end)
+    local okBank, bankValue = pcall(function() return P.Functions.GetMoney('bank') end)
+    cash = okCash and tonumber(cashValue) or tonumber(P.PlayerData.money and P.PlayerData.money.cash) or 0
+    bank = okBank and tonumber(bankValue) or tonumber(P.PlayerData.money and P.PlayerData.money.bank) or 0
+    return cash or 0, bank or 0
+end
+
+local function moneyStateFor(src)
+    local P = getPlayer(src)
+    local cash, bank = getMoneyBalances(P)
+    return { cash = cash, bank = bank, paymentType = Config.MoneyType, payment = Config.MoneyType == 'cash' and cash or bank }
+end
+
 local function propertyStateFor(src, propertyId)
     local P = getPlayer(src)
     local property = getProperty(propertyId)
@@ -119,6 +134,7 @@ local function propertyStateFor(src, propertyId)
         accessible = row and (isOwner(row, cid) or (not row.locked and hasAccess(row, cid))) or false,
         allowedCount = row and #allowedNames(row) or 0,
         hasAccess = hasAccess(row, cid),
+        entrance = { x = property.entrance.x, y = property.entrance.y, z = property.entrance.z },
     }
 end
 
@@ -148,7 +164,6 @@ end
 local function ejectPlayer(src, propertyId, reason)
     if Inside[src] ~= propertyId then return end
     Inside[src] = nil
-    Previewing[src] = nil
     QBCore.Functions.SetPlayerBucket(src, 0)
     TriggerClientEvent('bnd_property:client:eject', src, propertyId, reason or '사유지예요.')
 end
@@ -161,7 +176,28 @@ end
 
 local function buyProperty(src, propertyId)
     local P = getPlayer(src)
-    if not DbReady then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
+    if not DbReady then
+        local ok = pcall(function()
+            MySQL.query.await([[
+                CREATE TABLE IF NOT EXISTS bnd_property_ownership (
+                    property_id varchar(64) NOT NULL,
+                    citizenid varchar(64) NOT NULL,
+                    keyholders longtext NOT NULL,
+                    furniture longtext NOT NULL,
+                    locked tinyint(1) NOT NULL DEFAULT 1,
+                    allowed longtext NOT NULL,
+                    purchased_at timestamp NOT NULL DEFAULT current_timestamp(),
+                    PRIMARY KEY (property_id),
+                    UNIQUE KEY uq_bnd_property_citizen (citizenid)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ]])
+            pcall(function() MySQL.query.await("ALTER TABLE bnd_property_ownership ADD COLUMN locked TINYINT(1) NOT NULL DEFAULT 1") end)
+            pcall(function() MySQL.query.await("ALTER TABLE bnd_property_ownership ADD COLUMN allowed LONGTEXT NOT NULL DEFAULT '[]'") end)
+        end)
+        if not ok then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
+        DbReady = true
+        refreshCache()
+    end
     local property = getProperty(propertyId)
     if not P or not property or not property.enabled then return { ok = false, error = '매물을 찾을 수 없어요.' } end
 
@@ -171,10 +207,20 @@ local function buyProperty(src, propertyId)
     if Cache[propertyId] then return { ok = false, error = '이 집은 이미 다른 사람이 소유하고 있어요.' } end
 
     local price = tonumber(property.price) or 0
-    local balance = tonumber(P.PlayerData.money[Config.MoneyType] or 0) or 0
-    if balance < price then return { ok = false, error = ('잔액이 부족해요. %s원이 필요해요.'):format(price) } end
+    local cash, bank = getMoneyBalances(P)
+    local balance = Config.MoneyType == 'cash' and cash or bank
+    if balance < price then return { ok = false, error = '돈이 부족합니다.' } end
 
-    P.Functions.RemoveMoney(Config.MoneyType, price, 'bnd-property-buy')
+    local removed = P.Functions.RemoveMoney(Config.MoneyType, price, 'bnd-property-buy')
+    if removed ~= true then
+        local refreshedCash, refreshedBank = getMoneyBalances(P)
+        local refreshed = Config.MoneyType == 'cash' and refreshedCash or refreshedBank
+        if refreshed < price then
+            return { ok = false, error = '돈이 부족합니다.' }
+        end
+        return { ok = false, error = '결제 처리에 실패했어요. 다시 시도해 주세요.' }
+    end
+
     local ok = MySQL.insert.await('INSERT INTO bnd_property_ownership (property_id, citizenid, keyholders, furniture, locked, allowed) VALUES (?, ?, ?, ?, ?, ?)', {
         propertyId, cid, '[]', '[]', Config.DefaultLocked and 1 or 0, '[]'
     })
@@ -207,31 +253,20 @@ local function sellProperty(src, propertyId)
     return { ok = true, message = ('집을 팔고 %s원을 받았어요.'):format(refund) }
 end
 
-local function enterProperty(src, propertyId, preview)
+local function enterProperty(src, propertyId)
     local P = getPlayer(src)
     local property = getProperty(propertyId)
     if not P or not property or not property.enabled then return { ok = false, error = '집을 찾을 수 없어요.' } end
 
     local row = Cache[propertyId]
-    if preview then
-        -- 구매 여부와 관계없이 내부 미리보기는 허용해요.
-        -- 미리보기는 별도의 routing bucket을 사용하고 가구는 불러오지 않아요.
-        Inside[src] = propertyId
-        Previewing[src] = true
-        QBCore.Functions.SetPlayerBucket(src, bucketFor(property) + 100000 + ((tonumber(property.slot) or 0) * 10000) + tonumber(src))
-        TriggerClientEvent('bnd_property:client:enter', src, propertyId, {})
-        return { ok = true }
-    end
-
     local cid = P.PlayerData.citizenid
     local owner = isOwner(row, cid)
     local allowed = hasAccess(row, cid)
-    if not row then return { ok = false, error = '주인이 없는 집만 미리볼 수 있어요.' } end
+    if not row then return { ok = false, error = '아직 판매되지 않은 집이에요.' } end
     if not owner and (row.locked or not allowed) then
         return { ok = false, error = '사유지예요. 집주인이 허용한 사람만 들어갈 수 있어요.' }
     end
     Inside[src] = propertyId
-    Previewing[src] = nil
     QBCore.Functions.SetPlayerBucket(src, bucketFor(property))
     TriggerClientEvent('bnd_property:client:enter', src, propertyId, row.furniture or {})
     return { ok = true }
@@ -364,7 +399,7 @@ QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, nam
     data = type(data) == 'table' and data or {}
 
     if name == 'list' then
-        return cb({ ok = true, list = allProperties(src) })
+        return cb({ ok = true, list = allProperties(src), money = moneyStateFor(src) })
     elseif name == 'detail' then
         local id = tostring(data.id or '')
         local state = propertyStateFor(src, id)
@@ -372,7 +407,7 @@ QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, nam
         if not state then return cb({ ok = false, error = '매물을 찾을 수 없어요.' }) end
         state.photos = Config.Properties[id].photos or {}
         state.allowed = row and isOwner(row, (getPlayer(src).PlayerData.citizenid)) and allowedNames(row) or {}
-        return cb({ ok = true, property = state })
+        return cb({ ok = true, property = state, money = moneyStateFor(src) })
     elseif name == 'my' then
         local P = getPlayer(src)
         if not P then return cb({ ok = false, error = '플레이어 정보를 찾을 수 없어요.' }) end
@@ -381,10 +416,10 @@ QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, nam
             if row and row.citizenid == cid then
                 local s = propertyStateFor(src, id)
                 s.allowed = allowedNames(row)
-                return cb({ ok = true, property = s })
+                return cb({ ok = true, property = s, money = moneyStateFor(src) })
             end
         end
-        return cb({ ok = true, property = nil })
+        return cb({ ok = true, property = nil, money = moneyStateFor(src) })
     elseif name == 'buy' then
         return cb(buyProperty(src, tostring(data.id or '')))
     elseif name == 'sell' then
@@ -395,8 +430,6 @@ QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, nam
         return cb(addAccess(src, tostring(data.id or ''), data.serverId))
     elseif name == 'access.remove' then
         return cb(removeAccess(src, tostring(data.id or ''), tostring(data.citizenid or '')))
-    elseif name == 'preview' then
-        return cb(enterProperty(src, tostring(data.id or ''), true))
     elseif name == 'enter' then
         return cb(enterProperty(src, tostring(data.id or ''), false))
     end
@@ -415,13 +448,8 @@ RegisterNetEvent('bnd_property:server:sell', function(propertyId)
 end)
 
 RegisterNetEvent('bnd_property:server:enter', function(propertyId)
-    local result = enterProperty(source, tostring(propertyId or ''), false)
+    local result = enterProperty(source, tostring(propertyId or ''))
     if not result.ok then TriggerClientEvent('QBCore:Notify', source, result.error or '입장할 수 없어요.', 'error') end
-end)
-
-RegisterNetEvent('bnd_property:server:preview', function(propertyId)
-    local result = enterProperty(source, tostring(propertyId or ''), true)
-    if not result.ok then TriggerClientEvent('QBCore:Notify', source, result.error or '미리볼 수 없어요.', 'error') end
 end)
 
 RegisterNetEvent('bnd_property:server:exit', function(propertyId)
@@ -429,7 +457,6 @@ RegisterNetEvent('bnd_property:server:exit', function(propertyId)
     propertyId = tostring(propertyId or '')
     if Inside[src] ~= propertyId then return end
     Inside[src] = nil
-    Previewing[src] = nil
     QBCore.Functions.SetPlayerBucket(src, 0)
     TriggerClientEvent('bnd_property:client:exit', src, propertyId)
 end)
@@ -476,7 +503,7 @@ end)
 local function ownerInside(src, propertyId)
     local P = getPlayer(src)
     local row = Cache[propertyId]
-    return P and row and row.citizenid == P.PlayerData.citizenid and Inside[src] == propertyId and not Previewing[src]
+    return P and row and row.citizenid == P.PlayerData.citizenid and Inside[src] == propertyId
 end
 
 RegisterNetEvent('bnd_property:server:saveFurniture', function(propertyId, furniture)
@@ -567,7 +594,7 @@ CreateThread(function()
             local row = Cache[propertyId]
             if not P or not row then
                 if GetPlayerName(src) then ejectPlayer(src, propertyId, '이 집은 더 이상 이용할 수 없어요.') end
-            elseif not Previewing[src] and not hasAccess(row, P.PlayerData.citizenid) then
+            elseif not hasAccess(row, P.PlayerData.citizenid) then
                 ejectPlayer(src, propertyId, '사유지 출입 권한이 없어 밖으로 나왔어요.')
             end
         end
@@ -603,5 +630,4 @@ end)
 
 AddEventHandler('playerDropped', function()
     Inside[source] = nil
-    Previewing[source] = nil
 end)

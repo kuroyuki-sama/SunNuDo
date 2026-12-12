@@ -26,7 +26,7 @@ Config.Apps = {
         job = 'cityhall', label = '시청', sub = '민원 · 운영 문의 · 불편 신고', color = '#2e8b57', icon = '🏛️',
     },
     property = {
-        label = '선누도 부동산', sub = '매물 · 집 내부 미리보기 · 사유지 관리', color = '#3ddc84', icon = '🏠',
+        label = '선누도 부동산', sub = '매물 사진 · 구매 · 사유지 관리', color = '#3ddc84', icon = '🏠',
     },
 }
 
