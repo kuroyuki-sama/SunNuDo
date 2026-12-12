@@ -429,9 +429,24 @@ local function setCamCursor(on)
     SendNUIMessage({ action = 'camCursor', on = on })
 end
 
+-- 뒤 카메라 = 평소 게임 화면 그대로 (걸어 다니면서 · 마우스로 둘러보면서 찍어요)
+-- 셀카 = 게임 휴대폰 카메라를 켜서 앞 카메라로
+local function setSelfie(on)
+    selfie = on
+    if on then
+        DestroyMobilePhone()
+        CreateMobilePhone(0)
+        CellCamActivate(true, true)
+        Citizen.InvokeNative(0x2491A93618B7D838, true)
+    else
+        Citizen.InvokeNative(0x2491A93618B7D838, false)
+        CellCamActivate(false, false)
+        DestroyMobilePhone()
+    end
+end
+
 local function flipCam()
-    selfie = not selfie
-    Citizen.InvokeNative(0x2491A93618B7D838, selfie)
+    setSelfie(not selfie)
 end
 
 local function cameraLoop()
@@ -446,9 +461,7 @@ local function cameraLoop()
         end
         camCfg, selfie, camCursor, openGalleryAfter = cfg, false, false, false
         camPan = { x = 0.0, y = 0.0 }
-        DestroyMobilePhone()
-        CreateMobilePhone(0)
-        CellCamActivate(true, true)
+        setSelfie(false)
         removeProp()
         SendNUIMessage({ action = 'camera', on = true, cfg = { image = cfg.image, video = cfg.video }, max = Config.Camera.VideoSeconds or 15 })
         while inCamera do
