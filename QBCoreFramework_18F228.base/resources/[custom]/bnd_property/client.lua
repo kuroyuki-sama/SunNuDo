@@ -464,7 +464,7 @@ end, false)
 -- 현관 글자 · [E] 동작 (집 하나)
 local function doorText(data, p)
     local lift = p and p.elevator
-    if not data.owned then return lift and '[E] 엘리베이터 · 매물 보기' or '[E] 부동산 MDT에서 매물 보기' end
+    if not data.owned then return lift and '[E] 엘리베이터 · 매물 보기' or '[E] 부동산에서 매물 보기' end
     if lift then
         if data.isOwner then return data.locked and '[E] 엘리베이터 (내 집) · [X] 문 잠금 해제' or '[E] 엘리베이터 (내 집) · [X] 문 잠그기' end
         return data.locked and '[E] 엘리베이터 · 문 잠김' or '[E] 엘리베이터 타기'
