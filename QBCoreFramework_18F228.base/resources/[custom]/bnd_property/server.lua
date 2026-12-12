@@ -4,6 +4,7 @@ local Inside = {}
 local Previewing = {}
 local Cache = {}
 local Ready = false
+local DbReady = false
 
 local function isAdmin(src)
     return src and (QBCore.Functions.HasPermission(src, 'admin') or QBCore.Functions.HasPermission(src, 'god') or IsPlayerAceAllowed(src, 'command'))
@@ -45,8 +46,11 @@ local function citizenOnlineName(cid)
 end
 
 local function loadOwner(propertyId)
-    local row = MySQL.single.await('SELECT * FROM bnd_property_ownership WHERE property_id = ?', { propertyId })
-    if not row then return nil end
+    if not DbReady then return nil end
+    local ok, row = pcall(function()
+        return MySQL.single.await('SELECT * FROM bnd_property_ownership WHERE property_id = ?', { propertyId })
+    end)
+    if not ok or not row then return nil end
     local keyholders = decodeTable(row.keyholders, {})
     local allowed = decodeTable(row.allowed, {})
     if #allowed == 0 and #keyholders > 0 then
@@ -157,6 +161,7 @@ end
 
 local function buyProperty(src, propertyId)
     local P = getPlayer(src)
+    if not DbReady then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
     local property = getProperty(propertyId)
     if not P or not property or not property.enabled then return { ok = false, error = '매물을 찾을 수 없어요.' } end
 
@@ -186,6 +191,7 @@ end
 
 local function sellProperty(src, propertyId)
     local P = getPlayer(src)
+    if not DbReady then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
     local property = getProperty(propertyId)
     local row = Cache[propertyId]
     if not P or not property or not isOwner(row, P.PlayerData.citizenid) then
@@ -232,6 +238,7 @@ end
 
 local function toggleLock(src, propertyId)
     local P = getPlayer(src)
+    if not DbReady then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
     local row = Cache[propertyId]
     if not P or not isOwner(row, P.PlayerData.citizenid) then return { ok = false, error = '집주인만 문을 잠그거나 열 수 있어요.' } end
     row.locked = not row.locked
@@ -242,6 +249,7 @@ end
 
 local function addAccess(src, propertyId, targetSource)
     local P = getPlayer(src)
+    if not DbReady then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
     local row = Cache[propertyId]
     if not P or not isOwner(row, P.PlayerData.citizenid) then return { ok = false, error = '집주인만 출입자를 관리할 수 있어요.' } end
     local target = tonumber(targetSource)
@@ -263,6 +271,7 @@ end
 
 local function removeAccess(src, propertyId, citizenid)
     local P = getPlayer(src)
+    if not DbReady then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
     local row = Cache[propertyId]
     if not P or not isOwner(row, P.PlayerData.citizenid) then return { ok = false, error = '집주인만 출입자를 관리할 수 있어요.' } end
     local keep = {}
@@ -283,32 +292,45 @@ local function removeAccess(src, propertyId, citizenid)
 end
 
 local function migration()
-    MySQL.query.await([[
-        CREATE TABLE IF NOT EXISTS `bnd_property_ownership` (
-            `property_id` varchar(64) NOT NULL,
-            `citizenid` varchar(64) NOT NULL,
-            `keyholders` longtext NOT NULL,
-            `furniture` longtext NOT NULL,
-            `locked` tinyint(1) NOT NULL DEFAULT 1,
-            `allowed` longtext NOT NULL,
-            `purchased_at` timestamp NOT NULL DEFAULT current_timestamp(),
-            PRIMARY KEY (`property_id`),
-            UNIQUE KEY `uq_bnd_property_citizen` (`citizenid`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ]])
-    local queries = {
-        "ALTER TABLE bnd_property_ownership ADD COLUMN locked TINYINT(1) NOT NULL DEFAULT 1",
-        "ALTER TABLE bnd_property_ownership ADD COLUMN allowed LONGTEXT NOT NULL DEFAULT '[]'",
-    }
-    for _, q in ipairs(queries) do pcall(function() MySQL.query.await(q) end) end
+    local ok, err = pcall(function()
+        MySQL.query.await([[
+            CREATE TABLE IF NOT EXISTS `bnd_property_ownership` (
+                `property_id` varchar(64) NOT NULL,
+                `citizenid` varchar(64) NOT NULL,
+                `keyholders` longtext NOT NULL,
+                `furniture` longtext NOT NULL,
+                `locked` tinyint(1) NOT NULL DEFAULT 1,
+                `allowed` longtext NOT NULL,
+                `purchased_at` timestamp NOT NULL DEFAULT current_timestamp(),
+                PRIMARY KEY (`property_id`),
+                UNIQUE KEY `uq_bnd_property_citizen` (`citizenid`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ]])
+    end)
+    if not ok then
+        print(('[bnd_property] DB 테이블 생성에 실패했어요: %s'):format(tostring(err)))
+        return false
+    end
+    pcall(function() MySQL.query.await("ALTER TABLE bnd_property_ownership ADD COLUMN locked TINYINT(1) NOT NULL DEFAULT 1") end)
+    pcall(function() MySQL.query.await("ALTER TABLE bnd_property_ownership ADD COLUMN allowed LONGTEXT NOT NULL DEFAULT '[]'") end)
+    return true
 end
 
 CreateThread(function()
-    Wait(1000)
-    migration()
-    Wait(500)
-    refreshCache()
+    for _ = 1, 30 do
+        if GetResourceState('oxmysql') == 'started' and MySQL then
+            if migration() then
+                DbReady = true
+                refreshCache()
+                break
+            end
+        end
+        Wait(1000)
+    end
     Ready = true
+    if not DbReady then
+        print('[bnd_property] DB가 아직 준비되지 않았지만 매물 목록은 계속 제공해요.')
+    end
 end)
 
 QBCore.Functions.CreateCallback('bnd_property:server:list', function(src, cb)
@@ -322,6 +344,9 @@ QBCore.Functions.CreateCallback('bnd_property:server:buyInfo', function(src, cb,
     if not P or not property or not property.enabled then
         return cb(nil)
     end
+    if not DbReady then
+        return cb({ ok = false, error = '부동산 구매 시스템이 아직 준비되지 않았어요.' })
+    end
     local existing = MySQL.single.await('SELECT property_id FROM bnd_property_ownership WHERE citizenid = ? LIMIT 1', { P.PlayerData.citizenid })
     cb({
         ok = true,
@@ -334,7 +359,6 @@ QBCore.Functions.CreateCallback('bnd_property:server:buyInfo', function(src, cb,
 end)
 
 QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, name, data)
-    if not Ready then return cb({ ok = false, error = '부동산 시스템을 준비하고 있어요.' }) end
     if type(name) ~= 'string' then return cb({ ok = false, error = '잘못된 요청이에요.' }) end
     data = type(data) == 'table' and data or {}
 
@@ -456,6 +480,7 @@ end
 
 RegisterNetEvent('bnd_property:server:saveFurniture', function(propertyId, furniture)
     local src = source
+    if not DbReady then return end
     propertyId = tostring(propertyId or '')
     if not ownerInside(src, propertyId) then return end
     if type(furniture) ~= 'table' or #furniture > Config.MaxFurniture then return end

@@ -13,8 +13,8 @@ Config.ShellOrigin = vector3(-6800.0, -6800.0, 1200.0)
 Config.ShellSpacing = 160.0
 Config.PhotoSlots = 3
 
--- 부동산 표시는 월드 상호작용만 사용해요. 미니맵/전체맵에는 부동산 블립을 만들지 않아요.
-Config.ShowBlips = false
+-- 부동산은 전체 지도에만 표시하고 미니맵에는 표시하지 않아요.
+Config.ShowBlips = true
 
 -- 집은 기본적으로 사유지예요. 주인이 잠금을 풀어도 허용목록에 있는 사람만 들어올 수 있어요.
 Config.DefaultLocked = true
@@ -174,7 +174,7 @@ Config.Furniture = {
     storage = { label = '수납장', model = 'v_res_tre_storagebox', price = 0 },
 }
 
-Config.Blip = { sprite = 40, colour = 2, scale = 0.72 }
+Config.Blip = { sprite = 350, colour = 2, scale = 0.72, category = 10 }
 Config.AdminCommand = 'propertypoint'
 Config.EnableCommand = 'propertyenable'
 Config.DecorateCommand = 'propertydecorate'

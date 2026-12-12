@@ -44,26 +44,30 @@ local function rebuildBlips()
     for id, data in pairs(State.properties) do
         local p = getProperty(id)
         if p and p.enabled then
-            local show = (data.owned and data.isOwner) or not data.owned
-            if show then
-                local b = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
-                SetBlipSprite(b, Config.Blip.sprite)
-                SetBlipDisplay(b, 4)
-                SetBlipScale(b, Config.Blip.scale)
-                SetBlipColour(b, data.owned and 5 or Config.Blip.colour)
-                SetBlipAsShortRange(true)
-                BeginTextCommandSetBlipName('STRING')
-                AddTextComponentString(data.owned and '내 집' or '선누도 부동산')
-                EndTextCommandSetBlipName(b)
-                State.blips[#State.blips + 1] = b
-            end
+            -- 부동산은 전체 지도에서는 보여주고 미니맵에서는 숨겨요.
+            local b = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
+            SetBlipSprite(b, Config.Blip.sprite)
+            SetBlipDisplay(b, 3)
+            SetBlipScale(b, Config.Blip.scale)
+            SetBlipColour(b, data.owned and (data.isOwner and 3 or 4) or Config.Blip.colour)
+            SetBlipAsShortRange(false)
+            SetBlipCategory(b, Config.Blip.category or 10)
+            BeginTextCommandSetBlipName('STRING')
+            AddTextComponentString(data.owned and (data.isOwner and '내 집' or '사유지') or '선누도 부동산')
+            EndTextCommandSetBlipName(b)
+            State.blips[#State.blips + 1] = b
         end
     end
 end
 
-local function sync(cb)
+local function sync(cb, attempt)
+    attempt = attempt or 0
     QBCore.Functions.TriggerCallback('bnd_property:server:list', function(data)
-        State.properties = data or {}
+        if type(data) ~= 'table' and attempt < 5 then
+            SetTimeout(1000, function() sync(cb, attempt + 1) end)
+            return
+        end
+        State.properties = type(data) == 'table' and data or {}
         rebuildBlips()
         if cb then cb() end
     end)
