@@ -469,7 +469,12 @@ end)
 RegisterNetEvent('bnd_property:server:exit', function(propertyId)
     local src = source
     propertyId = tostring(propertyId or '')
-    if Inside[src] ~= propertyId then return end
+    if Inside[src] ~= propertyId then
+        -- 서버(bnd_property)를 다시 켜면 '집 안' 기록이 지워져요 → 그 집 내부 근처(40m)면 나가게 해 줘요 (안 그러면 갇혀요)
+        local property = getProperty(propertyId)
+        if not property then return end
+        if #(GetEntityCoords(GetPlayerPed(src)) - Config.InteriorOrigin(property)) > 40.0 then return end
+    end
     Inside[src] = nil
     QBCore.Functions.SetPlayerBucket(src, 0)
     TriggerClientEvent('bnd_property:client:exit', src, propertyId)
