@@ -156,7 +156,7 @@ input, select { font-family: inherit; }
     <div class="top">
         <div class="brand"><div class="logo-ic"><i></i></div><div><div class="bt" id="topTitle">마지막 접속 지역</div><div class="bs" id="topSub"></div></div></div>
         <div class="tabs hidden" id="tabs">
-            <button data-t="home" class="on">홈</button><button data-t="emote">이모트</button><button data-t="keys">키 가이드</button><button data-t="settings">설정</button>
+            <button data-t="home" class="on">홈</button><button data-t="keys">키 가이드</button><button data-t="settings">설정</button>
         </div>
         <div style="flex:1" id="topGap"></div>
         <div class="keys" id="topKeys"></div>
@@ -213,7 +213,6 @@ input, select { font-family: inherit; }
     </div>
 
     <!-- ESC 메뉴 탭 -->
-    <div class="panel hidden" id="tabEmote"><h3>이모트</h3><div class="hint">누르면 메뉴가 닫히고 동작을 해요. X 키로 멈춰요.</div><div class="emotes" id="emoteGrid"></div></div>
     <div class="panel hidden" id="tabKeys"><h3>키 가이드</h3><div class="hint">게임 설정 › 키 설정 › FiveM 에서 바꿀 수 있어요.</div><div class="keylist" id="keyList"></div></div>
     <div class="panel hidden" id="tabSettings"><h3>설정</h3><div class="hint">GTA 기본 메뉴는 여기서 들어가요.</div>
         <div class="setlist">
@@ -403,10 +402,6 @@ function pauseView(tab = 'home') {
         $('subBtns').innerHTML = '<button id="logoutBtn">캐릭터 선택으로</button><button id="resumeBtn">계속하기</button>';
         $('logoutBtn').onclick = async () => { if (await modal('캐릭터 선택', '캐릭터 선택 화면으로 갈까요?\n지금 위치는 저장돼요.', { yes: '이동' })) post('logout'); };
         $('resumeBtn').onclick = () => post('pauseClose');
-    } else if (tab === 'emote') {
-        show('tabEmote');
-        $('emoteGrid').innerHTML = S.emotes.map((e, i) => `<button data-i="${i + 1}"><span>${esc(e.icon || '🙂')}</span>${esc(e.label)}</button>`).join('') + '<button data-cancel="1"><span>✋</span>동작 멈추기</button>';
-        $('emoteGrid').querySelectorAll('button').forEach(b => b.onclick = () => post('emote', { index: +b.dataset.i || 0, cancel: !!b.dataset.cancel }));
     } else if (tab === 'keys') {
         show('tabKeys');
         $('keyList').innerHTML = S.keys.map(k => `<div class="kr"><span class="kbd">${esc(k.key)}</span>${esc(k.desc)}</div>`).join('');
