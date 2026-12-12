@@ -39,7 +39,14 @@ end
 
 -- 이름 위 배지 (직업별 색 · 글자: config.lua 의 Config.Tags)
 local function badgeOf(P)
-    return Config.TagFor(P.PlayerData.job, P.PlayerData.gang)
+    local b = Config.TagFor(P.PlayerData.job, P.PlayerData.gang)
+    -- 그룹(갱단 · 사업체)이 정한 이름표 이모지 (bnd_group MDT › 관리자)
+    local gang = P.PlayerData.gang or {}
+    if gang.name and gang.name ~= 'none' and GetResourceState('bnd_group') == 'started' then
+        local ok, e = pcall(function() return exports.bnd_group:EmojiOf(gang.name) end)
+        if ok and e then b.t = e .. ' ' .. b.t end
+    end
+    return b
 end
 
 -- 소속 (갱단이 있으면 갱단, 아니면 직업) - 신분증에 써요
@@ -211,6 +218,10 @@ local function onBadgeChange(src)
 end
 AddEventHandler('QBCore:Server:OnJobUpdate', function(src) onBadgeChange(src) end)
 AddEventHandler('QBCore:Server:OnGangUpdate', function(src) onBadgeChange(src) end)
+-- 그룹 이모지가 바뀌면 모든 갱단원 배지를 다시 보내요 (bnd_group)
+AddEventHandler('bnd_id:server:refreshBadges', function()
+    for osrc in pairs(QBCore.Functions.GetQBPlayers()) do onBadgeChange(osrc) end
+end)
 
 -- 생년월일 고치기 (관리자): /setbirth 번호 1998-03-04
 QBCore.Commands.Add('setbirth', '생년월일 고치기 (관리자)', {
