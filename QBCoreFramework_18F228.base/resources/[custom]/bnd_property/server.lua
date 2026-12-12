@@ -178,7 +178,6 @@ local function propertyStateFor(src, propertyId)
         locked = row and doorsLocked(property, row) or false,
         accessible = row and (isOwner(row, cid) or not doorsLocked(property, row)) or false,
         walkin = property.walkin == true,
-        admin = isAdmin(src) and true or false,
         entrance = { x = property.entrance.x, y = property.entrance.y, z = property.entrance.z },
     }
 end
@@ -487,16 +486,8 @@ RegisterNetEvent('bnd_property:server:doorAction', function(propertyId, action)
     local P = getPlayer(src)
     local property = getProperty(id)
     local row = Cache[id]
-    if not P or not property then return end
+    if not P or not property or not row then return end
     if not nearEntrance(src, property) then return end
-    -- 관리자: 안 팔린 집도 세팅하러 들어가기
-    if action == 'adminEnter' then
-        if not isAdmin(src) then return end
-        local result = enterProperty(src, id, false)
-        if not result.ok then TriggerClientEvent('QBCore:Notify', src, result.error or '입장할 수 없어요.', 'error') end
-        return
-    end
-    if not row then return end
 
     if row.citizenid == P.PlayerData.citizenid then
         -- 집주인: 'lock' 이면 문 잠그기 · 풀기, 아니면 들어가기 (잠겨 있어도 집주인은 들어가요)
