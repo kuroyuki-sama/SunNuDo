@@ -88,12 +88,9 @@ local function vehicleAction()
         if inVeh then return { label = '차량 넣기', sub = g.label, icon = 'park', run = storeJobVehicle } end
         return { label = '차량 소환', sub = g.label, icon = 'car', run = function() jobVehicleMenu(gi, g) end }
     end
-    -- 업무 지역 (트럭 운송 · 물류센터 지게차)
+    -- 업무 지역 (트럭 운송)
     if not inVeh and try('bnd_trucking', 'NearGarage') then
         return { label = '차량 소환', sub = '운송업 주차장', icon = 'truck', run = function() try('bnd_trucking', 'OpenGarage') end }
-    end
-    if not inVeh and try('bnd_logistics', 'NearGarage') then
-        return { label = '차량 소환', sub = '물류센터 지게차', icon = 'forklift', run = function() try('bnd_logistics', 'OpenGarage') end }
     end
     -- 공영 주차장 (qb-garages)
     local cg = try('qb-garages', 'CurrentGarage')
@@ -404,8 +401,6 @@ local function activeJobs()
     local list = {}
     local st = try('bnd_trucking', 'Stage')
     if st then list[#list + 1] = { label = '트럭 운송', run = function() TriggerServerEvent('bnd_truck:server:quit') end } end
-    local lw = try('bnd_logistics', 'Working')
-    if lw then list[#list + 1] = { label = '물류센터 · ' .. lw, run = function() try('bnd_logistics', 'Quit') end } end
     if try('bnd_metro', 'Driving') then list[#list + 1] = { label = '지하철 운행', run = function() try('bnd_metro', 'StopDriving') end } end
     local rj = try('bnd_work', 'RouteJob')
     if rj then list[#list + 1] = { label = rj .. ' (보증금은 회사 앞에서 끝내야 돌려받아요)', run = function() try('bnd_work', 'QuitRoute') end } end

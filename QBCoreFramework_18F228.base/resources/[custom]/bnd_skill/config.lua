@@ -3,7 +3,6 @@ Config = {}
 -- 숙련도 종류 (직업 모드가 이 영어 이름으로 경험치를 줘요)
 Config.Skills = {
     truck = { label = '트럭 운송', icon = '🚛' },
-    parcel = { label = '물류센터', icon = '📦' },
 }
 
 -- 레벨별 필요한 누적 경험치 (1레벨 0부터 시작)
