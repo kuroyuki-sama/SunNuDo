@@ -175,6 +175,7 @@ local function propertyStateFor(src, propertyId)
         photos = property.photos or {},
         owned = row ~= nil,
         ownedByMe = isOwner(row, cid),
+        isOwner = isOwner(row, cid) and true or false,   -- 입구 글자 · [X] 잠그기 · 블립 '내 집' 은 이 이름을 봐요
         locked = row and doorsLocked(property, row) or false,
         accessible = row and (isOwner(row, cid) or not doorsLocked(property, row)) or false,
         walkin = property.walkin == true,
