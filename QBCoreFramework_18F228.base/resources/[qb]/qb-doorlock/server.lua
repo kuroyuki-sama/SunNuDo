@@ -334,6 +334,95 @@ QBCore.Commands.Add('newdoor', Lang:t('general.newdoor_command_description'), {}
 	TriggerClientEvent('qb-doorlock:client:addNewDoor', source)
 end, Config.CommandPermission)
 
+-- 선누도: 문 등록 지우기  /deldoor (가까운 문 이름 보기)  ·  /deldoor 이름 (지우기)
+--   /newdoor 로 configs/파일.lua 에 만든 문만 지워요 (config.lua 원본 문은 안 건드려요)
+local function doorPos(d)
+	local c = d.objCoords or (d.doors and d.doors[1] and d.doors[1].objCoords)
+	return c and vector3(c.x, c.y, c.z) or nil
+end
+
+local function findDoorId(name)
+	if Config.DoorList[name] then return name end
+	for id in pairs(Config.DoorList) do
+		if id:sub(-(#name + 1)) == '-' .. name then return id end
+	end
+end
+
+QBCore.Commands.Add('deldoor', '문 등록 지우기 (이름 없이 쓰면 가까운 문 이름 보기)', { { name = '이름', help = '예: franklin_front 또는 sunnudo_houses-franklin_front' } }, false, function(source, args)
+	local src = source
+	local ped = GetPlayerPed(src)
+	local pos = GetEntityCoords(ped)
+	if not args[1] then
+		local best, bestD
+		for id, d in pairs(Config.DoorList) do
+			local c = doorPos(d)
+			if c then
+				local dist = #(pos - c)
+				if dist < 5.0 and (not bestD or dist < bestD) then best, bestD = id, dist end
+			end
+		end
+		if not best then return TriggerClientEvent('QBCore:Notify', src, '5m 안에 등록된 문이 없어요.', 'error') end
+		return TriggerClientEvent('QBCore:Notify', src, ('가까운 문: %s (%.1fm) → /deldoor %s 로 지워요'):format(best, bestD, best), 'primary', 12000)
+	end
+
+	local id = findDoorId(tostring(args[1]))
+	if not id then return TriggerClientEvent('QBCore:Notify', src, '그 이름의 문이 없어요. (/deldoor 로 가까운 문 이름 보기)', 'error') end
+	local file = id:match('^(.-)%-')
+	if not file or file == '' then return TriggerClientEvent('QBCore:Notify', src, '원본 config.lua 의 문은 여기서 못 지워요.', 'error') end
+
+	local path = 'configs/' .. file .. '.lua'
+	local text = LoadResourceFile(GetCurrentResourceName(), path)
+	if not text then return TriggerClientEvent('QBCore:Notify', src, ('설정 파일 %s 를 못 찾았어요.'):format(path), 'error') end
+	local head = "Config.DoorList['" .. id .. "'] = {"
+	local s = text:find(head, 1, true)
+	if not s then return TriggerClientEvent('QBCore:Notify', src, '설정 파일에서 그 문을 못 찾았어요.', 'error') end
+	-- 바로 위 '-- 이름 created by …' 주석 줄부터 지워요
+	local before = text:sub(1, s - 1)
+	local cstart = before:match('.*()\n\n%-%-') or s
+	local e = text:find('\n}', s, true)
+	if not e then return TriggerClientEvent('QBCore:Notify', src, '설정 파일 모양이 달라서 못 지웠어요.', 'error') end
+	text = text:sub(1, cstart - 1) .. text:sub(e + 2)
+	SaveResourceFile(GetCurrentResourceName(), path, text, -1)
+
+	Config.DoorList[id] = nil
+	if Config.DoorStates and Config.DoorStates[id] ~= nil then Config.DoorStates[id] = nil SaveDoorStates() end
+	TriggerClientEvent('qb-doorlock:client:removeDoor', -1, id)
+	TriggerClientEvent('QBCore:Notify', src, ('문 %s 를 지웠어요.'):format(id), 'success')
+end, Config.CommandPermission)
+
 QBCore.Commands.Add('doordebug', Lang:t('general.doordebug_command_description'), {}, false, function(source)
 	TriggerClientEvent('qb-doorlock:client:ToggleDoorDebug', source)
 end, Config.CommandPermission)
+
+-- 선누도: 다른 모드(bnd_property)가 문 열쇠 · 잠금을 바꿔요
+--   SetDoorAuth(문ID, { [citizenid] = true, ... })  열쇠 가진 사람 (집주인 + 허용 목록)
+--   SetDoorLocked(문ID, true|false)                  잠그기 · 열기 (모두에게 바로)
+--   IsDoorLocked(문ID) / DoorExists(문ID)
+local function sameAuth(a, b)
+	a, b = a or {}, b or {}
+	for k in pairs(a) do if not b[k] then return false end end
+	for k in pairs(b) do if not a[k] then return false end end
+	return true
+end
+exports('DoorExists', function(id) return Config.DoorList[id] ~= nil end)
+exports('IsDoorLocked', function(id) local d = Config.DoorList[id] return d and d.locked == true end)
+exports('SetDoorAuth', function(id, cids)
+	local d = Config.DoorList[id]
+	if not d then return false end
+	if d.cantUnlock == nil and sameAuth(d.authorizedCitizenIDs, cids) then return true end
+	d.authorizedCitizenIDs = cids or {}
+	d.cantUnlock = nil
+	TriggerClientEvent('qb-doorlock:client:doorAuth', -1, id, d.authorizedCitizenIDs)
+	return true
+end)
+exports('SetDoorLocked', function(id, locked)
+	local d = Config.DoorList[id]
+	if not d then return false end
+	locked = locked == true
+	if d.locked == locked then return true end
+	d.locked = locked
+	if Config.DoorStates[id] == nil then Config.DoorStates[id] = locked elseif Config.DoorStates[id] ~= locked then Config.DoorStates[id] = nil end
+	SaveDoorStates()
+	TriggerClientEvent('qb-doorlock:client:setState', -1, 0, id, locked, false, true, false)
+	return true
+end)

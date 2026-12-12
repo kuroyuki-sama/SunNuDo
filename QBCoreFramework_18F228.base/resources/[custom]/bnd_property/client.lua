@@ -346,6 +346,10 @@ RegisterNetEvent('bnd_property:client:confirmSell', function(args)
 end)
 
 RegisterNetEvent('bnd_property:client:manageDecor', function(args)
+    local mp = getProperty(args.id)
+    if mp and mp.walkin and State.inside ~= args.id then
+        return notify('집 안에 들어가서 꾸며요.', 'primary')
+    end
     if State.inside == args.id then
         State.editMode = true
         notify('집 꾸미기 모드예요. 가까이 다가가 가구를 고르고, 배치 후 저장해요.', 'primary', 5000)
@@ -462,12 +466,12 @@ local function doorText(data, p)
     local lift = p and p.elevator
     if not data.owned then return lift and '[E] 엘리베이터 · 매물 보기' or '[E] 부동산 MDT에서 매물 보기' end
     if lift then
-        if data.isOwner then return data.locked and '[E] 엘리베이터 (내 집) · [G] 문 잠금 해제' or '[E] 엘리베이터 (내 집) · [G] 문 잠그기' end
+        if data.isOwner then return data.locked and '[E] 엘리베이터 (내 집) · [X] 문 잠금 해제' or '[E] 엘리베이터 (내 집) · [X] 문 잠그기' end
         return data.locked and '[E] 엘리베이터 · 문 잠김' or '[E] 엘리베이터 타기'
     end
     if data.isOwner then
-        -- 집주인: E = 들어가기 (잠겨 있어도), G = 문 잠그기 · 풀기
-        return data.locked and '[E] 집 들어가기 · [G] 문 잠금 해제' or '[E] 집 들어가기 · [G] 문 잠그기'
+        -- 집주인: E = 들어가기 (잠겨 있어도), X = 문 잠그기 · 풀기 (G 는 지도 키라서 X)
+        return data.locked and '[E] 집 들어가기 · [X] 문 잠금 해제' or '[E] 집 들어가기 · [X] 문 잠그기'
     end
     return data.locked and '[E] 문 잠김' or '[E] 집 들어가기'
 end
@@ -510,12 +514,13 @@ CreateThread(function()
         local ped = PlayerPedId()
         local pos = GetEntityCoords(ped)
 
-        if not State.inside then
+        if not State.inside or State.walkin then
             -- 가까운 입구 모으기: 한 건물에 집이 여러 채면(이클립스 타워 등) 글자 · [E] 가 겹쳐서 하나로 묶어요
             local near = {}
             for id, data in pairs(State.properties) do
                 local p = getProperty(id)
-                if p and p.enabled and #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z)) <= Config.BuyDistance then
+                -- 스토리 집(walkin)은 팔린 뒤에는 [E] 가 없어요 (진짜 문으로)
+                if p and p.enabled and not (p.walkin and data.owned) and #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z)) <= Config.BuyDistance then
                     near[#near + 1] = { id = id, data = data, p = p }
                 end
             end
@@ -525,7 +530,7 @@ CreateThread(function()
                 exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), doorText(data, p), 0.36)
                 if IsControlJustReleased(0, 38) then
                     doorUse(id, data)
-                elseif data.isOwner and IsControlJustReleased(0, 47) then -- G
+                elseif data.isOwner and IsControlJustReleased(0, 73) then -- X
                     TriggerServerEvent('bnd_property:server:doorAction', id, 'lock')
                 end
             elseif #near > 1 then
@@ -534,14 +539,15 @@ CreateThread(function()
                 exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), (near[1].p.elevator and '[E] 엘리베이터 타기 (%d곳)' or '[E] 이 건물 집 고르기 (%d곳)'):format(#near), 0.36)
                 if IsControlJustReleased(0, 38) then openBuildingMenu(near) end
             end
-        else
+        end
+        if State.inside then
             local p = getProperty(State.inside)
             if p then
                 local origin = shellOrigin(p)
                 local exit = State.exitOffset or { x = 1.5, y = -10.0, z = 0.0, h = 0.0 }
                 local exitWorld = vector3(origin.x + (exit.x or 1.5), origin.y + (exit.y or -10.0), origin.z + (exit.z or 0.0))
                 local exitDist = #(pos - exitWorld)
-                if exitDist <= Config.InteriorPromptDistance then
+                if exitDist <= Config.InteriorPromptDistance and not State.walkin then
                     sleep = 0
                     exports['bnd_label']:Text3D(exitWorld + vector3(0.0, 0.0, 1.0), p.elevator and '[E] 엘리베이터 (로비로)' or '[E] 집 나가기', 0.36)
                     if IsControlJustReleased(0, 38) then TriggerServerEvent('bnd_property:server:exit', State.inside) end
@@ -581,10 +587,14 @@ end)
 exports('GetFurnitureDefs', function() return Config.Furniture end)
 
 -- 관리자: 집 안 도착 자리(= 나가기 자리) 저장. ipl 내부만 (같은 내부를 쓰는 매물 모두 바뀌어요)
-RegisterCommand('propertyinside', function()
-    if not State.inside then return notify('집 안에서 써 주세요.', 'error') end
+-- /propertyinside            : [E] 로 들어간 집
+-- /propertyinside 매물이름   : 그 집 안에 걸어 들어와 있을 때 (팔리지 않은 집 · 문으로 들어온 경우)
+RegisterCommand('propertyinside', function(_, args)
+    local id = args[1] or State.inside
+    if not id then return notify('집 안에서 써 주세요. (/propertyinside 매물이름 도 돼요)', 'error') end
+    if not Config.Properties[id] then return notify('없는 매물 이름이에요.', 'error') end
     local p = GetEntityCoords(PlayerPedId())
-    TriggerServerEvent('bnd_property:server:setInside', State.inside, { x = p.x, y = p.y, z = p.z, w = GetEntityHeading(PlayerPedId()) })
+    TriggerServerEvent('bnd_property:server:setInside', id, { x = p.x, y = p.y, z = p.z, w = GetEntityHeading(PlayerPedId()) })
 end, false)
 
 -- 같은 집에 있는 사람이 가구를 저장하면 내 화면도 다시 그려요
@@ -605,7 +615,7 @@ CreateThread(function()
         if State.inside then
             local p = getProperty(State.inside)
             local it = p and Config.Interiors[p.interior]
-            if it and it.world and #(pos - shellOrigin(p)) > 80.0 then
+            if it and it.world and not State.walkin and #(pos - shellOrigin(p)) > 80.0 then
                 local id = State.inside
                 for _, ent in ipairs(State.furnitureEntities or {}) do if DoesEntityExist(ent) then DeleteEntity(ent) end end
                 State.furnitureEntities, State.furniture, State.inside, State.editMode, State.editing = {}, {}, nil, false, nil
@@ -614,7 +624,7 @@ CreateThread(function()
         elseif LocalPlayer.state.isLoggedIn then
             for id, p in pairs(Config.Properties) do
                 local it = Config.Interiors[p.interior]
-                if p.enabled and it and it.world and it.pos then
+                if p.enabled and not p.walkin and it and it.world and it.pos then
                     local spot = vector3(it.pos.x, it.pos.y, it.pos.z)
                     local d = #(pos - spot)
                     if d < 2.2 and #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z)) > 6.0 then
@@ -634,5 +644,39 @@ CreateThread(function()
             end
         end
         Wait(sleep)
+    end
+end)
+
+-- 스토리 집(walkin): 진짜 문으로 걸어 들어가요. 집 근처(25m)에 오면 '집 안' → 가구 · 요리 · 꾸미기
+local function walkinLeave()
+    local id = State.inside
+    for _, ent in ipairs(State.furnitureEntities or {}) do if DoesEntityExist(ent) then DeleteEntity(ent) end end
+    State.furnitureEntities, State.furniture, State.inside, State.walkin, State.editMode, State.editing = {}, {}, nil, false, false, nil
+    if id then TriggerServerEvent('bnd_property:server:walkin', id, false) end
+end
+
+CreateThread(function()
+    while true do
+        Wait(1000)
+        local pos = GetEntityCoords(PlayerPedId())
+        if State.walkin and State.inside then
+            local p = getProperty(State.inside)
+            if not p or #(pos - shellOrigin(p)) > 35.0 then walkinLeave() end
+        elseif not State.inside and LocalPlayer.state.isLoggedIn then
+            for id, p in pairs(Config.Properties) do
+                local data = State.properties[id]
+                if p.enabled and p.walkin and data and data.owned and #(pos - shellOrigin(p)) < 25.0 then
+                    State.inside, State.walkin = id, true
+                    State.furniture, State.furnitureEntities = {}, {}
+                    TriggerServerEvent('bnd_property:server:walkin', id, true)
+                    QBCore.Functions.TriggerCallback('bnd_property:server:walkinFurniture', function(list)
+                        if State.inside ~= id or not State.walkin then return end
+                        State.furniture = type(list) == 'table' and list or {}
+                        spawnFurniture(shellOrigin(p))
+                    end, id)
+                    break
+                end
+            end
+        end
     end
 end)

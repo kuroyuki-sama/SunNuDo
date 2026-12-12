@@ -26,6 +26,14 @@ for id, p in pairs(Config.Properties) do
   if it and it.world then check(not used[p.interior], id .. ': world 내부 ' .. p.interior .. ' 혼자 씀') used[p.interior] = id end
 end
 check(Config.Properties.la_fuente_blanca == nil, 'La Fuente Blanca 빠짐')
+-- 진짜 문: 스토리 집 · 아파트는 doors, 스토리 집은 walkin, 문 이름은 sunnudo_houses-
+for id, p in pairs(Config.Properties) do
+  if p.walkin then check(type(p.doors) == 'table' and #p.doors >= 1, id .. ': walkin 집은 진짜 문 있음') end
+  if p.elevator then check(type(p.doors) == 'table' and #p.doors == 1, id .. ': 아파트 문 1개') end
+  for _, d in ipairs(p.doors or {}) do check(d:match('^sunnudo_houses%-[%w_]+$') ~= nil, id .. ': 문 이름 ' .. d) end
+end
+check(Config.Properties.rockford_mansion.walkin and #Config.Properties.rockford_mansion.doors == 2, '마이클 집 문 2개')
+check(not Config.Properties.wild_oats_estate.doors, '스틸트 하우스는 진짜 문 없음 ([E])')
 check(Config.Properties.eclipse_penthouse_1.elevator == true and Config.Properties.wild_oats_estate.elevator == nil, '엘리베이터는 아파트 · 펜트하우스만')
 for k, it in pairs(Config.Interiors) do
   if it.type ~= 'ipl' then check(it.model ~= nil, k .. ': 쉘 모델 이름 있음') end

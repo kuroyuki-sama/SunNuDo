@@ -22,7 +22,9 @@ Config.RequireAllowed = true
 
 -- 매물: 밖에서 보는 건물과 들어가는 내부가 같은 집이에요 (bob74_ipl 이 불러오는 GTA 온라인 · 스토리 내부)
 --   world = true 내부는 본 세상 그대로라 매물마다 내부가 하나씩 달라야 해요 (지금 목록은 모두 달라요)
---   elevator = true : 입구 [E] 가 '엘리베이터' (아파트 · 펜트하우스)
+--   elevator = true : 입구 [E] 가 '엘리베이터' (아파트 · 펜트하우스) → 집 앞 복도 엘리베이터로 순간이동
+--   doors = { 'sunnudo_houses-문이름' } : 진짜 문 (qb-doorlock /newdoor 로 등록). 열쇠 = 집주인 + 허용 목록, 잠금은 문 · MDT · [X]
+--   walkin = true : 스토리 집. [E] 없이 진짜 문으로 걸어 들어가요 (집 근처에 오면 가구가 보여요)
 --   가격은 원 단위 (예전 값에서 0 네 개를 뺐어요)
 --   ⚠️ 추정값 표시된 입구는 /propertypoint 이름 entrance, 내부 도착 자리는 집 안에서 /propertyinside
 Config.Properties = {
@@ -75,83 +77,99 @@ Config.Properties = {
         entrance = vector4(7.000, 528.000, 175.000, 57.0),
         garage = vector4(-4.600, 541.700, 174.600, 160.0),
         interior = 'story_franklin', slot = 9, enabled = true, photos = { 'https://cfx-nui-bnd_mdt/property_previews/vinewood_villa.webp' },
+        doors = { 'sunnudo_houses-franklin_front' }, walkin = true,
     },
     rockford_mansion = {
         label = 'Rockford Hills 대저택 (마이클 집)', district = 'Rockford Hills', price = 220000, tier = 'luxury',
         entrance = vector4(-802.310, 175.060, 72.840, 110.0),
         garage = vector4(-813.000, 182.000, 72.500, 110.0),
         interior = 'story_michael', slot = 10, enabled = true, photos = {},
+        doors = { 'sunnudo_houses-michael_front', 'sunnudo_houses-michael_garden' }, walkin = true,
     },
     eclipse_penthouse_1 = {
         label = '이클립스 타워 펜트하우스 1', district = 'Rockford Hills', price = 480000, tier = 'executive',
         entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
         interior = 'exec_eclipse_1', slot = 12, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-eclipse_ph1_door' },
     },
     eclipse_penthouse_2 = {
         label = '이클립스 타워 펜트하우스 2', district = 'Rockford Hills', price = 520000, tier = 'executive',
         entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
         interior = 'exec_eclipse_2', slot = 13, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-eclipse_ph2_door' },
     },
     eclipse_penthouse_3 = {
         label = '이클립스 타워 펜트하우스 3', district = 'Rockford Hills', price = 500000, tier = 'executive',
         entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
         interior = 'exec_eclipse_3', slot = 14, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-eclipse_ph3_door' },
     },
     eclipse_apt_3 = {
         label = '이클립스 타워 아파트 3호', district = 'Rockford Hills', price = 300000, tier = 'high',
         entrance = vector4(-775.600, 312.300, 85.700, 180.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
         interior = 'hl_eclipse_3', slot = 15, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-eclipse_apt3_door' },
     },
     integrity_apt_28 = {
         label = '4 Integrity Way 아파트 28호', district = 'Pillbox Hill', price = 260000, tier = 'high',
         entrance = vector4(-47.400, -585.900, 37.950, 70.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
         interior = 'hl_integrity_28', slot = 16, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-integrity_28_door' },
     },
     integrity_apt_30 = {
         label = '4 Integrity Way 아파트 30호', district = 'Pillbox Hill', price = 280000, tier = 'high',
         entrance = vector4(-47.400, -585.900, 37.950, 70.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
         interior = 'apt_integrity_30', slot = 17, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-integrity_30_door' },
     },
     delperro_apt_4 = {
         label = 'Del Perro Heights 아파트 4호', district = 'Del Perro', price = 240000, tier = 'high',
         entrance = vector4(-1447.000, -537.800, 34.740, 215.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
         interior = 'hl_delperro_4', slot = 18, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-delperro_4_door' },
     },
     delperro_apt_7 = {
         label = 'Del Perro Heights 아파트 7호', district = 'Del Perro', price = 250000, tier = 'high',
         entrance = vector4(-1447.000, -537.800, 34.740, 215.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
         interior = 'apt_delperro_7', slot = 19, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-delperro_7_door' },
     },
     majestic_apt_2 = {
         label = 'Richard Majestic 아파트 2호', district = 'Little Seoul', price = 270000, tier = 'high',
         entrance = vector4(-936.400, -378.900, 38.960, 115.0),  -- ⚠️ 입구 추정값 → /propertypoint 이름 entrance
         interior = 'hl_majestic_2', slot = 20, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-majestic_2_door' },
     },
     tinsel_apt_42 = {
         label = 'Tinsel Towers 아파트 42호', district = 'Rockford Hills', price = 280000, tier = 'high',
         entrance = vector4(-619.290, 37.690, 43.590, 180.0),
         interior = 'hl_tinsel_42', slot = 21, enabled = true, elevator = true, photos = {},
+        doors = { 'sunnudo_houses-tinsel_42_door' },
     },
     forum_bungalow = {
         label = 'Forum Drive 집 (프랭클린 이모 집)', district = 'Strawberry', price = 32000, tier = 'low',
         entrance = vector4(-14.300, -1438.600, 31.100, 180.0),
         interior = 'story_franklin_aunt', slot = 22, enabled = true, photos = {},
+        doors = { 'sunnudo_houses-aunt_front' }, walkin = true,
     },
     vespucci_apartment = {
         label = 'Vespucci Beach 아파트 (플로이드 집)', district = 'Vespucci', price = 48000, tier = 'mid',
         entrance = vector4(-1150.700, -1520.700, 10.600, 35.0),
         interior = 'story_floyd', slot = 23, enabled = true, photos = {},
+        doors = { 'sunnudo_houses-floyd_front' }, walkin = true,
     },
     sandy_trailer = {
         label = 'Sandy Shores 트레일러 (트레버 트레일러)', district = 'Sandy Shores', price = 18000, tier = 'low',
         entrance = vector4(1973.000, 3818.000, 33.400, 118.0),
         garage = vector4(1966.800, 3823.800, 32.500, 210.0),
         interior = 'story_trailer', slot = 24, enabled = true, photos = {},
+        doors = { 'sunnudo_houses-trevor_trailer' }, walkin = true,
     },
     lester_house = {
         label = 'Murrieta Heights 집 (레스터 집)', district = 'Murrieta Heights', price = 60000, tier = 'mid',
         entrance = vector4(1273.900, -1719.300, 54.770, 25.0),  -- ⚠️ 입구 추정값 → /propertypoint lester_house entrance
         interior = 'story_lester', slot = 25, enabled = true, photos = {},
+        doors = { 'sunnudo_houses-lester_front' }, walkin = true,
     },
 }
 
