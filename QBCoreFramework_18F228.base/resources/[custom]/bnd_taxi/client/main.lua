@@ -112,7 +112,7 @@ RegisterCommand('bnd_taxi_meter', function()
     end
     if meter.on then stopMeter() else startMeter() end
 end, false)
-RegisterKeyMapping('bnd_taxi_meter', '택시 미터기 켜기/끄기', 'keyboard', Config.MeterKey)
+RegisterKeyMapping('bnd_taxi_meter', '택시 미터기 켜기/끄기', 'keyboard', Config.MeterKey or 'F6')
 
 RegisterCommand('bnd_taxi_surge', function()
     if not meter.on then return end
@@ -121,7 +121,7 @@ RegisterCommand('bnd_taxi_surge', function()
     QBCore.Functions.Notify(meter.surge and '할증을 켰어요. (+20%)' or '할증을 껐어요.', 'primary')
 end, false)
 
-RegisterKeyMapping('bnd_taxi_surge', '택시 할증 켜기/끄기', 'keyboard', Config.SurgeKey)
+RegisterKeyMapping('bnd_taxi_surge', '택시 할증 켜기/끄기', 'keyboard', Config.SurgeKey or '0')
 
 -- 서버가 정산을 끝내면 결과를 화면에 보여줘요
 RegisterNetEvent('bnd_taxi:client:result', function(fare, paid, count)
