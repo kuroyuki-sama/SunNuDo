@@ -1,0 +1,187 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local point = nil
+local ped = nil
+local prompt = nil
+local menuBusy = false
+local creating = false
+
+local function v3(p) return vector3(p.x, p.y, p.z) end
+
+local function notify(text, typ)
+    QBCore.Functions.Notify(text, typ or 'primary')
+end
+
+local function hidePrompt()
+    if prompt then
+        prompt = nil
+        exports['qb-core']:HideText()
+    end
+end
+
+local function showPrompt(text)
+    if prompt ~= text then
+        prompt = text
+        exports['qb-core']:DrawText(text, 'left')
+    end
+end
+
+local function loadModel(model)
+    local h = GetHashKey(model)
+    if not IsModelValid(h) then return nil end
+    RequestModel(h)
+    local limit = GetGameTimer() + 5000
+    while not HasModelLoaded(h) and GetGameTimer() < limit do Wait(10) end
+    if not HasModelLoaded(h) then return nil end
+    return h
+end
+
+local function deletePed()
+    if ped and DoesEntityExist(ped) then
+        DeleteEntity(ped)
+    end
+    ped = nil
+end
+
+local function spawnPed()
+    if creating or ped or not point then return end
+    creating = true
+    local h = loadModel(Config.NpcModel)
+    if not h then
+        creating = false
+        return
+    end
+
+    local p = point
+    ped = CreatePed(4, h, p.x, p.y, p.z - 1.0, p.w or 0.0, false, false)
+    SetEntityAsMissionEntity(ped, true, true)
+    SetEntityInvincible(ped, true)
+    FreezeEntityPosition(ped, true)
+    SetBlockingOfNonTemporaryEvents(ped, true)
+    SetPedCanRagdoll(ped, false)
+    SetPedFleeAttributes(ped, 0, false)
+    TaskStartScenarioInPlace(ped, 'WORLD_HUMAN_STAND_IMPATIENT', 0, true)
+    SetModelAsNoLongerNeeded(h)
+    creating = false
+end
+
+local function captureText(title, defaultText)
+    AddTextEntry('BND_BANK_AMOUNT', title or '금액을 입력해 주세요.')
+    DisplayOnscreenKeyboard(1, 'BND_BANK_AMOUNT', '', tostring(defaultText or ''), '', '', '', Config.AmountDigits)
+    local state = UpdateOnscreenKeyboard()
+    while state == 0 do
+        Wait(0)
+        state = UpdateOnscreenKeyboard()
+    end
+    if state ~= 1 then return nil end
+    local text = GetOnscreenKeyboardResult()
+    if not text then return nil end
+    text = tostring(text):gsub('[,%s]', '')
+    local n = tonumber(text)
+    if not n then return nil end
+    return math.floor(n)
+end
+
+local function openMenu()
+    if menuBusy or not point or not ped or not DoesEntityExist(ped) then return end
+    menuBusy = true
+    QBCore.Functions.TriggerCallback('bnd_bank:server:balance', function(ok, cash, bank)
+        if not ok then
+            menuBusy = false
+            return notify('은행 창구 근처에서만 이용할 수 있어요.', 'error')
+        end
+
+        local opts = {
+            { id = 'deposit', label = '현금 입금', icon = 'money' },
+            { id = 'withdraw', label = '현금 출금', icon = 'money' },
+            { id = 'balance', label = '잔액 확인', icon = 'info' },
+            { id = 'exit', label = '닫기', icon = 'exit' },
+        }
+
+        local text = ('현금 %s원 · 계좌 %s원이에요. 어떤 은행 업무를 도와드릴까요?'):format(
+            string.format('%,d', math.floor(cash or 0)),
+            string.format('%,d', math.floor(bank or 0))
+        )
+
+        exports.bnd_npc:Talk({
+            ped = ped,
+            name = Config.NpcName,
+            text = text,
+            speech = Config.NpcSpeech,
+            options = opts,
+        }, function(id)
+            menuBusy = false
+            if id == 'exit' then return end
+            if id == 'balance' then
+                return notify(('현금 %s원 / 계좌 %s원'):format(
+                    string.format('%,d', math.floor(cash or 0)),
+                    string.format('%,d', math.floor(bank or 0))
+                ), 'primary')
+            end
+
+            local title = id == 'deposit' and '입금할 금액을 입력하세요.' or '출금할 금액을 입력하세요.'
+            local amount = captureText(title)
+            if not amount or amount <= 0 then
+                return notify('금액을 올바르게 입력해 주세요.', 'error')
+            end
+            TriggerServerEvent('bnd_bank:server:money', id, amount)
+        end)
+    end)
+end
+
+RegisterNetEvent('bnd_bank:client:point', function(p)
+    point = p
+    deletePed()
+end)
+
+RegisterNetEvent('bnd_bank:client:capturePoint', function()
+    TriggerServerEvent('bnd_bank:server:capturePoint')
+end)
+
+RegisterNetEvent('bnd_bank:client:result', function(message)
+    notify(message, 'success')
+end)
+
+CreateThread(function()
+    Wait(1200)
+    if Config.Ipl then RequestIpl(Config.Ipl) end
+    TriggerServerEvent('bnd_bank:server:pointRequest')
+end)
+
+CreateThread(function()
+    while true do
+        local sleep = 700
+        if point and LocalPlayer.state.isLoggedIn then
+            local player = PlayerPedId()
+            local pos = GetEntityCoords(player)
+            local dist = #(pos - v3(point))
+
+            if dist < Config.DrawDistance then
+                sleep = 0
+                if not ped then spawnPed() end
+                if dist < Config.InteractDistance and not IsPedInAnyVehicle(player, false) then
+                    showPrompt('[E] 은행 업무 보기')
+                    if IsControlJustReleased(0, 38) and not exports.bnd_npc:IsTalking() then
+                        hidePrompt()
+                        openMenu()
+                    end
+                else
+                    hidePrompt()
+                end
+            else
+                hidePrompt()
+                if ped then deletePed() end
+            end
+        else
+            hidePrompt()
+        end
+        Wait(sleep)
+    end
+end)
+
+AddEventHandler('onResourceStop', function(res)
+    if res ~= GetCurrentResourceName() then return end
+    hidePrompt()
+    if exports.bnd_npc:IsTalking() then exports.bnd_npc:Close() end
+    deletePed()
+end)

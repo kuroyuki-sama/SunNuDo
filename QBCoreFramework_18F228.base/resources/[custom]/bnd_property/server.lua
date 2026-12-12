@@ -51,12 +51,7 @@ local function loadOwner(propertyId)
     end)
     if not ok or not row then return nil end
     local keyholders = decodeTable(row.keyholders, {})
-    local allowed = decodeTable(row.allowed, {})
-    if #allowed == 0 and #keyholders > 0 then
-        allowed = keyholders
-    end
     row.keyholders = keyholders
-    row.allowed = allowed
     row.furniture = decodeTable(row.furniture, {})
     row.locked = tonumber(row.locked or (Config.DefaultLocked and 1 or 0)) == 1
     return row
@@ -71,31 +66,8 @@ local function refreshCache()
     end
 end
 
-local function hasAccess(row, citizenid)
-    if not row or not citizenid then return false end
-    if row.citizenid == citizenid then return true end
-    for _, cid in ipairs(row.allowed or {}) do
-        if type(cid) == 'table' then cid = cid.citizenid end
-        if tostring(cid) == tostring(citizenid) then return true end
-    end
-    return false
-end
-
 local function isOwner(row, citizenid)
     return row and citizenid and row.citizenid == citizenid
-end
-
-local function allowedNames(row)
-    local out = {}
-    for _, entry in ipairs(row and row.allowed or {}) do
-        local cid = type(entry) == 'table' and entry.citizenid or entry
-        local name = type(entry) == 'table' and entry.name or nil
-        if cid then
-            if not name or name == '' then name = citizenOnlineName(cid) end
-            out[#out + 1] = { citizenid = tostring(cid), name = tostring(name or cid) }
-        end
-    end
-    return out
 end
 
 local function getMoneyBalances(P)
@@ -130,10 +102,7 @@ local function propertyStateFor(src, propertyId)
         owned = row ~= nil,
         ownedByMe = isOwner(row, cid),
         locked = row and row.locked or false,
-        private = true,
-        accessible = row and (isOwner(row, cid) or (not row.locked and hasAccess(row, cid))) or false,
-        allowedCount = row and #allowedNames(row) or 0,
-        hasAccess = hasAccess(row, cid),
+        accessible = row and (isOwner(row, cid) or not row.locked) or false,
         entrance = { x = property.entrance.x, y = property.entrance.y, z = property.entrance.z },
     }
 end
@@ -261,10 +230,9 @@ local function enterProperty(src, propertyId)
     local row = Cache[propertyId]
     local cid = P.PlayerData.citizenid
     local owner = isOwner(row, cid)
-    local allowed = hasAccess(row, cid)
     if not row then return { ok = false, error = '아직 판매되지 않은 집이에요.' } end
-    if not owner and (row.locked or not allowed) then
-        return { ok = false, error = '사유지예요. 집주인이 허용한 사람만 들어갈 수 있어요.' }
+    if not owner and row.locked then
+        return { ok = false, error = '문이 잠겨 있어요.' }
     end
     Inside[src] = propertyId
     QBCore.Functions.SetPlayerBucket(src, bucketFor(property))
@@ -281,50 +249,6 @@ local function toggleLock(src, propertyId)
     MySQL.update.await('UPDATE bnd_property_ownership SET locked = ? WHERE property_id = ? AND citizenid = ?', { row.locked and 1 or 0, propertyId, P.PlayerData.citizenid })
     TriggerClientEvent('bnd_property:client:doorState', -1, propertyId, row.locked)
     return { ok = true, locked = row.locked, message = row.locked and '집을 잠갔어요.' or '집 문을 열었어요.' }
-end
-
-local function addAccess(src, propertyId, targetSource)
-    local P = getPlayer(src)
-    if not DbReady then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
-    local row = Cache[propertyId]
-    if not P or not isOwner(row, P.PlayerData.citizenid) then return { ok = false, error = '집주인만 출입자를 관리할 수 있어요.' } end
-    local target = tonumber(targetSource)
-    local T = target and getPlayer(target) or nil
-    if not T or target == src then return { ok = false, error = '접속 중인 다른 플레이어의 서버 ID를 입력해 주세요.' } end
-
-    row.allowed = row.allowed or {}
-    if #row.allowed >= Config.MaxAccess then return { ok = false, error = ('최대 %s명까지 허용할 수 있어요.'):format(Config.MaxAccess) } end
-    for _, entry in ipairs(row.allowed) do
-        local cid = type(entry) == 'table' and entry.citizenid or entry
-        if cid == T.PlayerData.citizenid then return { ok = false, error = '이미 허용된 사람이에요.' } end
-    end
-
-    row.allowed[#row.allowed + 1] = { citizenid = T.PlayerData.citizenid, name = displayName(T) }
-    MySQL.update.await('UPDATE bnd_property_ownership SET allowed = ? WHERE property_id = ?', { json.encode(row.allowed), propertyId })
-    TriggerClientEvent('QBCore:Notify', target, ('%s의 집 출입이 허용됐어요.'):format(Config.Properties[propertyId].label), 'success')
-    return { ok = true, list = allowedNames(row), message = ('%s 님을 출입 허용 목록에 추가했어요.'):format(displayName(T)) }
-end
-
-local function removeAccess(src, propertyId, citizenid)
-    local P = getPlayer(src)
-    if not DbReady then return { ok = false, error = '부동산 DB가 아직 준비되지 않았어요.' } end
-    local row = Cache[propertyId]
-    if not P or not isOwner(row, P.PlayerData.citizenid) then return { ok = false, error = '집주인만 출입자를 관리할 수 있어요.' } end
-    local keep = {}
-    local removed = false
-    for _, entry in ipairs(row.allowed or {}) do
-        local cid = type(entry) == 'table' and entry.citizenid or entry
-        if tostring(cid) == tostring(citizenid) then
-            removed = true
-        else
-            keep[#keep + 1] = entry
-        end
-    end
-    row.allowed = keep
-    if removed then
-        MySQL.update.await('UPDATE bnd_property_ownership SET allowed = ? WHERE property_id = ?', { json.encode(keep), propertyId })
-    end
-    return { ok = true, list = allowedNames(row), message = removed and '출입 허용을 해제했어요.' or '허용 목록에서 찾지 못했어요.' }
 end
 
 local function migration()
@@ -406,7 +330,6 @@ QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, nam
         local row = Cache[id]
         if not state then return cb({ ok = false, error = '매물을 찾을 수 없어요.' }) end
         state.photos = Config.Properties[id].photos or {}
-        state.allowed = row and isOwner(row, (getPlayer(src).PlayerData.citizenid)) and allowedNames(row) or {}
         return cb({ ok = true, property = state, money = moneyStateFor(src) })
     elseif name == 'my' then
         local P = getPlayer(src)
@@ -415,7 +338,6 @@ QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, nam
         for id, row in pairs(Cache) do
             if row and row.citizenid == cid then
                 local s = propertyStateFor(src, id)
-                s.allowed = allowedNames(row)
                 return cb({ ok = true, property = s, money = moneyStateFor(src) })
             end
         end
@@ -426,10 +348,6 @@ QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, nam
         return cb(sellProperty(src, tostring(data.id or '')))
     elseif name == 'lock' then
         return cb(toggleLock(src, tostring(data.id or '')))
-    elseif name == 'access.add' then
-        return cb(addAccess(src, tostring(data.id or ''), data.serverId))
-    elseif name == 'access.remove' then
-        return cb(removeAccess(src, tostring(data.id or ''), tostring(data.citizenid or '')))
     elseif name == 'enter' then
         return cb(enterProperty(src, tostring(data.id or ''), false))
     end
@@ -476,12 +394,11 @@ RegisterNetEvent('bnd_property:server:doorAction', function(propertyId)
         return
     end
 
-    local cid = P.PlayerData.citizenid
-    if not row.locked and hasAccess(row, cid) then
+    if not row.locked then
         local result = enterProperty(src, id, false)
         if not result.ok then TriggerClientEvent('QBCore:Notify', src, result.error or '입장할 수 없어요.', 'error') end
     else
-        TriggerClientEvent('QBCore:Notify', src, '사유지예요. 집주인이 허용한 사람만 들어갈 수 있어요.', 'error')
+        TriggerClientEvent('QBCore:Notify', src, '문이 잠겨 있어요.', 'error')
     end
 end)
 
@@ -594,35 +511,6 @@ CreateThread(function()
             local row = Cache[propertyId]
             if not P or not row then
                 if GetPlayerName(src) then ejectPlayer(src, propertyId, '이 집은 더 이상 이용할 수 없어요.') end
-            elseif not hasAccess(row, P.PlayerData.citizenid) then
-                ejectPlayer(src, propertyId, '사유지 출입 권한이 없어 밖으로 나왔어요.')
-            end
-        end
-
-        -- 실제 GTA 건물 문이 열려 있더라도 현관 안쪽 좌표를 통과하면 서버가 사유지 권한을 확인해요.
-        -- 아직 미판매인 집도 임의로 걸어 들어가지 못하게 하고, 집주인/허용자만 통과시켜요.
-        for id, property in pairs(Config.Properties) do
-            if property.enabled and property.intrusion then
-                local row = Cache[id]
-                local ix, iy, iz = property.intrusion.x, property.intrusion.y, property.intrusion.z
-                for _, playerId in ipairs(GetPlayers()) do
-                    local src = tonumber(playerId)
-                    if src and not Inside[src] then
-                        local P = getPlayer(src)
-                        if P then
-                            local ped = GetPlayerPed(src)
-                            if ped and ped ~= 0 then
-                                local pos = GetEntityCoords(ped)
-                                local dx, dy, dz = pos.x - ix, pos.y - iy, pos.z - iz
-                                if (dx * dx + dy * dy + dz * dz) <= (Config.IntrusionDistance * Config.IntrusionDistance) then
-                                    if not row or not hasAccess(row, P.PlayerData.citizenid) then
-                                        TriggerClientEvent('bnd_property:client:intrusionEject', src, id, '사유지예요. 집주인이 허용한 사람만 들어갈 수 있어요.')
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
             end
         end
     end

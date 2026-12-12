@@ -29,7 +29,7 @@ Config.Apps = {
         label = '그룹', sub = '구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color = '#8a4fd6', icon = '👥',
     },
     property = {
-        label = '선누도 부동산', sub = '매물 사진 · 구매 · 사유지 관리', color = '#3ddc84', icon = '🏠',
+        label = '선누도 부동산', sub = '매물 사진 · 구매 · 내 집 관리', color = '#3ddc84', icon = '🏠',
     },
 }
 

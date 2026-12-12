@@ -52,7 +52,7 @@ local function setupBlip(blip, data, display)
     SetBlipRoute(blip, false)
     SetBlipCategory(blip, Config.Blip.category or 10)
     BeginTextCommandSetBlipName('STRING')
-    AddTextComponentString(data.owned and (data.isOwner and '내 집' or '사유지') or '선누도 부동산')
+    AddTextComponentString(data.owned and (data.isOwner and '내 집' or '주택') or '선누도 부동산')
     EndTextCommandSetBlipName(blip)
 end
 
@@ -262,22 +262,9 @@ RegisterNetEvent('bnd_property:client:eject', function(id, reason)
     State.editMode = false
     State.editing = nil
     DoScreenFadeIn(350)
-    notify(reason or '사유지라서 밖으로 나왔어요.', 'error')
+    notify(reason or '집이 더 이상 이용할 수 없어요.', 'error')
 end)
 
-
-RegisterNetEvent('bnd_property:client:intrusionEject', function(id, reason)
-    local property = getProperty(id)
-    if not property or State.inside then return end
-    local ped = PlayerPedId()
-    DoScreenFadeOut(180)
-    while not IsScreenFadedOut() do Wait(10) end
-    SetEntityCoords(ped, property.entrance.x, property.entrance.y, property.entrance.z, false, false, false, false)
-    SetEntityHeading(ped, property.entrance.w)
-    Wait(100)
-    DoScreenFadeIn(250)
-    notify(reason or '사유지라서 들어갈 수 없어요.', 'error')
-end)
 
 RegisterNetEvent('bnd_property:client:doorState', function(id, locked)
     if State.properties[id] then State.properties[id].locked = locked == true end
@@ -462,10 +449,10 @@ CreateThread(function()
                             text = '[E] 부동산 MDT에서 매물 보기'
                         elseif data.isOwner then
                             text = data.locked and '[E] 문 잠금 해제' or '[E] 문 잠그기'
-                        elseif data.hasAccess and not data.locked then
-                            text = '[E] 집 들어가기'
+                        elseif data.locked then
+                            text = '[E] 문 잠김'
                         else
-                            text = '[E] 사유지'
+                            text = '[E] 집 들어가기'
                         end
                         exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), text, 0.36)
                         if IsControlJustReleased(0, 38) then
