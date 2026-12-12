@@ -1776,8 +1776,7 @@ function camInitGL() {
 function camSize() {
     if (!CAM.gl) return;
     const c = CAM.gl.canvas, box = c.parentElement;
-    const k = box.clientWidth > 800 ? 1 : 1.5;   // 화면 전체일 땐 그대로 (무거워지지 않게)
-    const w = Math.max(2, Math.round(box.clientWidth * k)), h = Math.max(2, Math.round(box.clientHeight * k));
+    const w = Math.max(2, Math.round(box.clientWidth * 1.5)), h = Math.max(2, Math.round(box.clientHeight * 1.5));
     if (c.width !== w || c.height !== h) CAM.gl.renderer.setSize(w, h, false);
     const sA = window.innerWidth / window.innerHeight, tA = w / h;
     CAM.gl.mat.uniforms.uScale.value.set(Math.min(1, tA / sA) / CAM.zoom, Math.min(1, sA / tA) / CAM.zoom);
@@ -1797,7 +1796,7 @@ function camLoop() { if (!CAM.on || !CAM.ready) return; camDraw(); CAM.raf = req
 
 async function camOpen(cfg, max) {
     CAM.aim = { x: 0.5, y: 0.5 }; CAM.view = { x: 0.5, y: 0.5 }; CAM.pan = { x: 0, y: 0 };
-    CAM.on = true; CAM.cfg = cfg; CAM.max = max; CAM.mode = 'photo'; CAM.zoom = 1; CAM.land = true; CAM.cursor = false;   // 처음엔 화면 전체(가로)
+    CAM.on = true; CAM.cfg = cfg; CAM.max = max; CAM.mode = 'photo'; CAM.zoom = 1; CAM.land = false; CAM.cursor = false;
     $('#camphone').classList.remove('hidden', 'cursor');
     $('.cp-fallback').textContent = '카메라를 켜는 중…';
     $('.cp-fallback').classList.remove('hidden');
