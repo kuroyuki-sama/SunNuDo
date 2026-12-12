@@ -783,7 +783,8 @@ CreateThread(function()
         for src, propertyId in pairs(Inside) do
             local P = getPlayer(src)
             local row = Cache[propertyId]
-            if not P or not row then
+            -- 안 팔린 집에 관리자가 세팅하러 들어간 건 그대로 둬요 (/propertygo · /housesetup)
+            if not P or (not row and not isAdmin(src)) or not Config.Properties[propertyId] then
                 if GetPlayerName(src) then ejectPlayer(src, propertyId, '이 집은 더 이상 이용할 수 없어요.') end
             end
         end
