@@ -2,13 +2,14 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const root = $('#root'), content = $('#content'), nav = $('#nav'), rail = $('#rail'), appHeader = $('#appHeader');
-const state = { open:false, role:null, ctx:null, tab:'home', cache:{}, gallery:[], incoming:null, timer:null, bootSeq:0, renderSeq:0 };
+const state = { open:false, role:null, ctx:null, tab:'home', cache:{}, gallery:[], incoming:null, timer:null, bootSeq:0, renderSeq:0, pendingPropertyId:null, toastTimer:null };
 const roleConfig = {
   police:{ label:'경찰청', sub:'출동 · 수배 · 인원 · 지휘', color:'#2d63d8', icon:'🚓' },
   press:{ label:'방송국', sub:'기사 · 편집 · 사진 자료', color:'#b84d7c', icon:'📺' },
   traffic:{ label:'교통공사', sub:'택시 · 차량 수리 · 현장 호출', color:'#cf4c4c', icon:'🚕' },
   ems:{ label:'EMS', sub:'구조 · 의료 · 병원 이송', color:'#d93636', icon:'🚑' },
   cityhall:{ label:'시청', sub:'민원 · 운영 문의 · 불편 신고', color:'#2e8b57', icon:'🏛️' },
+  property:{ label:'선누도 부동산', sub:'매물 · 집 내부 미리보기 · 사유지 관리', color:'#3ddc84', icon:'🏠' },
 };
 const navs = {
   police:[['home','대시보드','⌂'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['crew','인원','👥'],['chief','청장','▣']],
@@ -16,6 +17,7 @@ const navs = {
   traffic:[['home','대시보드','⌂'],['calls','호출 관리','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   ems:[['home','대시보드','⌂'],['calls','구조 요청','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
+  property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
 };
 
 function esc(v){return String(v ?? '').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
@@ -24,9 +26,10 @@ function ago(ts){const d=Math.max(0,Math.floor(Date.now()/1000-(Number(ts)||0)))
 function fmtDate(ts){if(!ts)return '';const d=new Date(Number(ts)*1000);return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;}
 function money(n){return `${Math.floor(Number(n)||0).toLocaleString('ko-KR')}원`;}
 function pct(n){return `${Math.max(0,Math.min(100,Number(n)||0))}%`;}
-function post(name,data={}){const timeout=new Promise(resolve=>setTimeout(()=>resolve({ok:false,error:'응답 시간이 초과됐어요.'}),5000));const req=fetch(`https://${GetParentResourceName()}/${name}`,{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8'},body:JSON.stringify(data)}).then(r=>r.json());return Promise.race([req,timeout]).catch(()=>({ok:false,error:'서버와 연결하지 못했어요.'}));}
+function post(name,data={}){return fetch(`https://${GetParentResourceName()}/${name}`,{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8'},body:JSON.stringify(data)}).then(r=>r.json()).catch(()=>({ok:false,error:'서버와 연결하지 못했어요.'}));}
 function phoneRpc(name,data={},quiet=false){return post('phoneRpc',{name,data}).then(r=>{if(!r.ok&&!quiet)toast(r.error||'처리하지 못했어요.',true);return r;});}
 function pressRpc(name,data={},quiet=false){return post('pressRpc',{name,data}).then(r=>{if(!r.ok&&!quiet)toast(r.error||'방송국 서버 오류가 났어요.',true);return r;});}
+function propertyRpc(name,data={},quiet=false){return post('propertyRpc',{name,data}).then(r=>{if(!r.ok&&!quiet)toast(r.error||'부동산 서버 오류가 났어요.',true);return r;});}
 function toast(msg,error=false){const t=$('#toast');t.textContent=msg||'';t.className='toast'+(error?' error':'');t.classList.remove('hidden');clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>t.classList.add('hidden'),4200);}
 function setClock(){const d=new Date();$('#clock').textContent=`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;}
 setInterval(setClock,1000);setClock();
@@ -49,12 +52,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){const incoming=!$('
 function setContext(ctx){
   state.ctx=ctx; state.role=ctx.role;
   const app=roleConfig[state.role]||roleConfig.police;
+  const propertyMode=state.role==='property';
   $('#avatar').textContent=(ctx.name||app.label||'S').slice(0,1);
   $('#meName').textContent=ctx.name||'선누도';
-  $('#meGrade').textContent=`${ctx.grade||'직원'}${ctx.onduty?' · 근무 중':' · 퇴근 상태'}`;
+  $('#meGrade').textContent=propertyMode?'부동산 관리':`${ctx.grade||'직원'}${ctx.onduty?' · 근무 중':' · 퇴근 상태'}`;
   $('#roleLabel').textContent=app.label;
-  $('#dutyPill').textContent=ctx.onduty?'근무 중':'퇴근 상태';
-  $('#dutyPill').className='pill '+(ctx.onduty?'good':'');
+  $('#dutyPill').textContent=propertyMode?'매물 관리':(ctx.onduty?'근무 중':'퇴근 상태');
+  $('#dutyPill').className='pill '+((propertyMode||ctx.onduty)?'good':'');
 }
 function renderNav(){
   nav.innerHTML=(navs[state.role]||navs.police).filter(x=>x[0]!=='chief'||state.cache.police?.chief).map(x=>`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}</button>`).join('');
@@ -88,16 +92,13 @@ function render(){
     const viewRole=state.role;
     const viewTab=state.tab;
     renderNav();
-    const app=roleConfig[viewRole]||roleConfig.police;
-    header(`${app.label} · 불러오는 중`,'업무 자료를 확인하고 있어요.');
-    content.innerHTML='<div class=\"empty\">업무 화면을 불러오는 중이에요…</div>';
-    rail.innerHTML='<div class=\"rail-title\">연결 상태</div><div class=\"notice\" style=\"margin-top:10px\">서버 응답을 기다리고 있어요.</div>';
     const fn=({
       police:{home:polHome,dispatch:polDispatch,wanted:polWanted,crew:polCrew,chief:polChief},
       press:{home:pressHome,write:pressWrite,mine:pressMine,desk:pressDesk},
       traffic:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       ems:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
+      property:{home:propertyHome,my:propertyMy,detail:propertyDetail},
     }[viewRole]||{})[viewTab]||null;
     if(!fn){
       state.tab='home';
@@ -125,13 +126,13 @@ async function boot(roleHint){
     toast('현재 직업의 전용 MDT만 열 수 있어요.',true);
     return;
   }
-  state.role=ctx.role; state.open=true; state.tab='home'; setContext(ctx);
+  state.role=ctx.role; state.open=true; state.tab=(ctx.role==='property' && state.pendingPropertyId)?'detail':'home'; setContext(ctx);
+  if(ctx.role==='property' && state.pendingPropertyId) state.cache.propertySelected=state.pendingPropertyId;
+  state.pendingPropertyId=null;
   $('#mdt').classList.remove('hidden');
   document.body.dataset.role=state.role;
   render();
 }
-window.addEventListener('error',e=>{ if(state.open){ console.error('[bnd_mdt] window error',e.error||e.message); header('MDT 오류','화면 오류를 감지했어요.'); content.innerHTML='<div class=\"empty\">MDT 화면에서 오류가 발생했어요. 잠시 후 다시 열어 주세요.</div>'; } });
-window.addEventListener('unhandledrejection',e=>{ if(state.open){ console.error('[bnd_mdt] unhandled rejection',e.reason); header('MDT 오류','서버 응답 처리 중 오류가 발생했어요.'); content.innerHTML='<div class=\"empty\">업무 자료를 불러오지 못했어요. MDT를 다시 열어 주세요.</div>'; } });
 window.addEventListener('message',e=>{
   const m=e.data||{};
   if(m.action==='open'){boot(m.role);}
@@ -140,6 +141,7 @@ window.addEventListener('message',e=>{
   if(m.action==='serviceUpdate'){state.cache.calls=null;if(state.open)render();}
   if(m.action==='refresh'){state.cache={};if(state.open)render();}
   if(m.action==='jobUpdate'){if(state.open)boot();}
+  if(m.action==='propertySelect'){state.pendingPropertyId=m.id; if(state.open&&state.role==='property'){state.cache.propertySelected=m.id;state.tab='detail';render();}}
 });
 
 // ---------------- shared service calls ----------------
@@ -249,17 +251,17 @@ function railPolice(){const r=state.cache.police||{};rail.innerHTML=`<div class=
 
 // ---------------- press ----------------
 async function pressInit(seq=state.renderSeq, role='press'){if(role!=='press'||!viewActive(seq, role))return null;if(!state.cache.press){const r=await pressRpc('open',{},true);if(!viewActive(seq, role))return null;if(!r.ok)return r;state.cache.press=r;state.cache.pressArticles=r.articles||[];}return state.cache.press;}
-async function pressHome(seq=state.renderSeq, role=state.role, tab=state.tab){if(!viewActive(seq, role, tab))return;header('방송국 대시보드','방송국 자료를 불러오고 있어요…');const r=await pressInit(seq, role);if(!viewActive(seq, role, tab))return;if(!r||r.error){header('방송국', '방송국 자료를 불러오지 못했어요.');content.innerHTML='<div class="empty">방송국 모드를 확인해 주세요.</div>';return;}const pg=await pressRpc('gallery',{},true);if(!viewActive(seq, role, tab))return;state.gallery=pg.list||[];header('방송국 대시보드',`${r.paper||'선누도 일보'} · ${r.role?.editor?'편집국장 권한':'기자 권한'}`);const list=r.articles||[];content.innerHTML=`<div class="hero"><div><h2>${esc(r.paper||'선누도 일보')}</h2><p>기사 작성부터 편집국 검토, 발행까지 하나의 업무 단말에서 처리해요.</p></div><div class="big">📺</div></div><div class="section"><div class="section-head"><b>최근 발행</b><span>${list.length}건</span></div>${list.slice(0,6).map(a=>articleCard(a)).join('')||'<div class="empty">아직 실린 기사가 없어요.</div>'}</div>`;railGallery();}
+async function pressHome(seq=state.renderSeq, role=state.role, tab=state.tab){if(!viewActive(seq, role, tab))return;const r=await pressInit(seq, role);if(!viewActive(seq, role, tab))return;if(!r||r.error){header('방송국', '방송국 자료를 불러오지 못했어요.');content.innerHTML='<div class="empty">방송국 모드를 확인해 주세요.</div>';return;}const pg=await pressRpc('gallery',{},true);if(!viewActive(seq, role, tab))return;state.gallery=pg.list||[];header('방송국 대시보드',`${r.paper||'선누도 일보'} · ${r.role?.editor?'편집국장 권한':'기자 권한'}`);const list=r.articles||[];content.innerHTML=`<div class="hero"><div><h2>${esc(r.paper||'선누도 일보')}</h2><p>기사 작성부터 편집국 검토, 발행까지 하나의 업무 단말에서 처리해요.</p></div><div class="big">📺</div></div><div class="section"><div class="section-head"><b>최근 발행</b><span>${list.length}건</span></div>${list.slice(0,6).map(a=>articleCard(a)).join('')||'<div class="empty">아직 실린 기사가 없어요.</div>'}</div>`;railGallery();}
 function articleCard(a){return `<div class="article" data-article="${a.id}"><div class="title">${esc(a.title)}</div><div class="meta">${esc(a.author||'')} 기자 · ${fmtDate(a.publishedAt||a.createdAt)}</div>${a.excerpt?`<div class="excerpt">${esc(a.excerpt)}</div>`:''}</div>`;}
-async function pressWrite(seq=state.renderSeq, role=state.role, tab=state.tab){if(!viewActive(seq, role, tab))return;header('기사 작성','방송국 기자 자료를 확인하고 있어요…');const r=await pressInit(seq, role);if(!viewActive(seq, role, tab))return;if(!r.role?.reporter){content.innerHTML='<div class="empty">기자만 기사를 작성할 수 있어요.</div>';header('기사 작성','방송국 기자 전용');return;}header('기사 작성','원고를 작성하고 편집국 검토를 요청해요.', '<button class="btn primary" id="submitArticle">검토 요청</button>');content.innerHTML=`<div class="grid"><div><div class="label">기사 제목</div><input id="aTitle" class="input" maxlength="60" placeholder="기사 제목을 입력해 주세요."><div class="label">기사 속 인물 (선택)</div><input id="aSubject" class="input" maxlength="40" placeholder="이름을 입력하면 서버에서 시민을 확인해요."><div class="label">사진 주소</div><input id="aImage" class="input" maxlength="1000" placeholder="https://..."><div class="label">본문</div><textarea id="aContent" class="textarea" maxlength="3000" placeholder="기사 내용을 입력해 주세요."></textarea><div class="counter" id="aCount">0 / 3000</div></div><div><div class="card"><h3>기사 자료실</h3><p>휴대폰 갤러리의 사진을 바로 선택할 수 있어요.</p><div id="pressPhotos" class="photo-select" style="margin-top:10px"></div></div><div class="card" style="margin-top:10px"><h3>기사 종류</h3><div class="tabs"><button data-kind="normal" class="on">일반 기사</button><button data-kind="gang">갱단 창설</button></div><div id="gangBox" class="hidden"></div></div></div></div>`;
+async function pressWrite(seq=state.renderSeq, role=state.role, tab=state.tab){if(!viewActive(seq, role, tab))return;const r=await pressInit(seq, role);if(!viewActive(seq, role, tab))return;if(!r.role?.reporter){content.innerHTML='<div class="empty">기자만 기사를 작성할 수 있어요.</div>';header('기사 작성','방송국 기자 전용');return;}header('기사 작성','원고를 작성하고 편집국 검토를 요청해요.', '<button class="btn primary" id="submitArticle">검토 요청</button>');content.innerHTML=`<div class="grid"><div><div class="label">기사 제목</div><input id="aTitle" class="input" maxlength="60" placeholder="기사 제목을 입력해 주세요."><div class="label">기사 속 인물 (선택)</div><input id="aSubject" class="input" maxlength="40" placeholder="이름을 입력하면 서버에서 시민을 확인해요."><div class="label">사진 주소</div><input id="aImage" class="input" maxlength="1000" placeholder="https://..."><div class="label">본문</div><textarea id="aContent" class="textarea" maxlength="3000" placeholder="기사 내용을 입력해 주세요."></textarea><div class="counter" id="aCount">0 / 3000</div></div><div><div class="card"><h3>기사 자료실</h3><p>휴대폰 갤러리의 사진을 바로 선택할 수 있어요.</p><div id="pressPhotos" class="photo-select" style="margin-top:10px"></div></div><div class="card" style="margin-top:10px"><h3>기사 종류</h3><div class="tabs"><button data-kind="normal" class="on">일반 기사</button><button data-kind="gang">갱단 창설</button></div><div id="gangBox" class="hidden"></div></div></div></div>`;
   $('#aContent').oninput=()=>$('#aCount').textContent=`${Array.from($('#aContent').value).length} / 3000`;
   $$('.tabs button',content).forEach(b=>b.onclick=()=>{$$('.tabs button',content).forEach(x=>x.classList.remove('on'));b.classList.add('on');state.cache.pressKind=b.dataset.kind;if(b.dataset.kind==='gang')loadGangBox();else $('#gangBox').classList.add('hidden');});
   const g=await pressRpc('gallery',{},true);if(!viewActive(seq, role, tab))return;const photos=g.list||[];state.gallery=photos;$('#pressPhotos').innerHTML=photos.slice(0,12).map((u,i)=>`<div class="photo" data-photo="${i}" style="background-image:url('${String(u).replace(/'/g,'%27')}')"><span class="tag">자료 ${i+1}</span></div>`).join('')||'<div class="muted">저장된 사진이 없어요.</div>';$$('[data-photo]',content).forEach(x=>x.onclick=()=>{const u=photos[+x.dataset.photo];$('#aImage').value=u;$$('[data-photo]',content).forEach(y=>y.classList.remove('on'));x.classList.add('on');});
   $('#submitArticle').onclick=async()=>{const title=$('#aTitle').value.trim(),body=$('#aContent').value.trim(),image=$('#aImage').value.trim(),subject=$('#aSubject').value.trim(),kind=state.cache.pressKind||'normal';const data={title,content:body,image,subject,kind};if(kind==='gang'&&state.cache.gangApp)data.gangApp=state.cache.gangApp;const x=await pressRpc('submit',data);if(x.ok){toast(x.message||'검토 요청을 보냈어요.');state.cache.press=null;state.tab='mine';render();}};
 }
 async function loadGangBox(){const seq=state.renderSeq, role=state.role, tab=state.tab;const g=await pressRpc('gangApps',{},true);if(!viewActive(seq, role, tab))return;const box=$('#gangBox');box.classList.remove('hidden');box.innerHTML=g.available&&g.apps?.length?`<div class="label">창설 신청</div><select class="select" id="gangSelect">${g.apps.map(a=>`<option value="${a.id}">${esc(a.label)} · ${esc(a.applicant)}</option>`).join('')}</select>`:'<div class="notice">현재 창설 신청이 없어요.</div>';const s=$('#gangSelect');if(s){state.cache.gangApp=Number(s.value);s.onchange=()=>state.cache.gangApp=Number(s.value);}}
-async function pressMine(seq=state.renderSeq, role=state.role, tab=state.tab){if(!viewActive(seq, role, tab))return;header('작성한 기사','내 원고를 불러오고 있어요…');const r=await pressRpc('mine');if(!viewActive(seq, role, tab))return;const pg=await pressRpc('gallery',{},true);if(!viewActive(seq, role, tab))return;state.gallery=pg.list||[];header('작성한 기사','내 원고의 검토 상태를 확인해요.');const list=r.articles||[];content.innerHTML=list.map(a=>`<div class="article" style="margin-bottom:8px"><div class="title">${esc(a.title)}</div><div class="meta">${esc(a.status||'')} · ${fmtDate(a.createdAt)}</div><div class="section"><span class="pill ${a.status==='published'?'good':a.status==='rejected'?'red':''}">${a.status==='published'?'발행':a.status==='rejected'?'반려':'검토 중'}</span></div>${a.status==='pending'?`<div class="call-actions"><button class="mini" data-withdraw="${a.id}">검토 취소</button></div>`:''}${a.rejectReason?`<div class="notice red" style="margin-top:8px">반려 이유: ${esc(a.rejectReason)}</div>`:''}</div>`).join('')||'<div class="empty">작성한 기사가 없어요.</div>';$$('[data-withdraw]').forEach(b=>b.onclick=async()=>{if(!confirm('검토 요청을 취소할까요?'))return;const x=await pressRpc('withdraw',{id:Number(b.dataset.withdraw)});if(x.ok){state.cache.press=null;render();}});railGallery();}
-async function pressDesk(seq=state.renderSeq, role=state.role, tab=state.tab){if(!viewActive(seq, role, tab))return;header('편집국 데스크','검토 대기 기사를 불러오고 있어요…');const r=await pressRpc('pending',{},true);if(!viewActive(seq, role, tab))return;if(!r.ok){content.innerHTML=`<div class="empty">${esc(r.error||'편집국장만 사용할 수 있어요.')}</div>`;header('편집국 데스크','편집국장 전용');return;}header('편집국 데스크','검토 대기 기사를 확인하고 발행/반려해요.');const list=r.articles||[];content.innerHTML=list.map((a,i)=>`<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between"><div><b>${esc(a.title)}</b><div class="muted">${esc(a.author||'')} 기자 · ${fmtDate(a.createdAt)}</div></div><span class="pill yellow">검토</span></div><div class="notice" style="margin-top:8px">${esc((a.content||'').slice(0,420))}${(a.content||'').length>420?'…':''}</div><div class="call-actions"><button class="mini" data-publish="${a.id}">발행</button><button class="mini" data-reject="${a.id}">반려</button></div></div>`).join('')||'<div class="empty">검토 대기 기사가 없어요.</div>';
+async function pressMine(seq=state.renderSeq, role=state.role, tab=state.tab){if(!viewActive(seq, role, tab))return;const r=await pressRpc('mine');if(!viewActive(seq, role, tab))return;const pg=await pressRpc('gallery',{},true);if(!viewActive(seq, role, tab))return;state.gallery=pg.list||[];header('작성한 기사','내 원고의 검토 상태를 확인해요.');const list=r.articles||[];content.innerHTML=list.map(a=>`<div class="article" style="margin-bottom:8px"><div class="title">${esc(a.title)}</div><div class="meta">${esc(a.status||'')} · ${fmtDate(a.createdAt)}</div><div class="section"><span class="pill ${a.status==='published'?'good':a.status==='rejected'?'red':''}">${a.status==='published'?'발행':a.status==='rejected'?'반려':'검토 중'}</span></div>${a.status==='pending'?`<div class="call-actions"><button class="mini" data-withdraw="${a.id}">검토 취소</button></div>`:''}${a.rejectReason?`<div class="notice red" style="margin-top:8px">반려 이유: ${esc(a.rejectReason)}</div>`:''}</div>`).join('')||'<div class="empty">작성한 기사가 없어요.</div>';$$('[data-withdraw]').forEach(b=>b.onclick=async()=>{if(!confirm('검토 요청을 취소할까요?'))return;const x=await pressRpc('withdraw',{id:Number(b.dataset.withdraw)});if(x.ok){state.cache.press=null;render();}});railGallery();}
+async function pressDesk(seq=state.renderSeq, role=state.role, tab=state.tab){if(!viewActive(seq, role, tab))return;const r=await pressRpc('pending',{},true);if(!viewActive(seq, role, tab))return;if(!r.ok){content.innerHTML=`<div class="empty">${esc(r.error||'편집국장만 사용할 수 있어요.')}</div>`;header('편집국 데스크','편집국장 전용');return;}header('편집국 데스크','검토 대기 기사를 확인하고 발행/반려해요.');const list=r.articles||[];content.innerHTML=list.map((a,i)=>`<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between"><div><b>${esc(a.title)}</b><div class="muted">${esc(a.author||'')} 기자 · ${fmtDate(a.createdAt)}</div></div><span class="pill yellow">검토</span></div><div class="notice" style="margin-top:8px">${esc((a.content||'').slice(0,420))}${(a.content||'').length>420?'…':''}</div><div class="call-actions"><button class="mini" data-publish="${a.id}">발행</button><button class="mini" data-reject="${a.id}">반려</button></div></div>`).join('')||'<div class="empty">검토 대기 기사가 없어요.</div>';
   $$('[data-publish]').forEach(b=>b.onclick=async()=>{const x=await pressRpc('decide',{id:Number(b.dataset.publish),action:'publish',scale:'normal',tone:'neutral'});if(x.ok){toast(x.message||'발행했어요.');state.cache.press=null;render();}});
   $$('[data-reject]').forEach(b=>b.onclick=async()=>{const reason=prompt('반려 이유를 입력해 주세요.');if(!reason)return;const x=await pressRpc('decide',{id:Number(b.dataset.reject),action:'reject',reason});if(x.ok){toast(x.message||'반려했어요.');render();}});
   rail.innerHTML=`<div class="rail-title">검토 대기</div><div class="rail-sub">편집국장</div><div class="card" style="margin-top:10px"><div class="stat">${list.length}</div><div class="muted">대기 기사</div></div>`;
@@ -267,6 +269,53 @@ async function pressDesk(seq=state.renderSeq, role=state.role, tab=state.tab){if
 async function showArticle(id){const seq=state.renderSeq, role=state.role, tab=state.tab;const r=await pressRpc('article',{id});if(!viewActive(seq, role, tab) || !r.ok)return;const a=r.article;header('기사 보기',`${a.author||''} 기자 · ${fmtDate(a.publishedAt||a.createdAt)}`);content.innerHTML=`<div class="card"><div class="eyebrow">${a.kind==='gang'?'갱단 창설':''}</div><h2 style="font-size:20px;margin:8px 0">${esc(a.title)}</h2><div class="muted">${esc(a.author||'')} 기자 · ${fmtDate(a.publishedAt||a.createdAt)}</div>${a.image?`<img src="${esc(a.image)}" style="width:100%;max-height:340px;object-fit:cover;border-radius:6px;margin-top:12px">`:''}<div style="font-size:12px;line-height:1.7;color:#cfd4d8;margin-top:14px">${esc(a.content||'').replace(/\n/g,'<br>')}</div></div>`;if(a.canTakedown){const b=document.createElement('button');b.className='btn danger';b.textContent='기사 내리기';b.onclick=async()=>{if(!confirm('기사를 내릴까요?'))return;const x=await pressRpc('takedown',{id});if(x.ok){toast(x.message);state.cache.press=null;state.tab='home';render();}};$('.head-actions').appendChild(b);}railGallery();}
 function railGallery(){const photos=state.gallery||[];rail.innerHTML=`<div class="rail-title">갤러리</div><div class="rail-sub">휴대폰에 저장된 최근 자료</div><div class="rail-grid">${photos.slice(0,8).map((u,i)=>`<div class="rail-card"><div class="thumb" style="background-image:url('${String(u).replace(/'/g,'%27')}')"></div><div class="cap">사진 ${i+1}</div></div>`).join('')||'<div class="empty" style="grid-column:1/-1;padding:20px">저장된 사진이 없어요.</div>'}</div>`;}
 
+
+// ---------------- property ----------------
+function safeImg(url){return String(url||'').replace(/["'\\\n\r]/g,'');}
+function propertyPhotoGrid(photos, large=false){
+  const list=(photos||[]).filter(Boolean).slice(0,3);
+  if(!list.length) return `<div class="prop-photo-empty"><div class="prop-photo-icon">🏠</div><b>미리보기 사진이 없어요.</b><span>관리자가 휴대폰 갤러리 사진을 등록하면 여기에 보여요.</span></div>`;
+  return `<div class="prop-photo-grid${large?' large':''}">${list.map((u,i)=>`<div class="prop-photo" style="background-image:url('${safeImg(u)}')"><span>사진 ${i+1}</span></div>`).join('')}</div>`;
+}
+function propertyTier(t){return ({low:'소형',mid:'중형',high:'고급',luxury:'럭셔리'}[t]||t||'주택');}
+async function propertyHome(seq=state.renderSeq, role=state.role, tab=state.tab){
+  if(!viewActive(seq,role,tab))return;
+  const r=await propertyRpc('list',{},true); if(!viewActive(seq,role,tab))return;
+  if(!r.ok){header('부동산','매물 정보를 불러오지 못했어요.');content.innerHTML=`<div class="empty">${esc(r.error||'오류가 났어요.')}</div>`;return;}
+  header('선누도 부동산','실제 GTA 맵 외관 · 개인 인테리어 · 1인 1채');
+  const list=Object.values(r.list||{});
+  content.innerHTML=`<div class="hero"><div><h2>오늘의 매물</h2><p>휴대폰의 부동산 앱에서 바로 열어볼 수 있는 대형 MDT 화면이에요. 사진을 눌러 자세히 보고, 구매 전에 내부를 미리볼 수 있어요.</p></div><div class="big">🏠</div></div><div class="prop-grid-cards">${list.map(x=>`<div class="prop-card"><div class="prop-card-photo">${x.photos?.[0]?`<img src="${esc(x.photos[0])}" alt="">`:'<span>사진 없음</span>'}</div><div class="prop-card-body"><div class="prop-card-top"><b>${esc(x.label)}</b><span class="pill ${x.ownedByMe?'good':x.owned?'red':'yellow'}">${x.ownedByMe?'내 집':x.owned?'판매 완료':'매물'}</span></div><div class="muted">${esc(x.district)} · ${esc(propertyTier(x.tier))}</div><div class="prop-price">${money(x.price)}</div><button class="mini" data-pdetail="${esc(x.id)}">상세 보기</button></div></div>`).join('')||'<div class="empty">등록된 매물이 없어요.</div>'}</div>`;
+  $$('[data-pdetail]',content).forEach(b=>b.onclick=()=>{state.cache.propertySelected=b.dataset.pdetail;state.tab='detail';render();});
+  rail.innerHTML=`<div class="rail-title">부동산 안내</div><div class="rail-sub">사유지 · 1인 1채</div><div class="notice" style="margin-top:10px">집주인이 허용한 사람만 출입할 수 있어요. 문 잠금은 집주인만 할 수 있어요.</div>`;
+}
+async function propertyDetail(seq=state.renderSeq, role=state.role, tab=state.tab){
+  if(!viewActive(seq,role,tab))return;
+  const id=state.cache.propertySelected; if(!id){state.tab='home';return render();}
+  const r=await propertyRpc('detail',{id},true); if(!viewActive(seq,role,tab))return;
+  if(!r.ok){header('매물','매물 정보를 불러오지 못했어요.');content.innerHTML=`<div class="empty">${esc(r.error||'오류가 났어요.')}</div>`;return;}
+  const x=r.property; const actions=[];
+  if(x.ownedByMe){actions.push(`<button class="btn primary" id="pEnter">집 들어가기</button>`);} else if(!x.owned){actions.push(`<button class="btn primary" id="pBuy">구매하기</button><button class="btn blue" id="pPreview">실내 둘러보기</button>`);} else {actions.push(`<span class="pill red">이미 판매된 집이에요.</span>`);}
+  header(x.label,`${esc(x.district)} · ${esc(propertyTier(x.tier))}`,actions.join(''));
+  content.innerHTML=`<div class="prop-detail-hero">${propertyPhotoGrid(x.photos,true)}</div><div class="split" style="margin-top:12px"><div><div class="card"><h3>주택 정보</h3><div class="kv"><span>가격</span><b>${money(x.price)}</b></div><div class="kv"><span>지역</span><b>${esc(x.district)}</b></div><div class="kv"><span>등급</span><b>${esc(propertyTier(x.tier))}</b></div><div class="kv"><span>출입</span><b>사유지 · 허용목록</b></div></div><div class="notice" style="margin-top:10px">사진은 관리자가 휴대폰 갤러리에서 등록해요. 구매 전에 <b>실내 둘러보기</b>를 하면 실제 쉘을 미리 볼 수 있어요.</div></div><div class="detail"><div class="card"><h3>현재 상태</h3><div class="kv"><span>소유</span><b>${x.ownedByMe?'나':x.owned?'다른 시민':'미판매'}</b></div><div class="kv"><span>문</span><b>${x.ownedByMe?(x.locked?'잠김':'열림'):'집주인 설정'}</b></div><div class="kv"><span>허용 인원</span><b>${x.ownedByMe?x.allowedCount:0}명</b></div></div></div></div>`;
+  const buy=$('#pBuy'); if(buy) buy.onclick=async()=>{if(!confirm(`${x.label}을 ${money(x.price)}에 구매할까요?\n1인 1채만 소유할 수 있어요.`))return;const z=await propertyRpc('buy',{id:x.id});if(z.ok){toast(z.message||'구매했어요.');state.cache.propertySelected=x.id;state.tab='my';render();}};
+  const prev=$('#pPreview'); if(prev) prev.onclick=async()=>{const z=await propertyRpc('preview',{id:x.id});if(!z.ok)toast(z.error||'미리볼 수 없어요.',true);};
+  const enter=$('#pEnter'); if(enter) enter.onclick=async()=>{const z=await propertyRpc('enter',{id:x.id});if(!z.ok)toast(z.error||'집에 들어갈 수 없어요.',true);};
+  rail.innerHTML=`<div class="rail-title">사진 미리보기</div><div class="rail-sub">최대 ${3}장</div>${propertyPhotoGrid(x.photos)}`;
+}
+async function propertyMy(seq=state.renderSeq, role=state.role, tab=state.tab){
+  if(!viewActive(seq,role,tab))return;
+  const r=await propertyRpc('my',{},true); if(!viewActive(seq,role,tab))return;
+  header('내 집','사유지 설정 · 문 잠금 · 허용 인원');
+  if(!r.property){content.innerHTML='<div class="empty">아직 소유한 집이 없어요. 매물에서 집을 구매해 보세요.</div>';rail.innerHTML='<div class="rail-title">내 집</div><div class="notice" style="margin-top:10px">1인 1채만 소유할 수 있어요.</div>';return;}
+  const x=r.property; state.cache.propertySelected=x.id;
+  content.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="font-size:16px">${esc(x.label)}</h3><div class="muted">${esc(x.district)} · ${esc(propertyTier(x.tier))}</div></div><span class="pill ${x.locked?'red':'good'}">${x.locked?'문 잠김':'문 열림'}</span></div>${propertyPhotoGrid(x.photos,true)}<div class="call-actions" style="margin-top:10px"><button class="mini" id="pLock">${x.locked?'문 열기':'문 잠그기'}</button><button class="mini" id="pEnter">집 들어가기</button><button class="mini" id="pSell">집 판매</button></div></div><div class="card" style="margin-top:10px"><h3>사유지 허용 목록</h3><p>문이 열려 있어도 아래 목록에 등록된 사람만 입장할 수 있어요. 권한이 취소되면 집 안에 있어도 밖으로 나가게 됩니다.</p><div class="call-actions" style="margin-top:10px"><button class="mini" id="pAdd">+ 허용할 사람 추가</button></div><div class="section">${(x.allowed||[]).map(a=>`<div class="kv"><span>${esc(a.name)}</span><button class="mini" data-premove="${esc(a.citizenid)}">삭제</button></div>`).join('')||'<div class="empty" style="padding:20px">아직 허용한 사람이 없어요.</div>'}</div></div>`;
+  const lock=$('#pLock'); if(lock) lock.onclick=async()=>{const z=await propertyRpc('lock',{id:x.id});if(z.ok){toast(z.message||'문 상태를 바꿨어요.');render();}};
+  const enter=$('#pEnter'); if(enter) enter.onclick=async()=>{const z=await propertyRpc('enter',{id:x.id});if(!z.ok)toast(z.error||'집에 들어갈 수 없어요.',true);};
+  const add=$('#pAdd'); if(add) add.onclick=async()=>{const sid=prompt('허용할 플레이어의 서버 ID를 입력해 주세요.');if(!sid)return;const z=await propertyRpc('access.add',{id:x.id,serverId:Number(sid)});if(z.ok){toast(z.message||'허용했어요.');render();}};
+  const sell=$('#pSell'); if(sell) sell.onclick=async()=>{if(!confirm(`정말 ${x.label}을 판매할까요?`))return;const z=await propertyRpc('sell',{id:x.id});if(z.ok){toast(z.message||'판매했어요.');state.tab='home';render();}};
+  $$('[data-premove]',content).forEach(b=>b.onclick=async()=>{if(!confirm('이 사람의 출입 권한을 취소할까요?'))return;const z=await propertyRpc('access.remove',{id:x.id,citizenid:b.dataset.premove});if(z.ok){toast(z.message||'권한을 취소했어요.');render();}});
+  rail.innerHTML=`<div class="rail-title">사유지 상태</div><div class="notice blue" style="margin-top:10px">문: ${x.locked?'잠김':'열림'}<br>허용 인원: ${x.allowedCount}명</div><div class="notice" style="margin-top:10px">집주인만 현관에서 직접 문을 잠그거나 열 수 있어요.</div>`;
+}
 // ---------------- common ----------------
 document.addEventListener('click',async e=>{const card=e.target.closest('[data-article]');if(card){await showArticle(Number(card.dataset.article));}});
 window.addEventListener('message',e=>{});

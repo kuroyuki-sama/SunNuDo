@@ -73,57 +73,15 @@ local function closeMenu()
     ExecuteCommand('close')
 end
 
-local function openPropertyMenu(id)
-    local p = getProperty(id)
-    local data = State.properties[id]
-    if not p or not data then return end
-
-    local menu = {
-        { header = p.label, isMenuHeader = true, txt = ('%s · %s'):format(p.district, fmtWon(p.price)) },
-    }
-
-    if not data.owned then
-        menu[#menu + 1] = {
-            header = '🏠 집 둘러보기',
-            txt = '구매 전에 내부를 실제로 둘러봐요.',
-            params = { event = 'bnd_property:client:preview', args = { id = id } }
-        }
-        menu[#menu + 1] = {
-            header = '💰 구매하기',
-            txt = fmtWon(p.price),
-            params = { event = 'bnd_property:client:buy', args = { id = id } }
-        }
-    elseif data.isOwner or data.hasKey then
-        menu[#menu + 1] = {
-            header = '🚪 집 들어가기',
-            params = { event = 'bnd_property:client:enterRequest', args = { id = id } }
-        }
-        if data.isOwner then
-            menu[#menu + 1] = {
-                header = '🪑 집 꾸미기',
-                txt = '집 안에서 가구를 배치하고 저장해요.',
-                params = { event = 'bnd_property:client:manageDecor', args = { id = id } }
-            }
-            menu[#menu + 1] = {
-                header = '🔑 열쇠 관리',
-                params = { event = 'bnd_property:client:keys', args = { id = id } }
-            }
-            menu[#menu + 1] = {
-                header = '💵 집 판매하기',
-                txt = ('판매 시 %s원을 받아요.'):format(fmtWon(math.floor((p.price or 0) * Config.SellRate))),
-                params = { event = 'bnd_property:client:sell', args = { id = id } }
-            }
-        end
-    else
-        menu[#menu + 1] = {
-            header = '🔔 초인종',
-            txt = '집주인에게 방문 알림을 보내요.',
-            params = { event = 'bnd_property:client:ring', args = { id = id } }
-        }
+local function openPropertyMdt(id)
+    if GetResourceState('bnd_mdt') ~= 'started' then
+        return notify('부동산 MDT가 준비되지 않았어요.', 'error')
     end
+    TriggerEvent('bnd_mdt:client:openProperty', id)
+end
 
-    menu[#menu + 1] = { header = '닫기', params = { event = 'qb-menu:client:closeMenu' } }
-    exports['qb-menu']:openMenu(menu)
+local function openPropertyMenu(id)
+    openPropertyMdt(id)
 end
 
 RegisterNetEvent('bnd_property:client:buy', function(args)
@@ -217,6 +175,7 @@ local function unloadShell()
 end
 
 RegisterNetEvent('bnd_property:client:enter', function(id, furniture)
+    if GetResourceState('bnd_mdt') == 'started' then TriggerEvent('bnd_mdt:client:close') end
     local ok = loadShell(id, furniture)
     if not ok then
         State.inside = nil
@@ -238,6 +197,27 @@ RegisterNetEvent('bnd_property:client:exit', function(id)
     State.inside = nil
     State.editMode = false
     State.editing = nil
+end)
+
+RegisterNetEvent('bnd_property:client:eject', function(id, reason)
+    if State.inside ~= id then return end
+    DoScreenFadeOut(250)
+    while not IsScreenFadedOut() do Wait(10) end
+    unloadShell()
+    local p = getProperty(id)
+    if p then
+        SetEntityCoords(PlayerPedId(), p.entrance.x, p.entrance.y, p.entrance.z, false, false, false, false)
+        SetEntityHeading(PlayerPedId(), p.entrance.w)
+    end
+    State.inside = nil
+    State.editMode = false
+    State.editing = nil
+    DoScreenFadeIn(350)
+    notify(reason or '사유지라서 밖으로 나왔어요.', 'error')
+end)
+
+RegisterNetEvent('bnd_property:client:doorState', function(id, locked)
+    if State.properties[id] then State.properties[id].locked = locked == true end
 end)
 
 RegisterNetEvent('bnd_property:client:update', function(data)
@@ -373,26 +353,12 @@ RegisterCommand(Config.DecorateCommand, function()
     end
 end, false)
 
-RegisterCommand(Config.PropertyCommand, function()
-    sync(function()
-        local menu = { { header = '🏠 선누도 부동산', isMenuHeader = true, txt = '1인 1채 · 실제 맵 외관 · 개인 인테리어' } }
-        for id, data in pairs(State.properties) do
-            local p = getProperty(id)
-            if p and p.enabled then
-                menu[#menu + 1] = {
-                    header = (data.owned and (data.isOwner and '🏠 내 집 · ' or '🔑 열쇠 · ') or '🏷 매물 · ') .. p.label,
-                    txt = ('%s · %s'):format(p.district, fmtWon(p.price)),
-                    params = { event = 'bnd_property:client:mapMenu', args = { id = id } }
-                }
-            end
-        end
-        menu[#menu + 1] = { header = '닫기', params = { event = 'qb-menu:client:closeMenu' } }
-        exports['qb-menu']:openMenu(menu)
-    end)
+RegisterCommand(Config.PropertyCommand, function(_, args)
+    openPropertyMdt(args and args[1] or nil)
 end, false)
 
 RegisterNetEvent('bnd_property:client:mapMenu', function(args)
-    openPropertyMenu(args.id)
+    openPropertyMdt(args and args.id)
 end)
 
 RegisterCommand('propertypoint', function(_, args)
@@ -428,9 +394,24 @@ CreateThread(function()
                     local dist = #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z))
                     if dist <= Config.BuyDistance then
                         sleep = 0
-                        local text = data.owned and (data.isOwner and '[E] 내 집 관리' or (data.hasKey and '[E] 집 들어가기' or '[E] 초인종')) or ('[E] 매물 보기 · %s'):format(fmtWon(p.price))
+                        local text
+                        if not data.owned then
+                            text = '[E] 부동산 MDT에서 매물 보기'
+                        elseif data.isOwner then
+                            text = data.locked and '[E] 문 잠금 해제' or '[E] 문 잠그기'
+                        elseif data.hasAccess and not data.locked then
+                            text = '[E] 집 들어가기'
+                        else
+                            text = '[E] 사유지'
+                        end
                         exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), text, 0.36)
-                        if IsControlJustReleased(0, 38) then openPropertyMenu(id) end
+                        if IsControlJustReleased(0, 38) then
+                            if not data.owned then
+                                openPropertyMdt(id)
+                            else
+                                TriggerServerEvent('bnd_property:server:doorAction', id)
+                            end
+                        end
                     end
                 end
             end

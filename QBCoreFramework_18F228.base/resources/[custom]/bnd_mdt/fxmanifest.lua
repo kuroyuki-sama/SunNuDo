@@ -21,4 +21,5 @@ files {
 dependencies {
     'qb-core',
     'bnd_phone',
+    'bnd_property',
 }

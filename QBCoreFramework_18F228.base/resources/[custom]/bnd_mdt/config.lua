@@ -25,6 +25,9 @@ Config.Apps = {
     cityhall = {
         job = 'cityhall', label = '시청', sub = '민원 · 운영 문의 · 불편 신고', color = '#2e8b57', icon = '🏛️',
     },
+    property = {
+        label = '선누도 부동산', sub = '매물 · 집 내부 미리보기 · 사유지 관리', color = '#3ddc84', icon = '🏠',
+    },
 }
 
 -- MDT에서 시민에게 보내는 안내 색은 bnd_phone의 선누도 색 규칙과 맞춰요.
