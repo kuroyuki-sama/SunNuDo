@@ -22,6 +22,7 @@ client_scripts {
 server_scripts {
     'server/main.lua',
     'server/construction.lua',           -- ★ 신규
+    'server/fishing.lua',
 }
 
 ui_page 'html/index.html'

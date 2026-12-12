@@ -16,7 +16,6 @@ RegisterNetEvent('QBCore:Server:UpdateObject', function()
 end)
 
 local Last = {}    -- [citizenid][직업] = 마지막으로 일한 시각 (너무 빠른 반복 막기)
-local FishStart = {} -- [플레이어] = { job, at } 낚시 미니게임을 시작한 시각 (서버 기록)
 local Routes = {}  -- [플레이어] = { job, stops, earned, last = {x,y}, lastAt }
 
 --------------------------------------------------------------------------------
@@ -161,16 +160,6 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     if not job or job.type == 'route' or not P then return end
     if not near(src, coords, 4.0) or not inWorkArea(jobId, job, coords) then return end
 
-    -- 낚시: 서버가 기록한 미니게임 시작이 있어야 하고, 입질까지 최소 시간이 지나야 해요
-    if job.water then
-        local f = FishStart[src]
-        FishStart[src] = nil
-        local mg = job.action.minigame or {}
-        local minWait = (mg.wait and mg.wait[1]) or 3
-        if not f or f.job ~= jobId or os.time() - f.at < minWait or os.time() - f.at > 60 then return end
-        if not hasItem(src, job.rod and job.rod.item) then return notify(src, '낚싯대가 없어요.', 'error') end
-    end
-
     local cid = P.PlayerData.citizenid
     Last[cid] = Last[cid] or {}
     -- 너무 빠른 반복 막기 (미니게임 직업은 action.gap 초, 아니면 진행바 시간)
@@ -211,29 +200,6 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     notify(src, ('%s +%d (%d/%d)'):format(job.unit, gained, have + gained, job.capacity), 'success', 3000)
 end)
 
---------------------------------------------------------------------------------
--- 낚시: 미니게임 시작 (서버가 낚싯대 · 가방 · 간격을 확인하고 시작 시각을 기록해요)
---------------------------------------------------------------------------------
-QBCore.Functions.CreateCallback('bnd_work:server:fishStart', function(source, cb, jobId)
-    local src = source
-    local job = Config.Jobs[jobId]
-    local P = QBCore.Functions.GetPlayer(src)
-    if not job or not job.water or not P then return cb(false) end
-    local ped = GetPlayerPed(src)
-    if ped == 0 or GetVehiclePedIsIn(ped, false) ~= 0 then return cb(false, '차에서 내려서 낚시해요.') end
-    if not hasItem(src, job.rod and job.rod.item) then
-        return cb(false, ('낚싯대가 필요해요. %s에서 살 수 있어요.'):format(job.hubLabel))
-    end
-    local stock = stockOf(P)
-    local have = tonumber(stock[jobId]) or 0
-    if have >= job.capacity then
-        return cb(false, ('%s 가득 찼어요 (%d/%d). %s에 팔고 오세요.'):format(WorkJosa(job.unit, '이', '가'), have, job.capacity, job.hubLabel))
-    end
-    local cid = P.PlayerData.citizenid
-    if os.time() - ((Last[cid] or {})[jobId] or 0) < (job.action.gap or 6) - 1 then return cb(false, '조금 쉬었다가 다시 던져요.') end
-    FishStart[src] = { job = jobId, at = os.time() }
-    cb(true)
-end)
 
 -- 낚싯대 사기 (수산 시장 NPC)
 RegisterNetEvent('bnd_work:server:buyRod', function(jobId)
@@ -430,5 +396,5 @@ end)
 
 AddEventHandler('playerDropped', function()
     local src = source
-    if src then Routes[src] = nil FishStart[src] = nil end
+    if src then Routes[src] = nil end
 end)
