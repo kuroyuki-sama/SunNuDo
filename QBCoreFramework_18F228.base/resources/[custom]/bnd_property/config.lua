@@ -196,6 +196,7 @@ Config.Furniture = {
     plant = { label = '화분', model = 'prop_plant_01a', price = 0 },
     lamp = { label = '스탠드 조명', model = 'prop_lamp_01', price = 0 },
     storage = { label = '수납장', model = 'v_res_tre_storagebox', price = 0 },
+    stove = { label = '가스레인지 (요리)', model = 'prop_cooker_03', price = 0, cook = true },  -- 집에서 요리하는 자리 (bnd_cook)
 }
 
 Config.Blip = { sprite = 350, colour = 2, scale = 0.72, category = 10 }

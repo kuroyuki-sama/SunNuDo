@@ -502,3 +502,6 @@ RegisterNetEvent('QBCore:Client:OnPlayerUnload', function()
     end
     clearBlips()
 end)
+
+-- 다른 모드용 (bnd_cook): 가구 목록 (cook = true 인 가구에서 요리)
+exports('GetFurnitureDefs', function() return Config.Furniture end)
