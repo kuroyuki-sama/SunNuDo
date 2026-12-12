@@ -56,7 +56,7 @@ Config.Jobs = {
         hub = vector4(-565.0, 5325.0, 73.5, 0.0), hubLabel = '목재 판매소', ped = 's_m_m_lathandy_01',
         blip = { sprite = 85, colour = 25 },
         action = { prompt = '[E] 나무 베기', label = '나무 베는 중...', seconds = 10, scenario = 'WORLD_HUMAN_HAMMERING' },
-        prop = 'prop_log_01',
+        -- prop = 'prop_log_01',
         gain = { 1, 2 }, capacity = 40, unit = '목재', price = { 10000, 16000 },
     },
     cooking = {
