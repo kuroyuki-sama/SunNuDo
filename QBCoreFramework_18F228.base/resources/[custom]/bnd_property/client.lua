@@ -457,6 +457,46 @@ RegisterCommand('propertyenable', function(_, args)
     TriggerServerEvent('bnd_property:server:setEnabled', id, enabled)
 end, false)
 
+-- 현관 글자 · [E] 동작 (집 하나)
+local function doorText(data)
+    if not data.owned then return '[E] 부동산 MDT에서 매물 보기' end
+    if data.isOwner then
+        -- 집주인: E = 들어가기 (잠겨 있어도), G = 문 잠그기 · 풀기
+        return data.locked and '[E] 집 들어가기 · [G] 문 잠금 해제' or '[E] 집 들어가기 · [G] 문 잠그기'
+    end
+    return data.locked and '[E] 문 잠김' or '[E] 집 들어가기'
+end
+
+local function doorUse(id, data)
+    if not data.owned then return openPropertyMdt(id) end
+    TriggerServerEvent('bnd_property:server:doorAction', id, 'enter')
+end
+
+-- 한 건물에 집이 여러 채: 메뉴로 골라요
+RegisterNetEvent('bnd_property:client:buildingPick', function(a)
+    if type(a) ~= 'table' or not a.id then return end
+    local data = State.properties[a.id]
+    if not data then return end
+    if a.act == 'lock' then TriggerServerEvent('bnd_property:server:doorAction', a.id, 'lock')
+    else doorUse(a.id, data) end
+end)
+
+local function openBuildingMenu(near)
+    table.sort(near, function(x, y) return (x.p.label or x.id) < (y.p.label or y.id) end)
+    local menu = { { header = '🏢 이 건물의 집', txt = '들어갈 집이나 볼 매물을 골라요.', isMenuHeader = true } }
+    for _, n in ipairs(near) do
+        local d, label = n.data, n.p.label or n.id
+        local status = not d.owned and ('매물 · %s원'):format(n.p.price or 0) or d.isOwner and (d.locked and '내 집 · 잠김' or '내 집 · 열림') or (d.locked and '잠김' or '열림')
+        menu[#menu + 1] = { header = label, txt = status, disabled = d.owned and not d.isOwner and d.locked,
+            params = { event = 'bnd_property:client:buildingPick', args = { id = n.id, act = 'use' } } }
+        if d.isOwner then
+            menu[#menu + 1] = { header = ('   ↳ %s'):format(d.locked and '문 잠금 해제' or '문 잠그기'), txt = label,
+                params = { event = 'bnd_property:client:buildingPick', args = { id = n.id, act = 'lock' } } }
+        end
+    end
+    exports['qb-menu']:openMenu(menu)
+end
+
 CreateThread(function()
     Wait(1500)
     sync()
@@ -466,35 +506,28 @@ CreateThread(function()
         local pos = GetEntityCoords(ped)
 
         if not State.inside then
+            -- 가까운 입구 모으기: 한 건물에 집이 여러 채면(이클립스 타워 등) 글자 · [E] 가 겹쳐서 하나로 묶어요
+            local near = {}
             for id, data in pairs(State.properties) do
                 local p = getProperty(id)
-                if p and p.enabled then
-                    local dist = #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z))
-                    if dist <= Config.BuyDistance then
-                        sleep = 0
-                        local text
-                        if not data.owned then
-                            text = '[E] 부동산 MDT에서 매물 보기'
-                        elseif data.isOwner then
-                            -- 집주인: E = 들어가기 (잠겨 있어도), G = 문 잠그기 · 풀기
-                            text = data.locked and '[E] 집 들어가기 · [G] 문 잠금 해제' or '[E] 집 들어가기 · [G] 문 잠그기'
-                        elseif data.locked then
-                            text = '[E] 문 잠김'
-                        else
-                            text = '[E] 집 들어가기'
-                        end
-                        exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), text, 0.36)
-                        if IsControlJustReleased(0, 38) then
-                            if not data.owned then
-                                openPropertyMdt(id)
-                            else
-                                TriggerServerEvent('bnd_property:server:doorAction', id, 'enter')
-                            end
-                        elseif data.isOwner and IsControlJustReleased(0, 47) then -- G
-                            TriggerServerEvent('bnd_property:server:doorAction', id, 'lock')
-                        end
-                    end
+                if p and p.enabled and #(pos - vector3(p.entrance.x, p.entrance.y, p.entrance.z)) <= Config.BuyDistance then
+                    near[#near + 1] = { id = id, data = data, p = p }
                 end
+            end
+            if #near == 1 then
+                sleep = 0
+                local id, data, p = near[1].id, near[1].data, near[1].p
+                exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), doorText(data), 0.36)
+                if IsControlJustReleased(0, 38) then
+                    doorUse(id, data)
+                elseif data.isOwner and IsControlJustReleased(0, 47) then -- G
+                    TriggerServerEvent('bnd_property:server:doorAction', id, 'lock')
+                end
+            elseif #near > 1 then
+                sleep = 0
+                local p = near[1].p
+                exports['bnd_label']:Text3D(vector3(p.entrance.x, p.entrance.y, p.entrance.z + 1.0), ('[E] 이 건물 집 고르기 (%d곳)'):format(#near), 0.36)
+                if IsControlJustReleased(0, 38) then openBuildingMenu(near) end
             end
         else
             local p = getProperty(State.inside)
