@@ -178,12 +178,14 @@ Config.Properties = {
 
 -- 실제 설치된 qb-interior에서 제공하는 export만 사용해요.
 Config.Interiors = {
-    mid = { exportName = 'CreateTier1House' },
-    michael = { exportName = 'CreateMichael' },
-    ranch = { exportName = 'CreateRanchShell' },
-    officebig = { exportName = 'CreateOfficeBig' },
-    furnishedoffice1 = { exportName = 'CreateFurnishedOffice1' },
-    furnishedoffice2 = { exportName = 'CreateFurnishedOffice2' },
+    -- model: qb-interior 가 쓰는 쉘 모델 (서버에 없으면 들어가기 전에 막아요)
+    mid = { exportName = 'CreateTier1House', model = 'shell_v16mid' },
+    michael = { exportName = 'CreateMichael', model = 'shell_michael' },
+    ranch = { exportName = 'CreateRanchShell', model = 'shell_ranch' },
+    -- ⚠️ 아래 3개는 쉘 모델이 서버에 없어요 (별도 쉘 팩). 지금은 들어가면 "내부 모델이 없어요" 로 막혀요
+    officebig = { exportName = 'CreateOfficeBig', model = 'shell_officebig' },
+    furnishedoffice1 = { exportName = 'CreateFurnishedOffice1', model = 'k4mb1_furnishedoffice1_shell' },
+    furnishedoffice2 = { exportName = 'CreateFurnishedOffice2', model = 'k4mb1_furnishedoffice2_shell' },
 }
 
 Config.Furniture = {

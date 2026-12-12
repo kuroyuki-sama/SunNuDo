@@ -164,15 +164,21 @@ local function loadShell(id, furniture)
     local origin = shellOrigin(property)
     local interior = Config.Interiors[property.interior]
     if not interior then return false end
-    if GetResourceState('qb-interior') ~= 'started' then return false end
+    if GetResourceState('qb-interior') ~= 'started' then return false, 'qb-interior 가 꺼져 있어요.' end
+    -- 쉘 모델이 서버에 없으면 qb-interior 가 모델을 끝없이 기다려서 화면이 계속 까매요 → 미리 막아요
+    if interior.model and not IsModelInCdimage(joaat(interior.model)) then
+        return false, '이 집 내부 모델이 서버에 없어요. 관리자에게 알려 주세요.'
+    end
 
     DoScreenFadeOut(400)
     while not IsScreenFadedOut() do Wait(10) end
 
     local ok, shell = pcall(function()
-        return exports['qb-interior'][interior.exportName](origin)
+        -- exports 는 꼭 자기 자신(self)을 첫 인자로 넘겨야 해요. 안 넘기면 origin 이 빠져서 쉘을 못 만들어요
+        return exports['qb-interior'][interior.exportName](exports['qb-interior'], origin)
     end)
     if not ok or type(shell) ~= 'table' then
+        print(('[bnd_property] 집 내부 만들기 실패 (%s): %s'):format(tostring(interior.exportName), tostring(shell)))
         DoScreenFadeIn(400)
         return false
     end
@@ -222,10 +228,12 @@ end
 
 RegisterNetEvent('bnd_property:client:enter', function(id, furniture)
     if GetResourceState('bnd_mdt') == 'started' then TriggerEvent('bnd_mdt:client:close') end
-    local ok = loadShell(id, furniture)
+    local ok, why = loadShell(id, furniture)
     if not ok then
         State.inside = nil
-        notify('집 내부를 불러오지 못했어요.', 'error')
+        if not IsScreenFadedIn() then DoScreenFadeIn(300) end
+        TriggerServerEvent('bnd_property:server:exit', id)   -- 서버의 '집 안' 기록 · 인스턴스(버킷)도 되돌려요
+        notify(why or '집 내부를 불러오지 못했어요.', 'error')
         return
     end
 end)
