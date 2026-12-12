@@ -958,3 +958,9 @@ end)
 exports('GetDoorStates', function()
 	return Config.DoorStates
 end)
+
+-- 선누도: 문 E 범위 안인지 (bnd_property 엘리베이터 [E] 와 안 겹치게)
+exports('IsNearDoor', function()
+	if not closestDoor.data or not next(closestDoor.data) or not closestDoor.distance then return false end
+	return closestDoor.distance <= (closestDoor.data.distance or closestDoor.data.maxDistance or 2.0)
+end)
