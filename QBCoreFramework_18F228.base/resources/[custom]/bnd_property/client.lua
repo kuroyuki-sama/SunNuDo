@@ -553,7 +553,7 @@ CreateThread(function()
                 local exitDist = #(pos - exitWorld)
                 -- 진짜 문 E 범위 안이면 문이 먼저 (엘리베이터 [E] 는 문에서 한 발 떨어지면 떠요)
                 local doorNear = p.doors and GetResourceState('qb-doorlock') == 'started' and exports['qb-doorlock']:IsNearDoor()
-                if exitDist <= Config.InteriorPromptDistance and not State.walkin and not doorNear then
+                if exitDist <= Config.InteriorPromptDistance and not State.walkin and not p.walkin and not doorNear then   -- 걸어 들어가는 집은 진짜 문으로 나가요
                     sleep = 0
                     exports['bnd_label']:Text3D(exitWorld + vector3(0.0, 0.0, 1.0), p.elevator and '[E] 엘리베이터 (로비로)' or '[E] 집 나가기', 0.36)
                     if IsControlJustReleased(0, 38) then TriggerServerEvent('bnd_property:server:exit', State.inside) end
