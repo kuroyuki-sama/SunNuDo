@@ -44,13 +44,14 @@ local function rebuildBlips()
     for id, data in pairs(State.properties) do
         local p = getProperty(id)
         if p and p.enabled then
-            -- 부동산은 전체 지도에서는 보여주고 미니맵에서는 숨겨요.
+            -- 부동산은 전체 지도와 미니맵에 보여주되, GPS 경로를 만들지는 않아요.
             local b = AddBlipForCoord(p.entrance.x, p.entrance.y, p.entrance.z)
             SetBlipSprite(b, Config.Blip.sprite)
-            SetBlipDisplay(b, 3)
+            SetBlipDisplay(b, 2)
             SetBlipScale(b, Config.Blip.scale)
             SetBlipColour(b, data.owned and (data.isOwner and 3 or 4) or Config.Blip.colour)
-            SetBlipAsShortRange(false)
+            SetBlipAsShortRange(true)
+            SetBlipRoute(b, false)
             SetBlipCategory(b, Config.Blip.category or 10)
             BeginTextCommandSetBlipName('STRING')
             AddTextComponentString(data.owned and (data.isOwner and '내 집' or '사유지') or '선누도 부동산')

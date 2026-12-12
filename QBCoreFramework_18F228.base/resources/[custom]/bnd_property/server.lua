@@ -214,7 +214,8 @@ local function enterProperty(src, propertyId, preview)
 
     local row = Cache[propertyId]
     if preview then
-        if row then return { ok = false, error = '이미 판매된 집이에요.' } end
+        -- 구매 여부와 관계없이 내부 미리보기는 허용해요.
+        -- 미리보기는 별도의 routing bucket을 사용하고 가구는 불러오지 않아요.
         Inside[src] = propertyId
         Previewing[src] = true
         QBCore.Functions.SetPlayerBucket(src, bucketFor(property) + 100000 + ((tonumber(property.slot) or 0) * 10000) + tonumber(src))

@@ -261,3 +261,66 @@ RegisterNetEvent('bnd_dev:server:setJob', function(target, kind, name, grade)
     end
     print(('[bnd_dev] %s 님이 %s 의 %s 를 %s %s 로 바꿨어요'):format(GetPlayerName(src), who, kind, tostring(name), tostring(grade)))
 end)
+
+--------------------------------------------------------------------------------
+-- 관리자 돈 지급
+-- 사용법: /givemoney [플레이어ID] [금액] [cash|bank]
+-- 한글 별칭: /돈지급 [플레이어ID] [금액] [cash|bank]
+--------------------------------------------------------------------------------
+local function giveAdminMoney(src, args)
+    if src ~= 0 and not isAdmin(src) then return end
+
+    local target = math.floor(tonumber(args[1]) or -1)
+    local amount = math.floor(tonumber(args[2]) or 0)
+    local moneyType = tostring(args[3] or 'cash'):lower()
+
+    if target < 1 or amount <= 0 then
+        if src ~= 0 then
+            TriggerClientEvent('QBCore:Notify', src, '사용법: /givemoney [플레이어ID] [금액] [cash|bank]', 'error')
+        else
+            print('사용법: /givemoney [플레이어ID] [금액] [cash|bank]')
+        end
+        return
+    end
+
+    if moneyType == '현금' then moneyType = 'cash' end
+    if moneyType == '은행' then moneyType = 'bank' end
+    if moneyType ~= 'cash' and moneyType ~= 'bank' then
+        if src ~= 0 then
+            TriggerClientEvent('QBCore:Notify', src, '지갑 종류는 cash 또는 bank만 사용할 수 있어요.', 'error')
+        else
+            print('지갑 종류는 cash 또는 bank만 사용할 수 있어요.')
+        end
+        return
+    end
+
+    local P = QBCore.Functions.GetPlayer(target)
+    if not P then
+        if src ~= 0 then
+            TriggerClientEvent('QBCore:Notify', src, ('플레이어 %d 번을 찾을 수 없어요.'):format(target), 'error')
+        else
+            print(('플레이어 %d 번을 찾을 수 없어요.'):format(target))
+        end
+        return
+    end
+
+    local reason = ('admin-givemoney:%s'):format(src == 0 and 'console' or tostring(src))
+    P.Functions.AddMoney(moneyType, amount, reason)
+
+    local ci = P.PlayerData.charinfo or {}
+    local who = ((ci.lastname or '') .. (ci.firstname or ''))
+    local typeLabel = moneyType == 'bank' and '은행' or '현금'
+    local message = ('%s 님에게 %s원 지급했어요. (%s)'):format(who ~= '' and who or GetPlayerName(target) or ('ID ' .. target), amount, typeLabel)
+
+    if src ~= 0 then
+        TriggerClientEvent('QBCore:Notify', src, message, 'success')
+    else
+        print(message)
+    end
+    TriggerClientEvent('QBCore:Notify', target, ('관리자가 %s원을 지급했어요. (%s)'):format(amount, typeLabel), 'success')
+
+    print(('[bnd_dev] %s -> ID %d / %s %d원'):format(src == 0 and 'console' or (GetPlayerName(src) or ('ID ' .. src)), target, moneyType, amount))
+end
+
+RegisterCommand('givemoney', giveAdminMoney, false)
+RegisterCommand('돈지급', giveAdminMoney, false)

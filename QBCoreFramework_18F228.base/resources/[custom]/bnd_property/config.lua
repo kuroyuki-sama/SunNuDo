@@ -13,7 +13,7 @@ Config.ShellOrigin = vector3(-6800.0, -6800.0, 1200.0)
 Config.ShellSpacing = 160.0
 Config.PhotoSlots = 3
 
--- 부동산은 전체 지도에만 표시하고 미니맵에는 표시하지 않아요.
+-- 부동산 아이콘은 전체 지도와 가까운 거리의 미니맵에 표시해요. GPS 경로는 만들지 않아요.
 Config.ShowBlips = true
 
 -- 집은 기본적으로 사유지예요. 주인이 잠금을 풀어도 허용목록에 있는 사람만 들어올 수 있어요.

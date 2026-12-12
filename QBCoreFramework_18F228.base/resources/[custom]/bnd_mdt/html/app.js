@@ -35,6 +35,29 @@ function setClock(){const d=new Date();$('#clock').textContent=`${String(d.getHo
 setInterval(setClock,1000);setClock();
 function viewActive(seq, role, tab){return state.open && state.renderSeq===seq && state.role===role && (tab==null || state.tab===tab);}
 
+// CEF/FiveM에서 휠 이벤트가 자식 요소에 걸려도 해당 MDT 스크롤 컨테이너가 움직이도록 보완해요.
+document.addEventListener('wheel', e => {
+  if (!state.open) return;
+  const target = e.target instanceof Element ? e.target : null;
+  if (!target) return;
+  if (target.closest('input, textarea, select')) return;
+  let el = target;
+  while (el && el !== document.body) {
+    const style = getComputedStyle(el);
+    const canScroll = (style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1;
+    if (canScroll) {
+      const delta = e.deltaMode === 1 ? e.deltaY * 16 : (e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY);
+      if (delta !== 0) {
+        const before = el.scrollTop;
+        el.scrollTop += delta;
+        if (el.scrollTop !== before || Math.abs(delta) > 0) e.preventDefault();
+      }
+      return;
+    }
+    el = el.parentElement;
+  }
+}, {passive:false});
+
 
 function close(){post('close');}
 function showIncoming(d){
@@ -282,8 +305,8 @@ async function propertyHome(seq=state.renderSeq, role=state.role, tab=state.tab)
   if(!viewActive(seq,role,tab))return;
   const r=await propertyRpc('list',{},true); if(!viewActive(seq,role,tab))return;
   if(!r.ok){header('부동산','매물 정보를 불러오지 못했어요.');content.innerHTML=`<div class="empty">${esc(r.error||'오류가 났어요.')}</div>`;return;}
+  header('선누도 부동산','실제 GTA 맵 외관 · 개인 인테리어 · 1인 1채');
   const list=Object.values(r.list||{});
-  header('선누도 부동산',`${list.length}개의 대형 주택 매물 · 실제 GTA 맵 외관 · 개인 인테리어 · 1인 1채`);
   content.innerHTML=`<div class="hero"><div><h2>오늘의 매물</h2><p>휴대폰의 부동산 앱에서 바로 열어볼 수 있는 대형 MDT 화면이에요. 사진을 눌러 자세히 보고, 구매 전에 내부를 미리볼 수 있어요.</p></div><div class="big">🏠</div></div><div class="prop-grid-cards">${list.map(x=>`<div class="prop-card"><div class="prop-card-photo">${x.photos?.[0]?`<img src="${esc(x.photos[0])}" alt="">`:'<span>사진 없음</span>'}</div><div class="prop-card-body"><div class="prop-card-top"><b>${esc(x.label)}</b><span class="pill ${x.ownedByMe?'good':x.owned?'red':'yellow'}">${x.ownedByMe?'내 집':x.owned?'판매 완료':'매물'}</span></div><div class="muted">${esc(x.district)} · ${esc(propertyTier(x.tier))}</div><div class="prop-price">${money(x.price)}</div><button class="mini" data-pdetail="${esc(x.id)}">상세 보기</button></div></div>`).join('')||'<div class="empty">등록된 매물이 없어요.</div>'}</div>`;
   $$('[data-pdetail]',content).forEach(b=>b.onclick=()=>{state.cache.propertySelected=b.dataset.pdetail;state.tab='detail';render();});
   rail.innerHTML=`<div class="rail-title">부동산 안내</div><div class="rail-sub">사유지 · 1인 1채</div><div class="notice" style="margin-top:10px">집주인이 허용한 사람만 출입할 수 있어요. 문 잠금은 집주인만 할 수 있어요.</div>`;
