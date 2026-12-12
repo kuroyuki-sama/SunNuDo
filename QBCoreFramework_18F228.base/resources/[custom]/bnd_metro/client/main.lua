@@ -160,17 +160,11 @@ end
 local function spawnTrain(at, toward)
     loadModels()
     SwitchTrainTrack(3, true)
-    -- 한 번 지하철로 나온 번호를 기억해서 그것부터 (다른 번호는 화물열차라 콘솔에 'not loaded' 경고가 떠요)
-    local good = GetResourceKvpInt('bnd_metro:variation')
-    local order = {}
-    if good and good > 0 then order[1] = good end
-    for _, v in ipairs(Config.Variations) do if v ~= good then order[#order + 1] = v end end
     for _, dir in ipairs({ true, false }) do
-        for _, v in ipairs(order) do
+        for _, v in ipairs(Config.Variations) do
             local ok, t = pcall(CreateMissionTrain, v, at.x, at.y, at.z, dir)
             if ok and t and t ~= 0 and DoesEntityExist(t) then
                 if GetEntityModel(t) == METRO then
-                    if v ~= good then SetResourceKvpInt('bnd_metro:variation', v) good = v end
                     -- 다음 역 쪽을 보고 있는지 확인 (아니면 반대 방향으로 다시)
                     local fwd = GetEntityForwardVector(t)
                     local to = toward - GetEntityCoords(t)
