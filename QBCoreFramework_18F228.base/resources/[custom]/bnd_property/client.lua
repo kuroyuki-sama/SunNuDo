@@ -467,6 +467,7 @@ local function doorText(data, p)
     if not data.owned then return lift and '[E] 엘리베이터 · 매물 보기' or '[E] 매물 보기' end
     if lift then
         if data.isOwner then return data.locked and '[E] 엘리베이터 (내 집) · [X] 문 잠금 해제' or '[E] 엘리베이터 (내 집) · [X] 문 잠그기' end
+        if p.doors then return '[E] 엘리베이터 타기' end   -- 진짜 집 문이 막아 주니까 엘리베이터는 누구나
         return data.locked and '[E] 엘리베이터 · 문 잠김' or '[E] 엘리베이터 타기'
     end
     if data.isOwner then
@@ -500,7 +501,7 @@ local function openBuildingMenu(near)
     for _, n in ipairs(near) do
         local d, label = n.data, n.p.label or n.id
         local status = not d.owned and ('매물 · %s원'):format(n.p.price or 0) or d.isOwner and (d.locked and '내 집 · 잠김' or '내 집 · 열림') or (d.locked and '잠김' or '열림')
-        menu[#menu + 1] = { header = label, txt = status, disabled = d.owned and not d.isOwner and d.locked,
+        menu[#menu + 1] = { header = label, txt = status, disabled = d.owned and not d.isOwner and d.locked and not n.p.doors,
             params = { event = 'bnd_property:client:buildingPick', args = { id = n.id, act = 'use' } } }
         if d.isOwner then
             menu[#menu + 1] = { header = ('   ↳ %s'):format(d.locked and '문 잠금 해제' or '문 잠그기'), txt = label,
