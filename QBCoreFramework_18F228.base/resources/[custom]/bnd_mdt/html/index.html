@@ -34,6 +34,8 @@
         <button id="incomingClose" class="inc-x">×</button>
     </div>
     <div id="toast" class="toast hidden"></div>
+    <!-- 확인 창: FiveM 화면(NUI)에서는 브라우저 confirm()/prompt() 가 안 떠서 직접 만든 창을 써요 -->
+    <div id="askbox" class="ask hidden"><div class="ask-card"><div class="ask-msg"></div><textarea class="ask-input hidden" rows="3" maxlength="300"></textarea><div class="ask-btns"><button class="btn" data-ask="no">취소</button><button class="btn primary" data-ask="yes">확인</button></div></div></div>
 </div>
 <script src="app.js"></script>
 <script src="group.js"></script>

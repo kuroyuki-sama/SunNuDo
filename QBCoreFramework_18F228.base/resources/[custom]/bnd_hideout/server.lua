@@ -279,7 +279,30 @@ RegisterNetEvent('bnd_hideout:server:StartPveBriefing', function(data)
         return
     end
 
-    TriggerEvent(selectedOp.event, src, selectedOp.id)
+    if GetResourceState('bnd_pve') ~= 'started' then
+        TriggerClientEvent('QBCore:Notify', src, '지금은 작전이 없어요. (bnd_pve 꺼짐)', 'error')
+        return
+    end
+
+    -- 필요 인원: 파티 인원 기준 (bnd_party 가 없거나 파티가 없으면 1명)
+    local need = tonumber(selectedOp.minMembers) or 1
+    if need > 1 then
+        local count = 1
+        if GetResourceState('bnd_party') == 'started' then
+            local okP, members = pcall(function() return exports.bnd_party:GetPartyMembers(src) end)
+            if okP and type(members) == 'table' then count = #members end
+        end
+        if count < need then
+            TriggerClientEvent('QBCore:Notify', src, ('이 작전은 파티 %d명 이상이 필요해요. (지금 %d명 · F7 파티)'):format(need, count), 'error')
+            return
+        end
+    end
+
+    local ok, done, err = pcall(function() return exports.bnd_pve:AssignHeistContract(src, selectedOp.siteId) end)
+    if not ok or not done then
+        TriggerClientEvent('QBCore:Notify', src, (ok and err) or '작전을 배정하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'error')
+        return
+    end
     TriggerClientEvent('QBCore:Notify', src, ('[%s] 작전 브리핑이 전송되었습니다. GPS 좌표를 확인하세요.'):format(selectedOp.title), 'success')
 end)
 
