@@ -92,6 +92,28 @@ local function canUse()
     return true
 end
 
+-- 휴대폰을 든 채로 걸어 다닐 수 있게: 게임 입력은 살려 두고, 화면 돌리기 · 공격 · 무기 · 일시정지만 막아요.
+-- 휴대폰에서 글자를 칠 때(typing)는 전부 막아요 (WASD 를 치면 걸어가지 않게)
+local typing = false
+RegisterNUICallback('typing', function(d, cb) typing = d and d.on == true cb('ok') end)
+
+local function walkLoop()
+    CreateThread(function()
+        while isOpen do
+            if not inCamera then
+                if typing then
+                    DisableAllControlActions(0)
+                else
+                    for _, c in ipairs({ 1, 2, 24, 25, 37, 14, 15, 16, 17, 99, 100, 106, 140, 141, 142, 257, 263, 264, 199, 200, 245, 44 }) do
+                        DisableControlAction(0, c, true)
+                    end
+                end
+            end
+            Wait(0)
+        end
+    end)
+end
+
 local function openPhone()
     if isOpen or inCamera then return end
     local ok, why = canUse()
@@ -106,7 +128,10 @@ local function openPhone()
         SetCurrentPedWeapon(ped, GetHashKey('WEAPON_UNARMED'), true)
     end
     isOpen = true
+    typing = false
     SetNuiFocus(true, true)
+    SetNuiFocusKeepInput(true)
+    walkLoop()
     SendNUIMessage({ action = 'open', time = clock(), settings = loadSettings(), wallpapers = Config.Wallpapers, services = Config.Services, radio = Config.Radio })
     refreshAnim()
 end
@@ -114,12 +139,15 @@ end
 local function closePhone()
     if not isOpen then return end
     isOpen = false
+    typing = false
+    SetNuiFocusKeepInput(false)
     SetNuiFocus(false, false)
     SendNUIMessage({ action = 'close' })
     refreshAnim()
 end
 
 RegisterCommand('phone', function()
+    if isOpen and typing then return end   -- 휴대폰에 글자 치다가 M 을 눌러도 안 닫혀요
     if isOpen then closePhone() else openPhone() end
 end, false)
 RegisterKeyMapping('phone', '휴대폰 열기 (선누도)', 'keyboard', Config.OpenKey)
@@ -401,9 +429,24 @@ local function setCamCursor(on)
     SendNUIMessage({ action = 'camCursor', on = on })
 end
 
+-- 뒤 카메라 = 평소 게임 화면 그대로 (걸어 다니면서 · 마우스로 둘러보면서 찍어요)
+-- 셀카 = 게임 휴대폰 카메라를 켜서 앞 카메라로
+local function setSelfie(on)
+    selfie = on
+    if on then
+        DestroyMobilePhone()
+        CreateMobilePhone(0)
+        CellCamActivate(true, true)
+        Citizen.InvokeNative(0x2491A93618B7D838, true)
+    else
+        Citizen.InvokeNative(0x2491A93618B7D838, false)
+        CellCamActivate(false, false)
+        DestroyMobilePhone()
+    end
+end
+
 local function flipCam()
-    selfie = not selfie
-    Citizen.InvokeNative(0x2491A93618B7D838, selfie)
+    setSelfie(not selfie)
 end
 
 local function cameraLoop()
@@ -412,14 +455,13 @@ local function cameraLoop()
             QBCore.Functions.Notify('사진 저장소가 설정되지 않았어요. (bnd_phone/config.lua 의 Config.Camera)', 'error', 8000)
             SendNUIMessage({ action = 'camera', on = false })
             SetNuiFocus(true, true)
+            SetNuiFocusKeepInput(true)
             inCamera = false
             return
         end
         camCfg, selfie, camCursor, openGalleryAfter = cfg, false, false, false
         camPan = { x = 0.0, y = 0.0 }
-        DestroyMobilePhone()
-        CreateMobilePhone(0)
-        CellCamActivate(true, true)
+        setSelfie(false)
         removeProp()
         SendNUIMessage({ action = 'camera', on = true, cfg = { image = cfg.image, video = cfg.video }, max = Config.Camera.VideoSeconds or 15 })
         while inCamera do
@@ -488,6 +530,7 @@ local function cameraLoop()
         SendNUIMessage({ action = 'camera', on = false })   -- 녹화 중이었으면 거기까지 저장돼요
         if isOpen then
             SetNuiFocus(true, true)
+            SetNuiFocusKeepInput(true)
             refreshAnim()
             if openGalleryAfter then SendNUIMessage({ action = 'openApp', app = 'gallery' }) end
         else
