@@ -231,11 +231,12 @@ local function enterProperty(src, propertyId)
     local row = Cache[propertyId]
     local cid = P.PlayerData.citizenid
     local owner = isOwner(row, cid)
-    if not row then return { ok = false, error = '아직 판매되지 않은 집이에요.' } end
-    if not owner and row.locked then
+    if not row and not isAdmin(src) then return { ok = false, error = '아직 판매되지 않은 집이에요.' } end
+    row = row or { locked = false, allowed = {}, furniture = {} }   -- 관리자 세팅용 (안 팔린 집)
+    if not owner and row.locked and not isAdmin(src) then
         return { ok = false, error = '문이 잠겨 있어요.' }
     end
-    if not owner and Config.RequireAllowed and not (row.allowed or {})[cid] then
+    if not owner and Config.RequireAllowed and not (row.allowed or {})[cid] and not isAdmin(src) then
         return { ok = false, error = '집주인이 허용한 사람만 들어갈 수 있어요.' }
     end
     Inside[src] = propertyId
@@ -501,13 +502,29 @@ RegisterNetEvent('bnd_property:server:setPoint', function(propertyId, kind, coor
 end)
 
 -- 관리자: 집 안 도착 자리 (ipl 내부)
+-- 관리자: 세팅하러 집 안으로 (안 팔린 집 · 잠긴 집도)  /propertygo 매물이름
+QBCore.Commands.Add('propertygo', '세팅용으로 그 집 안에 들어가기 (관리자)', { { name = '매물', help = '예: vinewood_residence' } }, true, function(src, args)
+    local id = tostring(args[1] or '')
+    if not getProperty(id) then return TriggerClientEvent('QBCore:Notify', src, '없는 매물 이름이에요.', 'error') end
+    if Inside[src] then return TriggerClientEvent('QBCore:Notify', src, '먼저 지금 집에서 나와 주세요.', 'error') end
+    local result = enterProperty(src, id, false)
+    if not result.ok then TriggerClientEvent('QBCore:Notify', src, result.error or '들어갈 수 없어요.', 'error') end
+end, 'admin')
+
 RegisterNetEvent('bnd_property:server:setInside', function(propertyId, coords)
     local src = source
     if not isAdmin(src) then return end
     local property = getProperty(tostring(propertyId or ''))
-    if not property or Inside[src] ~= propertyId or type(coords) ~= 'table' then return end
+    if not property or type(coords) ~= 'table' then return end
     local it = Config.Interiors[property.interior]
     if not it or it.type ~= 'ipl' then return TriggerClientEvent('QBCore:Notify', src, '이 집은 쉘 내부라서 도착 자리를 못 바꿔요.', 'error') end
+    -- [E] 로 들어온 집이 아니면, 지금 그 집 내부 근처(40m)에 있어야 해요 (엉뚱한 집에 저장 방지)
+    if Inside[src] ~= propertyId then
+        local pc = GetEntityCoords(GetPlayerPed(src))
+        if not it.pos or #(pc - vector3(it.pos.x, it.pos.y, it.pos.z)) > 40.0 then
+            return TriggerClientEvent('QBCore:Notify', src, '그 집 안(내부 근처)에서 써 주세요.', 'error')
+        end
+    end
     local v = { x = tonumber(coords.x) or 0.0, y = tonumber(coords.y) or 0.0, z = tonumber(coords.z) or 0.0, w = tonumber(coords.w) or 0.0 }
     local c = GetEntityCoords(GetPlayerPed(src))
     if #(c - vector3(v.x, v.y, v.z)) > 5.0 then return end

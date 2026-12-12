@@ -581,10 +581,14 @@ end)
 exports('GetFurnitureDefs', function() return Config.Furniture end)
 
 -- 관리자: 집 안 도착 자리(= 나가기 자리) 저장. ipl 내부만 (같은 내부를 쓰는 매물 모두 바뀌어요)
-RegisterCommand('propertyinside', function()
-    if not State.inside then return notify('집 안에서 써 주세요.', 'error') end
+-- /propertyinside            : [E] 로 들어간 집
+-- /propertyinside 매물이름   : 그 집 안에 걸어 들어와 있을 때 (팔리지 않은 집 · 문으로 들어온 경우)
+RegisterCommand('propertyinside', function(_, args)
+    local id = args[1] or State.inside
+    if not id then return notify('집 안에서 써 주세요. (/propertyinside 매물이름 도 돼요)', 'error') end
+    if not Config.Properties[id] then return notify('없는 매물 이름이에요.', 'error') end
     local p = GetEntityCoords(PlayerPedId())
-    TriggerServerEvent('bnd_property:server:setInside', State.inside, { x = p.x, y = p.y, z = p.z, w = GetEntityHeading(PlayerPedId()) })
+    TriggerServerEvent('bnd_property:server:setInside', id, { x = p.x, y = p.y, z = p.z, w = GetEntityHeading(PlayerPedId()) })
 end, false)
 
 -- 같은 집에 있는 사람이 가구를 저장하면 내 화면도 다시 그려요
