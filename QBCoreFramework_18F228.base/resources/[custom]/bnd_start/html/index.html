@@ -290,7 +290,7 @@ function field(ic, k, v, no) { return `<div class="field"><span class="ic">${ic}
 
 // ───────── 화면 전환 ─────────
 function show(part) {
-    ['cardArea', 'createArea', 'spawnArea', 'tabEmote', 'tabKeys', 'tabSettings'].forEach(id => $(id).classList.toggle('hidden', id !== part));
+    ['cardArea', 'createArea', 'spawnArea','tabKeys', 'tabSettings'].forEach(id => $(id).classList.toggle('hidden', id !== part));
 }
 const PLAY_SVG = '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>';
 const POWER_SVG = '<svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 7a8 8 0 1 0 11.4 0"/></svg>';
