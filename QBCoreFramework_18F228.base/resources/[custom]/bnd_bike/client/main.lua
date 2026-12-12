@@ -193,3 +193,20 @@ AddEventHandler('onResourceStop', function(resourceName)
     clearWorld()
     setPrompt(nil)
 end)
+
+-- 자전거 속도: 자전거(차종 13) 운전석에 있을 때 힘 +Config.SpeedPercent% (매 프레임 걸어야 하는 네이티브)
+CreateThread(function()
+    while true do
+        local sleep = 1000
+        local pct = tonumber(Config.SpeedPercent) or 0
+        if pct > 0 then
+            local ped = PlayerPedId()
+            local veh = GetVehiclePedIsIn(ped, false)
+            if veh ~= 0 and GetVehicleClass(veh) == 13 and GetPedInVehicleSeat(veh, -1) == ped then
+                sleep = 0
+                SetVehicleCheatPowerIncrease(veh, 1.0 + pct / 100.0)
+            end
+        end
+        Wait(sleep)
+    end
+end)

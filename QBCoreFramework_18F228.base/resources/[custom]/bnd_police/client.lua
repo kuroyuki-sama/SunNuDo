@@ -133,6 +133,14 @@ local function takeCar(hid, mi)
             SetVehicleDoorsLocked(veh, 1)
             SetVehicleNeedsToBeHotwired(veh, false)
             SetVehicleDirtLevel(veh, 0.0)
+            if Config.CarBoost and Config.CarBoost.Upgrades then
+                SetVehicleModKit(veh, 0)
+                for _, m in ipairs({ 11, 12, 13 }) do   -- 엔진 · 브레이크 · 변속기
+                    local n = GetNumVehicleMods(veh, m)
+                    if n > 0 then SetVehicleMod(veh, m, n - 1, false) end
+                end
+                ToggleVehicleMod(veh, 18, true)          -- 터보
+            end
             SetVehicleEngineOn(veh, false, true, false)
             if GetResourceState('bnd_fuel') == 'started' then pcall(function() exports['bnd_fuel']:SetFuel(veh, 100) end) end
             local pl = QBCore.Functions.GetPlate(veh)
@@ -348,5 +356,24 @@ CreateThread(function()
         if next(TrackBlips) and GetGameTimer() - lastTrack > 6000 then
             for id, b in pairs(TrackBlips) do RemoveBlip(b.blip) TrackBlips[id] = nil end
         end
+    end
+end)
+
+-- 경찰차 힘 보너스: 출근한 경찰이 경찰차 운전석에 있을 때만 (매 프레임 걸어야 하는 네이티브)
+CreateThread(function()
+    local models = {}
+    for _, v in ipairs(Config.VehicleModels or {}) do models[joaat(v.model)] = true end
+    while true do
+        local sleep = 1000
+        local pct = Config.CarBoost and tonumber(Config.CarBoost.PowerPercent) or 0
+        if pct > 0 and PD.job and PD.job.name == Config.Job and onDuty() then
+            local ped = PlayerPedId()
+            local veh = GetVehiclePedIsIn(ped, false)
+            if veh ~= 0 and GetPedInVehicleSeat(veh, -1) == ped and models[GetEntityModel(veh)] then
+                sleep = 0
+                SetVehicleCheatPowerIncrease(veh, 1.0 + pct / 100.0)
+            end
+        end
+        Wait(sleep)
     end
 end)

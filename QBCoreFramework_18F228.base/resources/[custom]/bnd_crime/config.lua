@@ -20,7 +20,7 @@ Config.Mailbox = {
 
 -- 차량 타이어 절도: 빈 차의 바퀴 옆에서 E -> 타이어를 빼서 장물아비에게 팔기
 Config.Tire = {
-    Enabled = true,
+    Enabled = false,      -- 12-13 게임에서 뺐어요
     Seconds = 10,
     Rep = -5,
     AlertChance = 25,
@@ -32,7 +32,6 @@ Config.Tire = {
 -- 장물아비가 몰래 파는 도구 (E → 도구 사기)
 Config.ToolShop = {
     { item = 'weapon_crowbar', label = '빠루 (우편함 털기)', price = 150000 },
-    { item = 'weapon_wrench', label = '렌치 (타이어 빼기)', price = 120000 },
     { item = 'lockpick', label = '락픽 (차 문 따기)', price = 80000 },
 }
 

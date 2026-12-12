@@ -81,13 +81,16 @@ local function GetCuffedAnimation(playerId)
     local ped = PlayerPedId()
     local cuffer = GetPlayerPed(GetPlayerFromServerId(playerId))
     local heading = GetEntityHeading(cuffer)
-    loadAnimDict('amb@world_human_sunbathe@male@front@base')
-    -- 경찰 바로 앞 바닥에 가로로 엎드려요
+    -- 경찰 바로 앞에서 바닥에 제압당하는 모션 (mp_arresting · arrest_on_floor_back_left_b)
+    local dict, clip = 'mp_arresting', 'arrest_on_floor_back_left_b'
+    RequestAnimDict(dict)
+    while not HasAnimDictLoaded(dict) do Wait(0) end
     local p = GetOffsetFromEntityInWorldCoords(cuffer, 0.0, 0.85, 0.0)
     lockFor(CUFF_MS)
-    SetEntityCoords(ped, p.x, p.y, p.z - 0.95, false, false, false, false)
-    SetEntityHeading(ped, (heading + 90.0) % 360.0)
-    TaskPlayAnim(ped, 'amb@world_human_sunbathe@male@front@base', 'base', 8.0, -8.0, -1, 1, 0, false, false, false)
+    SetEntityCoords(ped, p.x, p.y, p.z - 1.0, false, false, false, false)
+    SetEntityHeading(ped, heading)
+    TaskPlayAnim(ped, dict, clip, 8.0, -8.0, -1, 0, 0.0, false, false, false)
+    RemoveAnimDict(dict)
     Wait(CUFF_MS)
     -- 일어나서 수갑 찬 자세
     ClearPedTasksImmediately(ped)
