@@ -600,6 +600,7 @@ RegisterCommand('propertyinside', function(_, args)
     if not id then return notify('집 안에서 써 주세요. (/propertyinside 매물이름 도 돼요)', 'error') end
     if not Config.Properties[id] then return notify('없는 매물 이름이에요.', 'error') end
     local p = GetEntityCoords(PlayerPedId())
+    notify(('%s 도착 자리 저장 중…'):format(id), 'primary', 2000)
     TriggerServerEvent('bnd_property:server:setInside', id, { x = p.x, y = p.y, z = p.z, w = GetEntityHeading(PlayerPedId()) })
 end, false)
 

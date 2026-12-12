@@ -590,9 +590,10 @@ end, 'admin')
 
 RegisterNetEvent('bnd_property:server:setInside', function(propertyId, coords)
     local src = source
-    if not isAdmin(src) then return end
+    local function say(msg, kind) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'error', 7000) end
+    if not isAdmin(src) then return say('관리자만 쓸 수 있어요. (qbcore.admin / qbcore.god 권한)') end
     local property = getProperty(tostring(propertyId or ''))
-    if not property or type(coords) ~= 'table' then return end
+    if not property or type(coords) ~= 'table' then return say('없는 매물 이름이에요.') end
     local it = Config.Interiors[property.interior]
     if not it or it.type ~= 'ipl' then return TriggerClientEvent('QBCore:Notify', src, '이 집은 쉘 내부라서 도착 자리를 못 바꿔요.', 'error') end
     -- [E] 로 들어온 집이 아니면, 지금 그 집 내부 근처(40m)에 있어야 해요 (엉뚱한 집에 저장 방지)
@@ -604,11 +605,16 @@ RegisterNetEvent('bnd_property:server:setInside', function(propertyId, coords)
     end
     local v = { x = tonumber(coords.x) or 0.0, y = tonumber(coords.y) or 0.0, z = tonumber(coords.z) or 0.0, w = tonumber(coords.w) or 0.0 }
     local c = GetEntityCoords(GetPlayerPed(src))
-    if #(c - vector3(v.x, v.y, v.z)) > 5.0 then return end
+    if #(c - vector3(v.x, v.y, v.z)) > 5.0 then return say('위치가 안 맞아요. 멈춰 선 채로 다시 써 주세요.') end
+    local saved = false
     if GetResourceState('bnd_dev') == 'started' then
-        exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), ('Interiors.%s.pos'):format(property.interior), v)
-    else
+        local ok, err = pcall(function() exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), ('Interiors.%s.pos'):format(property.interior), v) end)
+        if ok then saved = true else print(('[bnd_property] /propertyinside 저장 실패: %s'):format(tostring(err))) end
+    end
+    if not saved then
         it.pos = vector4(v.x, v.y, v.z, v.w)
+        say(('%s 도착 자리를 바꿨는데 파일 저장은 실패했어요 (재시작하면 돌아가요). 서버 콘솔을 봐 주세요.'):format(property.interior))
+        return
     end
     TriggerClientEvent('QBCore:Notify', src, ('%s 내부 도착 자리를 저장했어요. (같은 내부를 쓰는 집 모두)'):format(property.interior), 'success')
 end)
