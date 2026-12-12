@@ -1,4 +1,6 @@
 local QBCore = exports['qb-core']:GetCoreObject()
+-- 서버(qb-clothing)가 보내는 저장된 모습을 받으려면 이 리소스에서도 등록해야 해요 (안 하면 옷가게 · 미용실이 기본 옷으로 시작해요)
+RegisterNetEvent('qb-clothes:loadSkin')
 
 --[[
     선누도 캐릭터 커스터마이징
