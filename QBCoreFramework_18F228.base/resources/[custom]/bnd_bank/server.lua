@@ -51,17 +51,20 @@ local function savePoint(src)
     TriggerClientEvent('QBCore:Notify', src, '은행 NPC 위치를 저장했어요.', 'success')
 end
 
-QBCore.Commands.Add('banknpc', '은행 NPC 위치를 지금 자리로 저장해요. /banknpc reset', {}, false, function(src, args)
+local function npcCommand(src, args)
     if tostring(args[1] or ''):lower() == 'reset' then
         DeleteResourceKvp('banknpc')
         loadPoint()
         sync(-1)
-        TriggerClientEvent('QBCore:Notify', src, '은행 NPC 위치를 기본값으로 되돌렸어요.', 'success')
+        TriggerClientEvent('QBCore:Notify', src, '시청 업무 NPC 위치를 기본값으로 되돌렸어요.', 'success')
         return
     end
     pendingSet[src] = GetGameTimer() + 10000
     TriggerClientEvent('bnd_bank:client:capturePoint', src)
-end, 'admin')
+end
+
+QBCore.Commands.Add('banknpc', '시청 업무 NPC 위치를 지금 자리로 저장해요. /banknpc reset', {}, false, npcCommand, 'admin')
+QBCore.Commands.Add('cityhallnpc', '시청 업무 NPC 위치를 지금 자리로 저장해요. /cityhallnpc reset', {}, false, npcCommand, 'admin')
 
 RegisterNetEvent('bnd_bank:server:capturePoint', function()
     local src = source

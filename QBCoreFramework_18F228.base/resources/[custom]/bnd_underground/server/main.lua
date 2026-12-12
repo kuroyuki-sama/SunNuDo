@@ -146,6 +146,10 @@ exports('GetRepByCitizenId', function(citizenid) return BND.GetRepByCitizenId(ci
 exports('AddRepByCitizenId', function(citizenid, delta) return BND.AddRepByCitizenId(citizenid, delta) end)
 -- 신분제 등급 (1 · 2 · 3): 다른 모드(신분증 · 캐릭터 선택)가 써요
 exports('ClassOf', function(rep, jobName) return Config.ClassOf(rep, jobName) end)
+exports('ClassLabel', function(classId)
+    classId = tonumber(classId) or 2
+    return (Config.Class.Labels and Config.Class.Labels[classId]) or ('%d등급 시민'):format(classId)
+end)
 
 exports('GetRepConfig', function()
     return { min = Config.Rep.Min, max = Config.Rep.Max, start = Config.Rep.Start, ranks = Config.Rep.Ranks }
@@ -585,10 +589,11 @@ local function finishFounding(Player, label, reporterName, articleText)
     return true
 end
 
--- 갱단 창설 신청 (브로커 NPC · 범죄자 소굴 한실장 둘 다 여기로 와요)
-local function applyGang(src, label)
+RegisterNetEvent('bnd_ug:server:applyGang', function(label)
+    local src = source
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return end
+    if not BND.NearBroker(src) then return end
     expireApplications()
 
     if type(label) ~= 'string' then return end
@@ -652,18 +657,6 @@ local function applyGang(src, label)
     if #reporters == 0 then
         BND.Notify(src, '지금 접속한 기자가 없어요. 기자가 들어오면 /gangapps 로 신청을 볼 수 있어요.', 'primary', 8000)
     end
-end
-
-RegisterNetEvent('bnd_ug:server:applyGang', function(label)
-    local src = source
-    if not BND.NearBroker(src) then return end
-    applyGang(src, label)
-end)
-
--- 다른 모드(bnd_hideout)에서 신청할 때: 그 모드가 NPC 거리를 확인해요
-exports('ApplyGang', function(src, label) return applyGang(src, label) end)
-exports('GetGangRules', function()
-    return { maxRep = Config.Gang.MaxRep, requireArticle = Config.Gang.RequireArticle, cost = Config.Gang.Cost, maxMembers = Config.Gang.MaxMembers, nameMin = Config.Gang.NameMin, nameMax = Config.Gang.NameMax }
 end)
 
 QBCore.Commands.Add('gangapps', '기다리는 갱단 창설 신청 보기 (기자)', {}, false, function(source)

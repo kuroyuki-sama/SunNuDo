@@ -17,4 +17,7 @@ files {
     'html/index.html',
 }
 
-dependency 'qb-core'
+dependencies {
+    'qb-core',
+    'bnd_underground',
+}

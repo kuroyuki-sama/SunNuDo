@@ -45,6 +45,11 @@ Config.Class = {
     PublicJobs = { police = true, ambulance = true, reporter = true, cityhall = true },
     Up = 200,      -- 이 평판 이상이면 1등급 (호평부터)
     Down = -200,   -- 이 평판 이하면 3등급 (악명부터)
+    Labels = {
+        [1] = '1등급 시민',
+        [2] = '2등급 시민',
+        [3] = '3등급 시민',
+    },
 }
 
 -- 평판 · 직업으로 등급 (1 · 2 · 3) 찾기

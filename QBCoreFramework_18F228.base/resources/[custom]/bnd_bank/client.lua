@@ -82,7 +82,7 @@ local function captureText(title, defaultText)
     return math.floor(n)
 end
 
-local function openMenu()
+local function bankMenu()
     if menuBusy or not point or not ped or not DoesEntityExist(ped) then return end
     menuBusy = true
     QBCore.Functions.TriggerCallback('bnd_bank:server:balance', function(ok, cash, bank)
@@ -91,13 +91,6 @@ local function openMenu()
             return notify('은행 창구 근처에서만 이용할 수 있어요.', 'error')
         end
 
-        local opts = {
-            { id = 'deposit', label = '현금 입금', icon = 'money' },
-            { id = 'withdraw', label = '현금 출금', icon = 'money' },
-            { id = 'balance', label = '잔액 확인', icon = 'info' },
-            { id = 'exit', label = '닫기', icon = 'exit' },
-        }
-
         local text = ('현금 %s원 · 계좌 %s원이에요. 어떤 은행 업무를 도와드릴까요?'):format(
             string.format('%,d', math.floor(cash or 0)),
             string.format('%,d', math.floor(bank or 0))
@@ -105,12 +98,23 @@ local function openMenu()
 
         exports.bnd_npc:Talk({
             ped = ped,
-            name = Config.NpcName,
+            name = '선누도 은행 직원',
             text = text,
-            speech = Config.NpcSpeech,
-            options = opts,
+            options = {
+                { id = 'deposit', label = '현금 입금', icon = 'money' },
+                { id = 'withdraw', label = '현금 출금', icon = 'money' },
+                { id = 'balance', label = '잔액 확인', icon = 'info' },
+                { id = 'back', label = '시청 업무로 돌아가기', icon = 'back' },
+                { id = 'exit', label = '닫기', icon = 'exit' },
+            },
         }, function(id)
             menuBusy = false
+            if id == 'back' then
+                SetTimeout(150, function()
+                    if point and ped and DoesEntityExist(ped) then openCityHallMenu() end
+                end)
+                return
+            end
             if id == 'exit' then return end
             if id == 'balance' then
                 return notify(('현금 %s원 / 계좌 %s원'):format(
@@ -120,14 +124,57 @@ local function openMenu()
             end
 
             local title = id == 'deposit' and '입금할 금액을 입력하세요.' or '출금할 금액을 입력하세요.'
-            local amount = captureText(title)
-            if not amount or amount <= 0 then
-                return notify('금액을 올바르게 입력해 주세요.', 'error')
-            end
-            TriggerServerEvent('bnd_bank:server:money', id, amount)
+            -- bnd_npc가 먼저 포커스를 내려놓고 닫힌 뒤 키보드를 열어야 입력이 먹혀요.
+            SetTimeout(220, function()
+                local amount = captureText(title)
+                if not amount or amount <= 0 then
+                    return notify('금액을 올바르게 입력해 주세요.', 'error')
+                end
+                TriggerServerEvent('bnd_bank:server:money', id, amount)
+            end)
         end)
     end)
 end
+
+function openCityHallMenu()
+    if menuBusy or not point or not ped or not DoesEntityExist(ped) then return end
+    menuBusy = true
+    exports.bnd_npc:Talk({
+        ped = ped,
+        name = Config.NpcName,
+        text = '어서 오세요. 어떤 시청 업무를 도와드릴까요?',
+        options = {
+            { id = 'bank', label = '은행 업무 보기', icon = 'money' },
+            { id = 'civil', label = '민원·증명서', icon = 'id' },
+            { id = 'license', label = '면허 업무', icon = 'car' },
+            { id = 'business', label = '사업·영업 업무', icon = 'job' },
+            { id = 'notice', label = '시청 공지 보기', icon = 'info' },
+            { id = 'exit', label = '나가기', icon = 'exit' },
+        },
+    }, function(id)
+        menuBusy = false
+        if id == 'exit' then return end
+        if id == 'bank' then
+            SetTimeout(180, function()
+                if point and ped and DoesEntityExist(ped) then bankMenu() end
+            end)
+            return
+        end
+        SetTimeout(180, function()
+            local labels = {
+                civil = '민원·증명서 업무는 준비 중이에요.',
+                license = '면허 업무는 준비 중이에요.',
+                business = '사업·영업 업무는 준비 중이에요.',
+                notice = '시청 공지 기능은 준비 중이에요.',
+            }
+            if labels[id] then notify(labels[id], 'primary') end
+        end)
+    end)
+end
+
+RegisterNetEvent('bnd_bank:client:open', function()
+    openCityHallMenu()
+end)
 
 RegisterNetEvent('bnd_bank:client:point', function(p)
     point = p
@@ -160,10 +207,10 @@ CreateThread(function()
                 sleep = 0
                 if not ped then spawnPed() end
                 if dist < Config.InteractDistance and not IsPedInAnyVehicle(player, false) then
-                    showPrompt('[E] 은행 업무 보기')
+                    showPrompt('[E] 시청 업무 보기')
                     if IsControlJustReleased(0, 38) and not exports.bnd_npc:IsTalking() then
                         hidePrompt()
-                        openMenu()
+                        openCityHallMenu()
                     end
                 else
                     hidePrompt()
