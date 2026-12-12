@@ -62,14 +62,30 @@ RegisterNetEvent('police:client:CufferAnim', function(uncuff, targetId)
         Wait(UNCUFF_MS)
         ClearPedTasks(ped)
     else
-        loadAnimDict('amb@medic@standing@kneel@base')
-        loadAnimDict('amb@medic@standing@kneel@idle_a')
         lockFor(CUFF_MS)
-        TaskPlayAnim(ped, 'amb@medic@standing@kneel@base', 'base', 8.0, -8.0, -1, 1, 0, false, false, false)
-        Wait(600)
-        TaskPlayAnim(ped, 'amb@medic@standing@kneel@idle_a', 'idle_a', 8.0, -8.0, CUFF_MS - 900, 1, 0, false, false, false)
         TriggerServerEvent('InteractSound_SV:PlayOnSource', 'Cuff', 0.2)
-        Wait(CUFF_MS - 600)
+        -- 용의자 모션(arrest_on_floor_back_left_b)의 짝 모션을 먼저 시도해요. 안 되면 예전처럼 무릎 꿇기
+        local dict, clip = 'mp_arresting', 'arrest_on_floor_back_left_a'
+        RequestAnimDict(dict)
+        local t = GetGameTimer() + 1500
+        while not HasAnimDictLoaded(dict) and GetGameTimer() < t do Wait(0) end
+        local paired = false
+        if HasAnimDictLoaded(dict) then
+            TaskPlayAnim(ped, dict, clip, 8.0, -8.0, -1, 0, 0.0, false, false, false)
+            Wait(150)
+            paired = IsEntityPlayingAnim(ped, dict, clip, 3)
+            RemoveAnimDict(dict)
+        end
+        if paired then
+            Wait(CUFF_MS - 150)
+        else
+            loadAnimDict('amb@medic@standing@kneel@base')
+            loadAnimDict('amb@medic@standing@kneel@idle_a')
+            TaskPlayAnim(ped, 'amb@medic@standing@kneel@base', 'base', 8.0, -8.0, -1, 1, 0, false, false, false)
+            Wait(600)
+            TaskPlayAnim(ped, 'amb@medic@standing@kneel@idle_a', 'idle_a', 8.0, -8.0, CUFF_MS - 900, 1, 0, false, false, false)
+            Wait(CUFF_MS - 750)
+        end
         ClearPedTasks(ped)
     end
 end)
