@@ -27,3 +27,5 @@ files {
     'html/style.css',
     'html/app.js'
 }
+
+dependency 'bnd_label' -- 공중 글자 (한글)

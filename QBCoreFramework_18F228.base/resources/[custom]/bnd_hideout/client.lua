@@ -2,29 +2,20 @@ local QBCore = exports['qb-core']:GetCoreObject()
 
 local activePoints = nil
 local spawnedPeds = {}
+local pedByKey = {}   -- NPC key → ped (중간에 하나가 안 생겨도 대화 상대가 어긋나지 않게)
 local spawnedProps = {}
 local gateEntity = nil
 local gateClosedHeading = 0.0
 local isGateOpen = false
 local isUiOpen = false
 
--- 3D 텍스트 렌더링 (줄바꿈은 반드시 ~n~ 태그 한 줄 문자열 사용)
+-- 3D 텍스트: GTA 글꼴에는 한글이 없어서 깨져요 → bnd_label (Pretendard) 로 그려요 (개발 규칙 6)
+-- 설정의 '~n~' 줄바꿈은 ' · ' 로 바꿔서 한 줄로 보여요
 local function DrawText3D(x, y, z, text)
-    SetTextScale(0.35, 0.35)
-    SetTextFont(4)
-    SetTextProportional(1)
-    SetTextColour(255, 255, 255, 240)
-    SetTextEntry('STRING')
-    SetTextCentre(true)
-    AddTextComponentString(text)
-    SetDrawOrigin(x, y, z, 0)
-    DrawText(0.0, 0.0)
-    local factor = (string.len(text)) / 380
-    DrawRect(0.0, 0.0125 + 0.01, 0.018 + factor, 0.040, 12, 15, 22, 190)
-    ClearDrawOrigin()
+    local t = tostring(text or ''):gsub('~n~', ' · ')
+    exports.bnd_label:Text3D(vector3(x, y, z), t, 0.35)
 end
 
--- 모델 안전 로드 유틸
 local function LoadModelSync(modelName)
     local hash = type(modelName) == 'number' and modelName or joaat(modelName)
     if not IsModelInCdimage(hash) then return nil end
@@ -57,6 +48,7 @@ local function CleanupHideoutWorld()
         end
     end
     spawnedPeds = {}
+    pedByKey = {}
 
     for _, obj in ipairs(spawnedProps) do
         if DoesEntityExist(obj) then
@@ -73,7 +65,10 @@ local function CleanupHideoutWorld()
 end
 
 -- 소굴 지역(울타리, 자동 보안 게이트, 프롭, 4인 NPC) 전체 빌드
+local buildToken = 0
 local function BuildHideoutWorld()
+    buildToken = buildToken + 1
+    local myToken = buildToken
     CleanupHideoutWorld()
     if not activePoints or not activePoints.center then return end
 
@@ -82,6 +77,7 @@ local function BuildHideoutWorld()
 
     -- 1. 외곽 철망 펜스 스폰 (prop_fnclink_03e)
     local fenceHash = LoadModelSync(Config.GateSettings.FenceModel)
+    if myToken ~= buildToken then return end
     if fenceHash then
         for _, fence in ipairs(Config.PerimeterLayout.fences) do
             local pos = GetOffsetWorldCoords(center, fence.offset)
@@ -98,6 +94,7 @@ local function BuildHideoutWorld()
 
     -- 2. 자동 보안 게이트 스폰 (prop_fnclink_03gate1)
     local gateHash = LoadModelSync(Config.GateSettings.GateModel)
+    if myToken ~= buildToken then return end
     if gateHash then
         local gateCfg = Config.PerimeterLayout.gate
         local gPos = GetOffsetWorldCoords(center, gateCfg.offset)
@@ -115,6 +112,7 @@ local function BuildHideoutWorld()
     -- 3. 소굴 분위기 프롭 스폰 (테이블, 무기 상자, 현금 가방 등)
     for _, propCfg in ipairs(Config.AtmosphereProps) do
         local pHash = LoadModelSync(propCfg.model)
+        if myToken ~= buildToken then return end
         if pHash then
             local pPos = GetOffsetWorldCoords(center, propCfg.offset)
             local pObj = CreateObjectNoOffset(pHash, pPos.x, pPos.y, pPos.z, false, false, false)
@@ -133,6 +131,7 @@ local function BuildHideoutWorld()
         local pt = activePoints[npcCfg.key]
         if pt then
             local pedHash = LoadModelSync(npcCfg.pedModel)
+            if myToken ~= buildToken then return end -- 그사이 새로 짓기 시작했으면 이 판은 그만 (새 판이 정리하고 다시 지어요)
             if pedHash then
                 local ped = CreatePed(4, pedHash, pt.x, pt.y, pt.z - 1.0, pt.w or 0.0, false, true)
                 if DoesEntityExist(ped) then
@@ -144,6 +143,7 @@ local function BuildHideoutWorld()
                         TaskStartScenarioInPlace(ped, npcCfg.scenario, 0, true)
                     end
                     table.insert(spawnedPeds, ped)
+                    pedByKey[npcCfg.key] = ped
                 end
                 SetModelAsNoLongerNeeded(pedHash)
             end
@@ -311,14 +311,7 @@ CreateThread(function()
                             if distNpc < 2.3 then
                                 DrawText3D(pt.x, pt.y, pt.z + 1.05, npcCfg.prompt)
                                 if IsControlJustReleased(0, 38) then -- E
-                                    local idx = nil
-                                    for i, cfg in ipairs(Config.HideoutNpcs) do
-                                        if cfg.key == npcCfg.key then
-                                            idx = i
-                                            break
-                                        end
-                                    end
-                                    TalkToHideoutNpc(npcCfg, spawnedPeds[idx])
+                                    TalkToHideoutNpc(npcCfg, pedByKey[npcCfg.key])
                                 end
                             end
                         end
