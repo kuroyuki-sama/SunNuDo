@@ -435,9 +435,8 @@ exports('CookSpots', function(propertyId)
     local property = getProperty(tostring(propertyId or ''))
     local row = Cache[tostring(propertyId or '')]
     if not property or not row or type(row.furniture) ~= 'table' then return {} end
-    local slot = tonumber(property.slot) or 1
-    local col, line = (slot - 1) % 8, math.floor((slot - 1) / 8)   -- client.lua shellOrigin 과 같은 계산
-    local ox, oy, oz = Config.ShellOrigin.x + col * Config.ShellSpacing, Config.ShellOrigin.y + line * Config.ShellSpacing, Config.ShellOrigin.z
+    local o = Config.InteriorOrigin(property)   -- client 와 같은 계산 (config.lua)
+    local ox, oy, oz = o.x, o.y, o.z
     local out = {}
     for _, item in ipairs(row.furniture) do
         local def = Config.Furniture[item.key]
@@ -481,6 +480,25 @@ RegisterNetEvent('bnd_property:server:setPoint', function(propertyId, kind, coor
     local path = ('Properties.%s.%s'):format(propertyId, kind)
     local ok, err = pcall(function() exports.bnd_dev:CfgSetValue('bnd_property', path, value) end)
     TriggerClientEvent('QBCore:Notify', src, ok and ('%s 좌표를 저장했어요.'):format(kind == 'entrance' and '현관' or '차고') or ('설정 저장에 실패했어요: %s'):format(tostring(err)), ok and 'success' or 'error')
+end)
+
+-- 관리자: 집 안 도착 자리 (ipl 내부)
+RegisterNetEvent('bnd_property:server:setInside', function(propertyId, coords)
+    local src = source
+    if not isAdmin(src) then return end
+    local property = getProperty(tostring(propertyId or ''))
+    if not property or Inside[src] ~= propertyId or type(coords) ~= 'table' then return end
+    local it = Config.Interiors[property.interior]
+    if not it or it.type ~= 'ipl' then return TriggerClientEvent('QBCore:Notify', src, '이 집은 쉘 내부라서 도착 자리를 못 바꿔요.', 'error') end
+    local v = { x = tonumber(coords.x) or 0.0, y = tonumber(coords.y) or 0.0, z = tonumber(coords.z) or 0.0, w = tonumber(coords.w) or 0.0 }
+    local c = GetEntityCoords(GetPlayerPed(src))
+    if #(c - vector3(v.x, v.y, v.z)) > 5.0 then return end
+    if GetResourceState('bnd_dev') == 'started' then
+        exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), ('Interiors.%s.pos'):format(property.interior), v)
+    else
+        it.pos = vector4(v.x, v.y, v.z, v.w)
+    end
+    TriggerClientEvent('QBCore:Notify', src, ('%s 내부 도착 자리를 저장했어요. (같은 내부를 쓰는 집 모두)'):format(property.interior), 'success')
 end)
 
 RegisterNetEvent('bnd_property:server:setEnabled', function(propertyId, enabled)

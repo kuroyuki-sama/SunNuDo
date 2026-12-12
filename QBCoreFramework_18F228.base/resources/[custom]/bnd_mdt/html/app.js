@@ -310,7 +310,7 @@ function propertyPhotoGrid(photos, large=false){
   if(!list.length) return `<div class="prop-photo-empty"><div class="prop-photo-icon">🏠</div><b>미리보기 사진이 없어요.</b><span>관리자가 휴대폰 갤러리 사진을 등록하면 여기에 보여요.</span></div>`;
   return `<div class="prop-photo-grid${large?' large':''}">${list.map((u,i)=>`<div class="prop-photo" style="background-image:url('${safeImg(u)}')"><span>사진 ${i+1}</span></div>`).join('')}</div>`;
 }
-function propertyTier(t){return ({low:'소형',mid:'중형',high:'고급',luxury:'럭셔리'}[t]||t||'주택');}
+function propertyTier(t){return ({low:'소형',mid:'중형',high:'고급',luxury:'럭셔리',executive:'펜트하우스'}[t]||t||'주택');}
 function propertyMoney(m){const x=m||{};return `<div class="card" style="margin-bottom:12px"><div class="section-head"><b>내 자산</b><span>구매 결제: ${x.paymentType==='cash'?'현금':'은행'}</span></div><div class="grid three"><div><div class="muted">현금</div><div class="stat">${money(x.cash)}</div></div><div><div class="muted">은행</div><div class="stat">${money(x.bank)}</div></div><div><div class="muted">사용 가능</div><div class="stat">${money(x.payment)}</div></div></div></div>`;}
 function propertyWaypoint(x){if(!x||!x.entrance)return false;post('waypoint',{x:x.entrance.x,y:x.entrance.y});toast('지도에 매물 위치를 표시했어요.');return true;}
 async function propertyHome(seq=state.renderSeq, role=state.role, tab=state.tab){

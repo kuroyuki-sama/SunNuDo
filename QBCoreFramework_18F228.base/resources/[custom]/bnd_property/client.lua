@@ -24,11 +24,7 @@ local function getProperty(id)
 end
 
 local function shellOrigin(property)
-    local slot = tonumber(property.slot) or 1
-    local perRow = 8
-    local col = (slot - 1) % perRow
-    local row = math.floor((slot - 1) / perRow)
-    return vector3(Config.ShellOrigin.x + col * Config.ShellSpacing, Config.ShellOrigin.y + row * Config.ShellSpacing, Config.ShellOrigin.z)
+    return Config.InteriorOrigin(property)   -- config.lua (ipl 내부면 그 자리, 쉘이면 하늘 위 격자)
 end
 
 local function clearBlips()
@@ -158,12 +154,53 @@ RegisterNetEvent('bnd_property:client:enterRequest', function(args)
     TriggerServerEvent('bnd_property:server:enter', args.id)
 end)
 
+local function spawnFurniture(origin)
+    for _, item in ipairs(State.furniture or {}) do
+        local def = Config.Furniture[item.key]
+        if def then
+            local model = joaat(def.model)
+            RequestModel(model)
+            local tries = 0
+            while not HasModelLoaded(model) and tries < 40 do Wait(50) tries = tries + 1 end
+            if HasModelLoaded(model) then
+                local ent = CreateObject(model, origin.x + item.x, origin.y + item.y, origin.z + item.z, false, false, false)
+                SetEntityHeading(ent, item.h or 0.0)
+                FreezeEntityPosition(ent, true)
+                State.furnitureEntities[#State.furnitureEntities + 1] = ent
+            end
+        end
+    end
+end
+
 local function loadShell(id, furniture)
     local property = getProperty(id)
     if not property then return false end
     local origin = shellOrigin(property)
     local interior = Config.Interiors[property.interior]
     if not interior then return false end
+
+    -- 게임에 원래 있는 내부 (bob74_ipl): 그 자리로 옮겨 주기만 해요 (서버가 인스턴스를 나눠 줘요)
+    if interior.type == 'ipl' then
+        local p = interior.pos
+        DoScreenFadeOut(400)
+        while not IsScreenFadedOut() do Wait(10) end
+        RequestCollisionAtCoord(p.x, p.y, p.z)
+        local ped = PlayerPedId()
+        SetEntityCoords(ped, p.x, p.y, p.z, false, false, false, false)
+        SetEntityHeading(ped, p.w or 0.0)
+        local t = GetGameTimer() + 3000
+        while not HasCollisionLoadedAroundEntity(ped) and GetGameTimer() < t do Wait(50) end
+        State.shell = nil
+        State.exitOffset = { x = 0.0, y = 0.0, z = 0.0, h = p.w or 0.0 }
+        State.inside = id
+        State.furniture = furniture or {}
+        State.furnitureEntities = {}
+        spawnFurniture(origin)
+        Wait(200)
+        DoScreenFadeIn(500)
+        return true
+    end
+
     if GetResourceState('qb-interior') ~= 'started' then return false, 'qb-interior 가 꺼져 있어요.' end
     -- 쉘 모델이 서버에 없으면 qb-interior 가 모델을 끝없이 기다려서 화면이 계속 까매요 → 미리 막아요
     if interior.model and not IsModelInCdimage(joaat(interior.model)) then
@@ -189,21 +226,7 @@ local function loadShell(id, furniture)
     State.furniture = furniture or {}
     State.furnitureEntities = {}
 
-    for _, item in ipairs(State.furniture) do
-        local def = Config.Furniture[item.key]
-        if def then
-            local model = joaat(def.model)
-            RequestModel(model)
-            local tries = 0
-            while not HasModelLoaded(model) and tries < 40 do Wait(50) tries = tries + 1 end
-            if HasModelLoaded(model) then
-                local ent = CreateObject(model, origin.x + item.x, origin.y + item.y, origin.z + item.z, false, false, false)
-                SetEntityHeading(ent, item.h or 0.0)
-                FreezeEntityPosition(ent, true)
-                State.furnitureEntities[#State.furnitureEntities + 1] = ent
-            end
-        end
-    end
+    spawnFurniture(origin)
 
     Wait(300)
     DoScreenFadeIn(500)
@@ -487,7 +510,9 @@ CreateThread(function()
                 end
                 if State.editMode and not State.editing then
                     sleep = 0
-                    exports['bnd_label']:Text3D(vector3(origin.x - 2.0, origin.y - 2.0, origin.z + 1.0), '[E] 가구 카탈로그', 0.34)
+                    local it = Config.Interiors[p.interior] or {}
+                    local cat = it.type == 'ipl' and vector3(origin.x + 1.2, origin.y, origin.z + 1.0) or vector3(origin.x - 2.0, origin.y - 2.0, origin.z + 1.0)
+                    exports['bnd_label']:Text3D(cat, '[E] 가구 카탈로그', 0.34)
                     if IsControlJustReleased(0, 38) then openFurnitureCatalog() end
                 end
             end
@@ -516,3 +541,10 @@ end)
 
 -- 다른 모드용 (bnd_cook): 가구 목록 (cook = true 인 가구에서 요리)
 exports('GetFurnitureDefs', function() return Config.Furniture end)
+
+-- 관리자: 집 안 도착 자리(= 나가기 자리) 저장. ipl 내부만 (같은 내부를 쓰는 매물 모두 바뀌어요)
+RegisterCommand('propertyinside', function()
+    if not State.inside then return notify('집 안에서 써 주세요.', 'error') end
+    local p = GetEntityCoords(PlayerPedId())
+    TriggerServerEvent('bnd_property:server:setInside', State.inside, { x = p.x, y = p.y, z = p.z, w = GetEntityHeading(PlayerPedId()) })
+end, false)
