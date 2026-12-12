@@ -624,6 +624,8 @@ end, 'admin')
 RegisterNetEvent('bnd_property:server:setInside', function(propertyId, coords)
     local src = source
     local function say(msg, kind) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'error', 7000) end
+    print(('[bnd_property] /propertyinside %s 요청: %s (%s)'):format(tostring(propertyId), GetPlayerName(src) or '?', src))
+    TriggerClientEvent('bnd_property:client:insideAck', src)
     if not isAdmin(src) then return say('관리자만 쓸 수 있어요. (qbcore.admin / qbcore.god 권한)') end
     local property = getProperty(tostring(propertyId or ''))
     if not property or type(coords) ~= 'table' then return say('없는 매물 이름이에요.') end
@@ -796,4 +798,29 @@ CreateThread(function()
 end)
 AddEventHandler('onResourceStart', function(res)
     if res == 'qb-doorlock' and DbReady then SetTimeout(3000, syncAllDoors) end
+end)
+
+--------------------------------------------------------------------------------
+-- 관리자 세팅 메뉴 (/housesetup): 집마다 문 등록 상태
+--------------------------------------------------------------------------------
+QBCore.Functions.CreateCallback('bnd_property:server:setupList', function(src, cb)
+    if not isAdmin(src) then return cb(nil) end
+    local out = {}
+    for id, p in pairs(Config.Properties) do
+        local doors = {}
+        for _, d in ipairs(p.doors or {}) do
+            local ok, exists = pcall(function() return exports['qb-doorlock']:DoorExists(d) end)
+            doors[#doors + 1] = { id = d, exists = ok and exists == true }
+        end
+        out[#out + 1] = { id = id, label = p.label, elevator = p.elevator == true, walkin = p.walkin == true, doors = doors, owned = Cache[id] ~= nil }
+    end
+    table.sort(out, function(a, b) return a.label < b.label end)
+    cb(out)
+end)
+
+-- 메뉴로 문을 만들거나 지운 뒤: 열쇠 바로 맞추기
+RegisterNetEvent('bnd_property:server:doorsChanged', function(propertyId)
+    local src = source
+    if not isAdmin(src) or not Config.Properties[tostring(propertyId or '')] then return end
+    SetTimeout(1500, function() syncPropertyDoors(tostring(propertyId)) end)
 end)
