@@ -773,6 +773,9 @@ RegisterNetEvent('qb-doorlock:client:removeDoor', function(id)
 		local h = 'door_' .. id
 		if IsDoorRegisteredWithSystem(h) then DoorSystemSetDoorState(h, 0, false, false) RemoveDoorFromSystem(h) end
 	end
+	-- 근처 문 목록 · 가장 가까운 문에서도 빼요 (안 빼면 문 루프가 지운 문을 찾다 멈춰서 새 문이 안 생겨요)
+	nearbyDoors[id] = nil
+	if closestDoor.id == id then hideNUI() end   -- 문 루프가 다음 바퀴에 알아서 빠져요
 	Config.DoorList[id] = nil
 end)
 
@@ -887,7 +890,8 @@ CreateThread(function()
 				else
 					for k in pairs(nearbyDoors) do
 						local door = Config.DoorList[k]
-						if door.setText and door.textCoords then
+						if not door then nearbyDoors[k] = nil
+						elseif door.setText and door.textCoords then
 							distance = #(playerCoords - door.textCoords)
 							if distance < (closestDoor.distance or 15) then
 								if distance < (door.distance or door.maxDistance) then
@@ -906,6 +910,9 @@ CreateThread(function()
 						paused = true
 					elseif paused then
 						if not IsPauseMenuActive() then paused = false end
+					elseif not closestDoor.data or not Config.DoorList[closestDoor.id] then
+						hideNUI()
+						break
 					else
 						playerCoords = GetEntityCoords(playerPed)
 						closestDoor.distance = #(closestDoor.data.textCoords - playerCoords)
