@@ -46,9 +46,9 @@
     .nmrow { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
     .nmrow b { font-size: 1.45rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* 신분제 등급: 1등급 금 · 2등급 은 · 3등급 동 */
-    .rk.c1 { color: var(--rank, #ffe29a); border-color: rgba(255,206,92,.75); background: rgba(255,200,70,.12); }
-    .rk.c2 { color: var(--rank, #e3e8ee); border-color: rgba(210,220,230,.6); background: rgba(210,220,230,.08); }
-    .rk.c3 { color: var(--rank, #f0b48a); border-color: rgba(205,127,70,.8); background: rgba(205,127,70,.14); }
+    .rk.c1 { color: #ffe29a; border-color: rgba(255,206,92,.75); background: rgba(255,200,70,.12); }
+    .rk.c2 { color: #e3e8ee; border-color: rgba(210,220,230,.6); }
+    .rk.c3 { color: #f0b48a; border-color: rgba(205,127,70,.7); background: rgba(205,127,70,.1); }
     .rk { font-size: 0.62rem; font-weight: 700; color: #cde9dc; border: 1px solid rgba(61,220,151,.55); border-radius: 0.7rem; padding: 0.08rem 0.5rem; white-space: nowrap; }
     .f { display: flex; align-items: center; gap: 0.5rem; padding: 0.32rem 0; border-bottom: 1px solid rgba(255,255,255,.14); font-size: 0.72rem; }
     .f:last-child { border-bottom: none; }
@@ -143,7 +143,7 @@ function showCard(m) {
     el.dataset.id = m.id;
     el.innerHTML = `<div class="ch"><b>${esc(c.title || 'SUNNUDO ID CARD')}</b><span class="cid">CITIZEN ID: ${esc(c.citizenid || '-')}</span></div>
         <div class="cb"><div class="ph" style="${m.photo ? `background-image:url('${m.photo}')` : ''}">${m.photo ? '' : esc((c.name || '?').charAt(0))}</div>
-        <div class="inf"><div class="nmrow"><b>${esc(c.name)}</b><span class="rk c${esc(c.cls || 2)}" style="--rank:${esc(c.rankColor || '')}">${c.cls == 1 ? '♛ ' : ''}${esc(c.rank || '2등급 시민')}</span></div>
+        <div class="inf"><div class="nmrow"><b>${esc(c.name)}</b><span class="rk c${esc(c.cls || 2)}">${c.cls == 1 ? '♛ ' : ''}${esc(c.rank || '2등급 시민')}</span></div>
         ${field('👤', '소속', c.belong || '시민')}${field('🎂', '생년월일', birth(c.birthdate))}${field('🚗', '운전면허증', c.driver || '미보유', !c.driver)}</div></div>
         <div class="cf"><span>${esc(c.issued || '')}</span><span>${esc(c.mayor || '선누도 시장')}</span><span class="seal">선누도<br>시장</span></div>
         <div class="bar" style="animation-duration:${m.seconds || 10}s"></div>`;

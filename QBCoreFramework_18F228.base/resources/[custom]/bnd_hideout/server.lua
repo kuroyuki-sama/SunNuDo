@@ -1,288 +1,376 @@
 local QBCore = exports['qb-core']:GetCoreObject()
 local launderCooldowns = {}
+local savedPoints = {}
 
-RegisterNetEvent('QBCore:Server:UpdateObject', function()
-    if source ~= '' then return false end
-    QBCore = exports['qb-core']:GetCoreObject()
+-- points.json에서 저장된 좌표 불러오기
+local function LoadSavedPoints()
+    local raw = LoadResourceFile(GetCurrentResourceName(), 'points.json')
+    local decoded = raw and json.decode(raw) or {}
+    savedPoints = {}
+
+    for key, defVec in pairs(Config.DefaultPoints) do
+        local entry = decoded[key]
+        if entry and entry.x and entry.y and entry.z then
+            savedPoints[key] = vector4(tonumber(entry.x), tonumber(entry.y), tonumber(entry.z), tonumber(entry.w or 0.0))
+        else
+            savedPoints[key] = defVec
+        end
+    end
+end
+
+-- points.json에 현재 좌표 저장
+local function SavePointsToFile()
+    local serializable = {}
+    for key, vec in pairs(savedPoints) do
+        serializable[key] = {
+            x = tonumber(string.format('%.2f', vec.x)),
+            y = tonumber(string.format('%.2f', vec.y)),
+            z = tonumber(string.format('%.2f', vec.z)),
+            w = tonumber(string.format('%.2f', vec.w or 0.0))
+        }
+    end
+    SaveResourceFile(GetCurrentResourceName(), 'points.json', json.encode(serializable, { indent = true }), -1)
+end
+
+AddEventHandler('onResourceStart', function(resourceName)
+    if GetCurrentResourceName() ~= resourceName then return end
+    LoadSavedPoints()
 end)
 
-local function notify(src, msg, nType, length)
-    TriggerClientEvent('QBCore:Notify', src, msg, nType or 'primary', length or 5000)
-end
+LoadSavedPoints()
 
--- 금액 읽기 쉽게: 1234567 → 1,234,567
-local function comma(n)
-    local s = tostring(math.floor(tonumber(n) or 0))
-    local r = s:reverse():gsub('(%d%d%d)', '%1,'):reverse()
-    if r:sub(1, 1) == ',' then r = r:sub(2) end
-    return r
-end
+-- 플레이어 시민 등급 및 출입 권한 검증 (관리자는 테스트 가능하도록 허용 옵션 포함)
+local function GetCitizenGrade(Player)
+    if not Player then return 0 end
+    local PlayerData = Player.PlayerData or {}
+    local job = PlayerData.job and PlayerData.job.name or nil
 
-local function started(res) return GetResourceState(res) == 'started' end
+    -- 시민 등급의 단일 기준은 bnd_underground의 평판 시스템을 사용해요.
+    -- 리소스가 아직 올라오지 않은 초기화 시점에는 기존 metadata를 보조값으로 사용합니다.
+    if GetResourceState('bnd_underground') == 'started' then
+        local ok, rep = pcall(function()
+            return exports['bnd_underground']:GetRep(PlayerData.source)
+        end)
+        if ok and rep ~= nil then
+            local okClass, class = pcall(function()
+                return exports['bnd_underground']:ClassOf(rep, job)
+            end)
+            if okClass and class ~= nil then
+                return tonumber(class) or 0
+            end
+        end
+    end
 
---------------------------------------------------------------------------------
--- 자리 (config.lua 의 DefaultPoints · /hideoutpoint 로 바꾸면 bnd_dev 에 저장돼요)
---------------------------------------------------------------------------------
-local function points()
-    local out = {}
-    for key, v in pairs(Config.DefaultPoints) do out[key] = vector4(v.x, v.y, v.z, v.w or 0.0) end
-    return out
-end
-
-local function near(src, key, dist)
-    local pt = Config.DefaultPoints[key]
-    if not pt then return false end
-    local p = GetEntityCoords(GetPlayerPed(src))
-    return #(p - vector3(pt.x, pt.y, pt.z)) <= (dist or Config.NpcDistance)
-end
-
---------------------------------------------------------------------------------
--- 출입 확인: 3등급(악명) · 갱단 소속 · 관리자
---------------------------------------------------------------------------------
-local function classOf(Player, src)
-    if not started('bnd_underground') then return nil end
-    local ok, cls = pcall(function()
-        local rep = exports.bnd_underground:GetRep(src)
-        return exports.bnd_underground:ClassOf(rep, Player.PlayerData.job and Player.PlayerData.job.name)
-    end)
-    return ok and tonumber(cls) or nil
-end
-
-local function hasGang(Player)
-    local g = Player.PlayerData.gang
-    return g and g.name and g.name ~= 'none'
+    local meta = PlayerData.metadata or {}
+    return tonumber(meta[Config.CitizenGradeMetaKey]) or 0
 end
 
 local function HasHideoutAccess(Player, src)
-    if not Player then return false, '플레이어 정보를 찾을 수 없어요.' end
-    local cls = classOf(Player, src)
-    if cls == Config.RequiredClass then return true, ('%d등급 시민 인증 완료. 게이트가 열려요.'):format(cls) end
-    if Config.AllowAnyGangMember and hasGang(Player) then return true, '조직원 인증 완료. 게이트가 열려요.' end
-    if Config.AllowAdmin and (QBCore.Functions.HasPermission(src, 'admin') or QBCore.Functions.HasPermission(src, 'god')) then
-        return true, '관리자 인증 완료. 게이트가 열려요.'
+    if not Player then return false, '플레이어 데이터를 확인할 수 없습니다.' end
+    local PlayerData = Player.PlayerData
+    local grade = GetCitizenGrade(Player)
+
+    if grade >= Config.RequiredCitizenGrade then
+        return true, '인증 완료'
     end
-    if not cls then return false, '신분 등급을 확인할 수 없어요. (bnd_underground 가 꺼져 있어요)' end
-    return false, ('출입 거부: %d등급 시민이나 조직원만 들어올 수 있어요. (지금 %d등급)'):format(Config.RequiredClass, cls)
+
+    if Config.AllowAnyGangMember and PlayerData.gang and PlayerData.gang.name ~= 'none' then
+        return true, '갱단 조직원 인증 완료'
+    end
+
+    if Config.RequiredAccessItem then
+        local hasItem = exports['qb-inventory']:HasItem(src, Config.RequiredAccessItem, 1)
+        if hasItem then
+            return true, '보안 출입 카드 인증 완료'
+        end
+    end
+
+    if src and (QBCore.Functions.HasPermission(src, 'admin') or QBCore.Functions.HasPermission(src, 'god') or IsPlayerAceAllowed(src, 'command')) then
+        return true, '관리자 보안 우회 인증 완료'
+    end
+
+    return false, ('출입 거부: %d등급 시민 이상만 보안 게이트를 통과할 수 있습니다. (현재: %d등급)'):format(Config.RequiredCitizenGrade, grade)
 end
 
---------------------------------------------------------------------------------
--- 검은돈 (bnd_dirtymoney)
---------------------------------------------------------------------------------
-local function dirtyOf(src)
-    if not started('bnd_dirtymoney') then return 0 end
-    local ok, v = pcall(function() return exports.bnd_dirtymoney:GetDirtyMoney(src) end)
-    return ok and tonumber(v) or 0
-end
-
-local function takeDirty(src, amount, reason)
-    if not started('bnd_dirtymoney') then return false end
-    local ok, v = pcall(function() return exports.bnd_dirtymoney:RemoveDirtyMoney(src, amount, reason) end)
-    return ok and v and true or false
-end
-
---------------------------------------------------------------------------------
--- 화면에 보낼 정보
---------------------------------------------------------------------------------
-local function pveSites()
-    if not started('bnd_pve') then return {} end
-    local ok, list = pcall(function() return exports.bnd_pve:GetSitesStatus() end)
-    return ok and type(list) == 'table' and list or {}
-end
-
-local function gangRules()
-    if not started('bnd_underground') then return nil end
-    local ok, r = pcall(function() return exports.bnd_underground:GetGangRules() end)
-    return ok and r or nil
+local function GetDirtyMoneyAmount(Player)
+    if not Player then return 0 end
+    local src = Player.PlayerData.source
+    return tonumber(exports['qb-inventory']:GetItemCount(src, Config.DirtyMoneyItem)) or 0
 end
 
 local function BuildHideoutPayload(Player, src)
-    local allowed, reason = HasHideoutAccess(Player, src)
+    local allowed, _ = HasHideoutAccess(Player, src)
     local PlayerData = Player.PlayerData
-    local gang = PlayerData.gang or {}
-    local hasG = hasGang(Player)
-    local market = {}
-    local Items = QBCore.Shared.Items or {}
-    for i, it in ipairs(Config.BlackMarketItems) do
-        if Items[it.item] then
-            market[#market + 1] = { id = i, name = it.name, description = it.description, price = it.price, currency = it.currency }
-        end
-    end
+    local meta = PlayerData.metadata or {}
+    local grade = GetCitizenGrade(Player)
+    local gang = PlayerData.gang or { name = 'none', label = '무소속', grade = { name = '없음', level = 0 } }
+
     return {
         authorized = allowed,
-        reason = not allowed and reason or nil,
-        cls = classOf(Player, src),
+        playerName = (PlayerData.charinfo.firstname or '') .. ' ' .. (PlayerData.charinfo.lastname or ''),
+        citizenGrade = grade,
         cash = PlayerData.money['cash'] or 0,
-        dirtyMoney = dirtyOf(src),
+        dirtyMoney = GetDirtyMoneyAmount(Player),
         gang = {
-            label = hasG and gang.label or '무소속',
-            rank = hasG and gang.grade and gang.grade.name or '없음',
-            isBoss = hasG and (gang.isboss or false) or false,
+            name = gang.name,
+            label = gang.label,
+            rank = gang.grade and gang.grade.name or '없음',
+            isBoss = gang.isboss or false
         },
-        gangRules = gangRules(),
+        gangCost = Config.GangCreation.Cost,
         launderConfig = Config.Launder,
-        sites = pveSites(),
-        marketItems = market,
+        operations = Config.PveOperations,
+        marketItems = Config.BlackMarketItems
     }
 end
 
+-- 좌표 조회 콜백
 QBCore.Functions.CreateCallback('bnd_hideout:server:GetPoints', function(_, cb)
-    cb(points())
+    cb(savedPoints)
 end)
 
--- 게이트: 확인되면 모두에게 열려요
+-- 다른 언더그라운드 시스템이 공장지대 소굴의 한실장 위치를 사용할 수 있게 공개해요.
+exports('GetGangPoint', function()
+    return savedPoints.gang
+end)
+
+-- 출입 권한 콜백
 QBCore.Functions.CreateCallback('bnd_hideout:server:CheckAccess', function(source, cb)
     local Player = QBCore.Functions.GetPlayer(source)
-    local center = Config.DefaultPoints.center
-    local p = GetEntityCoords(GetPlayerPed(source))
-    if #(p - vector3(center.x, center.y, center.z)) > 25.0 then return cb(false, '게이트에서 너무 멀어요.') end
     local allowed, reason = HasHideoutAccess(Player, source)
-    if allowed then TriggerClientEvent('bnd_hideout:client:gateOpen', -1) end
     cb(allowed, reason)
 end)
 
+-- 소굴 데이터 조회 콜백
 QBCore.Functions.CreateCallback('bnd_hideout:server:GetHideoutData', function(source, cb)
     local Player = QBCore.Functions.GetPlayer(source)
-    if not Player then return cb({ authorized = false }) end
+    if not Player then
+        cb({ authorized = false })
+        return
+    end
     cb(BuildHideoutPayload(Player, source))
 end)
 
-local function sync(src)
-    local Player = QBCore.Functions.GetPlayer(src)
-    if Player then TriggerClientEvent('bnd_hideout:client:SyncData', src, BuildHideoutPayload(Player, src)) end
-end
-
--- 공통 확인: 출입 가능 + 그 NPC 가까이
-local function guard(src, key)
-    local Player = QBCore.Functions.GetPlayer(src)
-    if not Player then return nil end
-    if not near(src, key) then notify(src, '담당자와 너무 멀어요.', 'error') return nil end
-    local allowed, reason = HasHideoutAccess(Player, src)
-    if not allowed then notify(src, reason, 'error') return nil end
-    return Player
-end
-
---------------------------------------------------------------------------------
--- 관리자: /hideoutpoint center | gang | pve | launder | market
---------------------------------------------------------------------------------
-local TARGETS = {
-    center = '소굴 중심 (울타리 · 게이트 · 소품 기준)',
-    gang = '조직 브로커 (한실장)',
-    pve = 'PVE 작전관 (강실장)',
-    launder = '자금 세탁책 (진사장)',
-    market = '암시장 무기상 (장씨)',
-}
-
-QBCore.Commands.Add('hideoutpoint', '범죄자 소굴 자리를 지금 자리로 저장 (관리자)', {
-    { name = '자리', help = 'center · gang · pve · launder · market' },
+-- 관리자 명령어: /hideoutpoint center | gang | pve | launder | market
+QBCore.Commands.Add('hideoutpoint', '범죄자 소굴 중심 및 NPC 위치 설정 (center | gang | pve | launder | market)', {
+    { name = 'target', help = 'center, gang(한실장), pve(강실장), launder(진사장), market(장씨)' }
 }, true, function(source, args)
     local target = tostring(args[1] or ''):lower()
-    if not TARGETS[target] then
-        return notify(source, '사용법: /hideoutpoint center | gang | pve | launder | market', 'error', 8000)
+    local validTargets = {
+        center = '소굴 중심(울타리/게이트/프롭 기준점)',
+        gang = '조직 브로커(한실장)',
+        pve = 'PVE 작전관(강실장)',
+        launder = '자금 세탁책(진사장)',
+        market = '암시장 무기상(장씨)'
+    }
+
+    if not validTargets[target] then
+        TriggerClientEvent('QBCore:Notify', source, '사용법: /hideoutpoint [center | gang | pve | launder | market]', 'error')
+        return
     end
+
     local ped = GetPlayerPed(source)
-    local c, w = GetEntityCoords(ped), GetEntityHeading(ped)
-    local val = { x = c.x, y = c.y, z = c.z, w = w }
-    local path = 'DefaultPoints.' .. target
-    local ok = started('bnd_dev') and pcall(function() return exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), path, val) end)
-    if not ok then
-        Config.DefaultPoints[target] = vector4(val.x, val.y, val.z, val.w)
-        notify(source, '저장은 안 되고 서버를 끌 때까지만 바뀌어요. (bnd_dev 를 켜 주세요)', 'error')
-    end
-    TriggerClientEvent('bnd_hideout:client:UpdatePoints', -1, points())
-    notify(source, ('%s 자리를 지금 자리로 바꿨어요.'):format(TARGETS[target]), 'success')
-    print(('[bnd_hideout] %s 님이 %s = %.2f, %.2f, %.2f, %.1f'):format(GetPlayerName(source), path, val.x, val.y, val.z, val.w))
+    local coords = GetEntityCoords(ped)
+    local heading = GetEntityHeading(ped)
+
+    savedPoints[target] = vector4(coords.x, coords.y, coords.z, heading)
+    SavePointsToFile()
+
+    TriggerClientEvent('bnd_hideout:client:UpdatePoints', -1, savedPoints)
+    TriggerClientEvent('QBCore:Notify', source, ('[%s] 좌표가 현재 위치로 저장되었습니다.'):format(validTargets[target]), 'success')
 end, 'admin')
 
---------------------------------------------------------------------------------
--- 1. 갱단 창설 (bnd_underground 규칙 그대로: 평판 조건, 창설 기사)
---------------------------------------------------------------------------------
+-- 1. 갱단 창설 이벤트
 RegisterNetEvent('bnd_hideout:server:CreateGang', function(data)
     local src = source
-    if not guard(src, 'gang') then return end
-    if not started('bnd_underground') then return notify(src, '지금은 갱단을 만들 수 없어요. (bnd_underground 꺼짐)', 'error') end
-    local label = type(data) == 'table' and tostring(data.gangLabel or '') or ''
-    pcall(function() exports.bnd_underground:ApplyGang(src, label) end)
-    SetTimeout(500, function() sync(src) end)
+    local Player = QBCore.Functions.GetPlayer(src)
+    if not Player then return end
+
+    local allowed, reason = HasHideoutAccess(Player, src)
+    if not allowed then
+        TriggerClientEvent('QBCore:Notify', src, reason, 'error')
+        return
+    end
+
+    local gangCode = tostring(data.gangCode or ''):gsub('%s+', ''):lower()
+    local gangLabel = tostring(data.gangLabel or ''):gsub('^%s*(.-)%s*$', '%1')
+
+    if #gangCode < 2 or #gangLabel < 2 then
+        TriggerClientEvent('QBCore:Notify', src, '조직 코드와 조직명을 2글자 이상 입력해 주세요.', 'error')
+        return
+    end
+
+    if Player.PlayerData.gang and Player.PlayerData.gang.name ~= 'none' then
+        TriggerClientEvent('QBCore:Notify', src, '이미 소속된 갱단이 있습니다.', 'error')
+        return
+    end
+
+    local cost = Config.GangCreation.Cost
+    if not Player.Functions.RemoveMoney('cash', cost, 'bnd-hideout-create-gang') then
+        TriggerClientEvent('QBCore:Notify', src, ('창설 자금이 부족합니다. (필요 현금: $%s)'):format(cost), 'error')
+        return
+    end
+
+    if QBCore.Shared and QBCore.Shared.Gangs then
+        QBCore.Shared.Gangs[gangCode] = {
+            label = gangLabel,
+            grades = {
+                ['0'] = { name = '신입 조직원' },
+                ['1'] = { name = '정식 조직원' },
+                ['2'] = { name = '행동대장' },
+                ['3'] = { name = '보스', isboss = true }
+            }
+        }
+    end
+
+    Player.Functions.SetGang(gangCode, 3)
+    TriggerClientEvent('QBCore:Notify', src, ('[%s] 조직이 공식 창설되었습니다.'):format(gangLabel), 'success')
+    TriggerClientEvent('bnd_hideout:client:SyncData', src, BuildHideoutPayload(Player, src))
 end)
 
---------------------------------------------------------------------------------
--- 2. PVE 작전 받기 (bnd_pve 습격 거점)
---------------------------------------------------------------------------------
+-- 2. 갱단 조직원 초대 이벤트
+RegisterNetEvent('bnd_hideout:server:InviteMember', function(data)
+    local src = source
+    local Player = QBCore.Functions.GetPlayer(src)
+    if not Player then return end
+
+    local gang = Player.PlayerData.gang
+    if not gang or gang.name == 'none' or not gang.isboss then
+        TriggerClientEvent('QBCore:Notify', src, '갱단 보스 권한이 필요합니다.', 'error')
+        return
+    end
+
+    local targetId = tonumber(data.targetId)
+    local TargetPlayer = targetId and QBCore.Functions.GetPlayer(targetId) or nil
+    if not TargetPlayer then
+        TriggerClientEvent('QBCore:Notify', src, '해당 서버 ID의 시민을 찾을 수 없습니다.', 'error')
+        return
+    end
+
+    TargetPlayer.Functions.SetGang(gang.name, 0)
+    TriggerClientEvent('QBCore:Notify', src, ('ID %d 시민을 [%s] 조직원으로 영입했습니다.'):format(targetId, gang.label), 'success')
+    TriggerClientEvent('QBCore:Notify', targetId, ('[%s] 조직에 영입되었습니다.'):format(gang.label), 'success')
+    TriggerClientEvent('bnd_hideout:client:SyncData', src, BuildHideoutPayload(Player, src))
+end)
+
+-- 3. PVE 작전 브리핑 개시 (bnd_pve 연동)
 RegisterNetEvent('bnd_hideout:server:StartPveBriefing', function(data)
     local src = source
-    if not guard(src, 'pve') then return end
-    if not started('bnd_pve') then return notify(src, '지금은 작전이 없어요. (bnd_pve 꺼짐)', 'error') end
-    local siteId = type(data) == 'table' and tonumber(data.siteId) or nil
-    if not siteId then return end
-    local ok, done, err = pcall(function() return exports.bnd_pve:AssignHeistContract(src, siteId) end)
-    if not ok then return notify(src, '작전을 받지 못했어요.', 'error') end
-    if not done then return notify(src, err or '지금은 그 작전을 받을 수 없어요.', 'error') end
-    notify(src, '작전 브리핑을 받았어요. 지도에 표시된 곳으로 가세요.', 'success')
-    sync(src)
+    local Player = QBCore.Functions.GetPlayer(src)
+    if not Player then return end
+
+    local allowed, reason = HasHideoutAccess(Player, src)
+    if not allowed then
+        TriggerClientEvent('QBCore:Notify', src, reason, 'error')
+        return
+    end
+
+    local opId = tostring(data.opId or '')
+    local selectedOp = nil
+    for _, op in ipairs(Config.PveOperations) do
+        if op.id == opId then
+            selectedOp = op
+            break
+        end
+    end
+
+    if not selectedOp then
+        TriggerClientEvent('QBCore:Notify', src, '유효하지 않은 작전입니다.', 'error')
+        return
+    end
+
+    TriggerEvent(selectedOp.event, src, selectedOp.id)
+    TriggerClientEvent('QBCore:Notify', src, ('[%s] 작전 브리핑이 전송되었습니다. GPS 좌표를 확인하세요.'):format(selectedOp.title), 'success')
 end)
 
---------------------------------------------------------------------------------
--- 3. 검은돈 세탁
---------------------------------------------------------------------------------
+-- 4. 검은돈 세탁 이벤트 (bnd_dirtymoney 연동)
 RegisterNetEvent('bnd_hideout:server:LaunderMoney', function(data)
     local src = source
-    local Player = guard(src, 'launder')
+    local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return end
+
+    local allowed, reason = HasHideoutAccess(Player, src)
+    if not allowed then
+        TriggerClientEvent('QBCore:Notify', src, reason, 'error')
+        return
+    end
 
     local now = os.time()
     if launderCooldowns[src] and now < launderCooldowns[src] then
-        return notify(src, ('%d초 뒤에 다시 세탁할 수 있어요.'):format(launderCooldowns[src] - now), 'error')
+        local remain = launderCooldowns[src] - now
+        TriggerClientEvent('QBCore:Notify', src, ('세탁기 냉각 중입니다. %d초 후 다시 시도하세요.'):format(remain), 'error')
+        return
     end
 
-    local amount = math.floor(tonumber(type(data) == 'table' and data.amount) or 0)
-    local L = Config.Launder
-    if amount < L.MinAmount or amount > L.MaxAmount then
-        return notify(src, ('세탁은 %s원 ~ %s원까지 할 수 있어요.'):format(comma(L.MinAmount), comma(L.MaxAmount)), 'error')
+    local amount = math.floor(tonumber(data.amount) or 0)
+    if amount < Config.Launder.MinAmount or amount > Config.Launder.MaxAmount then
+        TriggerClientEvent('QBCore:Notify', src, ('세탁 가능 범위는 $%d ~ $%d 입니다.'):format(Config.Launder.MinAmount, Config.Launder.MaxAmount), 'error')
+        return
     end
-    if dirtyOf(src) < amount then return notify(src, '검은돈이 모자라요.', 'error') end
-    if not takeDirty(src, amount, 'bnd_hideout:launder') then return notify(src, '검은돈을 꺼내지 못했어요.', 'error') end
 
-    local fee = math.floor(amount * (L.FeePercent / 100))
-    local clean = amount - fee
-    Player.Functions.AddMoney('cash', clean, 'bnd-hideout-launder')
-    launderCooldowns[src] = now + L.CooldownSeconds
-    notify(src, ('세탁 완료: 검은돈 %s원 → 현금 %s원 (수수료 %d%%)'):format(comma(amount), comma(clean), L.FeePercent), 'success', 7000)
-    sync(src)
+    local currentDirty = GetDirtyMoneyAmount(Player)
+    if currentDirty < amount then
+        TriggerClientEvent('QBCore:Notify', src, '보유한 검은돈이 부족합니다.', 'error')
+        return
+    end
+
+    if not exports['qb-inventory']:RemoveItem(src, Config.DirtyMoneyItem, amount, nil, nil, 'bnd-hideout-launder') then
+        TriggerClientEvent('QBCore:Notify', src, '검은돈 차감 처리에 실패했습니다.', 'error')
+        return
+    end
+
+    local fee = math.floor(amount * (Config.Launder.FeePercent / 100))
+    local cleanCash = amount - fee
+    Player.Functions.AddMoney('cash', cleanCash, 'bnd-hideout-launder')
+    launderCooldowns[src] = now + Config.Launder.CooldownSeconds
+
+    TriggerClientEvent('QBCore:Notify', src, ('세탁 완료: 검은돈 $%d → 깨끗한 현금 $%d (수수료 %d%%)'):format(amount, cleanCash, Config.Launder.FeePercent), 'success')
+    TriggerClientEvent('bnd_hideout:client:SyncData', src, BuildHideoutPayload(Player, src))
 end)
 
---------------------------------------------------------------------------------
--- 4. 암시장
---------------------------------------------------------------------------------
+-- 5. 암시장 물품 구매 이벤트
 RegisterNetEvent('bnd_hideout:server:BuyBlackMarketItem', function(data)
     local src = source
-    local Player = guard(src, 'market')
+    local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return end
 
-    local it = Config.BlackMarketItems[tonumber(type(data) == 'table' and data.itemId) or 0]
-    if not it or not (QBCore.Shared.Items or {})[it.item] then return notify(src, '그런 물건은 없어요.', 'error') end
-
-    if it.currency == 'dirty' then
-        if dirtyOf(src) < it.price then return notify(src, '검은돈이 모자라요.', 'error') end
-        if not takeDirty(src, it.price, 'bnd_hideout:market') then return notify(src, '결제하지 못했어요.', 'error') end
-    else
-        if not Player.Functions.RemoveMoney('cash', it.price, 'bnd-hideout-market') then return notify(src, '현금이 모자라요.', 'error') end
+    local allowed, reason = HasHideoutAccess(Player, src)
+    if not allowed then
+        TriggerClientEvent('QBCore:Notify', src, reason, 'error')
+        return
     end
 
-    local added = exports['qb-inventory']:AddItem(src, it.item, 1, false, nil, 'bnd_hideout:market')
-    if not added then
-        -- 가방이 꽉 찼으면 돈을 돌려줘요
-        if it.currency == 'dirty' then
-            pcall(function() exports.bnd_dirtymoney:AddDirtyMoney(src, it.price, 'bnd_hideout:refund') end)
-        else
-            Player.Functions.AddMoney('cash', it.price, 'bnd-hideout-refund')
+    local itemId = tostring(data.itemId or '')
+    local selectedItem = nil
+    for _, item in ipairs(Config.BlackMarketItems) do
+        if item.id == itemId then
+            selectedItem = item
+            break
         end
-        return notify(src, '가방에 자리가 없어요. 돈은 돌려받았어요.', 'error')
     end
-    TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[it.item], 'add')
-    notify(src, ('[%s] 1개를 샀어요.'):format(it.name), 'success')
-    sync(src)
-end)
 
-AddEventHandler('playerDropped', function()
-    launderCooldowns[source] = nil
+    if not selectedItem then
+        TriggerClientEvent('QBCore:Notify', src, '암시장 목록에 없는 품목입니다.', 'error')
+        return
+    end
+
+    if selectedItem.currency == 'dirty_money' then
+        if GetDirtyMoneyAmount(Player) < selectedItem.price then
+            TriggerClientEvent('QBCore:Notify', src, '검은돈이 부족합니다.', 'error')
+            return
+        end
+        if not exports['qb-inventory']:RemoveItem(src, Config.DirtyMoneyItem, selectedItem.price, nil, nil, 'bnd-hideout-blackmarket') then
+            TriggerClientEvent('QBCore:Notify', src, '결제 처리에 실패했습니다.', 'error')
+            return
+        end
+    else
+        if not Player.Functions.RemoveMoney('cash', selectedItem.price, 'bnd-hideout-blackmarket') then
+            TriggerClientEvent('QBCore:Notify', src, '현금이 부족합니다.', 'error')
+            return
+        end
+    end
+
+    exports['qb-inventory']:AddItem(src, selectedItem.id, 1, false, false, 'bnd-hideout-blackmarket')
+    TriggerClientEvent('QBCore:Notify', src, ('암시장 거래 완료: [%s] 1개를 획득했습니다.'):format(selectedItem.name), 'success')
+    TriggerClientEvent('bnd_hideout:client:SyncData', src, BuildHideoutPayload(Player, src))
 end)

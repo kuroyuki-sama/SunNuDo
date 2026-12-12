@@ -8,19 +8,20 @@ local gateClosedHeading = 0.0
 local isGateOpen = false
 local isUiOpen = false
 
--- 안내 문구: GTA 글꼴은 한글이 깨져서 qb-core 안내(DrawText)를 써요
--- 다른 모드의 안내가 떠 있으면 양보해요
-local PromptText = nil
-local function setPrompt(text)
-    if PromptText == text then return end
-    if text then
-        local ok, cur = pcall(function() return exports['qb-core']:CurrentText() end)
-        if ok and cur ~= nil and cur ~= PromptText then return end
-        exports['qb-core']:DrawText(text, 'left')
-    else
-        exports['qb-core']:HideText(PromptText)
-    end
-    PromptText = text
+-- 3D 텍스트 렌더링 (줄바꿈은 반드시 ~n~ 태그 한 줄 문자열 사용)
+local function DrawText3D(x, y, z, text)
+    SetTextScale(0.35, 0.35)
+    SetTextFont(4)
+    SetTextProportional(1)
+    SetTextColour(255, 255, 255, 240)
+    SetTextEntry('STRING')
+    SetTextCentre(true)
+    AddTextComponentString(text)
+    SetDrawOrigin(x, y, z, 0)
+    DrawText(0.0, 0.0)
+    local factor = (string.len(text)) / 380
+    DrawRect(0.0, 0.0125 + 0.01, 0.018 + factor, 0.040, 12, 15, 22, 190)
+    ClearDrawOrigin()
 end
 
 -- 모델 안전 로드 유틸
@@ -155,7 +156,6 @@ local function TriggerSecurityGateOpen()
     if not gateEntity or not DoesEntityExist(gateEntity) then return end
     if isGateOpen then return end
     isGateOpen = true
-    SetEntityCollision(gateEntity, false, false) -- 열려 있는 동안은 아무도 막지 않아요
 
     CreateThread(function()
         local targetHeading = (gateClosedHeading + 95.0) % 360.0
@@ -182,7 +182,6 @@ local function TriggerSecurityGateOpen()
         end
         if gateEntity and DoesEntityExist(gateEntity) then
             SetEntityHeading(gateEntity, gateClosedHeading)
-            SetEntityCollision(gateEntity, true, true)
         end
         isGateOpen = false
     end)
@@ -201,7 +200,7 @@ local function OpenHideoutUI(initialTab)
     if isUiOpen then return end
     QBCore.Functions.TriggerCallback('bnd_hideout:server:GetHideoutData', function(data)
         if not data or not data.authorized then
-            QBCore.Functions.Notify(data and data.reason or '소굴 사람들이 상대해 주지 않아요.', 'error')
+            QBCore.Functions.Notify('보안 등급 미달: 3등급 시민 이상만 이용할 수 있습니다.', 'error')
             return
         end
         isUiOpen = true
@@ -229,7 +228,6 @@ end)
 
 AddEventHandler('onResourceStop', function(resourceName)
     if GetCurrentResourceName() ~= resourceName then return end
-    setPrompt(nil)
     CloseHideoutUI()
     CleanupHideoutWorld()
 end)
@@ -244,61 +242,89 @@ RegisterNetEvent('bnd_hideout:client:UpdatePoints', function(updatedPoints)
     BuildHideoutWorld()
 end)
 
--- 서버가 게이트를 열면 모두에게 같이 열려요
-RegisterNetEvent('bnd_hideout:client:gateOpen', function()
-    TriggerSecurityGateOpen()
-end)
+local function TalkToHideoutNpc(npcCfg, ped)
+    if GetResourceState('bnd_npc') ~= 'started' or not ped or not DoesEntityExist(ped) then
+        OpenHideoutUI(npcCfg.tab)
+        return
+    end
 
--- 메인 상호작용 루프 (보안 게이트 + 4인 NPC)
+    exports.bnd_npc:Talk({
+        ped = ped,
+        name = npcCfg.name,
+        text = npcCfg.greeting or (npcCfg.name .. '이(가) 당신을 바라봅니다.'),
+        speech = false,
+        options = {
+            { id = 'work', label = npcCfg.menuLabel or '업무 보기', icon = npcCfg.icon or 'info' },
+            { id = 'exit', label = '나가기', icon = 'exit' },
+        },
+    }, function(id)
+        if id == 'work' then
+            SetTimeout(250, function()
+                if npcCfg.key == 'gang' and GetResourceState('bnd_underground') == 'started' then
+                    TriggerEvent('bnd_ug:client:openMenu')
+                else
+                    OpenHideoutUI(npcCfg.tab)
+                end
+            end)
+        end
+    end)
+end
+
+-- 메인 상호작용 루프 (보안 게이트 자동 개폐 + 4인 NPC 상호작용)
 CreateThread(function()
     while true do
         local sleep = 1000
-        local want = nil
-        if activePoints and activePoints.center and not isUiOpen then
+        if activePoints and activePoints.center then
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
 
-            -- 1. 보안 게이트
+            -- 1. 보안 게이트 상호작용
             local gateCoords = gateEntity and DoesEntityExist(gateEntity) and GetEntityCoords(gateEntity) or GetOffsetWorldCoords(activePoints.center, Config.PerimeterLayout.gate.offset)
             local distGate = #(pos - gateCoords)
-            if distGate < Config.GateSettings.DrawDist then sleep = 200 end
-            if distGate < Config.GateSettings.InteractDist and not isGateOpen and not IsPedInAnyVehicle(ped, false) then
+            if distGate < Config.GateSettings.DrawDist then
                 sleep = 0
-                want = { text = '[E] 보안 게이트 인증', gate = true }
+                if distGate < Config.GateSettings.InteractDist then
+                    local gateLabel = isGateOpen and '[보안 게이트 개방됨]~n~통과 가능' or '[E] 보안 게이트 인증~n~[3등급 시민 전용]'
+                    DrawText3D(gateCoords.x, gateCoords.y, gateCoords.z + 1.25, gateLabel)
+                    if not isGateOpen and IsControlJustReleased(0, 38) then -- E
+                        QBCore.Functions.TriggerCallback('bnd_hideout:server:CheckAccess', function(allowed, reason)
+                            if allowed then
+                                QBCore.Functions.Notify('3등급 시민 인증 완료. 보안 게이트가 개방됩니다.', 'success')
+                                TriggerSecurityGateOpen()
+                            else
+                                QBCore.Functions.Notify(reason or '출입 거부: 3등급 시민 전용 구역입니다.', 'error')
+                            end
+                        end)
+                    end
+                end
             end
 
-            -- 2. 상주 NPC 4인
-            if not want then
+            -- 2. 상주 NPC 4인 상호작용
+            if not isUiOpen then
                 for _, npcCfg in ipairs(Config.HideoutNpcs) do
                     local pt = activePoints[npcCfg.key]
                     if pt then
-                        local distNpc = #(pos - vector3(pt.x, pt.y, pt.z))
-                        if distNpc < 8.0 then sleep = math.min(sleep, 200) end
-                        if distNpc < 2.3 then
+                        local npcPos = vector3(pt.x, pt.y, pt.z)
+                        local distNpc = #(pos - npcPos)
+                        if distNpc < 8.0 then
                             sleep = 0
-                            want = { text = ('[E] %s · %s'):format(npcCfg.name, npcCfg.prompt), npc = npcCfg }
-                            break
+                            if distNpc < 2.3 then
+                                DrawText3D(pt.x, pt.y, pt.z + 1.05, npcCfg.prompt)
+                                if IsControlJustReleased(0, 38) then -- E
+                                    local idx = nil
+                                    for i, cfg in ipairs(Config.HideoutNpcs) do
+                                        if cfg.key == npcCfg.key then
+                                            idx = i
+                                            break
+                                        end
+                                    end
+                                    TalkToHideoutNpc(npcCfg, spawnedPeds[idx])
+                                end
+                            end
                         end
                     end
                 end
             end
-        end
-
-        setPrompt(want and want.text or nil)
-        if want and PromptText == want.text and IsControlJustReleased(0, 38) then
-            setPrompt(nil)
-            if want.gate then
-                QBCore.Functions.TriggerCallback('bnd_hideout:server:CheckAccess', function(allowed, reason)
-                    if allowed then
-                        QBCore.Functions.Notify(reason or '인증됐어요. 게이트가 열려요.', 'success')
-                    else
-                        QBCore.Functions.Notify(reason or '출입할 수 없어요.', 'error')
-                    end
-                end)
-            else
-                OpenHideoutUI(want.npc.tab)
-            end
-            Wait(500)
         end
         Wait(sleep)
     end
@@ -316,9 +342,7 @@ RegisterNUICallback('createGang', function(data, cb)
 end)
 
 RegisterNUICallback('inviteMember', function(data, cb)
-    -- 초대는 bnd_underground 의 /ganginvite 와 똑같이 (상대가 /gangaccept 로 수락)
-    local id = tonumber(data and data.targetId)
-    if id then ExecuteCommand(('ganginvite %d'):format(id)) end
+    TriggerServerEvent('bnd_hideout:server:InviteMember', data)
     cb('ok')
 end)
 

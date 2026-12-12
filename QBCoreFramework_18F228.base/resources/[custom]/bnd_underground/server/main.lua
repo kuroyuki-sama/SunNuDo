@@ -146,10 +146,6 @@ exports('GetRepByCitizenId', function(citizenid) return BND.GetRepByCitizenId(ci
 exports('AddRepByCitizenId', function(citizenid, delta) return BND.AddRepByCitizenId(citizenid, delta) end)
 -- 신분제 등급 (1 · 2 · 3): 다른 모드(신분증 · 캐릭터 선택)가 써요
 exports('ClassOf', function(rep, jobName) return Config.ClassOf(rep, jobName) end)
-exports('ClassLabel', function(classId)
-    classId = tonumber(classId) or 2
-    return (Config.Class.Labels and Config.Class.Labels[classId]) or ('%d등급 시민'):format(classId)
-end)
 
 exports('GetRepConfig', function()
     return { min = Config.Rep.Min, max = Config.Rep.Max, start = Config.Rep.Start, ranks = Config.Rep.Ranks }
@@ -284,7 +280,20 @@ end
 function BND.NearBroker(src)
     local c = BND.PlayerCoords(src)
     if not c then return false end
-    return BND.Dist2D(c, Broker) <= Config.Broker.interactDistance + 5.0
+    local brokerNear = BND.Dist2D(c, Broker) <= Config.Broker.interactDistance + 5.0
+    if brokerNear then return true end
+
+    -- 공장지대 범죄자 소굴의 한실장 자리에서도 동일한 갱 창설 신청을 허용해요.
+    if GetResourceState('bnd_hideout') == 'started' then
+        local ok, point = pcall(function()
+            return exports['bnd_hideout']:GetGangPoint()
+        end)
+        if ok and point and point.x and point.y then
+            local d = #(vector2(c.x, c.y) - vector2(point.x, point.y))
+            if d <= 7.0 then return true end
+        end
+    end
+    return false
 end
 
 QBCore.Functions.CreateCallback('bnd_ug:server:getBroker', function(_, cb)

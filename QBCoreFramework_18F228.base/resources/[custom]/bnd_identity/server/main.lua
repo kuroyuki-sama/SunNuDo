@@ -86,7 +86,7 @@ local function cardOf(P)
         citizenid = P.PlayerData.citizenid,
         name = nameOf(P),
         cls = rankOf(P),
-        rank = rankOf(P) .. '등급',
+        rank = rankOf(P) .. '등급 시민',
         belong = belongOf(P),
         birthdate = ci.birthdate,
         gender = ci.gender,
