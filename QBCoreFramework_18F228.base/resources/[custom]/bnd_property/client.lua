@@ -695,3 +695,138 @@ CreateThread(function()
         end
     end
 end)
+
+--------------------------------------------------------------------------------
+-- 관리자 세팅 메뉴  /housesetup  (타자 없이: 입구 · 엘리베이터 자리 · 진짜 문)
+--------------------------------------------------------------------------------
+local DOOR_FILE = 'sunnudo_houses'
+
+local function camDirection()
+    local r = GetGameplayCamRot(2)
+    local x, z = math.rad(r.x), math.rad(r.z)
+    local c = math.abs(math.cos(x))
+    return vector3(-math.sin(z) * c, math.cos(z) * c, math.sin(x))
+end
+
+-- 문 고르기: 조준점이 가리키는 물체에 테두리 · [좌클릭] 이 문 · [우클릭] 취소
+local function pickDoor()
+    local picked, last = nil, 0
+    exports['qb-core']:DrawText('문을 바라보고 [좌클릭] 이 문으로 · [우클릭] 취소', 'left')
+    while true do
+        DisablePlayerFiring(PlayerId(), true)
+        DisableControlAction(0, 24, true) DisableControlAction(0, 25, true)
+        DisableControlAction(0, 140, true) DisableControlAction(0, 141, true) DisableControlAction(0, 142, true)
+        local from = GetGameplayCamCoord()
+        local to = from + camDirection() * 10.0
+        local ray = StartExpensiveSynchronousShapeTestLosProbe(from.x, from.y, from.z, to.x, to.y, to.z, 16, PlayerPedId(), 0)
+        local _, hit, _, _, ent = GetShapeTestResult(ray)
+        local target = (hit == 1 and ent and ent ~= 0 and GetEntityType(ent) == 3) and ent or 0
+        if target ~= last then
+            if last ~= 0 and DoesEntityExist(last) then SetEntityDrawOutline(last, false) end
+            if target ~= 0 then SetEntityDrawOutline(target, true) SetEntityDrawOutlineColor(61, 220, 132, 255) end
+            last = target
+        end
+        if IsDisabledControlJustReleased(0, 24) and target ~= 0 then picked = target break end
+        if IsDisabledControlJustReleased(0, 25) or IsControlJustReleased(0, 177) then break end
+        Wait(0)
+    end
+    if last ~= 0 and DoesEntityExist(last) then SetEntityDrawOutline(last, false) end
+    exports['qb-core']:HideText()
+    return picked
+end
+
+local function registerDoor(propertyId, doorName, exists)
+    local ent = pickDoor()
+    if not ent then return notify('문 등록을 취소했어요.', 'primary') end
+    local name = doorName:gsub('^' .. DOOR_FILE .. '%-', '')
+    if exists then
+        TriggerServerEvent('qb-doorlock:server:deleteDoor', doorName)
+        Wait(700)
+    end
+    TriggerServerEvent('qb-doorlock:server:saveNewDoor', {
+        configfile = DOOR_FILE, dooridentifier = name,
+        locked = true, pickable = false, cantunlock = false, hidelabel = false,
+        distance = 2.0, doortype = 'door',
+        model = GetEntityModel(ent), heading = GetEntityHeading(ent), coords = GetEntityCoords(ent),
+    }, false)
+    TriggerServerEvent('bnd_property:server:doorsChanged', propertyId)
+    notify(('문 %s 등록했어요. 열쇠는 곧 집주인에게 가요.'):format(name), 'success', 6000)
+    SetTimeout(1200, function() TriggerEvent('bnd_property:client:setupProperty', { id = propertyId }) end)
+end
+
+RegisterNetEvent('bnd_property:client:setupDoor', function(args)
+    if args.action == 'register' then
+        registerDoor(args.property, args.door, args.exists)
+    elseif args.action == 'delete' then
+        TriggerServerEvent('qb-doorlock:server:deleteDoor', args.door)
+        TriggerServerEvent('bnd_property:server:doorsChanged', args.property)
+        SetTimeout(1200, function() TriggerEvent('bnd_property:client:setupProperty', { id = args.property }) end)
+    elseif args.action == 'menu' then
+        exports['qb-menu']:openMenu({
+            { header = args.door, txt = '이미 등록된 문이에요', isMenuHeader = true },
+            { header = '다시 고르기', txt = '다른 문(또는 같은 문)을 바라보고 좌클릭', params = { event = 'bnd_property:client:setupDoor', args = { action = 'register', property = args.property, door = args.door, exists = true } } },
+            { header = '등록 지우기', txt = '이 문을 문 시스템에서 빼요', params = { event = 'bnd_property:client:setupDoor', args = { action = 'delete', property = args.property, door = args.door } } },
+            { header = '← 뒤로', params = { event = 'bnd_property:client:setupProperty', args = { id = args.property } } },
+        })
+    end
+end)
+
+RegisterNetEvent('bnd_property:client:setupHere', function(args)
+    if args.what == 'entrance' then
+        ExecuteCommand(('propertypoint %s entrance'):format(args.id))
+    elseif args.what == 'inside' then
+        ExecuteCommand(('propertyinside %s'):format(args.id))
+    elseif args.what == 'go' then
+        ExecuteCommand(('propertygo %s'):format(args.id))
+        return
+    end
+    SetTimeout(800, function() TriggerEvent('bnd_property:client:setupProperty', { id = args.id }) end)
+end)
+
+
+RegisterNetEvent('bnd_property:client:setupProperty', function(args)
+    QBCore.Functions.TriggerCallback('bnd_property:server:setupList', function(list)
+        if not list then return notify('관리자만 쓸 수 있어요.', 'error') end
+        local row
+        for _, r in ipairs(list) do if r.id == args.id then row = r end end
+        if not row then return end
+        local menu = {
+            { header = row.label, txt = row.id .. (row.owned and ' · 팔린 집' or ' · 안 팔린 집'), isMenuHeader = true },
+            { header = '입구를 지금 자리로', txt = row.elevator and '건물 1층 로비 문 앞에 서서 눌러요' or '현관 앞에 서서 눌러요', params = { event = 'bnd_property:client:setupHere', args = { what = 'entrance', id = row.id } } },
+        }
+        if not row.walkin then
+            menu[#menu + 1] = { header = row.elevator and '엘리베이터 도착 자리를 지금 자리로' or '집 안 도착 자리를 지금 자리로', txt = row.elevator and '복도의 가짜 엘리베이터 앞에 서서 눌러요' or '집 안 현관 쪽에 서서 눌러요', params = { event = 'bnd_property:client:setupHere', args = { what = 'inside', id = row.id } } }
+            menu[#menu + 1] = { header = '이 집 안으로 이동', txt = '세팅하러 들어가기', params = { event = 'bnd_property:client:setupHere', args = { what = 'go', id = row.id } } }
+        end
+        for _, d in ipairs(row.doors) do
+            local short = d.id:gsub('^' .. DOOR_FILE .. '%-', '')
+            if d.exists then
+                menu[#menu + 1] = { header = '✓ 문: ' .. short, txt = '등록됨 · 눌러서 다시 고르기 / 지우기', params = { event = 'bnd_property:client:setupDoor', args = { action = 'menu', property = row.id, door = d.id } } }
+            else
+                menu[#menu + 1] = { header = '✗ 문: ' .. short, txt = '아직 없어요 · 눌러서 문을 바라보고 좌클릭', params = { event = 'bnd_property:client:setupDoor', args = { action = 'register', property = row.id, door = d.id, exists = false } } }
+            end
+        end
+        menu[#menu + 1] = { header = '← 집 목록', params = { event = 'bnd_property:client:setupMain' } }
+        exports['qb-menu']:openMenu(menu)
+    end)
+end)
+
+RegisterNetEvent('bnd_property:client:setupMain', function()
+    QBCore.Functions.TriggerCallback('bnd_property:server:setupList', function(list)
+        if not list then return notify('관리자만 쓸 수 있어요.', 'error') end
+        local menu = { { header = '집 세팅', txt = '집을 골라 입구 · 도착 자리 · 문을 정해요', isMenuHeader = true } }
+        for _, r in ipairs(list) do
+            local done, total = 0, #r.doors
+            for _, d in ipairs(r.doors) do if d.exists then done = done + 1 end end
+            local kind = r.walkin and '걸어 들어가는 집' or (r.elevator and '아파트' or '스틸트 하우스')
+            menu[#menu + 1] = {
+                header = (total > 0 and (done == total and '✓ ' or '✗ ') or '') .. r.label,
+                txt = kind .. (total > 0 and (' · 문 %d/%d'):format(done, total) or ''),
+                params = { event = 'bnd_property:client:setupProperty', args = { id = r.id } },
+            }
+        end
+        exports['qb-menu']:openMenu(menu)
+    end)
+end)
+
+RegisterCommand('housesetup', function() TriggerEvent('bnd_property:client:setupMain') end, false)

@@ -350,24 +350,8 @@ local function findDoorId(name)
 	end
 end
 
-QBCore.Commands.Add('deldoor', '문 등록 지우기 (이름 없이 쓰면 가까운 문 이름 보기)', { { name = '이름', help = '예: franklin_front 또는 sunnudo_houses-franklin_front' } }, false, function(source, args)
-	local src = source
-	local ped = GetPlayerPed(src)
-	local pos = GetEntityCoords(ped)
-	if not args[1] then
-		local best, bestD
-		for id, d in pairs(Config.DoorList) do
-			local c = doorPos(d)
-			if c then
-				local dist = #(pos - c)
-				if dist < 5.0 and (not bestD or dist < bestD) then best, bestD = id, dist end
-			end
-		end
-		if not best then return TriggerClientEvent('QBCore:Notify', src, '5m 안에 등록된 문이 없어요.', 'error') end
-		return TriggerClientEvent('QBCore:Notify', src, ('가까운 문: %s (%.1fm) → /deldoor %s 로 지워요'):format(best, bestD, best), 'primary', 12000)
-	end
-
-	local id = findDoorId(tostring(args[1]))
+local function deleteDoor(src, name)
+	local id = findDoorId(tostring(name))
 	if not id then return TriggerClientEvent('QBCore:Notify', src, '그 이름의 문이 없어요. (/deldoor 로 가까운 문 이름 보기)', 'error') end
 	local file = type(id) == 'string' and id:match('^(.-)%-') or nil
 	if not file or file == '' then return TriggerClientEvent('QBCore:Notify', src, '원본 config.lua 의 문은 여기서 못 지워요.', 'error') end
@@ -390,6 +374,33 @@ QBCore.Commands.Add('deldoor', '문 등록 지우기 (이름 없이 쓰면 가�
 	if Config.DoorStates and Config.DoorStates[id] ~= nil then Config.DoorStates[id] = nil SaveDoorStates() end
 	TriggerClientEvent('qb-doorlock:client:removeDoor', -1, id)
 	TriggerClientEvent('QBCore:Notify', src, ('문 %s 를 지웠어요.'):format(id), 'success')
+end
+
+-- 선누도: bnd_property 문 세팅 메뉴에서 지우기 (god)
+RegisterNetEvent('qb-doorlock:server:deleteDoor', function(name)
+	local src = source
+	if not QBCore.Functions.HasPermission(src, Config.CommandPermission) and not IsPlayerAceAllowed(src, 'command') then return end
+	deleteDoor(src, name)
+end)
+
+QBCore.Commands.Add('deldoor', '문 등록 지우기 (이름 없이 쓰면 가까운 문 이름 보기)', { { name = '이름', help = '예: franklin_front 또는 sunnudo_houses-franklin_front' } }, false, function(source, args)
+	local src = source
+	local ped = GetPlayerPed(src)
+	local pos = GetEntityCoords(ped)
+	if not args[1] then
+		local best, bestD
+		for id, d in pairs(Config.DoorList) do
+			local c = doorPos(d)
+			if c then
+				local dist = #(pos - c)
+				if dist < 5.0 and (not bestD or dist < bestD) then best, bestD = id, dist end
+			end
+		end
+		if not best then return TriggerClientEvent('QBCore:Notify', src, '5m 안에 등록된 문이 없어요.', 'error') end
+		return TriggerClientEvent('QBCore:Notify', src, ('가까운 문: %s (%.1fm) → /deldoor %s 로 지워요'):format(best, bestD, best), 'primary', 12000)
+	end
+
+	deleteDoor(src, args[1])
 end, Config.CommandPermission)
 
 QBCore.Commands.Add('doordebug', Lang:t('general.doordebug_command_description'), {}, false, function(source)
