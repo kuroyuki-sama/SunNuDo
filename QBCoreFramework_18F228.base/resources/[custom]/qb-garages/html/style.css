@@ -30,6 +30,7 @@ body { margin: 0; overflow: hidden; background: transparent; font-family: 'Prete
 .vehicle-name { font-size: 16px; font-weight: 800; }
 .plate { align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #3ddc84; background: rgba(61,220,132,.10); padding: 2px 7px; margin-top: 3px; }
 .mileage { font-size: 12px; color: #9aa3a7; }
+.stored-at { font-size: 12px; color: #f0c24b; }
 
 .stats { padding: 8px 14px 0; display: flex; flex-direction: column; gap: 5px; }
 .stat { display: flex; align-items: center; gap: 8px; }

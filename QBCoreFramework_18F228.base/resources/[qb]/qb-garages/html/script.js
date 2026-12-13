@@ -92,6 +92,14 @@ function populateVehicleList(garageLabel, vehicles) {
         mileage.textContent = `주행 ${v.distance}마일`;
         vehicleInfo.appendChild(mileage);
 
+        // 다른 공영 주차장에 넣어 둔 차 (여기서 꺼내도 돼요)
+        if (v.storedAt) {
+            const at = document.createElement("span");
+            at.classList.add("stored-at");
+            at.textContent = `보관: ${String(v.storedAt).replace(/^공영 주차장\s*/, "")}`;
+            vehicleInfo.appendChild(at);
+        }
+
         vehicleItem.appendChild(vehicleInfo);
 
         // Finance Info

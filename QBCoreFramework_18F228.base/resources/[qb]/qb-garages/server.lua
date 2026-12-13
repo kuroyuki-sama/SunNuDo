@@ -84,6 +84,11 @@ QBCore.Functions.CreateCallback('qb-garages:server:GetGarageVehicles', function(
 
     if type == 'depot' then
         vehicles = MySQL.rawExecute.await('SELECT * FROM player_vehicles WHERE citizenid = ? AND depotprice > 0', { citizenId })
+    elseif type == 'public' and Config.SndSharedPublic then
+        -- 선누도: 공영 주차장끼리는 공유 (어느 공영 주차장에서든 내 차를 꺼내요 · 직업 · 갱 · 집 차고 차는 빼고)
+        local ids = {}
+        for id, g in pairs(Config.Garages) do if g.type == 'public' then ids[#ids + 1] = id end end
+        vehicles = MySQL.rawExecute.await('SELECT * FROM player_vehicles WHERE citizenid = ? AND garage IN (' .. string.rep('?', #ids, ',') .. ')', { citizenId, table.unpack(ids) })
     elseif Config.SharedGarages then
         vehicles = MySQL.rawExecute.await('SELECT * FROM player_vehicles WHERE citizenid = ?', { citizenId })
     else

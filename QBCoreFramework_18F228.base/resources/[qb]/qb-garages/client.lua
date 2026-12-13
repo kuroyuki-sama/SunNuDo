@@ -46,6 +46,7 @@ local function OpenGarageMenu(data)
                 body = bodyPercent,
                 distance = v.drivingdistance or 0,
                 garage = Config.Garages[data.indexgarage],
+                storedAt = (v.garage and v.garage ~= data.indexgarage and Config.Garages[v.garage]) and Config.Garages[v.garage].label or nil,   -- 다른 공영 주차장에 있는 차
                 type = data.type,
                 index = data.indexgarage,
                 depotPrice = v.depotprice or 0,
