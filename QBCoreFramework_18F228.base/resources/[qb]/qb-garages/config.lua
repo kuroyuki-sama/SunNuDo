@@ -545,7 +545,9 @@ for id, garage in pairs(Config.Garages) do
     elseif keep == false then
         garage.showBlip = false
     else
-        garage.blipName = keep
+        -- 지도 범례에서 한 줄로 묶이게 공영 주차장 블립 이름은 모두 같게 ('공영 주차장' 1/11 처럼 넘겨 봐요)
+        -- 주차장 화면 제목에는 지역 이름이 그대로 나와요
+        garage.blipName = (garage.type == 'public') and '공영 주차장' or keep
         garage.label = keep
     end
 end
