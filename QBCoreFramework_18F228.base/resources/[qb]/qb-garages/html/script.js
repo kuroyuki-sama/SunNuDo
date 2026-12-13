@@ -71,7 +71,7 @@ function populateVehicleList(garageLabel, vehicles) {
 
         const mileage = document.createElement("span");
         mileage.classList.add("mileage");
-        mileage.textContent = `${v.distance}mi`;
+        mileage.textContent = `주행 ${v.distance}마일`;
         vehicleInfo.appendChild(mileage);
 
         vehicleItem.appendChild(vehicleInfo);
@@ -83,9 +83,9 @@ function populateVehicleList(garageLabel, vehicles) {
         financeInfo.classList.add("finance-info");
 
         if (v.balance && v.balance > 0) {
-            financeInfo.textContent = "Balance: $" + v.balance.toFixed(0);
+            financeInfo.textContent = "남은 할부 " + Number(v.balance.toFixed(0)).toLocaleString() + "원";
         } else {
-            financeInfo.textContent = "Paid Off";
+            financeInfo.textContent = "완납";
         }
 
         financeDriveContainer.appendChild(financeInfo);
@@ -128,7 +128,7 @@ function populateVehicleList(garageLabel, vehicles) {
 
         const driveButton = document.createElement("button");
         driveButton.classList.add("drive-btn");
-        driveButton.textContent = status;
+        driveButton.textContent = ({ Depot: "견인소에 있음", Out: "꺼내 둠", Drive: "꺼내기", Impound: "경찰 압수" })[status] || status.replace(/^\$(\d+)$/, (_, n) => "꺼내기 " + Number(n).toLocaleString() + "원");
 
         if (status === "Depot" || status === "Impound") {
             driveButton.style.backgroundColor = "#222";
@@ -227,7 +227,7 @@ function populateVehicleList(garageLabel, vehicles) {
             stat.classList.add("stat");
             const label = document.createElement("div");
             label.classList.add("label");
-            label.textContent = statLabel.charAt(0).toUpperCase() + statLabel.slice(1);
+            label.textContent = ({ fuel: '연료', engine: '엔진', body: '차체' })[statLabel] || statLabel;
             stat.appendChild(label);
             const progressBar = document.createElement("div");
             progressBar.classList.add("progress-bar");

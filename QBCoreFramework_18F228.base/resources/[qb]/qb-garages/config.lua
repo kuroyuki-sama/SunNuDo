@@ -520,8 +520,18 @@ Config.Garages = {
 -- 다시 쓰고 싶은 차고가 있으면 아래 목록에 추가하세요. 차고 id 는 위 Config.Garages 에 있어요.
 --------------------------------------------------------------------------------
 Config.SndKeepGarages = {
-    pillboxgarage = '공영 주차장 (남부)',   -- 로스산토스 레기온 광장
-    shoreparking  = '공영 주차장 (북부)',   -- 샌디 쇼어
+    -- 공영 주차장 11곳 (로스산토스 7 · 북부 4)
+    pillboxgarage   = '공영 주차장 (필박스)',
+    motelgarage     = '공영 주차장 (알타)',
+    sapcounsel      = '공영 주차장 (리틀 서울)',
+    spanishave      = '공영 주차장 (델 페로)',
+    beachp          = '공영 주차장 (베스푸치 해변)',
+    airportp        = '공영 주차장 (공항)',
+    casinogarage    = '공영 주차장 (카지노)',
+    themotorhotel   = '공영 주차장 (하모니)',
+    shoreparking    = '공영 주차장 (샌디 쇼어)',
+    grapeseedgarage = '공영 주차장 (그레이프시드)',
+    haanparking     = '공영 주차장 (팔레토 베이)',
 
     depotLot      = '견인 차량 보관소',
     police        = false,
