@@ -47,9 +47,11 @@ local function OpenGarageMenu(data)
                 body = bodyPercent,
                 distance = v.drivingdistance or 0,
                 garage = Config.Garages[data.indexgarage],
+                storedAt = (v.garage and v.garage ~= data.indexgarage and Config.Garages[v.garage]) and Config.Garages[v.garage].label or nil,   -- 다른 공영 주차장에 있는 차
                 type = data.type,
                 index = data.indexgarage,
                 depotPrice = v.depotprice or 0,
+                remoteFee = v.remoteFee, remoteKm = v.remoteKm,   -- 원격 주차 요금 · 거리
                 balance = v.balance or 0
             }
         end
@@ -69,7 +71,10 @@ local function DepositVehicle(veh, data)
             local bodyDamage = math.ceil(GetVehicleBodyHealth(veh))
             local engineDamage = math.ceil(GetVehicleEngineHealth(veh))
             local totalFuel = exports[Config.FuelResource]:GetFuel(veh)
-            TriggerServerEvent('qb-mechanicjob:server:SaveVehicleProps', QBCore.Functions.GetVehicleProperties(veh))
+            -- 선누도: 겉모습(튜닝 · 유리 · 문 · 타이어 · 먼지) + 찌그러진 곳을 qb-garages 가 직접 저장 (qb-mechanicjob 은 꺼져 있어요)
+            local props = QBCore.Functions.GetVehicleProperties(veh)
+            props.sndDents = SndSampleDents(veh)
+            TriggerServerEvent('qb-garages:server:saveLook', plate, props)
             TriggerServerEvent('qb-garages:server:updateVehicleStats', plate, totalFuel, engineDamage, bodyDamage)
             CheckPlayers(veh)
             if plate then TriggerServerEvent('qb-garages:server:UpdateOutsideVehicle', plate, nil) end
@@ -186,9 +191,46 @@ local function CreateBlipsZones()
     end)
 end
 
+-- 선누도: 찌그러진 곳 재기 · 되살리기
+-- 넣을 때 차 둘레 여러 점에서 얼마나 들어갔는지 재 두고, 꺼낼 때 같은 자리를 그만큼 쳐서 비슷하게 만들어요 (똑같진 않아요)
+function SndSampleDents(veh)
+    local mn, mx = GetModelDimensions(GetEntityModel(veh))
+    local cx, cy = (mn.x + mx.x) / 2, (mn.y + mx.y) / 2
+    local zMid = mn.z + (mx.z - mn.z) * 0.45
+    local zTop = mx.z - 0.15
+    local pts = {
+        { cx, mx.y, zMid }, { mn.x, mx.y, zMid }, { mx.x, mx.y, zMid },          -- 앞 (가운데 · 왼쪽 · 오른쪽)
+        { cx, mn.y, zMid }, { mn.x, mn.y, zMid }, { mx.x, mn.y, zMid },          -- 뒤
+        { mn.x, cy + (mx.y - cy) * 0.5, zMid }, { mn.x, cy - (cy - mn.y) * 0.5, zMid },   -- 왼쪽 옆 (앞쪽 · 뒤쪽)
+        { mx.x, cy + (mx.y - cy) * 0.5, zMid }, { mx.x, cy - (cy - mn.y) * 0.5, zMid },   -- 오른쪽 옆
+        { cx, cy, zTop },                                                         -- 지붕
+    }
+    local out = {}
+    for _, p in ipairs(pts) do
+        local d = GetVehicleDeformationAtPos(veh, p[1], p[2], p[3])
+        local m = d and #d or 0.0
+        if m > 0.02 then
+            out[#out + 1] = { x = math.floor(p[1] * 100) / 100, y = math.floor(p[2] * 100) / 100, z = math.floor(p[3] * 100) / 100, m = math.floor(m * 1000) / 1000 }
+        end
+    end
+    return out
+end
+
+local function sndApplyDents(veh, dents)
+    if type(dents) ~= 'table' then return end
+    for _, p in ipairs(dents) do
+        local m = tonumber(p.m) or 0
+        if m > 0 then
+            SetVehicleDamage(veh, (tonumber(p.x) or 0) + 0.0, (tonumber(p.y) or 0) + 0.0, (tonumber(p.z) or 0) + 0.0, math.min(m * Config.SndDentScale, 1000.0), 1.0, true)
+        end
+    end
+end
+
 local function doCarDamage(currentVehicle, stats, props)
     local engine = stats.engine + 0.0
     local body = stats.body + 0.0
+    -- 찌그러짐을 먼저 만들고(체력이 깎이니까) 그다음 저장된 엔진 · 차체 체력으로 맞춰요
+    if props and props.sndDents then sndApplyDents(currentVehicle, props.sndDents) end
     SetVehicleEngineHealth(currentVehicle, engine)
     SetVehicleBodyHealth(currentVehicle, body)
     if not next(props) then return end
@@ -252,6 +294,11 @@ end)
 
 RegisterNUICallback('takeOutVehicle', function(data, cb)
     TriggerEvent('qb-garages:client:takeOutGarage', data)
+    cb('ok')
+end)
+
+RegisterNUICallback('remotePark', function(data, cb)
+    if type(data) == 'table' and data.plate then TriggerServerEvent('qb-garages:server:remotePark', data.plate, data.index) end
     cb('ok')
 end)
 

@@ -1,6 +1,10 @@
 Config = {}
 Config.AutoRespawn = true          -- true == stores cars in garage on restart | false == doesnt modify car states
 Config.VisuallyDamageCars = true   -- true == damage car on spawn | false == no damage on spawn
+Config.SndDentScale = 1500.0       -- 선누도: 저장한 찌그러짐(m)을 꺼낼 때 얼마나 세게 되살릴지 (너무 약하면 올리고, 너무 심하면 내려요)
+-- 선누도: 원격 주차 - 공영 주차장에서 꺼내 둔 내 차를 이 주차장으로 불러 넣어요 (기본 + km 당, 최대 넘지 않게)
+Config.SndRemotePark = { Enabled = true, Base = 20000, PerKm = 15000, Max = 300000, NearGarage = 40.0 }
+Config.SndSharedPublic = true      -- 선누도: 공영 주차장끼리 공유 (어느 공영 주차장에서든 내 차를 꺼내요)
 Config.SharedGarages = false       -- true == take any car from any garage | false == only take car from garage stored in
 Config.ClassSystem = false         -- true == restrict vehicles by class | false == any vehicle class in any garage
 Config.FuelResource = 'bnd_fuel'  -- 선누도 기름 모드 -- supports any that has a GetFuel() and SetFuel() export
@@ -544,7 +548,9 @@ for id, garage in pairs(Config.Garages) do
     elseif keep == false then
         garage.showBlip = false
     else
-        garage.blipName = keep
+        -- 지도 범례에서 한 줄로 묶이게 공영 주차장 블립 이름은 모두 같게 ('공영 주차장' 1/11 처럼 넘겨 봐요)
+        -- 주차장 화면 제목에는 지역 이름이 그대로 나와요
+        garage.blipName = (garage.type == 'public') and '공영 주차장' or keep
         garage.label = keep
     end
 end

@@ -121,7 +121,7 @@ local function openCatalog(id)
         SetNuiFocus(true, true)
         SendNUIMessage({ action = 'open', name = Config.Dealers[id].name, day = data.day, cars = data.cars, img = Config.ImageUrl,
             bank = money[Config.MoneyType] or money.bank or 0, cash = money.cash or 0 })
-    end)
+    end, id)
 end
 
 local function closeCatalog()
