@@ -8,6 +8,8 @@ window.addEventListener("message", function (event) {
     }
 });
 
+document.getElementById("close-btn").onclick = () => closeGarageMenu();
+
 document.addEventListener("keydown", function (event) {
     if (event.key === "Escape") {
         closeGarageMenu();
@@ -37,7 +39,7 @@ function closeGarageMenu() {
 
 function displayUI() {
     const container = document.querySelector(".container");
-    container.style.display = "block";
+    container.style.display = "block";   // 화면 전체(배경) · 가운데 판은 CSS 가 맞춰요
 }
 
 function populateVehicleList(garageLabel, vehicles) {
@@ -50,10 +52,26 @@ function populateVehicleList(garageLabel, vehicles) {
 
     const garageHeader = document.getElementById("garage-header");
     garageHeader.textContent = garageLabel;
+    document.getElementById("garage-sub").textContent = `내 차 ${vehicles.length}대`;
+    if (!vehicles.length) {
+        const empty = document.createElement("div");
+        empty.classList.add("empty");
+        empty.textContent = "여기 넣어 둔 차가 없어요.";
+        fragment.appendChild(empty);
+    }
 
     vehicles.forEach((v) => {
         const vehicleItem = document.createElement("div");
         vehicleItem.classList.add("vehicle-item");
+
+        // 차 사진 (차량 판매소와 같은 곳에서 · 없으면 '사진 없음')
+        const pic = document.createElement("div");
+        pic.classList.add("pic");
+        const img = document.createElement("img");
+        img.src = `https://docs.fivem.net/vehicles/${encodeURIComponent(String(v.vehicle || "").toLowerCase())}.webp`;
+        img.onerror = () => { pic.innerHTML = '<span class="none">사진 없음</span>'; };
+        pic.appendChild(img);
+        vehicleItem.appendChild(pic);
 
         // Vehicle Info: Name, Plate & Mileage
         const vehicleInfo = document.createElement("div");
@@ -131,12 +149,12 @@ function populateVehicleList(garageLabel, vehicles) {
         driveButton.textContent = ({ Depot: "견인소에 있음", Out: "꺼내 둠", Drive: "꺼내기", Impound: "경찰 압수" })[status] || status.replace(/^\$(\d+)$/, (_, n) => "꺼내기 " + Number(n).toLocaleString() + "원");
 
         if (status === "Depot" || status === "Impound") {
-            driveButton.style.backgroundColor = "#222";
             driveButton.disabled = true;
         }
 
         if (status === "Out") {
-            driveButton.style.backgroundColor = "#222";
+            driveButton.classList.add("out");
+            driveButton.textContent = "꺼내 둠 · 위치 보기";
         }
 
         driveButton.onclick = function () {
