@@ -1487,7 +1487,9 @@ QBCore.Functions.CreateCallback('bnd_phone:server:camera', function(_, cb)
     if c.Provider == 'fivemanage' and c.FivemanageKey ~= '' then
         return cb({ url = 'https://api.fivemanage.com/api/image', field = 'image', headers = { Authorization = c.FivemanageKey }, kind = 'fivemanage',
             image = { url = 'https://api.fivemanage.com/api/image', field = 'image', headers = { Authorization = c.FivemanageKey } },
-            video = { url = 'https://api.fivemanage.com/api/video', field = 'video', headers = { Authorization = c.FivemanageKey } } })
+            -- 동영상은 예전 /api/video 가 안 받아서 새 파일 업로드(v3)로 올려요 (응답 data.url)
+            -- 브라우저(휴대폰 화면)에서 올릴 땐 키를 주소에 붙이는 방식을 써요 (문서 권장)
+            video = { url = 'https://api.fivemanage.com/api/v3/file?apiKey=' .. c.FivemanageKey, field = 'file', headers = {} } })
     elseif c.Provider == 'discord' and c.DiscordWebhook ~= '' then
         local hook = c.DiscordWebhook .. (c.DiscordWebhook:find('?', 1, true) and '&' or '?') .. 'wait=true'
         return cb({ url = c.DiscordWebhook, field = 'files[]', headers = {}, kind = 'discord',

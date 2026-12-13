@@ -91,7 +91,8 @@ local function card(row)
     local pos = decode(row.position)
     local belong = '무소속'
     if gang.name and gang.name ~= 'none' and gang.label then belong = gang.label
-    elseif job.name and job.name ~= 'unemployed' and job.label then belong = job.label end
+    elseif job.name and job.name ~= 'unemployed' and job.label and job.onduty ~= false then belong = job.label   -- 퇴근 중이면 '무소속'
+    end
     local lic = meta.licences or {}
     local updated = row.last_updated
     if type(updated) == 'string' then updated = 0 end
