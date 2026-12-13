@@ -96,7 +96,7 @@ function populateVehicleList(garageLabel, vehicles) {
         if (v.storedAt) {
             const at = document.createElement("span");
             at.classList.add("stored-at");
-            at.textContent = `보관: ${String(v.storedAt).replace(/^공영 주차장\s*/, "")}`;
+            at.textContent = `보관: ${String(v.storedAt).replace(/^공영 주차장\s*\((.*)\)$/, "$1")}`;
             vehicleInfo.appendChild(at);
         }
 
@@ -236,6 +236,24 @@ function populateVehicleList(garageLabel, vehicles) {
         };
 
         financeDriveContainer.appendChild(driveButton);
+
+        // 원격 주차: 꺼내 둔 차를 지금 이 주차장으로 불러 넣기 (거리 비례 요금)
+        if (status === "Out" && v.remoteFee) {
+            const remote = document.createElement("button");
+            remote.classList.add("drive-btn", "remote");
+            const where = v.remoteKm != null ? `${v.remoteKm}km` : "위치 모름";
+            remote.textContent = `원격 주차 · ${Number(v.remoteFee).toLocaleString()}원 (${where})`;
+            remote.onclick = () => {
+                if (remote.disabled) return;
+                remote.disabled = true;
+                fetch("https://qb-garages/remotePark", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json; charset=UTF-8" },
+                    body: JSON.stringify({ plate: v.plate, index: v.index }),
+                }).then(() => closeGarageMenu());
+            };
+            financeDriveContainer.appendChild(remote);
+        }
         vehicleItem.appendChild(financeDriveContainer);
 
         // Progress Bars: Fuel, Engine, Body

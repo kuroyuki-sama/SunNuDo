@@ -51,6 +51,7 @@ local function OpenGarageMenu(data)
                 type = data.type,
                 index = data.indexgarage,
                 depotPrice = v.depotprice or 0,
+                remoteFee = v.remoteFee, remoteKm = v.remoteKm,   -- 원격 주차 요금 · 거리
                 balance = v.balance or 0
             }
         end
@@ -293,6 +294,11 @@ end)
 
 RegisterNUICallback('takeOutVehicle', function(data, cb)
     TriggerEvent('qb-garages:client:takeOutGarage', data)
+    cb('ok')
+end)
+
+RegisterNUICallback('remotePark', function(data, cb)
+    if type(data) == 'table' and data.plate then TriggerServerEvent('qb-garages:server:remotePark', data.plate, data.index) end
     cb('ok')
 end)
 

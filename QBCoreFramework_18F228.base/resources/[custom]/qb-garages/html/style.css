@@ -48,6 +48,8 @@ body { margin: 0; overflow: hidden; background: transparent; font-family: 'Prete
 .drive-btn:hover { filter: brightness(1.08); }
 .drive-btn.out { background: rgba(255,255,255,.08); color: #dfe4e6; }
 .drive-btn.out:hover { background: rgba(255,255,255,.14); filter: none; }
+.drive-btn.remote { background: rgba(61,220,132,.14); color: #3ddc84; border: 1px solid rgba(61,220,132,.45); }
+.drive-btn.remote:hover { background: rgba(61,220,132,.22); filter: none; }
 .drive-btn:disabled { background: rgba(255,255,255,.05); color: #6f787c; cursor: default; filter: none; }
 
 .foot { padding: 0 26px 16px; color: #7f888c; font-size: 12px; }
