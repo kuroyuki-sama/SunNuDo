@@ -21,6 +21,7 @@ Config.CategoryNames = {
 
 Config.DailyCount = 10                 -- 하루에 파는 차 수 (게임 안에서 /dealercount 로 바꿀 수 있어요 · 바꾼 값이 먼저)
 Config.MaxDailyCount = 50
+Config.SellBikes = false               -- 오토바이도 팔지 (게임 안에서 /dealerbikes on|off 로 바꿀 수 있어요 · 바꾼 값이 먼저)
 Config.SpawnMaxDistance = 40.0         -- 산 차를 꺼낼 빈자리를 플레이어 주변 이 거리(m) 안에서 찾아요
 Config.ImageUrl = 'https://docs.fivem.net/vehicles/%s.webp'   -- 차 사진 (모델 이름) · 없으면 그림 대신 이름만
 Config.MoneyType = 'bank'              -- 은행에서 결제 (모자라면 현금도 봐요)
