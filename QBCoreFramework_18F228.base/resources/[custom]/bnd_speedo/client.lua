@@ -2,6 +2,12 @@ local QBCore = exports['qb-core']:GetCoreObject()
 
 local shown = false
 
+-- 안전벨트 (qb-smallresources 안전벨트가 알려 줘요) → 계기판 경고등 · 삐 소리
+local belted = false
+AddEventHandler('seatbelt:client:ToggleSeatbelt', function(on) belted = on == true end)
+local NO_BELT = { [8] = true, [13] = true, [14] = true, [15] = true, [16] = true, [21] = true }   -- 오토바이 · 자전거 · 보트 · 헬기 · 비행기 · 기차
+local BEEP_SPEED = 15   -- 이 속도(km/h) 넘게 달리는데 안 매면 삐삐
+
 local function started(r) return GetResourceState(r) == 'started' end
 
 local function fuelOf(veh)
@@ -45,12 +51,15 @@ CreateThread(function()
                 -- 내구도 = 엔진 · 차체 상태 평균 (0~100%)
                 durability = math.max(0, math.min(100, (math.max(0, GetVehicleEngineHealth(veh)) + math.max(0, GetVehicleBodyHealth(veh))) / 20)),
                 on = GetIsVehicleEngineRunning(veh),
+                belt = NO_BELT[cls] and 'none' or (belted and 'on' or 'off'),
+                beep = not NO_BELT[cls] and not belted and GetIsVehicleEngineRunning(veh) and GetEntitySpeed(veh) * 3.6 > BEEP_SPEED,
                 hints = (tick % 5 == 0 or not shown) and hints(veh) or nil,
             })
             shown = true
             Wait(80)
         else
             if shown then SendNUIMessage({ action = 'hide' }) shown = false end
+            if veh == 0 then belted = false end
             Wait(400)
         end
     end
