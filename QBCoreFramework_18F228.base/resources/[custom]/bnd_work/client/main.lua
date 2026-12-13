@@ -286,6 +286,38 @@ local function marketAction(id, job)
     }
 end
 
+-- 일터 NPC 와 대화 (경찰서 · 시청과 같은 대화창). bnd_npc 가 꺼져 있으면 예전처럼 바로 행동
+local function hubOptions(id, job)
+    local opts, runs = {}, {}
+    local function add(key, label, icon, fn) opts[#opts + 1] = { id = key, label = label, icon = icon } runs[key] = fn end
+    if job.rod then
+        add('sell', ('%s 팔기 (1마리 %d~%d원)'):format(job.unit, job.price[1], job.price[2]), 'money', function() TriggerServerEvent('bnd_work:server:sell', id) end)
+        add('rod', ('낚싯대 사기 (%d원)'):format(job.rod.price), 'cart', function() TriggerServerEvent('bnd_work:server:buyRod', id) end)
+    elseif job.type == 'gather' then
+        add('sell', ('%s 팔기'):format(job.unit), 'money', function() TriggerServerEvent('bnd_work:server:sell', id) end)
+    elseif BW.RouteHubAction then
+        local a = BW.RouteHubAction(id, job)
+        if a then add('route', (a.prompt or ''):gsub('^%[E%]%s*', ''), 'job', a.run) end
+    end
+    return opts, runs
+end
+
+local function hubTalk(id, job)
+    local opts, runs = hubOptions(id, job)
+    opts[#opts + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+    local text = job.rod and '물(바다 · 호수 · 강)을 보고 서면 어디서든 낚시할 수 있어요. 잡은 건 여기서 사 드려요.'
+        or (job.type == 'gather' and ('%s 가져오셨어요? 바로 쳐 드릴게요.'):format(job.unit))
+        or ('%s 일 하러 오셨어요?'):format(job.label)
+    exports.bnd_npc:Talk({ ped = Peds[id], name = job.hubLabel or job.label, text = text, options = opts }, function(pick)
+        if pick and runs[pick] then runs[pick]() end
+    end)
+end
+
+local function talkAction(id, job)
+    if GetResourceState('bnd_npc') ~= 'started' then return nil end
+    return { prompt = ('[E] %s 직원과 대화하기'):format(job.hubLabel or job.label), run = function() hubTalk(id, job) end }
+end
+
 local function sellAction(id, job)
     return {
         prompt = ('[E] %s에 팔기'):format(job.unit),
@@ -311,7 +343,11 @@ CreateThread(function()
             if hub and job.type ~= 'task' then
                 local d = #(pos - vec(hub))
                 if d < 60.0 and not Peds[id] then spawnPed(id, job, hub) elseif d > 80.0 and Peds[id] then deletePed(id) end
-                if onFoot and not found and d < 2.2 then
+                if onFoot and not found and d < 2.2 and GetResourceState('bnd_npc') == 'started' and exports.bnd_npc:IsTalking() then
+                    found = false   -- 대화 중엔 [E] 안 띄워요
+                elseif onFoot and not found and d < 2.2 and talkAction(id, job) then
+                    found = talkAction(id, job)
+                elseif onFoot and not found and d < 2.2 then
                     if job.rod then found = marketAction(id, job)
                     elseif job.type == 'gather' then found = sellAction(id, job)
                     elseif BW.RouteHubAction then found = BW.RouteHubAction(id, job) end
@@ -371,7 +407,7 @@ CreateThread(function()
         end
 
         if not found and onFoot and BW.RouteAction then found = BW.RouteAction(pos) end
-        Current = found
+        Current = found or nil
         Wait(300)
     end
 end)

@@ -126,3 +126,61 @@ CreateThread(function()
         Wait(0)
     end
 end)
+
+-- 선누도: 떨어진 가방을 [E] 로 줍기 (ALT 대상 메뉴를 몰라도 되게)
+local NearDrops = {}   -- [dropId] = netId
+
+local function trackDrop(netId)
+    if netId then NearDrops['drop-' .. netId] = netId end
+end
+RegisterNetEvent('qb-inventory:client:setupDropTarget', function(dropId) trackDrop(dropId) end)
+RegisterNetEvent('qb-inventory:client:removeDropTarget', function(dropId) NearDrops['drop-' .. tostring(dropId)] = nil end)
+RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function()
+    QBCore.Functions.TriggerCallback('qb-inventory:server:GetCurrentDrops', function(drops)
+        NearDrops = {}
+        for k, v in pairs(drops or {}) do NearDrops[k] = v.entityId end
+    end)
+end)
+CreateThread(function()
+    Wait(2000)
+    if LocalPlayer.state.isLoggedIn then
+        QBCore.Functions.TriggerCallback('qb-inventory:server:GetCurrentDrops', function(drops)
+            for k, v in pairs(drops or {}) do NearDrops[k] = v.entityId end
+        end)
+    end
+end)
+
+CreateThread(function()
+    local shown = false
+    while true do
+        local sleep = 500
+        local ped = PlayerPedId()
+        local near = nil
+        if not HoldingDrop and not IsPedInAnyVehicle(ped, false) and next(NearDrops) then
+            local pos = GetEntityCoords(ped)
+            local best = 1.8
+            for id, net in pairs(NearDrops) do
+                if NetworkDoesNetworkIdExist(net) then
+                    local bag = NetworkGetEntityFromNetworkId(net)
+                    if bag ~= 0 and DoesEntityExist(bag) and not IsEntityAttached(bag) then
+                        local d = #(pos - GetEntityCoords(bag))
+                        if d < 8.0 then sleep = 150 end
+                        if d < best then best, near = d, id end
+                    end
+                end
+            end
+        end
+        if near then
+            sleep = 0
+            if not shown then exports['qb-core']:DrawText('[E] 떨어진 물건 줍기', 'left') shown = true end
+            if IsControlJustReleased(0, 38) then
+                TriggerServerEvent('qb-inventory:server:openDrop', near)
+                CurrentDrop = near
+            end
+        elseif shown then
+            exports['qb-core']:HideText()
+            shown = false
+        end
+        Wait(sleep)
+    end
+end)

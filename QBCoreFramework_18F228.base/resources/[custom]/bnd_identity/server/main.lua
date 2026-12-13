@@ -58,7 +58,8 @@ local function belongOf(P)
     local gang = P.PlayerData.gang or {}
     if gang.name and gang.name ~= 'none' and gang.label then return gang.label end
     local job = P.PlayerData.job or {}
-    if job.name and job.name ~= 'unemployed' and job.label then return job.label end
+    -- 퇴근 중이면 신분증 소속도 '시민' (출근하면 다시 직업)
+    if job.name and job.name ~= 'unemployed' and job.label and job.onduty ~= false then return job.label end
     return Config.CivilianLabel
 end
 

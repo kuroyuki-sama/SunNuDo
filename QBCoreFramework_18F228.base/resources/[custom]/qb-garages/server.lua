@@ -314,3 +314,21 @@ local function getAllGarages()
 end
 
 exports('getAllGarages', getAllGarages)
+
+-- 선누도: 없어진 차고(설정에서 뺀 차고)에 있던 차를 공영 주차장으로 옮기기
+CreateThread(function()
+    Wait(3000)
+    local mv = Config.SndMoveTo
+    if not mv then return end
+    local rows = MySQL.query.await('SELECT DISTINCT garage FROM player_vehicles WHERE garage IS NOT NULL') or {}
+    for _, r in ipairs(rows) do
+        local g = r.garage
+        if g and g ~= '' and not Config.Garages[g] then
+            -- 원래 차고 위치(기본 설정)를 몰라도 되게, 이름으로 북쪽 차고를 골라요
+            local north = ({ liqourparking = true, haanparking = true, grapeseedgarage = true, shoreparking = true, airsshores = true, paleto = true })[g]
+            local to = north and mv.north or mv.south
+            local n = MySQL.update.await('UPDATE player_vehicles SET garage = ? WHERE garage = ?', { to, g })
+            if n and n > 0 then print(('[qb-garages] 없어진 차고 %s 의 차 %d대를 %s 로 옮겼어요'):format(g, n, to)) end
+        end
+    end
+end)

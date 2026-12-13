@@ -520,12 +520,9 @@ Config.Garages = {
 -- 다시 쓰고 싶은 차고가 있으면 아래 목록에 추가하세요. 차고 id 는 위 Config.Garages 에 있어요.
 --------------------------------------------------------------------------------
 Config.SndKeepGarages = {
-    pillboxgarage = '공영 주차장',
-    sapcounsel    = '공영 주차장',
-    spanishave    = '공영 주차장',
-    motelgarage   = '공영 주차장',
-    airportp      = '공영 주차장',
-    shoreparking  = '공영 주차장',
+    pillboxgarage = '공영 주차장 (남부)',   -- 로스산토스 레기온 광장
+    shoreparking  = '공영 주차장 (북부)',   -- 샌디 쇼어
+
     depotLot      = '견인 차량 보관소',
     police        = false,
 }
@@ -541,3 +538,6 @@ for id, garage in pairs(Config.Garages) do
         garage.label = keep
     end
 end
+
+-- 없어진 차고에 넣어 둔 차는 서버가 켜질 때 공영 주차장으로 옮겨요 (북쪽 차고는 북부, 나머지는 남부)
+Config.SndMoveTo = { north = 'shoreparking', south = 'pillboxgarage', northY = 2000.0 }

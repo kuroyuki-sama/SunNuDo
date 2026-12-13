@@ -1838,15 +1838,24 @@ function camKey(k) {
     camLayout();
 }
 
+let lastUploadError = '';
 async function uploadBlob(cfg, blob, name) {
-    if (!cfg || !cfg.url) return null;
+    lastUploadError = '';
+    if (!cfg || !cfg.url) { lastUploadError = '저장소 없음'; return null; }
     try {
         const fd = new FormData();
         fd.append(cfg.field, blob, name);
         const res = await fetch(cfg.url, { method: 'POST', headers: cfg.headers || {}, body: fd });
-        const j = await res.json();
-        return j.url || (j.attachments && j.attachments[0] && j.attachments[0].url) || (j.data && j.data.url) || null;
-    } catch (e) { return null; }
+        const txt = await res.text();
+        let j = {};
+        try { j = JSON.parse(txt); } catch (e) {}
+        const url = j.url || (j.attachments && j.attachments[0] && j.attachments[0].url) || (j.data && j.data.url) || null;
+        if (!url) {
+            lastUploadError = `HTTP ${res.status}` + (res.status === 413 ? ' · 파일이 너무 커요' : '');
+            console.log('[bnd_phone] 업로드 실패', res.status, txt.slice(0, 300));
+        }
+        return url;
+    } catch (e) { lastUploadError = '연결 실패'; console.log('[bnd_phone] 업로드 오류', String(e)); return null; }
 }
 
 async function camShoot() {
@@ -1860,7 +1869,7 @@ async function camShoot() {
     CAM.busy = true; camKeys();
     const url = blob ? await uploadBlob(CAM.cfg.image, blob, 'photo.jpg') : null;
     CAM.busy = false; camKeys();
-    if (!url) return post('vidNotify', { text: '사진을 올리지 못했어요. 저장소 설정을 확인해 주세요.', type: 'error' });
+    if (!url) return post('vidNotify', { text: `사진을 올리지 못했어요. (${lastUploadError || '알 수 없음'})`, type: 'error' });
     const r = await rpc('gallery.add', { url }, true);
     post('vidNotify', r.ok ? { text: '갤러리에 사진을 저장했어요.', type: 'success' } : { text: r.error || '사진을 저장하지 못했어요.', type: 'error' });
     if (r.ok) camThumb(url);
@@ -1877,9 +1886,11 @@ function recStart() {
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
         CAM.busy = true; camLayout();
-        const url = await uploadBlob(CAM.cfg.video, new Blob(chunks, { type: 'video/webm' }), 'video.webm');
+        const vblob = new Blob(chunks, { type: 'video/webm' });
+        const size = vblob.size;
+        const url = await uploadBlob(CAM.cfg.video, vblob, 'video.webm');
         CAM.busy = false; camLayout();
-        if (!url) return post('vidNotify', { text: '동영상을 올리지 못했어요. 저장소 설정을 확인해 주세요.', type: 'error' });
+        if (!url) return post('vidNotify', { text: `동영상을 올리지 못했어요. (${lastUploadError || '알 수 없음'} · ${(size / 1048576).toFixed(1)}MB)`, type: 'error' });
         const full = isVid(url) ? url : url + '#bndvideo';
         const r = await rpc('gallery.add', { url: full }, true);
         post('vidNotify', r.ok ? { text: '갤러리에 동영상을 저장했어요.', type: 'success' } : { text: r.error || '동영상을 저장하지 못했어요.', type: 'error' });
