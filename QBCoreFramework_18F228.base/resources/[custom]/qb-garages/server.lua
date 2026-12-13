@@ -185,6 +185,17 @@ RegisterNetEvent('qb-garages:server:updateVehicleStats', function(plate, fuel, e
     MySQL.update('UPDATE player_vehicles SET fuel = ?, engine = ?, body = ? WHERE plate = ? AND citizenid = ?', { fuel, engine, body, plate, Player.PlayerData.citizenid })
 end)
 
+-- 선누도: 넣을 때 겉모습 저장 (튜닝 · 유리 · 문 · 타이어 · 먼지 · 찌그러진 곳) - 내 차만
+RegisterNetEvent('qb-garages:server:saveLook', function(plate, props)
+    local src = source
+    local Player = exports['qb-core']:GetPlayer(src)
+    if not Player or type(plate) ~= 'string' or type(props) ~= 'table' then return end
+    if props.plate and props.plate ~= plate then return end
+    local ok, txt = pcall(json.encode, props)
+    if not ok or not txt or #txt > 60000 then return end
+    MySQL.update('UPDATE player_vehicles SET mods = ? WHERE plate = ? AND citizenid = ?', { txt, plate, Player.PlayerData.citizenid })
+end)
+
 RegisterNetEvent('qb-garages:server:updateVehicleState', function(state, plate)
     local src = source
     local Player = exports['qb-core']:GetPlayer(src)

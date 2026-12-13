@@ -1,6 +1,7 @@
 Config = {}
 Config.AutoRespawn = true          -- true == stores cars in garage on restart | false == doesnt modify car states
 Config.VisuallyDamageCars = true   -- true == damage car on spawn | false == no damage on spawn
+Config.SndDentScale = 1500.0       -- 선누도: 저장한 찌그러짐(m)을 꺼낼 때 얼마나 세게 되살릴지 (너무 약하면 올리고, 너무 심하면 내려요)
 Config.SharedGarages = false       -- true == take any car from any garage | false == only take car from garage stored in
 Config.ClassSystem = false         -- true == restrict vehicles by class | false == any vehicle class in any garage
 Config.FuelResource = 'bnd_fuel'  -- 선누도 기름 모드 -- supports any that has a GetFuel() and SetFuel() export
