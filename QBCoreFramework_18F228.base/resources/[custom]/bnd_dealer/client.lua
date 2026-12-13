@@ -2,9 +2,7 @@ local QBCore = exports['qb-core']:GetCoreObject()
 
 local Peds, Blips = {}, {}
 local talking, shown = false, false
-local Catalog = nil
 
-local function won(n) local s = tostring(math.floor(n or 0)) local r repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
 
 local function loadModel(m)
     local h = GetHashKey(m)
@@ -72,101 +70,106 @@ AddEventHandler('bnd_cfg:set', resync)
 AddEventHandler('bnd_cfg:all', resync)
 
 --------------------------------------------------------------------------------
--- 딜러와 대화: 종류 고르기 → 차 고르기 → 사기 (경찰서 · 시청과 같은 대화창)
+-- 산 차를 꺼낼 빈자리: 가까운 도로 칸 → 안 되면 플레이어 주변 둥글게. 차 · 사람 · 물건이 없는 곳만
 --------------------------------------------------------------------------------
-local function pageOf(list, page)
-    local per = Config.PageSize
-    local pages = math.max(1, math.ceil(#list / per))
-    page = math.max(1, math.min(page, pages))
-    local out = {}
-    for i = (page - 1) * per + 1, math.min(#list, page * per) do out[#out + 1] = list[i] end
-    return out, page, pages
+local function clearAt(x, y, z)
+    if IsAnyVehicleNearPoint(x, y, z, 3.5) then return false end
+    -- 차 · 사람 · 물건이 반경 안에 있으면 안 돼요
+    if IsPositionOccupied(x, y, z, 2.6, false, true, true, true, false, 0, false) then return false end
+    return true
 end
 
+local function findSpot()
+    local ped = PlayerPedId()
+    local me = GetEntityCoords(ped)
+    local maxD = Config.SpawnMaxDistance
+    -- 1) 가까운 도로 칸 (차가 서 있기 좋은 곳)
+    for n = 1, 25 do
+        local ok, pos, heading = GetNthClosestVehicleNodeWithHeading(me.x, me.y, me.z, n, 1, 3.0, 0)
+        if ok and pos then
+            local d = #(pos - me)
+            if d > maxD then break end
+            if d > 3.0 and clearAt(pos.x, pos.y, pos.z) then return { x = pos.x, y = pos.y, z = pos.z + 0.3, w = heading or 0.0 } end
+        end
+    end
+    -- 2) 플레이어 주변 원 (주차장 · 넓은 땅)
+    local h = GetEntityHeading(ped)
+    for r = 5.0, math.min(maxD, 20.0), 2.5 do
+        for a = 0, 330, 30 do
+            local rad = math.rad(a)
+            local x, y = me.x + math.cos(rad) * r, me.y + math.sin(rad) * r
+            local found, gz = GetGroundZFor_3dCoord(x, y, me.z + 3.0, false)
+            if found and math.abs(gz - me.z) < 3.0 and clearAt(x, y, gz + 0.5) then
+                return { x = x, y = y, z = gz + 0.3, w = h }
+            end
+        end
+    end
+    return nil
+end
+
+--------------------------------------------------------------------------------
+-- 판매 목록 화면 (사진 · 이름 · 값)
+--------------------------------------------------------------------------------
+local OpenDealer = nil
+
+local function openCatalog(id)
+    QBCore.Functions.TriggerCallback('bnd_dealer:server:catalog', function(data)
+        if not data then return end
+        local pd = QBCore.Functions.GetPlayerData() or {}
+        local money = pd.money or {}
+        OpenDealer = id
+        SetNuiFocus(true, true)
+        SendNUIMessage({ action = 'open', name = Config.Dealers[id].name, day = data.day, cars = data.cars, img = Config.ImageUrl,
+            bank = money[Config.MoneyType] or money.bank or 0, cash = money.cash or 0 })
+    end)
+end
+
+local function closeCatalog()
+    OpenDealer = nil
+    SetNuiFocus(false, false)
+end
+
+RegisterNUICallback('close', function(_, cb) closeCatalog() cb({}) end)
+
+RegisterNUICallback('buy', function(data, cb)
+    local id = OpenDealer
+    if not id then return cb({ ok = false, error = '딜러 옆에서 다시 열어 주세요.' }) end
+    if IsPedInAnyVehicle(PlayerPedId(), false) then return cb({ ok = false, error = '차에서 내려서 사 주세요.' }) end
+    local spot = findSpot()
+    if not spot then return cb({ ok = false, error = '근처에 차를 꺼낼 빈자리가 없어요. 넓은 곳으로 옮겨서 다시 해 주세요.' }) end
+    TriggerServerEvent('bnd_dealer:server:buy', id, data and data.model, spot)
+    closeCatalog()
+    cb({ ok = true })
+end)
+
+-- 산 차: 시동 · 기름 · 길 안내
+RegisterNetEvent('bnd_dealer:client:bought', function(net, plate)
+    local t = GetGameTimer() + 5000
+    while not NetworkDoesNetworkIdExist(net) and GetGameTimer() < t do Wait(10) end
+    if not NetworkDoesNetworkIdExist(net) then return end
+    local veh = NetToVeh(net)
+    if veh == 0 then return end
+    SetVehicleOnGroundProperly(veh)
+    SetVehicleDirtLevel(veh, 0.0)
+    SetVehicleFuelLevel(veh, 100.0)
+    if GetResourceState('LegacyFuel') == 'started' then pcall(function() exports['LegacyFuel']:SetFuel(veh, 100.0) end) end
+    local c = GetEntityCoords(veh)
+    SetNewWaypoint(c.x, c.y)
+end)
+
+--------------------------------------------------------------------------------
+-- 딜러와 대화 (경찰서 · 시청과 같은 대화창) → 판매 목록
+--------------------------------------------------------------------------------
 local function talk(id)
     local d = Config.Dealers[id]
-    local ped = Peds[id]
     if shown then exports['qb-core']:HideText() shown = false end
     talking = true
-
-    local view = { kind = 'main' }   -- main · cats · cars · confirm
-
-    local function render()
-        if view.kind == 'main' then
-            return '어서 오세요! 새 차 보러 오셨어요? 사신 차는 ' .. d.garageName .. '으로 바로 보내 드려요.', {
-                { id = 'browse', label = '차 둘러보기', icon = 'car' },
-                { id = 'exit', label = '나가기', icon = 'exit' },
-            }
-        elseif view.kind == 'cats' then
-            local items, page, pages = pageOf(Catalog, view.page or 1)
-            view.page = page
-            local opts = {}
-            for _, c in ipairs(items) do opts[#opts + 1] = { id = 'cat:' .. c.id, label = ('%s (%d대)'):format(c.label, #c.cars), icon = 'car' } end
-            if page < pages then opts[#opts + 1] = { id = 'next', label = '다음 쪽 →', icon = 'info' } end
-            if page > 1 then opts[#opts + 1] = { id = 'prev', label = '← 이전 쪽', icon = 'back' } end
-            opts[#opts + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
-            return ('어떤 종류를 보여 드릴까요? (%d / %d쪽)'):format(page, pages), opts
-        elseif view.kind == 'cars' then
-            local cat = view.cat
-            local items, page, pages = pageOf(cat.cars, view.page or 1)
-            view.page = page
-            local opts = {}
-            for _, car in ipairs(items) do
-                opts[#opts + 1] = { id = 'car:' .. car.model, label = ('%s %s · %s'):format(car.brand, car.name, won(car.price)), icon = 'money' }
-            end
-            if page < pages then opts[#opts + 1] = { id = 'next', label = '다음 쪽 →', icon = 'info' } end
-            if page > 1 then opts[#opts + 1] = { id = 'prev', label = '← 이전 쪽', icon = 'back' } end
-            opts[#opts + 1] = { id = 'back', label = '다른 종류 보기', icon = 'back' }
-            return ('%s예요. 싼 차부터 보여 드릴게요. (%d / %d쪽)'):format(cat.label, page, pages), opts
-        else
-            local car = view.car
-            return ('%s %s, %s이에요. 은행에서 결제하고 (모자라면 현금) 차는 %s으로 보내 드려요. 살까요?'):format(car.brand, car.name, won(car.price), d.garageName), {
-                { id = 'buy', label = '네, 살게요', icon = 'cart' },
-                { id = 'back', label = '다시 고를게요', icon = 'back' },
-                { id = 'exit', label = '나가기', icon = 'exit' },
-            }
-        end
-    end
-
-    local function onPick(pick)
-        if not pick or pick == 'exit' then talking = false return false end
-        if pick == 'browse' then view = { kind = 'cats', page = 1 }
-        elseif pick == 'next' then view.page = (view.page or 1) + 1
-        elseif pick == 'prev' then view.page = (view.page or 1) - 1
-        elseif pick == 'back' then
-            if view.kind == 'confirm' then view = { kind = 'cars', cat = view.cat, page = view.backPage }
-            else view = { kind = 'cats', page = view.catPage or 1 } end
-        elseif pick:sub(1, 4) == 'cat:' then
-            local cid = pick:sub(5)
-            for _, c in ipairs(Catalog) do if c.id == cid then view = { kind = 'cars', cat = c, page = 1, catPage = view.page } break end end
-        elseif pick:sub(1, 4) == 'car:' then
-            local m = pick:sub(5)
-            for _, car in ipairs(view.cat.cars) do
-                if car.model == m then view = { kind = 'confirm', car = car, cat = view.cat, backPage = view.page, catPage = view.catPage } break end
-            end
-        elseif pick == 'buy' then
-            TriggerServerEvent('bnd_dealer:server:buy', id, view.car.model)
-            talking = false
-            return false
-        end
-        local text, opts = render()
-        exports.bnd_npc:Say(text, opts)
-        return true
-    end
-
-    local function start()
-        local text, opts = render()
-        exports.bnd_npc:Talk({ ped = ped, name = d.name .. ' · 딜러', text = text, options = opts }, function(pick)
-            local ok, keep = pcall(onPick, pick)
-            if not ok then talking = false return false end
-            return keep
-        end)
-    end
-
-    if Catalog then return start() end
-    QBCore.Functions.TriggerCallback('bnd_dealer:server:catalog', function(list)
-        Catalog = list or {}
-        start()
+    exports.bnd_npc:Talk({ ped = Peds[id], name = d.name .. ' · 딜러', text = '어서 오세요! 오늘 들어온 차들 보여 드릴까요? 사시면 바로 옆에 꺼내 드려요.', options = {
+        { id = 'browse', label = '오늘의 차 보기', icon = 'car' },
+        { id = 'exit', label = '나가기', icon = 'exit' },
+    } }, function(pick)
+        talking = false
+        if pick == 'browse' then openCatalog(id) end
     end)
 end
 
@@ -187,7 +190,8 @@ CreateThread(function()
             if dist < Config.TalkDistance then near = id end
         end
         if talking and not exports.bnd_npc:IsTalking() then talking = false end
-        if near and not talking and not IsPedInAnyVehicle(ped, false) then
+        if OpenDealer and (not near or near ~= OpenDealer) then SendNUIMessage({ action = 'close' }) closeCatalog() end
+        if near and not talking and not OpenDealer and not IsPedInAnyVehicle(ped, false) then
             sleep = 0
             if not shown then exports['qb-core']:DrawText('[E] 딜러와 대화하기', 'left') shown = true end
             if IsControlJustReleased(0, 38) then talk(near) end
@@ -203,4 +207,5 @@ AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     for id in pairs(Peds) do removePed(id) end
     if shown then exports['qb-core']:HideText() end
+    if OpenDealer then SetNuiFocus(false, false) end
 end)
