@@ -8,19 +8,20 @@ Config.Shops = {
 }
 
 -- 파는 것 (위에서부터 화면에 나오는 순서). item = qb-core 아이템 이름 · price = 1개 값 (원)
---   kind: pistol 권총 · shotgun 산탄총 · rifle 소총 · ammo 탄약 (탄약은 한 번에 여러 개 살 수 있어요)
+--   kind: pistol 권총 · shotgun 산탄총 · smg 기관단총 · rifle 소총 · ammo 탄약 (탄약은 한 번에 여러 개 살 수 있어요)
 Config.Items = {
     { item = 'weapon_pistol',        label = '권총',            kind = 'pistol',  price = 1500000, desc = '가볍고 다루기 쉬운 기본 권총' },
     { item = 'weapon_combatpistol',  label = '컴뱃 권총',       kind = 'pistol',  price = 2200000, desc = '반동이 적고 연사가 빠른 권총' },
-    { item = 'weapon_dbshotgun',     label = '더블배럴 산탄총', kind = 'shotgun', price = 2800000, desc = '두 발을 빠르게 쏘는 짧은 산탄총' },
     { item = 'weapon_pumpshotgun',   label = '펌프 산탄총',     kind = 'shotgun', price = 3500000, desc = '가까운 거리에서 강력한 산탄총' },
+    { item = 'weapon_smg',           label = '기관단총 (SMG)',  kind = 'smg',     price = 4500000, desc = '가볍고 빠르게 연사하는 기관단총' },
     { item = 'weapon_compactrifle',  label = '소형 소총',       kind = 'rifle',   price = 6000000, desc = '짧고 가벼운 자동 소총' },
     { item = 'weapon_carbinerifle',  label = '카빈 소총',       kind = 'rifle',   price = 8500000, desc = '정확하고 안정적인 자동 소총' },
     { item = 'pistol_ammo',          label = '권총 탄약',       kind = 'ammo',    price = 20000,   desc = '권총용 · 1상자 30발' },
     { item = 'shotgun_ammo',         label = '산탄총 탄약',     kind = 'ammo',    price = 30000,   desc = '산탄총용 · 1상자 10발' },
+    { item = 'smg_ammo',             label = '기관단총 탄약',   kind = 'ammo',    price = 35000,   desc = '기관단총(SMG)용 · 1상자 30발' },
     { item = 'rifle_ammo',           label = '소총 탄약',       kind = 'ammo',    price = 50000,   desc = '소총용 · 1상자 30발' },
 }
-Config.KindNames = { pistol = '권총', shotgun = '산탄총', rifle = '소총', ammo = '탄약' }
+Config.KindNames = { pistol = '권총', shotgun = '산탄총', smg = '기관단총', rifle = '소총', ammo = '탄약' }
 Config.MaxAmmoPerBuy = 10           -- 탄약 한 번에 최대 몇 상자
 
 -- 총기 면허가 있어야 살 수 있게 (QBCore metadata.licences.weapon) · 탄약은 면허 없이도 사요
