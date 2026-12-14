@@ -78,3 +78,59 @@ CreateThread(function()
         Wait(3000)
     end
 end)
+
+--------------------------------------------------------------------------------
+-- NPC 소리 없애기: NPC 는 없어도 동네마다 깔리는 "사람 웅성거림 · 먼 사이렌 · 경보 · 경찰 무전" 소리가
+-- 게임에 따로 있어서 가끔 들렸어요. 도시 배경 소리(앰비언스)를 끄고, 경보 · 무전 · 원래 남아 있는 NPC 말소리를 막아요.
+--   /npcsound on  → 다시 들리게 (내 컴퓨터에만 저장) · /npcsound off → 다시 끄기
+--------------------------------------------------------------------------------
+local MUTE_SCENE = 'FBI_HEIST_H5_MUTE_AMBIENCE_SCENE'   -- 도시 배경 소리(군중 · 먼 차 소리)를 끄는 게임 기본 오디오 장면
+local muteOn = GetResourceKvpInt('npcsound') ~= 1        -- 기본: 끔
+
+local function applyMute()
+    if muteOn then
+        if not IsAudioSceneActive(MUTE_SCENE) then StartAudioScene(MUTE_SCENE) end
+    elseif IsAudioSceneActive(MUTE_SCENE) then
+        StopAudioScene(MUTE_SCENE)
+    end
+end
+
+CreateThread(function()
+    SetAudioFlag('WantedMusicDisabled', true)
+    SetAudioFlag('DisableFlightMusic', true)
+    SetAudioFlag('PoliceScannerDisabled', true)
+    while true do
+        applyMute()
+        if muteOn then
+            DistantCopCarSirens(false)
+            CancelCurrentPoliceReport()
+            StopAllAlarms(true)
+            -- 지우기 전에 잠깐 남은 NPC (동물 포함) 말소리 · 짖는 소리 멈추기
+            for _, ped in ipairs(GetGamePool('CPed')) do
+                local pt = GetEntityPopulationType(ped)
+                if not IsPedAPlayer(ped) and pt >= 1 and pt <= 5 then
+                    StopCurrentPlayingAmbientSpeech(ped)
+                    DisablePedPainAudio(ped, true)
+                    SetPedCanPlayAmbientAnims(ped, false)
+                end
+            end
+        end
+        Wait(2000)
+    end
+end)
+
+RegisterCommand('npcsound', function(_, args)
+    local a = tostring(args[1] or ''):lower()
+    if a == 'on' then muteOn = false SetResourceKvpInt('npcsound', 1)
+    elseif a == 'off' then muteOn = true SetResourceKvpInt('npcsound', 0)
+    else
+        TriggerEvent('chat:addMessage', { args = { 'NPC 소리', muteOn and '지금 꺼져 있어요. /npcsound on 으로 다시 켜요.' or '지금 켜져 있어요. /npcsound off 로 꺼요.' } })
+        return
+    end
+    applyMute()
+    TriggerEvent('chat:addMessage', { args = { 'NPC 소리', muteOn and '도시 배경 소리를 껐어요.' or '도시 배경 소리를 다시 켰어요.' } })
+end, false)
+
+AddEventHandler('onResourceStop', function(r)
+    if r == GetCurrentResourceName() and IsAudioSceneActive(MUTE_SCENE) then StopAudioScene(MUTE_SCENE) end
+end)
