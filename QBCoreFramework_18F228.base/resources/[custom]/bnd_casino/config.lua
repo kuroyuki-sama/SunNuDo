@@ -127,6 +127,6 @@ Config.QuickChips = { 10000, 50000, 100000, 500000 }   -- 칩 교환소 빠른 �
 -- 소리 볼륨 (0 = 끔, 1 = 최대)
 Config.Sound = {
     Slot = 0.2,      -- 슬롯머신: 릴 도는 소리 (html/sounds/slotmachine.mp3) · 릴 멈춤 · 당첨 · 꽝
-    Card = 0.3,      -- 카드 미끄러지는 소리 (나눠 주기 · 히트 · 플랍 · 공개 · 폴드) · 판이 끝난 뒤 카드 섞기 (sounds/shuffle.mp3)
+    Card = 0.3,      -- 카드 소리 (sounds/card.mp3: 나눠 주기 · 히트 · 플랍 · 공개 · 폴드) · 판이 끝난 뒤 카드 섞기 (sounds/shuffle.mp3)
     Table = 0.35,    -- 칩 (sounds/chips.mp3) · 체크 톡톡 · 스탠드 · 테이블 당첨
 }
