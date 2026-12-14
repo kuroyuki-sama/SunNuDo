@@ -270,6 +270,19 @@ RegisterNetEvent('bnd_hideout:server:StartPveBriefing', function(data)
         return
     end
 
+    -- 다른 모드가 맡는 작전 (예: bnd_raid 에이전시 본부 털기)
+    if selectedOp.resource then
+        if GetResourceState(selectedOp.resource) ~= 'started' then
+            TriggerClientEvent('QBCore:Notify', src, '지금은 이 작전을 할 수 없어요.', 'error')
+            return
+        end
+        local okR, done, err = pcall(function() return exports[selectedOp.resource]:AssignHeistContract(src) end)
+        if not okR or not done then
+            TriggerClientEvent('QBCore:Notify', src, (okR and err) or '작전을 배정하지 못했어요.', 'error')
+        end
+        return
+    end
+
     if GetResourceState('bnd_pve') ~= 'started' then
         TriggerClientEvent('QBCore:Notify', src, '지금은 작전이 없어요. (bnd_pve 꺼짐)', 'error')
         return

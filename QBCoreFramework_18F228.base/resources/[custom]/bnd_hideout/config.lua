@@ -147,6 +147,15 @@ Config.PveOperations = {
         rewardText = '검은돈 $180,000 ~ $280,000',
         description = '사막 폐차장 안쪽의 소규모 무장 조직 아지트를 정리하고 금고 전리품을 탈취합니다.',
         siteId = 4, -- bnd_pve 거점: 그랜드 세뇨라 폐차장 아지트
+    },
+    {
+        id = 'op_agency',
+        title = '에이전시 본부 털기',
+        difficulty = '어려움',
+        minMembers = 1,
+        rewardText = '장물(시계 · 다이아 · 금괴 · 기밀 노트북) → 거점에서 검은돈',
+        description = '록포드 힐스 에이전시 본부에 크루(1~4명)만 들어가는 공간으로 잠입해 경비를 뚫고 사무실 · 지하 금고를 털어요. 나오면 경찰이 쫓아와요. 거점에 장물을 넘기면 평판이 떨어져요.',
+        resource = 'bnd_raid', -- bnd_pve 대신 이 모드가 맡아요
     }
 }
 -- siteId 는 bnd_pve/config.lua 의 Config.Sites 번호예요. minMembers 는 파티 인원(bnd_party, 파티가 없으면 1명) 기준으로 서버가 확인해요.
