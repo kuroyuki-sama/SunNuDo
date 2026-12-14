@@ -451,8 +451,15 @@ local function cameraLoop()
         CellCamActivate(true, true)
         removeProp()
         SendNUIMessage({ action = 'camera', on = true, cfg = { image = cfg.image, video = cfg.video }, max = Config.Camera.VideoSeconds or 15 })
+        local wasTalking = nil
         while inCamera do
             Wait(0)
+            -- 게임에서 말하는 중일 때만 동영상에 목소리를 담아요 (디스코드 등 게임 밖 대화는 안 담기게)
+            local talking = NetworkIsPlayerTalking(PlayerId())
+            if talking ~= wasTalking then
+                wasTalking = talking
+                SendNUIMessage({ action = 'camTalk', on = talking })
+            end
             HideHudComponentThisFrame(7) HideHudComponentThisFrame(8) HideHudComponentThisFrame(9)
             HideHudComponentThisFrame(6) HideHudComponentThisFrame(19)
             HideHudAndRadarThisFrame()

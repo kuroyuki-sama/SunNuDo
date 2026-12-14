@@ -1739,6 +1739,7 @@ window.addEventListener('message', e => {
             break;
         case 'live': onLive(m); break;
         case 'liveState': { const tv = topView(); if (tv && tv.isNews && tv.refresh) tv.refresh(); break; }
+        case 'camTalk': camTalk(m.on); break;
         case 'camAim': CAM.aim = { x: +m.x || 0.5, y: +m.y || 0.5 }; break;
         case 'camPan': CAM.pan = { x: +m.x || 0, y: +m.y || 0 }; break;
         case 'openApp': if (m.app === 'gallery') appGallery(); break;
@@ -1876,6 +1877,7 @@ function camClose() {
     CAM.on = false;
     cancelAnimationFrame(CAM.raf);
     if (CAM.recOn) recStop();
+    setTimeout(() => { if (!CAM.on) camMicOff(); }, 1500);   // 녹화가 마저 끝난 뒤 마이크를 놓아요
 }
 
 function camFlash() {
@@ -1933,14 +1935,52 @@ async function camShoot() {
     if (r.ok) camThumb(url);
 }
 
-function recStart() {
-    if (CAM.recOn || CAM.busy) return;
+// 동영상 목소리: 내 마이크를 담되, 게임에서 말하는 중일 때만 소리가 들어가요
+async function camMic() {
+    if (CAM.mic) return CAM.mic;
+    if (CAM.micDenied || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume().catch(() => { });
+        const src = ctx.createMediaStreamSource(stream);
+        const gain = ctx.createGain();
+        gain.gain.value = CAM.talking ? 1 : 0;
+        const dst = ctx.createMediaStreamDestination();
+        src.connect(gain); gain.connect(dst);
+        CAM.mic = { stream, ctx, gain, track: dst.stream.getAudioTracks()[0] };
+        return CAM.mic;
+    } catch (e) {
+        CAM.micDenied = true;
+        post('vidNotify', { text: '마이크를 쓸 수 없어서 소리 없이 찍어요. (FiveM 이 마이크 허용을 물어보면 허용해 주세요)', type: 'error' });
+        return null;
+    }
+}
+function camMicOff() {
+    if (!CAM.mic) return;
+    try { CAM.mic.stream.getTracks().forEach(t => t.stop()); CAM.mic.ctx.close(); } catch (e) {}
+    CAM.mic = null;
+}
+function camTalk(on) {
+    CAM.talking = !!on;
+    if (CAM.mic) { const g = CAM.mic.gain.gain, t = CAM.mic.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(on ? 1 : 0, t, on ? 0.02 : 0.12); }
+}
+
+async function recStart() {
+    if (CAM.recOn || CAM.busy || CAM.micWait) return;
     if (!CAM.ready) return post('vidNotify', { text: '동영상 촬영을 준비하지 못했어요. 인터넷 연결을 확인해 주세요.', type: 'error' });
     if (!CAM.cfg.video) return post('vidNotify', { text: '동영상 저장소가 설정되지 않았어요.', type: 'error' });
     const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
     if (!mime) return post('vidNotify', { text: '이 PC 에서는 동영상 녹화를 할 수 없어요.', type: 'error' });
     const chunks = [];
-    const rec = new MediaRecorder(CAM.gl.canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 2000000 });
+    CAM.micWait = true;
+    const mic = await camMic();
+    CAM.micWait = false;
+    if (!CAM.on || CAM.recOn) return;
+    const stream = CAM.gl.canvas.captureStream(30);
+    if (mic && mic.track) stream.addTrack(mic.track);
+    const vmime = mic ? (['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'].find(t => MediaRecorder.isTypeSupported(t)) || mime) : mime;
+    const rec = new MediaRecorder(stream, { mimeType: vmime, videoBitsPerSecond: 2000000, audioBitsPerSecond: 64000 });
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
         CAM.busy = true; camLayout();
