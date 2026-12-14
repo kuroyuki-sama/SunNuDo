@@ -1440,7 +1440,9 @@ M.audio.addEventListener('ended', () => musicNext());
 M.audio.addEventListener('error', () => {
     if (M.index < 0) return;
     M.loading = false;
-    showError('재생할 수 없는 주소예요. 음악 파일(mp3 등) 주소인지 확인해 주세요.');
+    const t = M.q[M.index];
+    if (M.src === 'lib' && t) showError(`곡 파일을 찾지 못했어요: bnd_phone/html/${t.url} 이 서버에 있는지 확인해 주세요.`);
+    else showError('재생할 수 없는 주소예요. 음악 파일(mp3 등) 주소인지 확인해 주세요.');
     M.index = -1;
     musicRefresh();
 });
@@ -1801,7 +1803,7 @@ async function onOpen(m) {
     if (m.settings) S.settings = Object.assign({ wallpaper: 'mint', silent: false, lastNews: 0, musicVol: 50 }, m.settings);
     if (m.wallpapers) S.wallpapers = m.wallpapers;
     if (m.radio) S.radio = m.radio;
-    if (Array.isArray(m.library)) S.library = m.library.filter(t => t && t.file).map(t => ({ title: String(t.title || t.file), artist: String(t.artist || ''), url: 'music/' + t.file }));
+    if (Array.isArray(m.library)) S.library = m.library.filter(t => t && t.file).map(t => ({ title: String(t.title || t.file), artist: String(t.artist || ''), url: 'music/' + String(t.file).split('/').map(encodeURIComponent).join('/') }));
     if (m.speakerOn !== undefined) S.speakerOn = !!m.speakerOn;
     if (m.time) $('#clock').textContent = m.time;
     applyWallpaper();
