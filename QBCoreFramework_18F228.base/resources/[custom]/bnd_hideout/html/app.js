@@ -10,9 +10,11 @@ let currentState = {
     marketItems: []
 };
 
+// 돈은 원으로 (예전 이름 그대로 써요)
 function formatDollar(num) {
-    return '$' + Number(num || 0).toLocaleString('ko-KR');
+    return Number(num || 0).toLocaleString('ko-KR') + '원';
 }
+const escHtml = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 
 function postNUI(endpoint, data = {}) {
     fetch(`https://${resourceName}/${endpoint}`, {
@@ -52,15 +54,15 @@ function renderOperations() {
         card.className = 'glass-card';
         card.innerHTML = `
             <div>
-                <h2>${op.title}</h2>
-                <p class="desc">${op.description}</p>
+                <h2>${escHtml(op.title)}</h2>
+                <p class="desc">${escHtml(op.description)}</p>
                 <div class="op-meta">
-                    <span>난이도: <strong>${op.difficulty}</strong></span>
-                    <span>필요 인원: <strong>${op.minMembers}명+</strong> (파티)</span>
+                    <span>난이도 <strong>${escHtml(op.difficulty)}</strong></span>
+                    <span>인원 <strong>${escHtml(op.minMembers)}명 이상</strong> (파티)</span>
                 </div>
-                <div class="price-tag text-red">예상 보상: ${op.rewardText}</div>
+                <div class="price-tag text-green">보상: ${escHtml(op.rewardText)}</div>
             </div>
-            <button class="primary-btn" data-op-id="${op.id}">작전 브리핑 개시</button>
+            <button class="primary-btn" data-op-id="${escHtml(op.id)}">이 작전 받기</button>
         `;
         card.querySelector('button').addEventListener('click', () => {
             postNUI('startPveBriefing', { opId: op.id });
@@ -82,11 +84,11 @@ function renderMarket() {
         card.className = 'glass-card';
         card.innerHTML = `
             <div>
-                <h2>${item.name}</h2>
-                <p class="desc">${item.description}</p>
+                <h2>${escHtml(item.name)}</h2>
+                <p class="desc">${escHtml(item.description)}</p>
                 <div class="price-tag ${priceClass}">${currencyLabel} ${formatDollar(item.price)}</div>
             </div>
-            <button class="secondary-btn">물품 구매</button>
+            <button class="secondary-btn">사기</button>
         `;
         card.querySelector('button').addEventListener('click', () => {
             postNUI('buyMarketItem', { itemId: item.id });
@@ -137,9 +139,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('btn-create-gang').addEventListener('click', () => {
-        const gangCode = document.getElementById('input-gang-code').value;
         const gangLabel = document.getElementById('input-gang-label').value;
-        postNUI('createGang', { gangCode, gangLabel });
+        postNUI('createGang', { gangLabel });
     });
 
     document.getElementById('btn-invite-member').addEventListener('click', () => {

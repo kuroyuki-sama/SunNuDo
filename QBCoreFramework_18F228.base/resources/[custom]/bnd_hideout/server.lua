@@ -192,11 +192,11 @@ RegisterNetEvent('bnd_hideout:server:CreateGang', function(data)
         return
     end
 
-    local gangCode = tostring(data.gangCode or ''):gsub('%s+', ''):lower()
+    -- 갱단 키는 bnd_underground 가 자동으로 만들어요 → 이름만 받아요
     local gangLabel = tostring(data.gangLabel or ''):gsub('^%s*(.-)%s*$', '%1')
 
-    if #gangCode < 2 or #gangLabel < 2 then
-        TriggerClientEvent('QBCore:Notify', src, '조직 코드와 조직명을 2글자 이상 입력해 주세요.', 'error')
+    if (utf8.len(gangLabel) or #gangLabel) < 2 then
+        TriggerClientEvent('QBCore:Notify', src, '갱단 이름을 2글자 이상 넣어 주세요.', 'error')
         return
     end
 

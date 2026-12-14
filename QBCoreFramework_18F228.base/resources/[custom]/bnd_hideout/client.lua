@@ -16,6 +16,41 @@ local function DrawText3D(x, y, z, text)
     exports.bnd_label:Text3D(vector3(x, y, z), t, 0.35)
 end
 
+--------------------------------------------------------------------------------
+-- 지도 표시: 갱단 조직원에게만 보여요 (갱단이 없으면 지도에 안 나와요)
+--------------------------------------------------------------------------------
+local hideoutBlip = nil
+local function myGang()
+    local pd = QBCore.Functions.GetPlayerData() or {}
+    local g = pd.gang or {}
+    return g.name
+end
+local function RefreshGangBlip(gangName)
+    gangName = gangName or myGang()
+    local B = Config.GangBlip or {}
+    local show = B.Enabled ~= false and gangName and gangName ~= 'none' and activePoints and activePoints.center
+    if not show then
+        if hideoutBlip and DoesBlipExist(hideoutBlip) then RemoveBlip(hideoutBlip) end
+        hideoutBlip = nil
+        return
+    end
+    local c = activePoints.center
+    if hideoutBlip and DoesBlipExist(hideoutBlip) then
+        SetBlipCoords(hideoutBlip, c.x, c.y, c.z)
+        return
+    end
+    hideoutBlip = AddBlipForCoord(c.x, c.y, c.z)
+    SetBlipSprite(hideoutBlip, B.Sprite or 84)
+    SetBlipColour(hideoutBlip, B.Colour or 1)
+    SetBlipScale(hideoutBlip, B.Scale or 0.85)
+    SetBlipAsShortRange(hideoutBlip, false)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentSubstringPlayerName(B.Name or '범죄자 소굴')
+    EndTextCommandSetBlipName(hideoutBlip)
+end
+RegisterNetEvent('QBCore:Client:OnGangUpdate', function(gang) RefreshGangBlip(gang and gang.name or 'none') end)
+RegisterNetEvent('QBCore:Client:OnPlayerUnload', function() RefreshGangBlip('none') end)
+
 local function LoadModelSync(modelName)
     local hash = type(modelName) == 'number' and modelName or joaat(modelName)
     if not IsModelInCdimage(hash) then return nil end
@@ -192,6 +227,7 @@ local function FetchAndBuildHideout()
     QBCore.Functions.TriggerCallback('bnd_hideout:server:GetPoints', function(points)
         activePoints = points or Config.DefaultPoints
         BuildHideoutWorld()
+        RefreshGangBlip()
     end)
 end
 
@@ -230,6 +266,7 @@ AddEventHandler('onResourceStop', function(resourceName)
     if GetCurrentResourceName() ~= resourceName then return end
     CloseHideoutUI()
     CleanupHideoutWorld()
+    if hideoutBlip and DoesBlipExist(hideoutBlip) then RemoveBlip(hideoutBlip) end
 end)
 
 RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function()
@@ -240,6 +277,7 @@ end)
 RegisterNetEvent('bnd_hideout:client:UpdatePoints', function(updatedPoints)
     activePoints = updatedPoints
     BuildHideoutWorld()
+    RefreshGangBlip()
 end)
 
 local function TalkToHideoutNpc(npcCfg, ped)

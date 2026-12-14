@@ -33,7 +33,8 @@ RegisterNetEvent('bnd_raid:client:brief', function(street, name)
     Blip = clearBlip(Blip)
     Blip = makeBlip(street, 521, 1, name or '습격 목표')
 end)
-RegisterNetEvent('bnd_raid:client:state', function(s) State = s end)
+local StateFresh = false
+RegisterNetEvent('bnd_raid:client:state', function(s) State = s StateFresh = true end)
 RegisterNetEvent('bnd_raid:client:gotoHandin', function(p)
     Blip = clearBlip(Blip)
     HandinBlip = clearBlip(HandinBlip)
@@ -46,12 +47,67 @@ RegisterNetEvent('bnd_raid:client:ended', function()
     for _, ped in ipairs(Guards) do if DoesEntityExist(ped) and NetworkHasControlOfEntity(ped) then DeleteEntity(ped) end end
     Guards = {}
     prompt(nil)
+    SendNUIMessage({ action = 'hide' })
+end)
+
+--------------------------------------------------------------------------------
+-- 습격 진행 화면 (오른쪽): 단계 체크 · 진행 막대 · 남은 시간
+--------------------------------------------------------------------------------
+local function keyed(t, k) if not t then return nil end return t[k] or t[tostring(k)] end
+CreateThread(function()
+    local shown = false
+    while true do
+        if InRun and Points then
+            local me = GetPlayerServerId(PlayerId())
+            local st = State or {}
+            local inside = keyed(st.inside, me)
+            local carry = keyed(st.carry, me)
+            local handed = keyed(st.done, me)
+            -- 털 자리: 기밀 · 일반
+            local questIdx, total, taken = nil, 0, 0
+            for i, p in ipairs(Points.loot or {}) do
+                if p.quest then questIdx = questIdx or i
+                else
+                    total = total + 1
+                    if keyed(st.taken, i) then taken = taken + 1 end
+                end
+            end
+            local steps = {}
+            steps[#steps + 1] = { label = '건물에 잠입하기', done = st.endsAt ~= nil }
+            if questIdx then steps[#steps + 1] = { label = '기밀 노트북 찾기', done = keyed(st.taken, questIdx) and true or false } end
+            if total > 0 then steps[#steps + 1] = { label = '사무실 · 지하 뒤지기', count = ('%d / %d'):format(taken, total), done = taken >= total } end
+            if Points.vault then
+                steps[#steps + 1] = { label = '지하 금고 뚫기', done = st.vaultOpen and true or false }
+                steps[#steps + 1] = { label = '금고 비우기', done = st.vaultTaken and true or false }
+            end
+            steps[#steps + 1] = { label = '건물에서 빠져나가기', done = (st.endsAt ~= nil and not inside and (carry or handed)) and true or false }
+            steps[#steps + 1] = { label = '거점에 장물 넘기기', done = handed and true or false }
+            SendNUIMessage({ action = 'hud', title = Config.Name or '습격', steps = steps, left = inside and st.left or nil, fresh = StateFresh })
+            StateFresh = false
+            shown = true
+            Wait(1000)
+        else
+            if shown then SendNUIMessage({ action = 'hide' }) shown = false end
+            Wait(1000)
+        end
+    end
 end)
 
 --------------------------------------------------------------------------------
 -- 경비: 그 구역에 처음 들어간 크루원 게임이 만들어요 (크루 인스턴스 안에서만 보여요)
 --------------------------------------------------------------------------------
-RegisterNetEvent('bnd_raid:client:spawnGuards', function(list)
+RegisterNetEvent('bnd_raid:client:spawnGuards', function(list, _, zone)
+    -- 순간이동 직후에는 건물 바닥(충돌)이 아직 없어서 경비가 바닥 아래로 떨어졌어요 → 바닥이 생길 때까지 기다려요
+    local first = list[1]
+    local fp = vector3(first.x + 0.0, first.y + 0.0, first.z + 0.0)
+    local deadline = GetGameTimer() + 12000
+    while GetGameTimer() < deadline do
+        local me = PlayerPedId()
+        RequestCollisionAtCoord(fp.x, fp.y, fp.z)
+        if #(GetEntityCoords(me) - fp) < 150.0 and HasCollisionLoadedAroundEntity(me) and GetInteriorFromEntity(me) ~= 0 then break end
+        Wait(250)
+    end
+    Wait(800)
     local _, group = AddRelationshipGroup('BND_RAID_GUARDS')
     SetRelationshipBetweenGroups(5, group, GetHashKey('PLAYER'))
     SetRelationshipBetweenGroups(5, GetHashKey('PLAYER'), group)
@@ -65,6 +121,7 @@ RegisterNetEvent('bnd_raid:client:spawnGuards', function(list)
         local t = GetGameTimer() + 4000
         while not HasModelLoaded(h) and GetGameTimer() < t do Wait(20) end
         if HasModelLoaded(h) then
+            RequestCollisionAtCoord(g.x, g.y, g.z)
             local ped = CreatePed(4, h, g.x, g.y, g.z - 1.0, g.w or 0.0, true, true)
             SetEntityAsMissionEntity(ped, true, true)
             SetPedRelationshipGroupHash(ped, group)
@@ -85,7 +142,7 @@ RegisterNetEvent('bnd_raid:client:spawnGuards', function(list)
             nets[#nets + 1] = NetworkGetNetworkIdFromEntity(ped)
         end
     end
-    TriggerServerEvent('bnd_raid:server:guardNets', nets)
+    TriggerServerEvent('bnd_raid:server:guardNets', nets, zone)
 end)
 
 --------------------------------------------------------------------------------

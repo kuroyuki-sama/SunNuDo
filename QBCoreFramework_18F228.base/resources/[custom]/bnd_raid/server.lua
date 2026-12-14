@@ -60,7 +60,12 @@ end
 
 local function publicState(run)
     if not run then return nil end
-    return { id = run.id, taken = run.taken, vaultOpen = run.vaultOpen, vaultTaken = run.vaultTaken, endsAt = run.endsAt, inside = run.inside }
+    -- 진행 화면용: 남은 초 · 누가 장물을 들었는지 · 누가 넘겼는지
+    local carry, done = {}, {}
+    for s, items in pairs(run.got or {}) do if next(items) then carry[tostring(s)] = true end end
+    for s in pairs(run.done or {}) do done[tostring(s)] = true end
+    return { id = run.id, taken = run.taken, vaultOpen = run.vaultOpen, vaultTaken = run.vaultTaken, endsAt = run.endsAt,
+             left = run.endsAt and math.max(0, run.endsAt - os.time()) or nil, inside = run.inside, carry = carry, done = done }
 end
 local function pushState(run) toCrew(run, 'bnd_raid:client:state', publicState(run)) end
 
@@ -169,9 +174,13 @@ end
 local function enterZone(src, zone)
     Run.inside[src] = zone
     if not Run.spawned[zone] then
-        Run.spawned[zone] = true
         local list = zoneGuards(zone)
-        if #list > 0 then TriggerClientEvent('bnd_raid:client:spawnGuards', src, list, Run.bucket) end
+        if #list > 0 then
+            Run.spawned[zone] = true
+            TriggerClientEvent('bnd_raid:client:spawnGuards', src, list, Run.bucket, zone)
+        else
+            print(('[bnd_raid] %s 구역에 경비 자리가 없어요. 관리자 /raidpoint guard 로 정해 주세요.'):format(zone == 'garage' and '지하' or '사무실'))
+        end
     end
     pushState(Run)
 end
@@ -329,7 +338,7 @@ RegisterNetEvent('bnd_raid:server:handin', function()
         if Run.inside[s] then left = true end
         for _, n in pairs(Run.got[s] or {}) do if n > 0 then left = true end end
     end
-    if not left then endRun(('[%s] 작전 성공! 수고했어요.'):format(Config.Name), true) end
+    if not left then endRun(('[%s] 작전 성공! 수고했어요.'):format(Config.Name), true) else pushState(Run) end
 end)
 
 --------------------------------------------------------------------------------
@@ -361,10 +370,15 @@ CreateThread(function()
     end
 end)
 
-RegisterNetEvent('bnd_raid:server:guardNets', function(nets)
+RegisterNetEvent('bnd_raid:server:guardNets', function(nets, zone)
     local src = source
     if not member(src) or type(nets) ~= 'table' then return end
     for _, n in ipairs(nets) do if tonumber(n) then Run.guardNets[#Run.guardNets + 1] = tonumber(n) end end
+    -- 하나도 못 만들었으면 다음에 그 구역에 들어오는 사람이 다시 만들어요
+    if #nets == 0 and (zone == 'office' or zone == 'garage') then
+        Run.spawned[zone] = nil
+        print(('[bnd_raid] 경비를 만들지 못했어요 (%s). 다음에 들어오면 다시 해요.'):format(zone))
+    end
 end)
 
 AddEventHandler('playerDropped', function()
