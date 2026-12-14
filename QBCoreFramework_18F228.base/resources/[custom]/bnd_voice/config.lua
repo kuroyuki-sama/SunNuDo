@@ -27,4 +27,8 @@ Config.Megaphone = {
     Effect = true,            -- 듣는 사람에게 확성기처럼 지직거리는 소리로 들리게
     AllowInVehicle = true,    -- 차 안에서도 쓰기 (경찰차 방송 등)
     Prop = 'prop_megaphone_01',
+    -- 확성기가 놓이는 자리 (캐릭터 몸 기준 · 오른쪽 x · 앞 y · 위 z, 회전 도). 손 뼈가 아니라 몸에 붙여서 입 앞을 똑바로 향해요
+    --   어색하면 게임 안에서 관리자가 /megafix 로 화살표 키를 눌러 맞추고 Enter 로 저장해요
+    Pos = { x = 0.04, y = 0.30, z = 0.62 },
+    Rot = { x = 0.0, y = 0.0, z = 0.0 },
 }

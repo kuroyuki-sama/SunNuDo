@@ -63,7 +63,7 @@
     <div class="top">
       <div>
         <h1 id="title">총기 상점</h1>
-        <div class="sub" id="sub">권총 · 산탄총 · 소총 · 탄약</div>
+        <div class="sub" id="sub">권총 · 산탄총 · 기관단총 · 소총 · 탄약</div>
       </div>
       <div class="money" id="money"></div>
       <button class="x" id="close">✕</button>
@@ -92,7 +92,7 @@ const post = (n, d) => fetch(`https://${GetParentResourceName()}/${n}`, { method
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = n => Math.floor(n || 0).toLocaleString('ko-KR') + '원';
 let S = { items: [], img: '', pick: null, busy: false, tab: 'all', qty: 1, maxAmmo: 10, needLicense: false, hasLicense: false };
-const KINDS = [['all', '전체'], ['pistol', '권총'], ['shotgun', '산탄총'], ['rifle', '소총'], ['ammo', '탄약']];
+const KINDS = [['all', '전체'], ['pistol', '권총'], ['shotgun', '산탄총'], ['smg', '기관단총'], ['rifle', '소총'], ['ammo', '탄약']];
 
 function picHtml(it) {
   const icon = S.img.replace('%s', encodeURIComponent(it.item));
@@ -165,7 +165,7 @@ window.addEventListener('message', e => {
     S.items = d.items || []; S.img = d.img || ''; S.maxAmmo = d.maxAmmo || 10; S.tab = 'all';
     S.needLicense = !!d.needLicense; S.hasLicense = !!d.hasLicense;
     $('title').textContent = d.name || '총기 상점';
-    $('sub').textContent = `권총 · 산탄총 · 소총 · 탄약${S.needLicense ? (S.hasLicense ? ' · 총기 면허 있음' : ' · 총은 총기 면허가 있어야 사요') : ''}`;
+    $('sub').textContent = `권총 · 산탄총 · 기관단총 · 소총 · 탄약${S.needLicense ? (S.hasLicense ? ' · 총기 면허 있음' : ' · 총은 총기 면허가 있어야 사요') : ''}`;
     money(d);
     render();
     $('wrap').style.display = 'flex';
