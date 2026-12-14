@@ -1590,6 +1590,35 @@ H['music.share'] = function(src, P, d)
     return { ok = true }
 end
 
+-- 선누도 음악: 서버 폴더(html/music)에 곡 파일이 실제로 있는지 확인해요 (켤 때 서버 콘솔에도 알려요)
+local LibState = {}
+local function checkLibrary()
+    local res = GetCurrentResourceName()
+    local lines, okN = {}, 0
+    for i, t in ipairs(Config.Music.Library or {}) do
+        if type(t) == 'table' and t.file then
+            local ok = LoadResourceFile(res, 'html/music/' .. t.file) ~= nil
+            LibState[i] = ok
+            if ok then okN = okN + 1 end
+            lines[#lines + 1] = ('  %s %s  (%s)'):format(ok and '[있음]' or '[없음]', tostring(t.file), tostring(t.title or ''))
+        end
+    end
+    if #lines > 0 then
+        print(('[bnd_phone] 선누도 음악 %d곡 중 %d곡 파일 있음 · 폴더: resources/[custom]/%s/html/music'):format(#lines, okN, res))
+        for _, l in ipairs(lines) do print(l) end
+        if okN < #lines then print('[bnd_phone] [없음] 곡은 위 이름 그대로 html/music 폴더에 넣고 ensure ' .. res .. ' 해 주세요. (윈도우에서 .mp3.mp3 가 되지 않았는지 확인)') end
+    end
+end
+CreateThread(function() Wait(4000) checkLibrary() end)   -- 게임 안 설정(F9)으로 바뀐 이름까지 반영된 뒤에 확인
+
+H['music.lib'] = function()
+    local list = {}
+    for i, t in ipairs(Config.Music.Library or {}) do
+        if type(t) == 'table' and t.file then list[#list + 1] = { title = t.title, artist = t.artist, file = t.file, ok = LibState[i] ~= false } end
+    end
+    return { ok = true, list = list }
+end
+
 -- 📢 주변에 틀기: 트는 사람 → 서버 → 모두 (각자 거리에 따라 소리 크기를 정해요)
 local Speakers, SpeakerAt = {}, {}
 
