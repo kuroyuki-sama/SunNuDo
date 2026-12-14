@@ -17,7 +17,7 @@ Config.SpawnCam = { pos = vector3(222.6, -858.1, 30.9), rot = vector3(-4.0, 0.0,
 Config.Spawns = {
     { region = '남부', points = {
         -- 시청: bnd_cityhall 이 켜져 있으면 그 시청 정문 앞에서 시작해요 (관리자가 /chset entrance 로 옮긴 자리)
-        { id = 'cityhall',  label = '시청',             coords = vector4(236.6, -405.0, 47.9, 160.0), from = { res = 'bnd_cityhall', key = 'entrance', out = 2.5 } },
+        { id = 'cityhall',  label = '시청',             coords = vector4(-114.5, -606.0, 36.28, 250.0), from = { res = 'bnd_cityhall', key = 'entrance', out = 2.5 } },
         { id = 'police',    label = '경찰서',           coords = vector4(427.6, -979.6, 30.7, 90.0) },
         { id = 'hospital',  label = '병원',             coords = vector4(295.6, -586.6, 43.1, 70.0) },
         { id = 'traffic',   label = '교통정비공사',     coords = vector4(-365.4, -131.8, 38.7, 250.0) },
