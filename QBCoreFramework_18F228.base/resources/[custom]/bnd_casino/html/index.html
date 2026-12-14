@@ -423,12 +423,21 @@ const SFX = {
   lose()  { withCh('slot', () => { tone(330, 0, 0.18, 'triangle', 0.4, 220); tone(220, 0.16, 0.25, 'triangle', 0.35, 150); }); },
 };
 
+/* ---------- 파일 소리 (html/sounds): 칩 · 카드 섞기 ---------- */
+// 같은 소리가 겹쳐도 되게 매번 새로 만들어요
+function playFile(src, vol, delay) {
+  if (!(vol > 0)) return;
+  setTimeout(() => { const a = new Audio(src); a.volume = Math.min(1, vol); a.play().catch(() => {}); }, delay || 0);
+}
+const playChips = (delay) => playFile('sounds/chips.mp3', VOLS.table, delay);       // 포커 칩 (SoundBible.com, CC BY 3.0)
+const playShuffle = () => playFile('sounds/shuffle.mp3', VOLS.card);               // 판이 끝나면 카드 섞기
+
 /* ---------- 테이블 소리 (칩 · 카드 · 노크) ---------- */
 const TSFX = {
-  chips(n) { for (let i = 0; i < n; i++) { const t = i * 0.045 + Math.random() * 0.02; tone(2600 + Math.random() * 1400, t, 0.035, 'triangle', 0.35); noise(t, 0.03, 0.35, 3000); } },
+  chips(n) { playChips(0); if (n >= 10) playChips(350); },                          // 올인 · 당첨은 두 번
   card()   { slide(0); },
-  fold()   { noise(0, 0.22, 0.45, 600, 3500); noise(0.05, 0.16, 0.3, 1500, 6000); },
-  knock()  { tone(120, 0, 0.07, 'sine', 0.9, 70); noise(0, 0.03, 0.3, 300, 1500); tone(120, 0.14, 0.07, 'sine', 0.9, 70); noise(0.14, 0.03, 0.3, 300, 1500); },
+  fold()   { slide(0); slide(0.07); },                                              // 카드 두 장을 밀어 넣어요
+  knock()  { [0, 0.13].forEach((t) => { tone(210, t, 0.045, 'sine', 0.95, 95); noise(t, 0.025, 0.4, 250, 1800); }); },  // 테이블 톡톡 (체크)
   tap()    { tone(160, 0, 0.06, 'sine', 0.7, 90); },
   win()    { [784, 988, 1175].forEach((f, i) => tone(f, i * 0.08, 0.14, 'triangle', 0.4)); TSFX.chips(8); },
 };
@@ -510,6 +519,9 @@ function renderSlot(v) {
 function render() {
   const v = S.view;
   if (!v) return;
+  // 블랙잭 · 홀덤: 판이 끝나고 다음 판을 기다리게 되면 카드 섞는 소리
+  if (S.lastPhase === 'done' && v.phase !== 'done' && (v.game === 'blackjack' || v.game === 'holdem')) playShuffle();
+  S.lastPhase = v.phase;
   $('title').textContent = v.label;
   $('sub').textContent = `${v.id}번` + (v.game === 'holdem' ? ' · 플레이어끼리' : (v.game === 'slots' ? ' · 혼자' : ' · 딜러와'));
   $('money').innerHTML = `내 칩<br><b>${fmt(v.chips)}</b>`;
@@ -579,7 +591,7 @@ setInterval(() => { if (S.mode === 'table' && S.view) $('status').innerHTML = st
 window.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.action === 'open') {
-    S.mode = d.mode; S.view = null; seen = new Map(); Slot.n = null; Slot.spinning = false; evSeen = null; S.cash = null; lastKey = ''; S.amt = '';
+    S.mode = d.mode; S.view = null; S.lastPhase = null; seen = new Map(); Slot.n = null; Slot.spinning = false; evSeen = null; S.cash = null; lastKey = ''; S.amt = '';
     if (d.quick) S.quick = d.quick;
     if (d.games) S.games = d.games;
     if (d.sound) { VOLS.slot = Number(d.sound.slot) || 0; VOLS.card = Number(d.sound.card) || 0; VOLS.table = Number(d.sound.table) || 0; }

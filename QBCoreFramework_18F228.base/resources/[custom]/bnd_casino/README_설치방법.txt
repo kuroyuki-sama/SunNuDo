@@ -37,3 +37,9 @@
    자리는 bnd_casino/tables.json 에 저장돼요.
 
 설정: config.lua (최소/최대 베팅 · 시간 · 블라인드 · 바이인 · 수수료 · 딜러/직원 모델) — F9 › 설정 탭에서도 바꿀 수 있어요.
+
+소리 파일 (html/sounds)
+· slotmachine.mp3 : 슬롯 릴 도는 소리
+· chips.mp3       : 포커 칩 소리 — "Poker Chips" by Daniel Simon, SoundBible.com, CC BY 3.0 (출처 표시 필요)
+· shuffle.mp3     : 카드 섞는 소리 (블랙잭 · 홀덤 판이 끝날 때)
+· 볼륨: config.lua Config.Sound (Slot · Card · Table)
