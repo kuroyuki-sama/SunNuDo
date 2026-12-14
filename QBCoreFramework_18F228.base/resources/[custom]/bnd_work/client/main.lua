@@ -316,6 +316,11 @@ local function marketAction(id, job)
 end
 
 -- 일터 NPC 와 대화 (경찰서 · 시청과 같은 대화창). bnd_npc 가 꺼져 있으면 예전처럼 바로 행동
+local function won(n)   -- 12000 → 12,000
+    local s = tostring(math.floor(tonumber(n) or 0))
+    return (s:reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', ''))
+end
+
 local function hubOptions(id, job)
     local opts, runs = {}, {}
     local function add(key, label, icon, fn) opts[#opts + 1] = { id = key, label = label, icon = icon } runs[key] = fn end
@@ -332,11 +337,11 @@ local function hubOptions(id, job)
             local n = count(o.item)
             any = any + n
             if job.ores then
-                opts[#opts + 1] = { id = 'ore' .. i, label = ('%s %d개 팔기 (개당 %s~%s원)'):format(o.name, n, o.price[1], o.price[2]), icon = 'money', disabled = n == 0 }
+                opts[#opts + 1] = { id = 'ore' .. i, label = ('%s %d개 팔기 · 개당 %s~%s원'):format(o.name, n, won(o.price[1]), won(o.price[2])), icon = 'money', disabled = n == 0 }
                 runs['ore' .. i] = function() TriggerServerEvent('bnd_work:server:sell', id, o.item, 'all') end
             end
         end
-        add('sell', job.ores and ('가진 광석 전부 팔기 (%d개)'):format(any) or ('%s %d개 팔기 (개당 %s~%s원)'):format(job.unit, any, job.price[1], job.price[2]), 'money',
+        add('sell', job.ores and ('가진 광석 전부 팔기 (%d개)'):format(any) or ('%s %d개 팔기 · 개당 %s~%s원'):format(job.unit, any, won(job.price[1]), won(job.price[2])), 'money',
             function() TriggerServerEvent('bnd_work:server:sell', id, nil, 'all') end)
     elseif job.type == 'gather' then
         add('sell', ('%s 팔기'):format(job.unit), 'money', function() TriggerServerEvent('bnd_work:server:sell', id) end)
