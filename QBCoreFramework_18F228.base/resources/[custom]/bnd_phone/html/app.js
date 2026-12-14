@@ -1547,9 +1547,16 @@ function appMusic(startTab = 'radio') {
                 `<div class="card">${S.radio.map((s, i) => `<div class="row mrow ${M.radio === s.id ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.radio === s.id ? '<span class="eq"><i></i><i></i><i></i></span>' : esc(s.label.charAt(0))}</div><div class="main"><div class="t">${esc(s.label)}</div><div class="s">${esc(s.genre)}</div></div></div>`).join('')}</div>`;
             $$('.mrow', body).forEach(r => r.onclick = () => { const s = S.radio[+r.dataset.i]; M.radio === s.id ? radioStop() : radioPlay(s.id); });
         } else if (tab === 'lib') {
+            // 서버에서 최신 목록 · 파일 있는지 받아요 (게임 안 설정으로 바뀐 이름까지)
+            const lr = await rpc('music.lib', {}, true);
+            if (lr && lr.ok && Array.isArray(lr.list)) {
+                const cur = M.src === 'lib' && M.index >= 0 ? (S.library[M.index] || {}).url : null;
+                S.library = lr.list.map(t => ({ title: String(t.title || t.file), artist: String(t.artist || ''), ok: t.ok !== false, url: 'music/' + String(t.file).split('/').map(encodeURIComponent).join('/') }));
+                if (M.src === 'lib') { M.q = S.library; if (cur) M.index = S.library.findIndex(x => x.url === cur); }
+            }
             const L = S.library;
             body.innerHTML = `<div class="mhero">선누도 음악</div><div class="note" style="color:#aaa">서버에 들어 있는 곡이에요. 누구나 틀 수 있어요.${S.speakerOn ? ' 아래 재생 막대의 📢 를 누르면 주변 사람도 같이 들어요.' : ''}</div>` +
-                (L.length ? `<div class="card">${L.map((t, i) => `<div class="row mrow ${M.src === 'lib' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'lib' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist || '선누도')}</div></div></div>`).join('')}</div>`
+                (L.length ? `<div class="card">${L.map((t, i) => `<div class="row mrow ${M.src === 'lib' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'lib' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${t.ok === false ? '⚠️ 서버에 곡 파일이 없어요' : esc(t.artist || '선누도')}</div></div></div>`).join('')}</div>`
                     : '<div class="empty" style="color:#aaa">아직 서버에 넣은 곡이 없어요.</div>');
             $$('.mrow', body).forEach(r => r.onclick = () => { const i = +r.dataset.i; (M.src === 'lib' && M.index === i) ? musicToggle() : musicPlayFrom('lib', i); });
         } else {
