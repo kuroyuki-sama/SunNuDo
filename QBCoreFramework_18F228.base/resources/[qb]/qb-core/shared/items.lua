@@ -392,6 +392,7 @@ QBCore.Shared.Items = {
     newsbmic                     = { name = 'newsbmic', label = 'Boom Microphone', weight = 100, type = 'item', image = 'newsbmic.png', unique = true, useable = true, shouldClose = true, description = 'A Useable BoomMic' },
     moneybundle                  = { name = 'moneybundle', label = '돈뭉치', weight = 0, type = 'item', image = 'moneybundle.png', unique = false, useable = true, shouldClose = true, description = '사용하면 현금 20,000원을 받아요.' },
     namgung_glasses              = { name = 'namgung_glasses', label = '남궁선재의 깨진 안경', weight = 0, type = 'item', image = 'namgung_glasses.png', unique = false, useable = false, shouldClose = true, description = '남궁선재의 깨진 안경이다. .....그보다 남궁선재가 누구야?' },
+    sunjae_soju                  = { name = 'sunjae_soju', label = '선재처럼', weight = 10, type = 'item', image = 'sunjae_soju.png', unique = false, useable = true, shouldClose = true, description = '"언제나 당신 곁에, 선재처럼 한결같은 부드러움"'},
 
     -- Crafting table's
     item_bench = {name = "item_bench", label = "Workbench", weight = 15000, type = "item", image = "workbench.png", unique = true, useable = true, shouldClose = false, combinable = nil, description = "A workbench to craft items."},
