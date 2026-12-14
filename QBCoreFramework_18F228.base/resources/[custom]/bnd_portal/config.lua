@@ -24,4 +24,11 @@ Config.Portals = {
         b = { name = '방송국 사무실', at = vector3(-587.87, -716.85, 118.1), arrive = vector4(-587.87, -716.85, 118.1, 0.0) },
         blip = { side = 'a', sprite = 184, color = 1, name = '방송국 (Weazel News)' },
     },
+    {
+        -- 카지노 정문 ↔ 카지노 1층 (bob74_ipl 다이아몬드 카지노 실내). 정문 바로 옆 1번(펜트하우스) 자리와 3m 떨어뜨렸어요.
+        -- ⚠️ 정문 쪽(a) 자리는 추정값이에요. /portalset 3 a , /portalset 3 b 로 맞춰 주세요.
+        label = '다이아몬드 카지노',
+        a = { name = '카지노 안', at = vector3(925.3, 45.6, 81.1), arrive = vector4(923.9, 44.6, 81.1, 57.6) },
+        b = { name = '카지노 밖', at = vector3(1089.7, 205.9, -49.0), arrive = vector4(1088.2, 208.4, -49.0, 320.0) },
+    },
 }
