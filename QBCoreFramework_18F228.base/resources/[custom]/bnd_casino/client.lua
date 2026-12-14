@@ -250,25 +250,34 @@ RegisterNUICallback('collect', function(_, cb) if Open and Open.kind == 'cashier
 -- 카지노 바: 바텐더와 대화 → 메뉴 고르기 (대화창은 그대로 두고 계속 주문)
 --------------------------------------------------------------------------------
 local barTalking = false
-local function fmtWon(n) local s, r = tostring(math.floor(n)), nil repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
-local function barOptions()
-    local o = {}
-    for i, m in ipairs(Config.Bar.Menu) do o[#o + 1] = { id = 'm' .. i, label = ('%s · %s'):format(m.label, fmtWon(m.price)), icon = 'cart' } end
-    o[#o + 1] = { id = 'exit', label = '괜찮아요', icon = 'exit' }
-    return o
-end
+local openBar
 local function talkBar()
     barTalking = true
-    exports.bnd_npc:Talk({ ped = BarPed, name = '바텐더', text = '어서 오세요. 뭐로 드릴까요?', options = barOptions() }, function(pick)
-        local i = pick and tonumber(tostring(pick):match('^m(%d+)$'))
-        if not i then barTalking = false return end
-        QBCore.Functions.TriggerCallback('bnd_casino:server:barBuy', function(ok, why)
-            local m = Config.Bar.Menu[i]
-            exports.bnd_npc:Say(ok and ('%s 나왔습니다. 맛있게 드세요. 더 필요하신 건요?'):format(m.label) or (why or '죄송해요, 지금은 안 되겠네요.'), barOptions())
-        end, i)
-        return true   -- 대화창 그대로
+    exports.bnd_npc:Talk({ ped = BarPed, name = '바텐더', text = '어서 오세요. 뭐로 드릴까요?', options = {
+        { id = 'order', label = '주문하기', icon = 'cart' },
+        { id = 'exit', label = '괜찮아요', icon = 'exit' },
+    } }, function(pick)
+        barTalking = false
+        if pick == 'order' then SetTimeout(350, openBar) end
     end)
 end
+
+-- 편의점과 같은 모양의 주문 화면
+openBar = function()
+    QBCore.Functions.TriggerCallback('bnd_casino:server:barWallet', function(w)
+        Open = { kind = 'bar' }
+        SetNuiFocus(true, true)
+        SendNUIMessage({ action = 'bar', store = '다이아몬드 카지노 바', items = Config.Bar.Menu, max = Config.Bar.MaxEach, cash = w.cash, bank = w.bank })
+        if BarPed then TaskLookAtEntity(BarPed, PlayerPedId(), 5000, 2048, 3) end
+    end)
+end
+
+RegisterNUICallback('barBuy', function(d, cb)
+    if not (Open and Open.kind == 'bar') then return cb({ ok = false }) end
+    QBCore.Functions.TriggerCallback('bnd_casino:server:barBuy', function(r)
+        cb(r or { ok = false, error = '잠시 뒤에 다시 해 주세요.' })
+    end, d.cart or {}, d.method)
+end)
 
 --------------------------------------------------------------------------------
 -- [E] 안내
@@ -297,6 +306,7 @@ CreateThread(function()
             local pos = GetEntityCoords(ped)
             local far
             if Open.kind == 'table' then local d = Defs[Open.id] far = not d or #(pos - vector3(d.x, d.y, d.z + 1.0)) > 4.0
+            elseif Open.kind == 'bar' then local b = Config.Bar.Stand far = #(pos - vector3(b.x, b.y, b.z)) > 4.0
             else local c = Config.Cashier far = #(pos - vector3(c.x, c.y, c.z)) > 4.0 end
             if far or IsPedDeadOrDying(ped, true) then closeUI() end
         end

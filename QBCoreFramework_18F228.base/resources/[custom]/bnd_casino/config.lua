@@ -26,18 +26,19 @@ Config.Bar = {
     Stand = vector4(1111.0, 206.8, -49.44, 40.0),
     Ped = 's_m_y_barman_01',     -- 바텐더 모델
     PedDistance = 1.3,           -- 손님 자리에서 바텐더까지 (바라보는 방향으로)
-    PayWith = 'cash',
     ToSafe = true,               -- 판매 금액을 카지노 금고로 (주인 갱단이 있을 때만)
+    MaxEach = 10,                -- 한 번에 한 메뉴 최대 몇 개
+    -- 편의점 화면과 같은 모양 (cat = 묶음 이름, icon = 사진이 없을 때 그림: sandwich · water · candy)
     Menu = {                     -- item = qb-core shared/items.lua 이름
-        { item = 'beer',         label = '맥주',         price = 3000 },
-        { item = 'wine',         label = '와인',         price = 6000 },
-        { item = 'vodka',        label = '보드카',       price = 7000 },
-        { item = 'whiskey',      label = '위스키',       price = 8000 },
-        { item = 'kurkakola',    label = '콜라',         price = 1500 },
-        { item = 'coffee',       label = '커피',         price = 2000 },
-        { item = 'water_bottle', label = '물',           price = 1000 },
-        { item = 'sandwich',     label = '샌드위치',     price = 3000 },
-        { item = 'tosti',        label = '치즈 토스트',  price = 3500 },
+        { cat = '주류', item = 'beer',         label = '맥주',        desc = '취해요',          price = 6000,  icon = 'water' },
+        { cat = '주류', item = 'wine',         label = '와인',        desc = '취해요',          price = 12000, icon = 'water' },
+        { cat = '주류', item = 'vodka',        label = '보드카',      desc = '많이 취해요',     price = 15000, icon = 'water' },
+        { cat = '주류', item = 'whiskey',      label = '위스키',      desc = '많이 취해요',     price = 18000, icon = 'water' },
+        { cat = '음료', item = 'kurkakola',    label = '콜라',        desc = '목마름 +35~54',   price = 4000,  icon = 'water' },
+        { cat = '음료', item = 'coffee',       label = '커피',        desc = '목마름 +40~50',   price = 5000,  icon = 'water' },
+        { cat = '음료', item = 'water_bottle', label = '물',          desc = '목마름 +35~54',   price = 3000,  icon = 'water' },
+        { cat = '안주', item = 'sandwich',     label = '샌드위치',    desc = '배고픔 +35~54',   price = 7000,  icon = 'sandwich' },
+        { cat = '안주', item = 'tosti',        label = '그릴드 치즈', desc = '배고픔 +40~50',   price = 8000,  icon = 'sandwich' },
     },
 }
 

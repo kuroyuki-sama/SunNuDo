@@ -380,23 +380,58 @@ end)
 --------------------------------------------------------------------------------
 -- 카지노 바 (NPC 바텐더)
 --------------------------------------------------------------------------------
-QBCore.Functions.CreateCallback('bnd_casino:server:barBuy', function(src, cb, idx)
-    local B = Config.Bar
-    local m = B.Menu[tonumber(idx) or 0]
-    if not m then return cb(false, '없는 메뉴예요.') end
-    local st = B.Stand
-    if #(GetEntityCoords(GetPlayerPed(src)) - vector3(st.x, st.y, st.z)) > Config.ServerDistance then return cb(false) end
+local function wallet(P) return { cash = P.PlayerData.money.cash or 0, bank = P.PlayerData.money.bank or 0 } end
+local function nearBar(src)
+    local st = Config.Bar.Stand
+    return #(GetEntityCoords(GetPlayerPed(src)) - vector3(st.x, st.y, st.z)) <= Config.ServerDistance
+end
+
+QBCore.Functions.CreateCallback('bnd_casino:server:barWallet', function(src, cb)
     local P = QBCore.Functions.GetPlayer(src)
-    if not P then return cb(false) end
-    if (P.PlayerData.money[B.PayWith] or 0) < m.price then return cb(false, '돈이 모자라시네요.') end
-    if not P.Functions.RemoveMoney(B.PayWith, m.price, 'bnd-casino-bar') then return cb(false, '결제가 안 되네요.') end
-    if not exports['qb-inventory']:AddItem(src, m.item, 1, false, nil, 'bnd_casino:bar') then
-        P.Functions.AddMoney(B.PayWith, m.price, 'bnd-casino-bar-refund')
-        return cb(false, '가방이 꽉 찼네요.')
+    cb(P and wallet(P) or { cash = 0, bank = 0 })
+end)
+
+-- 장바구니 사기: cart = { [아이템] = 개수 }, method = 'cash' | 'bank'
+QBCore.Functions.CreateCallback('bnd_casino:server:barBuy', function(src, cb, cart, method)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P or type(cart) ~= 'table' then return cb({ ok = false, error = '잠시 뒤에 다시 해 주세요.' }) end
+    if not nearBar(src) then return cb({ ok = false, error = '바 앞에서만 주문할 수 있어요.' }) end
+    method = method == 'bank' and 'bank' or 'cash'
+    local by = {}
+    for _, m in ipairs(Config.Bar.Menu) do by[m.item] = m end
+    local list, total = {}, 0
+    for item, n in pairs(cart) do
+        local m = by[item]
+        n = math.floor(tonumber(n) or 0)
+        if m and n > 0 then
+            if n > Config.Bar.MaxEach then return cb({ ok = false, error = ('한 번에 %d개까지만 주문할 수 있어요.'):format(Config.Bar.MaxEach) }) end
+            if not QBCore.Shared.Items[item] then return cb({ ok = false, error = m.label .. ' 아이템이 서버에 없어요. (관리자 확인 필요)' }) end
+            list[#list + 1] = { item = item, n = n, label = m.label, price = m.price }
+            total = total + m.price * n
+        end
     end
-    if B.ToSafe and ownerGang() then addEarnings(m.price) end
-    TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[m.item], 'add', 1)
-    cb(true)
+    if #list == 0 then return cb({ ok = false, error = '주문할 메뉴를 골라 주세요.' }) end
+    for _, l in ipairs(list) do
+        local ok, can = pcall(function() return exports['qb-inventory']:CanAddItem(src, l.item, l.n) end)
+        if ok and can == false then return cb({ ok = false, error = '가방이 꽉 찼어요.' }) end
+    end
+    if (P.PlayerData.money[method] or 0) < total then
+        return cb({ ok = false, error = ('%s이 모자라요. (%s원 필요)'):format(method == 'bank' and '통장 잔액' or '현금', G.fmt(total)) })
+    end
+    if not P.Functions.RemoveMoney(method, total, 'bnd-casino-bar') then return cb({ ok = false, error = '돈을 낼 수 없어요.' }) end
+    local names, paid = {}, total
+    for _, l in ipairs(list) do
+        if exports['qb-inventory']:AddItem(src, l.item, l.n, false, nil, 'bnd_casino:bar') then
+            TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[l.item], 'add', l.n)
+            names[#names + 1] = ('%s %d개'):format(l.label, l.n)
+        else
+            P.Functions.AddMoney(method, l.price * l.n, 'bnd-casino-bar-refund')
+            paid = paid - l.price * l.n
+        end
+    end
+    if Config.Bar.ToSafe and ownerGang() then addEarnings(paid) end
+    if #names > 0 then notify(src, ('%s 주문했어요 · %s원 (%s)'):format(table.concat(names, ', '), G.fmt(paid), method == 'bank' and '카드' or '현금'), 'success') end
+    cb({ ok = true, cash = P.PlayerData.money.cash, bank = P.PlayerData.money.bank })
 end)
 
 -- 주인 갱단 보스: 금고 수익 받기 (통장으로)

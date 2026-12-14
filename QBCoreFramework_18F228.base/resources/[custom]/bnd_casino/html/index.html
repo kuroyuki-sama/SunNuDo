@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
   body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; }
   #wrap { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
@@ -94,6 +95,40 @@
   .row2 { display: flex; gap: 14px; margin-bottom: 16px; }
   .stat { flex: 1; background: rgba(255,255,255,.04); padding: 14px 16px; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%); }
   .stat .k { font-size: 12px; color: #9aa3a7; } .stat .v { font-size: 22px; font-weight: 800; margin-top: 4px; } .stat .v.g { color: #3ddc84; }
+
+  /* 카지노 바 (편의점 화면과 같은 모양) */
+  #barw { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.97); width: 540px; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s;
+       background: rgba(30,33,34,.96); box-shadow: 0 24px 70px rgba(0,0,0,.55); clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); box-sizing: border-box; }
+  #barw * { box-sizing: border-box; }
+  #barw.on { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+  #barw .hd { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: rgba(18,20,21,.95); }
+  #barw .logo { width: 38px; height: 38px; border-radius: 9px; background: linear-gradient(160deg, #3ddc84, #1e9c57); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; color: #fff; }
+  #barw .hd .t { font-size: 17px; font-weight: 800; } #barw .hd .s { font-size: 12px; color: #8f9a9e; margin-top: 2px; }
+  #barw .bx { margin-left: auto; font-size: 20px; color: #8f9a9e; cursor: pointer; padding: 0 4px; } #barw .bx:hover { color: #fff; }
+  #barw .list { padding: 10px 16px 6px; display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow-y: auto; }
+  #barw .list::-webkit-scrollbar { width: 6px; } #barw .list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+  #barw .bcat { font-size: 11.5px; font-weight: 800; color: #7dffb0; letter-spacing: .5px; margin: 6px 2px 0; }
+  #barw .it { display: flex; align-items: center; gap: 12px; padding: 7px 12px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.05); }
+  #barw .it.on { border-color: rgba(61,220,132,.55); background: rgba(61,220,132,.07); }
+  #barw .ic { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.25); border-radius: 8px; }
+  #barw .ic svg, #barw .ic img { width: 34px; height: 34px; object-fit: contain; }
+  #barw .bnm { flex: 1; } #barw .bnm b { font-size: 15.5px; font-weight: 800; display: block; } #barw .bnm span { font-size: 12px; color: #8f9a9e; }
+  #barw .bpr { font-size: 15px; font-weight: 800; color: #7dffb0; min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+  #barw .qty { display: flex; align-items: center; gap: 6px; }
+  #barw .qty button { width: 28px; height: 28px; border: 0; border-radius: 6px; background: rgba(255,255,255,.1); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; line-height: 1; padding: 0; }
+  #barw .qty button:hover { background: rgba(255,255,255,.2); }
+  #barw .qty span { min-width: 22px; text-align: center; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+  #barw .ft { padding: 12px 16px 16px; }
+  #barw .sum { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 4px 12px; border-top: 1px solid rgba(255,255,255,.08); }
+  #barw .sum .l { font-size: 13px; color: #8f9a9e; } #barw .sum .v { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; } #barw .sum .v small { font-size: 13px; color: #8f9a9e; margin-left: 2px; }
+  #barw .pay { display: flex; gap: 8px; }
+  #barw .pay button { flex: 1; padding: 12px 0 10px; border: 0; font: inherit; font-weight: 800; font-size: 14.5px; cursor: pointer; color: #fff; }
+  #barw .pay button small { display: block; font-size: 11px; font-weight: 600; opacity: .75; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  #barw .pay .cash { background: #2f9e5b; } #barw .pay .cash:hover { background: #36b367; }
+  #barw .pay .bank { background: #3a6fd8; } #barw .pay .bank:hover { background: #4680ee; }
+  #barw .pay button:disabled { background: #3a3f42; color: #889; cursor: default; }
+  #barw .bmsg { min-height: 18px; font-size: 12.5px; color: #ff8b8b; text-align: center; margin-top: 8px; }
+  #barw .bhint { font-size: 11px; color: #6f7a7e; text-align: center; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -129,6 +164,16 @@
       <div class="hint" id="cHint" style="margin-top:12px"></div>
     </div>
     <div id="msg"></div>
+  </div>
+</div>
+<div id="barw">
+  <div class="hd"><div class="logo">🍸</div><div><div class="t" id="bStore">카지노 바</div><div class="s">드실 만큼 골라서 계산하세요</div></div><span class="bx" id="bX">✕</span></div>
+  <div class="list" id="bList"></div>
+  <div class="ft">
+    <div class="sum"><span class="l">합계</span><span class="v"><span id="bTotal">0</span><small>원</small></span></div>
+    <div class="pay"><button class="cash" id="bPc">현금 결제<small id="bCash">-</small></button><button class="bank" id="bPb">카드 결제<small id="bBank">-</small></button></div>
+    <div class="bmsg" id="bMsg"></div>
+    <div class="bhint">ESC 닫기</div>
   </div>
 </div>
 <script>
@@ -428,6 +473,58 @@ window.addEventListener('message', (e) => {
     showMsg(d.text);
   }
 });
+
+/* ---------- 카지노 바 (편의점 화면과 같은 모양) ---------- */
+const BICON = {
+  sandwich: '<svg viewBox="0 0 48 48"><path d="M8 22c0-8 7.2-13 16-13s16 5 16 13z" fill="#e9a24a"/><path d="M7 24h34l-3 3.5-4-2.5-4 3-4-3-4 3-4-3-4 2.5z" fill="#6cc04a"/><rect x="7" y="27" width="34" height="6" rx="3" fill="#7a3f22"/><path d="M9 35h30c0 3-2 5-5 5H14c-3 0-5-2-5-5z" fill="#e39a43"/></svg>',
+  candy: '<svg viewBox="0 0 48 48"><g transform="rotate(-25 24 24)"><rect x="10" y="17" width="28" height="14" rx="3" fill="#7a3f22"/><rect x="14" y="19" width="20" height="10" rx="2" fill="#e8483f"/><path d="M10 20l-6-3v14l6-3zM38 20l6-3v14l-6-3z" fill="#c9c9c9"/></g></svg>',
+  water: '<svg viewBox="0 0 48 48"><rect x="20" y="4" width="8" height="5" rx="1.5" fill="#2d7fe0"/><path d="M19 9h10l3 6v25a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4V15z" fill="#bfe3ff" opacity=".9"/><path d="M16 24h16v16a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4z" fill="#4aa8ff"/></svg>',
+};
+const B = { items: [], max: 10, cart: {}, busy: false };
+const bpost = (n, d) => fetch(`https://${typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_casino'}/${n}`,
+  { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d || {}) }).then((r) => r.json()).catch(() => ({}));
+function bdraw() {
+  let last = null;
+  $('bList').innerHTML = B.items.map((it) => (it.cat && it.cat !== last ? `<div class="bcat">${esc(last = it.cat)}</div>` : '') +
+    `<div class="it ${B.cart[it.item] ? 'on' : ''}"><div class="ic"><img src="nui://qb-inventory/html/images/${esc(it.item)}.png" data-icon="${esc(it.icon || 'water')}"></div>
+    <div class="bnm"><b>${esc(it.label)}</b><span>${esc(it.desc || '')}</span></div><div class="bpr">${fmt(it.price)}원</div>
+    <div class="qty"><button data-bk="${esc(it.item)}" data-bd="-1">−</button><span>${B.cart[it.item] || 0}</span><button data-bk="${esc(it.item)}" data-bd="1">+</button></div></div>`).join('');
+  $('bList').querySelectorAll('img').forEach((img) => { img.onerror = () => { img.outerHTML = BICON[img.dataset.icon] || ''; }; });
+  const total = B.items.reduce((s, it) => s + it.price * (B.cart[it.item] || 0), 0);
+  $('bTotal').textContent = fmt(total);
+  $('bPc').disabled = $('bPb').disabled = total <= 0 || B.busy;
+}
+function bwallet(c, b) { $('bCash').textContent = `현금 ${fmt(c)}원`; $('bBank').textContent = `통장 ${fmt(b)}원`; }
+async function bbuy(method) {
+  if (B.busy) return;
+  B.busy = true; bdraw(); $('bMsg').textContent = '';
+  const r = await bpost('barBuy', { cart: B.cart, method });
+  B.busy = false;
+  if (r && r.ok) { B.cart = {}; bwallet(r.cash, r.bank); bdraw(); post('close'); }
+  else { $('bMsg').textContent = (r && r.error) || '주문할 수 없어요.'; bdraw(); }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#barw .qty button');
+  if (!b) return;
+  const k = b.dataset.bk;
+  B.cart[k] = Math.max(0, Math.min(B.max, (B.cart[k] || 0) + Number(b.dataset.bd)));
+  if (!B.cart[k]) delete B.cart[k];
+  $('bMsg').textContent = ''; bdraw();
+});
+$('bPc').onclick = () => bbuy('cash');
+$('bPb').onclick = () => bbuy('bank');
+$('bX').onclick = () => post('close');
+window.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.action === 'bar') {
+    B.items = d.items || []; B.max = d.max || 10; B.cart = {}; B.busy = false;
+    $('bStore').textContent = d.store || '카지노 바'; $('bMsg').textContent = '';
+    bwallet(d.cash, d.bank); bdraw(); $('barw').classList.add('on');
+  } else if (d.action === 'close') {
+    $('barw').classList.remove('on');
+  }
+});
+
 </script>
 </body>
 </html>
