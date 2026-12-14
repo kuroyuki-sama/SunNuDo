@@ -36,17 +36,6 @@ ok(v == 17 and soft, 'soft 17')
 ok(G.bjValue(C('Ah Ad 9c')) == 21, 'A A 9 = 21')
 ok(G.bjValue(C('Kh Qd 5c')) == 25, 'bust 25')
 
--- 바카라 3번째 카드
-local function seq(str) local c = C(str) local k = 0 return function() k = k + 1 return c[k] end end
-local r = G.bacDeal(seq('4h 3d 5c Kd 2s 9c'))  -- P 4,5 =9 natural
-ok(#r.player == 2 and #r.banker == 2 and r.winner == 'player', 'player natural 9')
-r = G.bacDeal(seq('2h 3d 3c 3s 8d 9c'))        -- P 2,3=5 draws 8 → 3 ; B 3,3=6, p3=8 → stand ; B 6 > P 3
-ok(#r.player == 3 and #r.banker == 2 and r.winner == 'banker' and r.pp == 3 and r.bp == 6, 'banker 6 stands on p3=8')
-r = G.bacDeal(seq('Kh 3d Qc Kd 2s 4c'))        -- P 0 draws 2 ; B 3, p3=2 → draws 4 → 7
-ok(#r.player == 3 and #r.banker == 3 and r.pp == 2 and r.bp == 7, 'banker 3 draws on p3=2')
-r = G.bacDeal(seq('3h 4d 4c 2d 9s'))           -- P 7 stands ; B 6 stands (player stood, banker draws 0-5 only)
-ok(#r.player == 2 and #r.banker == 2 and r.winner == 'player', 'player 7 stands, banker 6 stands')
-
 -- 블랙잭 한 판
 local bjcfg = { Seats = 3, MinBet = 10, MaxBet = 1000, BetSeconds = 10, ActSeconds = 20, ShowSeconds = 5, Decks = 1 }
 local t = G.new('blackjack', bjcfg)
@@ -72,20 +61,30 @@ G.bjBet(t, 2, 50, 0)
 G.leave(t, 2, 1)
 ok(#t.out == 1 and t.out[1].amount == 50 and t.phase == 'idle' and not t.seats[2], 'bj refund on leave during bet')
 
--- 바카라 지급
-local bcfg = { Seats = 4, MinBet = 10, MaxBet = 1000, BetSeconds = 10, ShowSeconds = 5, Decks = 8 }
-t = G.new('baccarat', bcfg)
-G.sit(t, 1, { src = 1, cid = 'A', name = 'A' })
-G.sit(t, 2, { src = 2, cid = 'B', name = 'B' })
-G.bacBet(t, 1, 'banker', 100, 0)
-G.bacBet(t, 2, 'tie', 100, 0)
-G.bacBet(t, 2, 'player', 100, 0)
-t.shoe = C('2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2c 2s 3c 3d 8s 4h 3d 2h'); t.cutAt = 0
--- 위 순서 (뒤부터): P 2h, B 3d, P 4h, B 8s → P 6, B 1 ; P 6 stands → B 1 draws 3d → 4 → player wins
-G.tick(t, 11)
-local paid = {}
-for _, o in ipairs(t.out) do paid[o.cid] = (paid[o.cid] or 0) + o.amount end
-ok(t.round.winner == 'player' and (paid.A or 0) == 0 and paid.B == 200, 'baccarat player win payouts ' .. tostring(t.round.winner))
+-- 슬롯머신
+local scfg = { Seats = 1, MinBet = 100, MaxBet = 10000, SpinSeconds = 2.5, CherryId = 'cherry', TwoCherry = 2, Symbols = {
+    { id = 'cherry', weight = 30, pay = 6 }, { id = 'lemon', weight = 24, pay = 10 }, { id = 'bell', weight = 18, pay = 15 },
+    { id = 'bar', weight = 13, pay = 30 }, { id = 'seven', weight = 8, pay = 80 }, { id = 'diamond', weight = 4, pay = 250 } } }
+t = G.new('slots', scfg)
+ok(not G.slotSpin(t, 1, 100, 0), 'slot needs seat')
+G.sit(t, nil, { src = 9, cid = 'S', name = 'S' })
+ok(not G.slotSpin(t, 1, 50, 0), 'slot min bet')
+ok(G.slotSpin(t, 1, 100, 0, { 'seven', 'seven', 'seven' }) and t.out[1].amount == 8000, 'three sevens 80x')
+ok(not G.slotSpin(t, 1, 100, 1), 'slot spin cooldown')
+t.out = {}
+ok(G.slotSpin(t, 1, 100, 3, { 'cherry', 'bar', 'cherry' }) and t.out[1].amount == 200, 'two cherries 2x')
+t.out = {}
+ok(G.slotSpin(t, 1, 100, 6, { 'cherry', 'cherry', 'cherry' }) and t.out[1].amount == 600, 'three cherries 6x (not 2x)')
+t.out = {}
+ok(G.slotSpin(t, 1, 100, 9, { 'bar', 'bell', 'lemon' }) and #t.out == 0 and t.seats[1].result == '-100', 'lose')
+-- 오래 돌리면 약 95.6% 돌려줘요
+math.randomseed(11)
+local spent, back = 0, 0
+local tt = G.new('slots', scfg) G.sit(tt, nil, { src = 1, cid = 'X', name = 'X' })
+for k = 1, 300000 do G.slotSpin(tt, 1, 100, k * 10) spent = spent + 100 end
+for _, o in ipairs(tt.out) do back = back + o.amount end
+ok(math.abs(back / spent - 0.956) < 0.03, ('slot RTP %.3f'):format(back / spent))
+print(('  slot RTP %.4f'):format(back / spent))
 
 -- 홀덤 사이드팟: A 100 올인, B 300 올인, C 500
 local hcfg = { Seats = 6, MinBuy = 50, MaxBuy = 10000, SmallBlind = 5, BigBlind = 10, ActSeconds = 25, ShowSeconds = 6,
