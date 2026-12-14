@@ -35,6 +35,10 @@ Config.Spawns = {
         { id = 'paletohosp', label = '팔레토 병원',     coords = vector4(-243.0, 6324.0, 32.4, 225.0) },
     } },
 }
+-- 게임에 들어올 때 GTA 캐릭터 바꾸기처럼 하늘에서 내려오며 화면이 맞춰지는 효과
+Config.SwitchEffect = true
+Config.SwitchType = 1     -- 0 = 높이 (오래) · 1 = 중간 · 2 = 낮게 (짧게)
+
 Config.NewDefaultSpawn = 'cityhall' -- 새 캐릭터 화면에서 처음 골라져 있는 곳
 
 -- 처음 받는 아이템 중 빼고 싶은 것 (운전면허는 시험을 봐서 따도록)
