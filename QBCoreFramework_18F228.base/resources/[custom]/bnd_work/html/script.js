@@ -211,31 +211,33 @@ window.addEventListener('keydown', function (e) {
             }
         }
         let loggingContainer = document.getElementById('logging-game');
+        // 스페이스바 판정 부분 (교체)
         if (loggingContainer && loggingContainer.style.display === 'block') {
             e.preventDefault();
+            let barPos = parseInt(document.getElementById('logging-bar').style.left);
             
-            let bar = document.getElementById('logging-bar');
-            let barPos = parseInt(bar.style.left);
-            
-            // 성공 구역 (120px ~ 180px)
-            if (barPos >= 120 && barPos <= 180) {
+            if (barPos >= 120 && barPos <= 180) { // 성공 구역
                 loggingCurrentSuccess++;
                 document.getElementById('logging-count').innerText = loggingCurrentSuccess;
                 
                 if (loggingCurrentSuccess >= loggingTargetSuccess) {
+                    // ★ 즉시 인터벌 중단 및 결과 전송
+                    clearInterval(loggingAnimInterval); 
                     fetch('https://bnd_work/loggingResult', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ success: true, jobId: currentJobData.jobId, coords: currentJobData.coords })
+                        body: JSON.stringify({ 
+                            success: true, 
+                            jobId: 'logging', // 명시적 ID 전달
+                            coords: currentJobData.coords 
+                        })
                     });
-                    closeAllGames();
+                    setTimeout(closeAllGames, 100); // 아주 약간의 지연 후 닫기
                 }
             } else {
-                fetch('https://bnd_work/loggingResult', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ success: false })
-                });
+                // 실패 처리
+                clearInterval(loggingAnimInterval);
+                fetch('https://bnd_work/loggingResult', { method: 'POST', body: JSON.stringify({ success: false }) });
                 closeAllGames();
             }
         }

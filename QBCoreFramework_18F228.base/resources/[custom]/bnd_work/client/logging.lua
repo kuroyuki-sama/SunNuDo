@@ -9,12 +9,13 @@ RegisterNUICallback('loggingResult', function(data, cb)
     ClearPedTasks(PlayerPedId())
 
     if data and data.success then
-        TriggerServerEvent('bnd_work:server:done', data.jobId, data.coords)
+        -- 성공 시 서버에 아이템 지급 요청
+        TriggerServerEvent('bnd_work:server:done', 'logging', data.coords)
         if currentLoggingNode and BW.FinishNode then
-            BW.FinishNode(data.jobId, currentLoggingNode)
+            BW.FinishNode('logging', currentLoggingNode)
         end
     else
-        BW.Notify('벌목 실패! 나무를 베지 못했습니다.', 'error', 3000)
+        BW.Notify('나무 베기에 실패했습니다.', 'error', 3000)
     end
     currentLoggingNode = nil
     cb('ok')
