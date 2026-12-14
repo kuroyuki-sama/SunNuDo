@@ -122,8 +122,9 @@ Config.Music = {
     Library = {
         -- { title = '선누도 테마', artist = '선누도', file = 'sunnudo_theme.mp3' },
         -- 음원 파일은 GitHub 에 올라가지 않아요 (.gitignore). 서버 PC 의 html/music 폴더에 직접 넣어 두세요.
-        { title = 'All I Want for Christmas Is You', artist = 'Toad', file = 'All I want for Christmas is you - Toad.mp3' },
-        { title = 'Sunshine', artist = 'OneRepublic', file = 'OneRepublic - Sunshine.mp3' },
+        --   파일 이름은 영어 소문자 · 숫자 · 밑줄(_)만 써요 (띄어쓰기가 있으면 게임에서 못 불러올 수 있어요)
+        { title = 'All I Want for Christmas Is You', artist = 'Toad', file = 'toad_christmas.mp3' },
+        { title = 'Sunshine', artist = 'OneRepublic', file = 'onerepublic_sunshine.mp3' },
     },
 }
 

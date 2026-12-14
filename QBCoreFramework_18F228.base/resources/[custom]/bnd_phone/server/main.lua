@@ -1594,8 +1594,10 @@ end
 local Speakers, SpeakerAt = {}, {}
 
 local function libUrl(u)
+    if type(u) ~= 'string' then return nil end
+    local plain = u:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)
     for _, t in ipairs(Config.Music.Library or {}) do
-        if type(t) == 'table' and t.file and ('music/' .. t.file) == u then return u end
+        if type(t) == 'table' and t.file and ('music/' .. t.file) == plain then return u end
     end
 end
 
