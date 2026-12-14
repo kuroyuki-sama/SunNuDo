@@ -352,6 +352,44 @@ const SFX = {
   lose()  { tone(330, 0, 0.18, 'triangle', 0.4, 220); tone(220, 0.16, 0.25, 'triangle', 0.35, 150); },
 };
 
+/* ---------- 테이블 소리 (칩 · 카드 · 노크) ---------- */
+let NOISE = null;
+function noise(start, dur, vol, hp, lp) {
+  const a = ac(); if (!a || VOL <= 0) return;
+  if (!NOISE) { NOISE = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t = a.currentTime + start;
+  const src = a.createBufferSource(); src.buffer = NOISE;
+  const f1 = a.createBiquadFilter(); f1.type = 'highpass'; f1.frequency.value = hp || 1000;
+  const f2 = a.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = lp || 9000;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime((vol || 1) * VOL, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f1); f1.connect(f2); f2.connect(g); g.connect(a.destination);
+  src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
+}
+const TSFX = {
+  chips(n) { for (let i = 0; i < n; i++) { const t = i * 0.045 + Math.random() * 0.02; tone(2600 + Math.random() * 1400, t, 0.035, 'triangle', 0.35); noise(t, 0.03, 0.35, 3000); } },
+  card()   { noise(0, 0.09, 0.6, 1800, 7000); tone(300, 0, 0.04, 'triangle', 0.15); },
+  fold()   { noise(0, 0.22, 0.45, 600, 3500); noise(0.05, 0.16, 0.3, 1500, 6000); },
+  knock()  { tone(120, 0, 0.07, 'sine', 0.9, 70); noise(0, 0.03, 0.3, 300, 1500); tone(120, 0.14, 0.07, 'sine', 0.9, 70); noise(0.14, 0.03, 0.3, 300, 1500); },
+  tap()    { tone(160, 0, 0.06, 'sine', 0.7, 90); },
+  win()    { [784, 988, 1175].forEach((f, i) => tone(f, i * 0.08, 0.14, 'triangle', 0.4)); TSFX.chips(8); },
+};
+const PLAY = {
+  bet: () => TSFX.chips(3), call: () => TSFX.chips(3), raise: () => TSFX.chips(6), allin: () => TSFX.chips(14),
+  fold: () => TSFX.fold(), check: () => TSFX.knock(), hit: () => TSFX.card(), stand: () => TSFX.tap(),
+  double: () => { TSFX.chips(5); setTimeout(TSFX.card, 260); }, deal: () => { for (let i = 0; i < 4; i++) setTimeout(TSFX.card, i * 120); },
+  street: () => TSFX.card(), reveal: () => TSFX.card(), win: () => TSFX.win(),
+};
+let evSeen = null;
+function playEvents(v) {
+  const list = Array.isArray(v.events) ? v.events : Object.values(v.events || {});
+  const maxN = list.reduce((m, e) => Math.max(m, e.n || 0), 0);
+  if (evSeen === null) { evSeen = maxN; return; }      // 처음 열 때는 지난 소리를 안 내요
+  const fresh = list.filter((e) => e.n > evSeen).sort((a, b) => a.n - b.n);
+  fresh.forEach((e, k) => setTimeout(() => (PLAY[e.a] || (() => {}))(), k * 180));
+  evSeen = Math.max(evSeen, maxN);
+}
+
 /* ---------- 슬롯머신 ---------- */
 const Slot = { n: null, spinning: false, timers: [] };
 function symbols() { return ((S.games.slots || {}).Symbols) || []; }
@@ -482,7 +520,7 @@ setInterval(() => { if (S.mode === 'table' && S.view) $('status').innerHTML = st
 window.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.action === 'open') {
-    S.mode = d.mode; S.view = null; seen = new Set(); Slot.n = null; Slot.spinning = false; S.cash = null; lastKey = ''; S.amt = '';
+    S.mode = d.mode; S.view = null; seen = new Set(); Slot.n = null; Slot.spinning = false; evSeen = null; S.cash = null; lastKey = ''; S.amt = '';
     if (d.quick) S.quick = d.quick;
     if (d.games) S.games = d.games;
     if (d.sound !== undefined) VOL = Number(d.sound) || 0;
@@ -497,7 +535,7 @@ window.addEventListener('message', (e) => {
   } else if (d.action === 'close') {
     $('wrap').style.display = 'none'; S.mode = null;
   } else if (d.action === 'view') {
-    S.view = d.view; S.got = Date.now(); render();
+    S.view = d.view; S.got = Date.now(); render(); playEvents(d.view);
   } else if (d.action === 'cashier') {
     S.cash = d.state; renderCash();
   } else if (d.action === 'msg') {
