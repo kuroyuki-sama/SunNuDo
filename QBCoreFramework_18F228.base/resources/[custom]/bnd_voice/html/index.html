@@ -16,6 +16,11 @@
   .bar b { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #2f9e5b, #3ddc84); transition: width .15s; }
   .hint { display: flex; justify-content: space-between; font-size: 11px; color: #8f9a9e; margin-top: 7px; font-weight: 600; }
   kbd { font: inherit; font-size: 10.5px; font-weight: 800; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); border-bottom-width: 2px; padding: 0 5px; color: #fff; }
+  #mg { position: absolute; left: 50%; top: 3.2vh; transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 8px 16px;
+        background: rgba(20,23,24,.92); border: 1px solid rgba(255,181,71,.45); font-size: 13px; font-weight: 800; color: #ffd08a;
+        clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+  #mg.on { display: flex; } #mg i { width: 7px; height: 7px; border-radius: 50%; background: #ffb547; animation: mb 1s infinite; } @keyframes mb { 50% { opacity: .25; } }
+  #mg span { color: #8f9a9e; font-weight: 600; font-size: 11.5px; }
 </style></head><body>
 <div id="v">
   <div class="top"><div class="ic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg></div>
@@ -23,6 +28,7 @@
   <div class="bar"><b id="bar"></b></div>
   <div class="hint"><span><kbd>`</kbd> 짧게 · 단계</span><span><kbd>`</kbd> + 휠 · 1m 씩</span></div>
 </div>
+<div id="mg"><i></i>📢 확성기 · <b id="mgm">50m</b><span>X 내리기</span></div>
 <script>
 const v = document.getElementById('v'); let hold = false, t = null;
 function paint(d) {
@@ -32,6 +38,7 @@ function paint(d) {
 window.addEventListener('message', e => {
   const d = e.data;
   if (d.action === 'hold') { hold = d.on; if (d.on) { paint(d); v.classList.add('on'); clearTimeout(t); } else { clearTimeout(t); t = setTimeout(() => v.classList.remove('on'), 1500); } }
+  if (d.action === 'mega') { document.getElementById('mg').classList.toggle('on', !!d.on); if (d.meters) document.getElementById('mgm').textContent = d.meters + 'm'; }
   if (d.action === 'show') { paint(d); v.classList.add('on'); clearTimeout(t); if (!hold) t = setTimeout(() => v.classList.remove('on'), d.ms || 2000); }
 });
 </script></body></html>
