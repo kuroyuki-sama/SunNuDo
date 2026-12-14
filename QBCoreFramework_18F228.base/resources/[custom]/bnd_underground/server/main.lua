@@ -296,6 +296,12 @@ function BND.GetBroker()
     return Broker
 end
 
+-- 브로커 옆 세탁기 자리 (bnd_dirtymoney 가 세탁할 때 가까이 있는지 확인해요)
+exports('GetWasher', function()
+    if not Config.Washer or Config.Washer.Enabled == false then return nil end
+    return Config.WasherPos(Broker)
+end)
+
 function BND.NearBroker(src)
     local c = BND.PlayerCoords(src)
     if not c then return false end

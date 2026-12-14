@@ -54,7 +54,7 @@ Config.AtmosphereProps = {
     { model = 'prop_barrel_02a', offset = vector3(-6.2, 1.5, -1.0), headingOffset = 45.0 }
 }
 
--- 상주 NPC 4인 구성 (한실장, 강실장, 진사장, 장씨)
+-- 상주 NPC 구성 (한실장, 강실장, 장씨)
 Config.HideoutNpcs = {
     {
         key = 'gang',
@@ -80,18 +80,7 @@ Config.HideoutNpcs = {
         pedModel = 's_m_y_blackops_01',
         scenario = 'WORLD_HUMAN_GUARD_STAND'
     },
-    {
-        key = 'launder',
-        tab = 'launder',
-        role = '자금 세탁책',
-        name = '진사장',
-        prompt = '[자금 세탁책] 진사장~n~[E] 대화하기',
-        greeting = '돈의 출처는 묻지 않아요. 필요한 만큼만 들고 오세요.',
-        menuLabel = '검은돈 자금 세탁',
-        icon = 'money',
-        pedModel = 'a_m_m_business_01',
-        scenario = 'WORLD_HUMAN_STAND_MOBILE'
-    },
+    -- (자금 세탁책 진사장은 없앴어요: 검은돈 세탁은 언더그라운드 브로커 옆 세탁기에서 해요)
     {
         key = 'market',
         tab = 'market',

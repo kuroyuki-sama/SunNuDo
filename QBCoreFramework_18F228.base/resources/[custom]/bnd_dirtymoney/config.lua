@@ -56,16 +56,13 @@ Config.WashModes = {
 Config.AlertThreshold = 300000           -- 이 금액(원) 이상 한 번에 세탁하면 경찰 신고 확률이 적용돼요
 Config.PoliceTrackSeconds = 180          -- 신고 발동 시 경찰 지도에 용의자가 추적되는 시간 (초)
 
--- 비밀 세탁소 위치 목록 (지도 아이콘 없이 은밀하게 운영, 관리자 /dirtypoint launder <번호> 로 변경)
-Config.LaunderSpots = {
-    {
-        name = '리틀 서울 코인빨래방 비밀 세탁기',
-        coord = vector4(-697.85, -935.40, 19.01, 90.0),
-        showBlip = false,
-    },
-    {
-        name = '샌디 해안 폐창고 공업용 세탁기',
-        coord = vector4(1975.10, 3819.45, 33.43, 120.0),
-        showBlip = false,
-    },
+-- 검은돈 세탁은 언더그라운드(뒷골목 브로커) 옆 세탁기에서만 해요.
+--   세탁기는 브로커를 따라 다녀요: 관리자가 /ugsetbroker 로 브로커를 옮기면 세탁기도 같이 옮겨져요.
+--   세탁기 모양 · 브로커와의 거리는 bnd_underground/config.lua 의 Config.Washer 에서 바꿔요.
+Config.UndergroundWasher = {
+    Enabled = true,
+    Name = '언더그라운드 세탁기',
 }
+
+-- 예전 비밀 세탁소 (코인빨래방 · 샌디 폐창고) 는 없앴어요. 다시 쓰려면 여기에 { name = , coord = vector4(...) } 를 넣으세요.
+Config.LaunderSpots = {}

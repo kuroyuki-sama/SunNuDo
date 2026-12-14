@@ -300,6 +300,11 @@ end)
 -- 4. 검은돈 세탁 이벤트 (bnd_dirtymoney 연동)
 RegisterNetEvent('bnd_hideout:server:LaunderMoney', function(data)
     local src = source
+    -- 소굴 세탁은 없앴어요. 검은돈 세탁은 언더그라운드 브로커 옆 세탁기(bnd_dirtymoney)에서만 해요.
+    if true then
+        TriggerClientEvent('QBCore:Notify', src, '검은돈 세탁은 언더그라운드 세탁기에서만 할 수 있어요.', 'error')
+        return
+    end
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return end
 

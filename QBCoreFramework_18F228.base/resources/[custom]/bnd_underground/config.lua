@@ -71,6 +71,28 @@ Config.Broker = {
 }
 
 --------------------------------------------------------------------------------
+-- 검은돈 세탁기 (브로커 옆에 놓여 있어요 · 세탁 수수료 · 시간 · 신고 확률은 bnd_dirtymoney/config.lua)
+--   Offset: 브로커 기준 자리 (x 오른쪽 · y 앞 · z 위, m) / Heading: 브로커가 보는 방향에서 더 돌리는 각도
+--------------------------------------------------------------------------------
+Config.Washer = {
+    Enabled = true,
+    Models = { 'prop_washer_02', 'prop_washer_03', 'prop_washer_01' },  -- 앞에서부터 있는 모양을 써요
+    Offset = vector3(1.8, 0.3, 0.0),
+    Heading = 0.0,
+    InteractDistance = 1.6,
+}
+
+-- 브로커 자리 { x, y, z, h } → 세탁기 자리 vector4
+function Config.WasherPos(b)
+    if not b then return nil end
+    local o = Config.Washer.Offset
+    local r = math.rad(b.h or 0.0)
+    local x = b.x + o.x * math.cos(r) - o.y * math.sin(r)
+    local y = b.y + o.x * math.sin(r) + o.y * math.cos(r)
+    return vector4(x, y, b.z + o.z, ((b.h or 0.0) + (Config.Washer.Heading or 0.0)) % 360.0)
+end
+
+--------------------------------------------------------------------------------
 -- 장물
 -- 습격에서 얻고, 추격전이 끝난 뒤 언더그라운드에서만 팔 수 있어요.
 --------------------------------------------------------------------------------

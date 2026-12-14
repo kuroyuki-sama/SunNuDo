@@ -384,6 +384,18 @@ end)
 --------------------------------------------------------------------------------
 -- 비밀 자금 세탁소 처리
 --------------------------------------------------------------------------------
+-- 세탁기 찾기: 'ug' = 언더그라운드 세탁기 (브로커 옆), 숫자 = Config.LaunderSpots
+local function spotOf(idx)
+    if idx == 'ug' then
+        local U = Config.UndergroundWasher
+        if not U or U.Enabled == false or GetResourceState('bnd_underground') ~= 'started' then return nil end
+        local ok, c = pcall(function() return exports['bnd_underground']:GetWasher() end)
+        if not ok or not c then return nil end
+        return { name = U.Name or '언더그라운드 세탁기', coord = vector4(c.x, c.y, c.z, c.w or 0.0) }
+    end
+    return Config.LaunderSpots and Config.LaunderSpots[tonumber(idx) or 0]
+end
+
 QBCore.Functions.CreateCallback('bnd_dirtymoney:server:getWasherInfo', function(src, cb)
     local total, breakdown = GetDirtyBreakdown(src)
     local now = os.time()
@@ -406,7 +418,7 @@ QBCore.Functions.CreateCallback('bnd_dirtymoney:server:startWash', function(src,
         return cb(false, '경찰 직업은 불법 자금 세탁기를 이용할 수 없어요.')
     end
 
-    local spot = Config.LaunderSpots and Config.LaunderSpots[tonumber(spotIdx) or 0]
+    local spot = spotOf(spotIdx)
     if not spot or not near(src, spot.coord, 5.0) then
         return cb(false, '자금 세탁기 가까이에서 이용해 주세요.')
     end
@@ -461,7 +473,7 @@ RegisterNetEvent('bnd_dirtymoney:server:finishWash', function(cancelled)
     end
 
     local P = QBCore.Functions.GetPlayer(src)
-    local spot = Config.LaunderSpots and Config.LaunderSpots[lock.spotIdx]
+    local spot = spotOf(lock.spotIdx)
     local mode = Config.WashModes and Config.WashModes[lock.modeKey]
     if not P or not spot or not mode then return end
 
@@ -633,6 +645,9 @@ QBCore.Commands.Add('dirtypoint', '비밀 자금 세탁기 위치를 지금 자�
     local idx = tonumber(args[2]) or 0
     local spot = Config.LaunderSpots and Config.LaunderSpots[idx]
     if kind ~= 'launder' or not spot then
+        if Config.UndergroundWasher and Config.UndergroundWasher.Enabled ~= false then
+            notify(src, '세탁기는 언더그라운드 브로커 옆에 있어요. /ugsetbroker 로 브로커를 옮기면 세탁기도 같이 옮겨져요.', 'primary')
+        end
         for i, s in ipairs(Config.LaunderSpots or {}) do
             notify(src, ('%d · %s'):format(i, s.name))
         end

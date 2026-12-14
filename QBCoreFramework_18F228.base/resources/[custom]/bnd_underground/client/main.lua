@@ -69,7 +69,34 @@ local Broker = nil
 local BrokerPed = nil
 local BrokerBlip = nil
 
+local Washer = nil   -- 세탁기 물건
+
+local function deleteWasher()
+    if Washer and DoesEntityExist(Washer) then DeleteEntity(Washer) end
+    Washer = nil
+end
+
+local function spawnWasher()
+    deleteWasher()
+    if not Config.Washer or Config.Washer.Enabled == false or not Broker then return end
+    local model
+    for _, m in ipairs(Config.Washer.Models or {}) do
+        if IsModelInCdimage(GetHashKey(m)) then model = m break end
+    end
+    if not model then return end
+    local h = BNDC.LoadModel(model)
+    if not h then return end
+    local w = Config.WasherPos(Broker)
+    local z = BNDC.GroundZ(w.x, w.y, w.z)
+    Washer = CreateObject(h, w.x, w.y, z, false, false, false)
+    SetEntityHeading(Washer, w.w)
+    PlaceObjectOnGroundProperly(Washer)
+    FreezeEntityPosition(Washer, true)
+    SetModelAsNoLongerNeeded(h)
+end
+
 local function deleteBroker()
+    deleteWasher()
     if BrokerPed and DoesEntityExist(BrokerPed) then
         DeleteEntity(BrokerPed)
     end
@@ -87,6 +114,7 @@ local function spawnBroker()
     FreezeEntityPosition(BrokerPed, true)
     SetBlockingOfNonTemporaryEvents(BrokerPed, true)
     TaskStartScenarioInPlace(BrokerPed, 'WORLD_HUMAN_SMOKING', 0, true)
+    spawnWasher()
 end
 
 local BrokerBlipAllowed = false   -- 서버가 알려줘요 (평판이 blipMaxRep 이하면 true)
@@ -134,78 +162,99 @@ CreateThread(fetchBroker)
 RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() SetTimeout(1500, fetchBroker) end)
 
 --------------------------------------------------------------------------------
--- 메뉴
+-- 브로커 대화 (다른 NPC 와 같은 대화 화면: bnd_npc)
 --------------------------------------------------------------------------------
-local function openHeistMenu(data)
-    local partyText
-    if data.partyMode then
-        partyText = ('파티원 모두 함께 가요 (최대 %d명) · 파티장만 의뢰 가능'):format(Config.Heist.MaxParty)
-    else
-        partyText = ('주변 %dm 안의 사람이 함께 가요 (최대 %d명)'):format(math.floor(Config.Heist.PartyRadius), Config.Heist.MaxParty)
-    end
-    local menu = {
-        { header = '습격 의뢰', txt = ('내 평판 %d · %s'):format(data.rep, partyText), isMenuHeader = true },
-    }
-    for i, t in ipairs(data.tiers) do
-        local status
-        local disabled = false
-        if not t.unlocked then
-            status = ('잠김 · 평판 %d(%s) 이하 필요'):format(t.maxRep, Config.RankOf(t.maxRep).name)
-            disabled = true
-        elseif t.cooldown > 0 then
-            status = ('%d분 뒤 가능'):format(math.ceil(t.cooldown / 60))
-            disabled = true
-        elseif not t.enoughPolice then
-            status = '지금은 판이 조용해 (경찰 인원 부족)'
-            disabled = true
-        elseif data.heistActive then
-            status = '다른 팀이 습격 중'
-            disabled = true
-        else
-            status = '의뢰 가능'
-        end
-        menu[#menu + 1] = {
-            header = t.label,
-            txt = status,
-            disabled = disabled,
-            params = { event = 'bnd_ug:server:startHeist', isServer = true, args = i },
-        }
-    end
-    menu[#menu + 1] = { header = '← 뒤로', params = { event = 'bnd_ug:client:openMenu' } }
-    exports['qb-menu']:openMenu(menu)
+local function useNpc() return GetResourceState('bnd_npc') == 'started' end
+
+local function tierStatus(t, data)
+    if not t.unlocked then return ('평판 %d 이하'):format(t.maxRep), true end
+    if t.cooldown > 0 then return ('%d분 뒤'):format(math.ceil(t.cooldown / 60)), true end
+    if not t.enoughPolice then return '경찰 부족', true end
+    if data.heistActive then return '다른 팀 진행 중', true end
+    return '의뢰 가능', false
 end
+
+local function mainText(data)
+    local rank = Config.RankOf(data.rep)
+    local gangText = (data.gang and data.gang.name ~= 'none') and (' · ' .. data.gang.label) or ''
+    return ('뭘 찾아? (평판 %d · %s%s)'):format(data.rep, rank.name, gangText)
+end
+
+local function atBroker()
+    if not BrokerPed or not DoesEntityExist(BrokerPed) then return false end
+    return #(GetEntityCoords(PlayerPedId()) - GetEntityCoords(BrokerPed)) < 6.0
+end
+
+local function mainOptions(data)
+    local inGang = data.gang and data.gang.name ~= 'none'
+    return {
+        { id = 'heist', label = '습격 의뢰', icon = 'job' },
+        { id = 'loot', label = data.loot > 0 and commas(('장물 팔기 (%d개 · 개당 %d원)'):format(data.loot, data.price)) or '장물 팔기 (가진 장물 없음)', icon = 'money', disabled = data.inChase or data.loot == 0 },
+        { id = 'wash', label = '검은돈 세탁기 쓰기', icon = 'money', disabled = not (Config.Washer and Config.Washer.Enabled ~= false) or not atBroker() },
+        { id = 'gang', label = '갱단 창설 신청', icon = 'job', disabled = data.rep > data.gangMaxRep or inGang },
+        { id = 'help', label = '갱단 명령어 안내', icon = 'info' },
+        { id = 'exit', label = '나가기', icon = 'exit' },
+    }
+end
+
+local HELP = {
+    '/ganginvite [ID] 초대 · /gangaccept 수락',
+    '/gangpromote [ID] [0~2] 등급 · /gangkick [ID] 내보내기',
+    '/gangleave 나가기 · /gangdisband 해체 · /rep 평판 · /heistcancel 습격 포기',
+}
 
 local function openMainMenu()
     QBCore.Functions.TriggerCallback('bnd_ug:server:getMenuData', function(data)
         if not data then return end
-        local gangText = (data.gang and data.gang.name ~= 'none') and ('소속: %s'):format(data.gang.label) or '소속 없음'
-        local rank = Config.RankOf(data.rep)
-        local menu = {
-            { header = '언더그라운드', txt = ('평판 %d · %s(%s) · %s'):format(data.rep, rank.name, rank.title, gangText), isMenuHeader = true },
-            { header = '습격 의뢰', txt = '평판이 낮을수록 큰 판이 열려', params = { event = 'bnd_ug:client:heistMenu', args = data } },
-            {
-                header = '장물 팔기',
-                txt = data.inChase and '경찰 추격이 끝난 뒤에 팔 수 있어' or commas(('가진 장물 %d개 · 개당 %d원'):format(data.loot, data.price)),
-                disabled = data.inChase or data.loot == 0,
-                params = { event = 'bnd_ug:server:sellLoot', isServer = true },
-            },
-            {
-                header = '갱단 창설 신청',
-                txt = ('평판 %d(%s) 이하%s'):format(data.gangMaxRep, Config.RankOf(data.gangMaxRep).name, data.requireArticle and ' · 방송국 창설 기사 필요' or ''),
-                disabled = data.rep > data.gangMaxRep or (data.gang and data.gang.name ~= 'none'),
-                params = { event = 'bnd_ug:client:gangApply' },
-            },
-            { header = '갱단 명령어 안내', txt = '초대, 수락, 등급, 탈퇴, 해체', params = { event = 'bnd_ug:client:gangHelp' } },
-        }
-        exports['qb-menu']:openMenu(menu)
+        if not useNpc() then return BNDC.Notify('대화 모드(bnd_npc)가 꺼져 있어요.', 'error') end
+        local page = 'main'
+        exports.bnd_npc:Talk({
+            ped = atBroker() and BrokerPed or nil, name = '언더그라운드 브로커', text = mainText(data), speech = false,
+            options = mainOptions(data),
+        }, function(id)
+            if page == 'heist' then
+                if id == 'back' then
+                    page = 'main'
+                    exports.bnd_npc:Say(mainText(data), mainOptions(data))
+                    return true
+                end
+                local i = tonumber(tostring(id or ''):match('^tier(%d+)$'))
+                if i then TriggerServerEvent('bnd_ug:server:startHeist', i) end
+                return
+            end
+            if page == 'help' then
+                page = 'main'
+                exports.bnd_npc:Say(mainText(data), mainOptions(data))
+                return true
+            end
+            if id == 'heist' then
+                page = 'heist'
+                local opts = {}
+                for i, t in ipairs(data.tiers) do
+                    local st, off = tierStatus(t, data)
+                    opts[#opts + 1] = { id = 'tier' .. i, label = ('%s · %s'):format(t.label, st), icon = 'job', disabled = off }
+                end
+                opts[#opts + 1] = { id = 'back', label = '뒤로', icon = 'back' }
+                local party = data.partyMode and ('파티원이 다 같이 가 (최대 %d명, 파티장만 의뢰)'):format(Config.Heist.MaxParty)
+                    or ('주변 %dm 안 사람들이 같이 가 (최대 %d명)'):format(math.floor(Config.Heist.PartyRadius), Config.Heist.MaxParty)
+                exports.bnd_npc:Say('평판이 낮을수록 큰 판을 줄게. ' .. party, opts)
+                return true
+            elseif id == 'loot' then
+                TriggerServerEvent('bnd_ug:server:sellLoot')
+            elseif id == 'wash' then
+                SetTimeout(250, function() TriggerEvent('bnd_dirtymoney:client:openWasher', 'ug') end)
+            elseif id == 'gang' then
+                SetTimeout(250, function() TriggerEvent('bnd_ug:client:gangApply') end)
+            elseif id == 'help' then
+                page = 'help'
+                exports.bnd_npc:Say(table.concat(HELP, '\n'), { { id = 'back', label = '뒤로', icon = 'back' } })
+                return true
+            end
+        end)
     end)
 end
 
-RegisterNetEvent('bnd_ug:client:openMenu', openMainMenu)
-RegisterNetEvent('bnd_ug:client:heistMenu', function(data)
-    if type(data) ~= 'table' or not data.tiers then return openMainMenu() end
-    openHeistMenu(data)
-end)
+RegisterNetEvent('bnd_ug:client:openMenu', function() openMainMenu() end)
 
 RegisterNetEvent('bnd_ug:client:gangApply', function()
     local dialog = exports['qb-input']:ShowInput({
@@ -220,27 +269,8 @@ RegisterNetEvent('bnd_ug:client:gangApply', function()
     end
 end)
 
-RegisterNetEvent('bnd_ug:client:gangHelp', function()
-    local lines = {
-        { '/ganginvite [ID]', '조직에 초대 (간부 이상, 10m 안)' },
-        { '/gangaccept', '받은 초대 수락 (60초 안)' },
-        { '/gangpromote [ID] [0~2]', '등급 바꾸기 (보스)' },
-        { '/gangkick [ID]', '내보내기 (보스)' },
-        { '/gangleave', '조직에서 나가기' },
-        { '/gangdisband', '조직 해체 (보스, 언더그라운드에서 만든 조직만)' },
-        { '/rep', '내 평판 보기' },
-        { '/heistcancel', '습격 포기 (파티장, 금고 열기 전까지)' },
-    }
-    local menu = { { header = '갱단 명령어', txt = '게임 채팅창에 입력하세요', isMenuHeader = true } }
-    for _, l in ipairs(lines) do
-        menu[#menu + 1] = { header = l[1], txt = l[2], isMenuHeader = true }
-    end
-    menu[#menu + 1] = { header = '← 뒤로', params = { event = 'bnd_ug:client:openMenu' } }
-    exports['qb-menu']:openMenu(menu)
-end)
-
 --------------------------------------------------------------------------------
--- 브로커 근처 상호작용
+-- 브로커 · 세탁기 근처 상호작용
 --------------------------------------------------------------------------------
 CreateThread(function()
     while true do
@@ -253,17 +283,30 @@ CreateThread(function()
             elseif dist > 120.0 and BrokerPed then
                 deleteBroker()
             end
-            if BrokerPed and dist < Config.Broker.interactDistance and math.abs(pos.z - GetEntityCoords(BrokerPed).z) < 3.0 then
-                sleep = 0
-                if BNDC.InChase then
+            local talking = useNpc() and exports.bnd_npc:IsTalking()
+            local nearBroker = BrokerPed and dist < Config.Broker.interactDistance and math.abs(pos.z - GetEntityCoords(BrokerPed).z) < 3.0
+            local nearWasher = false
+            if Washer and DoesEntityExist(Washer) then
+                local wc = GetEntityCoords(Washer)
+                local wd = #(pos - wc)
+                nearWasher = wd < (Config.Washer.InteractDistance or 1.6) and (not nearBroker or wd < dist)
+            end
+            if dist < 10.0 then sleep = 0 end
+            if talking or BNDC.InChase then
+                BNDC.HidePrompt('broker')
+            elseif nearWasher then
+                BNDC.ShowPrompt('broker', '[E] 검은돈 세탁기')
+                if IsControlJustReleased(0, 38) then
                     BNDC.HidePrompt('broker')
-                else
-                    BNDC.ShowPrompt('broker', '[E] 언더그라운드')
-                    if IsControlJustReleased(0, 38) then
-                        BNDC.HidePrompt('broker')
-                        openMainMenu()
-                        Wait(500)
-                    end
+                    TriggerEvent('bnd_dirtymoney:client:openWasher', 'ug')
+                    Wait(500)
+                end
+            elseif nearBroker then
+                BNDC.ShowPrompt('broker', '[E] 언더그라운드 브로커와 대화하기')
+                if IsControlJustReleased(0, 38) then
+                    BNDC.HidePrompt('broker')
+                    openMainMenu()
+                    Wait(500)
                 end
             else
                 BNDC.HidePrompt('broker')
