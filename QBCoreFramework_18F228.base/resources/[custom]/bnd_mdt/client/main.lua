@@ -167,13 +167,25 @@ RegisterNUICallback('getContext', function(_, cb)
     })
 end)
 
+local mdtSeq, mdtWait = 0, {}
 RegisterNUICallback('phoneRpc', function(data, cb)
     if GetResourceState('bnd_phone') ~= 'started' then return cb({ ok = false, error = '휴대폰 서버가 꺼져 있어요.' }) end
     local name = tostring(data and data.name or '')
     local payload = type(data and data.data) == 'table' and data.data or {}
-    QBCore.Functions.TriggerCallback('bnd_phone:server:rpc', function(res)
-        cb(res or { ok = false, error = '서버 응답이 없어요.' })
-    end, name, payload)
+    mdtSeq = mdtSeq + 1
+    local id = 'mdt:' .. mdtSeq
+    mdtWait[id] = cb
+    TriggerServerEvent('bnd_phone:server:rpcReq', id, name, payload)
+    SetTimeout(15000, function()
+        local f = mdtWait[id]
+        if f then mdtWait[id] = nil f({ ok = false, error = '서버 응답이 없어요.' }) end
+    end)
+end)
+
+-- 휴대폰 서버 답 (번호로 내 요청만 받아요)
+RegisterNetEvent('bnd_phone:client:rpcRes', function(id, res)
+    local f = mdtWait[id]
+    if f then mdtWait[id] = nil f(res or { ok = false, error = '서버 응답이 없어요.' }) end
 end)
 
 RegisterNUICallback('pressRpc', function(data, cb)

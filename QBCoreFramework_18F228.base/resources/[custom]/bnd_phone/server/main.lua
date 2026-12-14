@@ -1602,7 +1602,7 @@ end
 --------------------------------------------------------------------------------
 -- 휴대폰 화면 요청 받기 (모든 앱이 이 한 통로로 들어와요)
 --------------------------------------------------------------------------------
-QBCore.Functions.CreateCallback('bnd_phone:server:rpc', function(src, cb, name, data)
+local function runRpc(src, cb, name, data)
     if not Ready then return cb(fail('휴대폰 준비 중이에요. 잠시 후 다시 해 주세요.')) end
     local fn = type(name) == 'string' and H[name]
     local P = QBCore.Functions.GetPlayer(src)
@@ -1616,6 +1616,15 @@ QBCore.Functions.CreateCallback('bnd_phone:server:rpc', function(src, cb, name, 
         return cb(fail('오류가 났어요. 잠시 후 다시 해 주세요.'))
     end
     cb(res or { ok = true })
+end
+
+QBCore.Functions.CreateCallback('bnd_phone:server:rpc', runRpc)
+
+-- 번호 붙은 요청 (여러 요청을 동시에 보내도 답이 섞이지 않아요)
+RegisterNetEvent('bnd_phone:server:rpcReq', function(id, name, data)
+    local src = source
+    if type(id) ~= 'number' and not (type(id) == 'string' and #id <= 24) then return end
+    runRpc(src, function(res) TriggerClientEvent('bnd_phone:client:rpcRes', src, id, res) end, name, data)
 end)
 
 -- 카메라 업로드 설정 (키는 사진을 찍는 사람 컴퓨터에서 써야 해서 보내 줘요)

@@ -207,9 +207,27 @@ function annotatePolice(res)
     for _, o in ipairs(res.wanted or {}) do fill(o) end
 end
 
+-- 휴대폰 요청은 번호를 붙여서 따로 보내요
+--   (QBCore 콜백은 같은 이름 요청이 동시에 두 개면 앞의 답이 사라져서, 앱 화면이 빈 채로 멈췄어요)
+local rpcSeq, rpcWait = 0, {}
+local function phoneRpc(name, data, cb)
+    rpcSeq = rpcSeq + 1
+    local id = rpcSeq
+    rpcWait[id] = cb
+    TriggerServerEvent('bnd_phone:server:rpcReq', id, name, data or {})
+    SetTimeout(15000, function()
+        local f = rpcWait[id]
+        if f then rpcWait[id] = nil f({ ok = false, error = '응답이 없어요. 잠시 후 다시 해 주세요.' }) end
+    end)
+end
+RegisterNetEvent('bnd_phone:client:rpcRes', function(id, res)
+    local f = rpcWait[id]
+    if f then rpcWait[id] = nil f(res) end
+end)
+
 RegisterNUICallback('rpc', function(data, cb)
     if type(data) ~= 'table' or type(data.name) ~= 'string' then return cb({ ok = false, error = '잘못된 요청이에요.' }) end
-    QBCore.Functions.TriggerCallback('bnd_phone:server:rpc', function(res)
+    phoneRpc(data.name, data.data or {}, function(res)
         -- 전화 상태는 게임 쪽에서도 알아야 애니메이션을 바꿀 수 있어요
         -- (거는 중 상태는 서버가 보내는 'outgoing' 알림으로 바꿔요: 순서가 꼬이지 않게)
         if data.name == 'call.end' then callState = nil speakerOn = false refreshAnim() end
@@ -219,7 +237,7 @@ RegisterNUICallback('rpc', function(data, cb)
         end
         if (data.name == 'police.home' or data.name == 'police.wanted') and res and res.ok then annotatePolice(res) end
         cb(res or { ok = false, error = '응답이 없어요.' })
-    end, data.name, data.data or {})
+    end)
 end)
 
 RegisterNUICallback('saveSettings', function(data, cb)
@@ -407,10 +425,10 @@ local function fallbackShot(cfg)
     Wait(50)
     upload(cfg, function(url)
         if url then
-            QBCore.Functions.TriggerCallback('bnd_phone:server:rpc', function(res)
+            phoneRpc('gallery.add', { url = url }, function(res)
                 if res and res.ok then QBCore.Functions.Notify('갤러리에 사진을 저장했어요.', 'success')
                 else QBCore.Functions.Notify((res and res.error) or '사진을 저장하지 못했어요.', 'error') end
-            end, 'gallery.add', { url = url })
+            end)
         else
             QBCore.Functions.Notify('사진을 올리지 못했어요. 저장소 설정을 확인해 주세요.', 'error')
         end
