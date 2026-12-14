@@ -7,6 +7,7 @@ Config.Drinks = {            -- 한 번 마실 때 오르는 양
     beer = 0.03,             -- 맥주
     whiskey = 0.06,          -- 위스키
     vodka = 0.06,            -- 보드카
+    sunjae_soju = 0.04,      -- 선재처럼 (소주)
 }
 Config.DefaultDrink = 0.03   -- 위에 없는 술(다른 모드 술)
 Config.MaxBac = 0.35         -- 이 이상은 안 올라가요
