@@ -126,7 +126,7 @@ end
 local function openWasherUI(spotIdx)
     QBCore.Functions.TriggerCallback('bnd_dirtymoney:server:getWasherInfo', function(data)
         if not data then return end
-        local spot = Config.LaunderSpots and Config.LaunderSpots[spotIdx]
+        local spot = spotIdx == 'ug' and { name = (Config.UndergroundWasher or {}).Name or '언더그라운드 세탁기' } or (Config.LaunderSpots and Config.LaunderSpots[spotIdx])
         uiOpen = true
         uiMode = 'washer'
         SetNuiFocus(true, true)
@@ -138,6 +138,12 @@ local function openWasherUI(spotIdx)
         })
     end)
 end
+
+-- 언더그라운드 세탁기 (bnd_underground 가 세탁기 앞에서 E 를 누르면 불러요)
+RegisterNetEvent('bnd_dirtymoney:client:openWasher', function(spotIdx)
+    if uiOpen or isWashing then return end
+    openWasherUI(spotIdx or 'ug')
+end)
 
 local function closeUI()
     if not uiOpen then return end

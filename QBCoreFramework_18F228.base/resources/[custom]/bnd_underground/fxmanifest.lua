@@ -29,6 +29,5 @@ server_scripts {
 dependencies {
     'qb-core',
     'oxmysql',
-    'qb-menu',
     'qb-input',
 }
