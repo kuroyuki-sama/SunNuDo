@@ -16,7 +16,7 @@ Config.Portals = {
         label = '카지노 펜트하우스',
         a = { name = '펜트하우스', at = vector3(981.02, 56.63, 116.16), arrive = vector4(980.83, 56.60, 116.16, 58.22) },
         b = { name = '카지노 앞',  at = vector3(922.51, 48.33, 81.11),  arrive = vector4(922.51, 48.33, 81.11, 145.43) },
-        -- 카지노 앞(b)에서 들어갈 때만 확인: 카지노를 가진 갱단 보스 (bnd_casino 가 정해요)
+        -- 카지노 앞(b)에서 들어갈 때만 확인: 카지노를 가진 갱단 조직원 (bnd_casino 가 정해요)
         access = { from = 'b', resource = 'bnd_casino', export = 'CanEnterPenthouse', deny = '카지노 주인 조직만 들어갈 수 있어요.' },
     },
     {

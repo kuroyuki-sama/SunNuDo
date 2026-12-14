@@ -9,7 +9,7 @@
 · 관리자가 주인 갱단을 정해요:  /casinoowner 갱단이름 (한글 이름 그대로, 키도 돼요 · 목록은 /casinoowner 목록)   · 주인 없애기 /casinoowner none · 지금 주인 보기 /casinoowner
 · 주인 갱단이 얻는 것
   - 칩 수수료 5% (금고에 모여서 보스가 받아 가요, 보스가 접속해 있지 않아도 쌓여요)
-  - 카지노 펜트하우스 (카지노 정문 옆 [E] 펜트하우스 · bnd_portal 1번): 주인 갱단 보스만 들어가요 (등급은 Config.Owner.PenthouseGrade)
+  - 카지노 펜트하우스 (카지노 정문 옆 [E] 펜트하우스 · bnd_portal 1번): 주인 갱단 조직원 모두 들어가요 (등급은 Config.Owner.PenthouseGrade)
   - 카지노 바 매상: NPC 바텐더가 파는 술 · 음식 값이 카지노 금고로 가요 (Config.Bar.ToSafe)
   - 관리자는 어디든 들어가요
 · 블랙잭 (딜러와, 최대 4명): 걸기 → 히트 / 스탠드 / 더블다운. 블랙잭 3:2, 딜러는 소프트 17 에서 멈춰요. 스플릿은 없어요.
