@@ -12,6 +12,15 @@ Config.ChipItem = 'casinochips'    -- qb-core shared/items.lua 에 있는 칩 �
 Config.ChipPrice = 1               -- 칩 1개 = 1원
 Config.PayWith = 'cash'            -- 칩 살 때 / 팔 때 쓰는 돈 ('cash' 현금, 'bank' 통장)
 
+-- 갱단 카지노: 관리자가 /casinoowner 갱단이름 으로 주인을 정해요 (/casinoowner none 이면 주인 없음)
+Config.Owner = {
+    FeePercent = 5,          -- 칩 사고팔 때 수수료 % → 카지노 금고에 모여요 (주인 갱단이 칩 교환소에서 받아 가요)
+    ChipUnit = 10000,        -- 칩은 이 단위로만 사고팔아요 (1만, 2만 ...)
+    CollectGrade = 3,        -- 금고 수익을 받을 수 있는 갱단 등급 (3 = 보스)
+    PenthouseGrade = 3,      -- 카지노 펜트하우스에 들어갈 수 있는 등급 (3 = 보스만, 0 = 조직원 모두)
+    BarGrade = 0,            -- 카지노 바에서 요리할 수 있는 등급 (0 = 조직원 모두)
+}
+
 Config.UseDistance = 2.2           -- 테이블 · 교환소에서 [E] 가 뜨는 거리
 Config.ServerDistance = 5.0        -- 서버가 허용하는 거리 (이보다 멀어지면 자리에서 일어나요)
 
@@ -89,3 +98,4 @@ Config.Games = {
 
 -- 빠른 베팅 버튼
 Config.QuickBets = { 100, 500, 1000, 5000, 10000 }
+Config.QuickChips = { 10000, 50000, 100000, 500000 }   -- 칩 교환소 빠른 버튼 (ChipUnit 의 배수)

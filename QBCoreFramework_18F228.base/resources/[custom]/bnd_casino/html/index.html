@@ -113,9 +113,10 @@
       <div class="row2">
         <div class="stat"><div class="k">내 칩</div><div class="v g" id="cChips">0</div></div>
         <div class="stat"><div class="k" id="cMoneyK">현금</div><div class="v" id="cMoney">0원</div></div>
+        <div class="stat" id="cSafe" style="display:none"><div class="k">카지노 금고 (수수료 수익)</div><div class="v g" id="cEarn">0원</div></div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
-        <input class="amt" id="cAmt" type="number" min="1" placeholder="칩 개수">
+        <input class="amt" id="cAmt" type="number" min="0" step="10000" placeholder="칩 개수">
         <span id="cQuick"></span>
         <button class="btn q" id="cClear">지우기</button>
         <span class="sp"></span>
@@ -123,6 +124,8 @@
         <button class="btn no" id="cSell">칩 팔기</button>
         <button class="btn no" id="cSellAll">모두 팔기</button>
       </div>
+      <div id="cPrev" style="margin-top:12px; font-size:13px; color:#dfe4e6; min-height:18px"></div>
+      <div style="margin-top:10px; display:none" id="cCollectRow"><button class="btn go" id="cCollect">금고 수익 받기 (통장으로)</button></div>
       <div class="hint" id="cHint" style="margin-top:12px"></div>
     </div>
     <div id="msg"></div>
@@ -344,15 +347,29 @@ function render() {
 }
 
 /* ---------- 교환소 ---------- */
+function cashPreview() {
+  const c = S.cash || {};
+  const n = Number($('cAmt').value) || 0;
+  const unit = c.unit || 1, f = (c.fee || 0) / 100, price = c.price || 1;
+  if (!n) { $('cPrev').innerHTML = ''; return; }
+  if (n % unit) { $('cPrev').innerHTML = `<span style="color:#ff8a80">칩은 ${fmt(unit)}개 단위로만 바꿀 수 있어요.</span>`; return; }
+  const base = n * price, fee = Math.floor(base * f);
+  $('cPrev').innerHTML = `사기: <b>${fmt(base + fee)}원</b> 내고 칩 ${fmt(n)}개 · 팔기: 칩 ${fmt(n)}개 주고 <b>${fmt(base - fee)}원</b>` +
+    (fee ? ` <span class="hint">(수수료 ${fmt(fee)}원)</span>` : '');
+}
 function renderCash() {
   const c = S.cash || {};
   $('title').textContent = '칩 교환소';
-  $('sub').textContent = `칩 1개 = ${fmt(c.price || 1)}원 · ${c.payWith || '현금'}으로 사고팔아요`;
+  $('sub').textContent = `칩 ${fmt(c.unit || 1)}개 단위 · 수수료 ${c.fee || 0}% · ` + (c.owner ? `운영: ${c.owner}` : '주인 없음');
+  $('cSafe').style.display = c.canCollect ? 'block' : 'none';
+  $('cCollectRow').style.display = c.canCollect ? 'block' : 'none';
+  $('cEarn').textContent = fmt(c.earnings) + '원';
+  cashPreview();
   $('money').innerHTML = '';
   $('cChips').textContent = fmt(c.chips);
   $('cMoneyK').textContent = c.payWith || '현금';
   $('cMoney').textContent = fmt(c.money) + '원';
-  $('cHint').textContent = '테이블에 앉아 있는 동안에는 칩을 팔 수 없어요 · ESC 닫기';
+  $('cHint').textContent = '수수료는 카지노를 가진 조직의 금고로 가요 · 테이블에 앉아 있는 동안에는 칩을 팔 수 없어요 · ESC 닫기';
 }
 
 /* ---------- 입력 ---------- */
@@ -360,7 +377,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.id === 'close') return post('close');
-  if (b.dataset.q) { const t = $(b.dataset.t); t.value = (Number(t.value) || 0) + Number(b.dataset.q); return; }
+  if (b.dataset.q) { const t = $(b.dataset.t); t.value = (Number(t.value) || 0) + Number(b.dataset.q); if (b.dataset.t === 'cAmt') cashPreview(); return; }
   if (b.dataset.clear) { $(b.dataset.clear).value = ''; return; }
   if (b.dataset.side) return post('bet', { side: b.dataset.side, amount: amount() });
   const a = b.dataset.a;
@@ -377,10 +394,12 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'rng') $('amt').value = e.target.value;
   if (e.target.id === 'amt') S.amt = e.target.value;
 });
-$('cClear').onclick = () => { $('cAmt').value = ''; };
+$('cClear').onclick = () => { $('cAmt').value = ''; cashPreview(); };
 $('cBuy').onclick = () => post('exchange', { kind: 'buy', amount: Number($('cAmt').value) || 0 });
 $('cSell').onclick = () => post('exchange', { kind: 'sell', amount: Number($('cAmt').value) || 0 });
-$('cSellAll').onclick = () => post('exchange', { kind: 'sell', amount: (S.cash || {}).chips || 0 });
+$('cSellAll').onclick = () => { const c = S.cash || {}; const u = c.unit || 1; post('exchange', { kind: 'sell', amount: Math.floor((c.chips || 0) / u) * u }); };
+$('cCollect').onclick = () => post('collect');
+$('cAmt').addEventListener('input', cashPreview);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') post('close'); });
 
 setInterval(() => { if (S.mode === 'table' && S.view) $('status').innerHTML = statusText(S.view); }, 500);

@@ -201,7 +201,7 @@ end
 local function openCashier()
     Open = { kind = 'cashier' }
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'open', mode = 'cashier', quick = Config.QuickBets })
+    SendNUIMessage({ action = 'open', mode = 'cashier', quick = Config.QuickChips })
     TriggerServerEvent('bnd_casino:server:cashier')
 end
 
@@ -228,6 +228,7 @@ RegisterNUICallback('leave', function(_, cb) if Open and Open.id then TriggerSer
 RegisterNUICallback('bet', function(d, cb) if Open and Open.id then TriggerServerEvent('bnd_casino:server:bet', Open.id, d.side, d.amount) end cb({}) end)
 RegisterNUICallback('act', function(d, cb) if Open and Open.id then TriggerServerEvent('bnd_casino:server:act', Open.id, d.action, d.amount) end cb({}) end)
 RegisterNUICallback('exchange', function(d, cb) if Open and Open.kind == 'cashier' then TriggerServerEvent('bnd_casino:server:exchange', d.kind, d.amount) end cb({}) end)
+RegisterNUICallback('collect', function(_, cb) if Open and Open.kind == 'cashier' then TriggerServerEvent('bnd_casino:server:collect') end cb({}) end)
 
 --------------------------------------------------------------------------------
 -- [E] 안내

@@ -286,19 +286,61 @@ CreateThread(function()
 end)
 
 --------------------------------------------------------------------------------
--- 칩 교환소
+-- 갱단 주인 · 금고
+--------------------------------------------------------------------------------
+-- 갱단 목록은 늘 qb-core 에서 새로 받아요 (bnd_underground 가 게임 중에 갱단을 만들어요)
+local function gangs()
+    local ok, g = pcall(function() return exports['qb-core']:GetShared('Gangs') end)
+    return (ok and type(g) == 'table') and g or (QBCore.Shared.Gangs or {})
+end
+
+local function ownerGang()
+    local g = GetResourceKvpString('owner')
+    if g and g ~= '' and gangs()[g] then return g end
+    return nil
+end
+local function ownerLabel()
+    local g = ownerGang()
+    local info = g and gangs()[g]
+    return g and (info and info.label or g) or nil
+end
+local function earnings() return GetResourceKvpInt('earnings') or 0 end
+local function addEarnings(n) if n > 0 then SetResourceKvpInt('earnings', earnings() + math.floor(n)) end end
+
+-- 이 사람이 주인 갱단이고 등급이 grade 이상인지
+local function ownerMember(src, grade)
+    local g = ownerGang()
+    local P = QBCore.Functions.GetPlayer(src)
+    if not g or not P then return false end
+    local pg = P.PlayerData.gang or {}
+    if pg.name ~= g then return false end
+    local level = type(pg.grade) == 'table' and tonumber(pg.grade.level) or tonumber(pg.grade) or 0
+    return pg.isboss or level >= (grade or 0)
+end
+
+exports('GetOwner', function() return ownerGang() end)
+exports('CanUseBar', function(src) return isAdmin(src) or ownerMember(src, Config.Owner.BarGrade) end)
+exports('CanEnterPenthouse', function(src) return isAdmin(src) or ownerMember(src, Config.Owner.PenthouseGrade) end)
+
+--------------------------------------------------------------------------------
+-- 칩 교환소 (칩은 1만 단위, 사고팔 때 수수료 5% → 금고)
 --------------------------------------------------------------------------------
 local function nearCashier(src)
     local c = Config.Cashier
     return #(GetEntityCoords(GetPlayerPed(src)) - vector3(c.x, c.y, c.z)) <= Config.ServerDistance
 end
 
+local function fee(cash) return math.floor(cash * Config.Owner.FeePercent / 100) end
+
 local function cashierState(src)
     local P = QBCore.Functions.GetPlayer(src)
     if not P then return end
+    local canCollect = ownerMember(src, Config.Owner.CollectGrade)
     TriggerClientEvent('bnd_casino:client:cashier', src, {
         chips = chips(src), money = P.PlayerData.money[Config.PayWith] or 0, price = Config.ChipPrice,
         payWith = Config.PayWith == 'bank' and '통장' or '현금',
+        unit = Config.Owner.ChipUnit, fee = Config.Owner.FeePercent, owner = ownerLabel(),
+        canCollect = canCollect, earnings = canCollect and earnings() or nil,
     })
 end
 RegisterNetEvent('bnd_casino:server:cashier', function()
@@ -309,24 +351,43 @@ end)
 RegisterNetEvent('bnd_casino:server:exchange', function(kind, n)
     local src = source
     n = math.floor(tonumber(n) or 0)
-    if n <= 0 or n > 10000000 or not nearCashier(src) then return end
+    local unit = Config.Owner.ChipUnit
+    if n <= 0 or n > 100000000 or not nearCashier(src) then return end
+    if n % unit ~= 0 then return msg(src, ('칩은 %s개 단위로만 바꿀 수 있어요.'):format(G.fmt(unit))) end
     local P = QBCore.Functions.GetPlayer(src)
     if not P then return end
-    local price = n * Config.ChipPrice
+    local base = n * Config.ChipPrice
+    local f = fee(base)
     if kind == 'buy' then
-        if (P.PlayerData.money[Config.PayWith] or 0) < price then return msg(src, '돈이 모자라요.') end
+        local price = base + f
+        if (P.PlayerData.money[Config.PayWith] or 0) < price then return msg(src, ('돈이 모자라요 (수수료 포함 %s원).'):format(G.fmt(price))) end
         if not P.Functions.RemoveMoney(Config.PayWith, price, 'bnd-casino-buy') then return msg(src, '결제하지 못했어요.') end
         if not exports['qb-inventory']:AddItem(src, Config.ChipItem, n, false, nil, 'bnd_casino:buy') then
             P.Functions.AddMoney(Config.PayWith, price, 'bnd-casino-refund')
             return msg(src, '칩을 받을 수 없어요 (가방을 확인해 주세요).')
         end
+        addEarnings(f)
         TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[Config.ChipItem], 'add', n)
     elseif kind == 'sell' then
         if AtTable[src] then return msg(src, '테이블에서 일어난 뒤 바꿀 수 있어요.') end
         if not takeChips(src, n) then return msg(src, '칩이 모자라요.') end
-        P.Functions.AddMoney(Config.PayWith, price, 'bnd-casino-sell')
+        P.Functions.AddMoney(Config.PayWith, base - f, 'bnd-casino-sell')
+        addEarnings(f)
         TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[Config.ChipItem], 'remove', n)
     end
+    cashierState(src)
+end)
+
+-- 주인 갱단 보스: 금고 수익 받기 (통장으로)
+RegisterNetEvent('bnd_casino:server:collect', function()
+    local src = source
+    if not nearCashier(src) or not ownerMember(src, Config.Owner.CollectGrade) then return end
+    local n = earnings()
+    if n <= 0 then return msg(src, '아직 모인 수익이 없어요.') end
+    local P = QBCore.Functions.GetPlayer(src)
+    SetResourceKvpInt('earnings', 0)
+    P.Functions.AddMoney('bank', n, 'bnd-casino-earnings')
+    notify(src, ('카지노 수익 %s원을 통장으로 받았어요.'):format(G.fmt(n)), 'success')
     cashierState(src)
 end)
 
@@ -400,6 +461,32 @@ QBCore.Commands.Add('casinocashier', '칩 교환소를 지금 자리로 (관리�
         notify(src, '옮겼어요 (bnd_dev 가 꺼져 있어서 다시 켜면 원래대로예요).', 'primary')
     else
         notify(src, '칩 교환소를 옮겼어요.', 'success')
+    end
+end)
+
+QBCore.Commands.Add('casinoowner', '카지노 주인 갱단 정하기 (관리자)', { { name = '갱단', help = '갱단 이름 (영어 키) · none 이면 주인 없음 · 비우면 지금 주인 보기' } }, false, function(source, args)
+    local src = source
+    if not isAdmin(src) then return end
+    local g = args[1]
+    if not g then
+        return notify(src, ('지금 주인: %s · 금고 %s원'):format(ownerLabel() or '없음', G.fmt(earnings())), 'primary')
+    end
+    if g:lower() == 'none' then
+        DeleteResourceKvp('owner')
+        return notify(src, '카지노 주인을 없앴어요. (금고 수익은 그대로 남아요)', 'success')
+    end
+    local all = gangs()
+    if not all[g] or g == 'none' then
+        local l = {}
+        for k, v in pairs(all) do if k ~= 'none' then l[#l + 1] = ('%s(%s)'):format(k, v.label or k) end end
+        return notify(src, '없는 갱단이에요. 있는 갱단: ' .. (#l > 0 and table.concat(l, ', ') or '없음'), 'error')
+    end
+    SetResourceKvp('owner', g)
+    notify(src, ('카지노 주인을 %s 로 정했어요.'):format(all[g].label or g), 'success')
+    for _, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        if (P.PlayerData.gang or {}).name == g then
+            notify(P.PlayerData.source, '우리 조직이 다이아몬드 카지노의 주인이 되었어요. 펜트하우스 · 카지노 바 · 칩 수수료가 우리 것이에요.', 'success')
+        end
     end
 end)
 
