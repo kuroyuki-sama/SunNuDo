@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; }
+  #wrap { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+  #box { width: min(1020px, 94vw); max-height: 90vh; display: flex; flex-direction: column; background: rgba(20,23,24,.93);
+         box-shadow: 0 24px 70px rgba(0,0,0,.55); clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); }
+  .top { display: flex; align-items: center; gap: 14px; padding: 18px 26px 14px; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .top h1 { margin: 0; font-size: 21px; font-weight: 800; }
+  .top .sub { color: #9aa3a7; font-size: 13px; margin-top: 2px; }
+  .top .money { margin-left: auto; font-size: 13px; color: #9aa3a7; text-align: right; line-height: 1.5; }
+  .top .money b { color: #3ddc84; font-size: 16px; }
+  .x { width: 34px; height: 34px; border: 0; background: rgba(255,255,255,.06); color: #cfd5d8; font-size: 18px; cursor: pointer; margin-left: 10px; }
+  .x:hover { background: rgba(255,255,255,.12); }
+
+  /* 테이블 */
+  #felt { margin: 16px 22px 0; padding: 18px 18px 16px; min-height: 200px; position: relative;
+          background: radial-gradient(ellipse at 50% 0%, #1d5a3c 0%, #123a27 55%, #0c2a1c 100%);
+          clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); }
+  .zone { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .zone .lbl { font-size: 12px; color: #a9d8bd; letter-spacing: .5px; }
+  .zone .val { font-size: 13px; font-weight: 800; color: #fff; background: rgba(0,0,0,.35); padding: 2px 9px; }
+  .hands2 { display: flex; justify-content: center; gap: 70px; }
+  .zone.win .lbl { color: #3ddc84; font-weight: 800; }
+  .zone.win .val { background: #3ddc84; color: #0d1a12; }
+  .cards { display: flex; gap: 6px; min-height: 78px; }
+  .c { width: 54px; height: 76px; background: #f6f4ef; color: #1b1d1e; border-radius: 5px; position: relative; box-shadow: 0 4px 10px rgba(0,0,0,.35);
+       font-weight: 800; }
+  .c.nw { animation: deal .28s ease-out both; }
+  .c.red { color: #d32f2f; }
+  .c .r { position: absolute; left: 6px; top: 4px; font-size: 16px; line-height: 1; }
+  .c .s { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 26px; }
+  .c.back { background: repeating-linear-gradient(45deg, #1f6b45 0 6px, #18573a 6px 12px); border: 3px solid #f6f4ef; box-sizing: border-box; }
+  .c.slot { background: rgba(255,255,255,.05); box-shadow: none; border: 1px dashed rgba(255,255,255,.18); animation: none; }
+  .c.sm { width: 40px; height: 56px; } .c.sm .r { font-size: 13px; left: 4px; } .c.sm .s { font-size: 19px; bottom: 6px; }
+  @keyframes deal { from { opacity: 0; transform: translateY(-12px) scale(.92); } to { opacity: 1; transform: none; } }
+  .pot { text-align: center; margin-top: 8px; font-size: 14px; color: #d6eadf; }
+  .pot b { color: #fff; font-size: 17px; }
+
+  #seats { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); gap: 10px; margin-top: 16px; }
+  .seat { background: rgba(0,0,0,.28); padding: 9px 10px; min-height: 104px; border: 1px solid transparent; position: relative;
+          clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+  .seat.me { border-color: rgba(61,220,132,.6); }
+  .seat.turn { background: rgba(61,220,132,.16); }
+  .seat.out { opacity: .45; }
+  .seat.empty { display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.3); font-size: 12px; }
+  .seat .nm { font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 22px; }
+  .seat .meta { font-size: 12px; color: #bcd3c6; margin-top: 2px; }
+  .seat .cards { min-height: 58px; margin-top: 6px; gap: 4px; }
+  .seat .res { font-size: 12px; font-weight: 800; margin-top: 4px; }
+  .res.plus { color: #3ddc84; } .res.minus { color: #ff8a80; }
+  .tag { position: absolute; right: 8px; top: 8px; font-size: 10px; font-weight: 800; background: #f6f4ef; color: #111; border-radius: 50%; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; }
+
+  #status { margin: 12px 22px 0; font-size: 14px; color: #dfe4e6; min-height: 20px; }
+  #status b { color: #3ddc84; }
+
+  /* 조작 */
+  #ctl { padding: 12px 22px 18px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { height: 40px; padding: 0 16px; border: 0; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .btn.go { background: #3ddc84; color: #0d1a12; } .btn.go:hover { filter: brightness(1.08); }
+  .btn.no { background: rgba(255,255,255,.07); color: #dfe4e6; } .btn.no:hover { background: rgba(255,255,255,.12); }
+  .btn.warn { background: rgba(255,138,128,.16); color: #ffb4ab; } .btn.warn:hover { background: rgba(255,138,128,.26); }
+  .btn.q { height: 34px; padding: 0 11px; font-size: 12px; background: rgba(255,255,255,.06); color: #cfd5d8; }
+  .btn.q:hover { background: rgba(61,220,132,.18); }
+  .btn:disabled { opacity: .45; cursor: default; filter: none; }
+  .amt { height: 38px; width: 130px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.12); color: #fff; font-family: inherit;
+         font-size: 15px; font-weight: 800; padding: 0 10px; outline: none; }
+  .amt:focus { border-color: #3ddc84; }
+  input[type=range] { width: 180px; accent-color: #3ddc84; }
+  .sp { flex: 1; }
+  .hint { font-size: 12px; color: #7f888c; }
+  #msg { min-height: 16px; padding: 0 22px 12px; font-size: 12px; color: #ff8a80; }
+
+  /* 교환소 */
+  #cash { display: none; padding: 22px 26px 8px; }
+  .row2 { display: flex; gap: 14px; margin-bottom: 16px; }
+  .stat { flex: 1; background: rgba(255,255,255,.04); padding: 14px 16px; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%); }
+  .stat .k { font-size: 12px; color: #9aa3a7; } .stat .v { font-size: 22px; font-weight: 800; margin-top: 4px; } .stat .v.g { color: #3ddc84; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="box">
+    <div class="top">
+      <div><h1 id="title">카지노</h1><div class="sub" id="sub"></div></div>
+      <div class="money" id="money"></div>
+      <button class="x" id="close">✕</button>
+    </div>
+    <div id="game">
+      <div id="felt"></div>
+      <div id="status"></div>
+      <div id="ctl"></div>
+    </div>
+    <div id="cash">
+      <div class="row2">
+        <div class="stat"><div class="k">내 칩</div><div class="v g" id="cChips">0</div></div>
+        <div class="stat"><div class="k" id="cMoneyK">현금</div><div class="v" id="cMoney">0원</div></div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
+        <input class="amt" id="cAmt" type="number" min="1" placeholder="칩 개수">
+        <span id="cQuick"></span>
+        <button class="btn q" id="cClear">지우기</button>
+        <span class="sp"></span>
+        <button class="btn go" id="cBuy">칩 사기</button>
+        <button class="btn no" id="cSell">칩 팔기</button>
+        <button class="btn no" id="cSellAll">모두 팔기</button>
+      </div>
+      <div class="hint" id="cHint" style="margin-top:12px"></div>
+    </div>
+    <div id="msg"></div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Math.floor(n || 0).toLocaleString('ko-KR');
+const RK = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+const SU = ['', '♠', '♥', '♦', '♣'];
+const post = (name, data) => fetch(`https://${typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_casino'}/${name}`,
+  { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) }).catch(() => {});
+
+let S = { mode: null, view: null, got: 0, quick: [100, 500, 1000, 5000, 10000], games: {}, amt: '', cash: null };
+let msgTimer = null, lastKey = '';
+
+// 새로 나온 카드만 움직여요 (1초마다 다시 그려도 깜빡이지 않게)
+let seen = new Set(), seenNow = new Set();
+function card(c, sm, key) {
+  if (!c) return `<div class="c slot${sm ? ' sm' : ''}"></div>`;
+  const id = key ? key + ':' + c.r + '/' + c.s : null;
+  if (id) seenNow.add(id);
+  const nw = id && !seen.has(id) ? ' nw' : '';
+  if (!c.r) return `<div class="c back${sm ? ' sm' : ''}${nw}"></div>`;
+  const red = c.s === 2 || c.s === 3;
+  return `<div class="c${red ? ' red' : ''}${sm ? ' sm' : ''}${nw}"><span class="r">${RK[c.r] || c.r}</span><span class="s">${SU[c.s]}</span></div>`;
+}
+const cards = (list, sm, key) => (list || []).map((c, k) => card(c, sm, key ? key + k : null)).join('');
+const resCls = (r) => !r ? '' : (r.startsWith('+') || r.includes('블랙잭!') || r.startsWith('승리') ? 'plus' : (r.startsWith('-') || /패배|버스트|딜러 블랙잭/.test(r) ? 'minus' : ''));
+const left = () => { const v = S.view; return v ? Math.max(0, Math.ceil(v.left - (Date.now() - S.got) / 1000)) : 0; };
+const amount = () => Math.floor(Number($('amt') ? $('amt').value : S.amt) || 0);
+
+function showMsg(t) {
+  $('msg').textContent = t || '';
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { $('msg').textContent = ''; }, 4000);
+}
+
+/* ---------- 그리기 ---------- */
+function renderFelt(v) {
+  seenNow = new Set();
+  const n = (S.games[v.game] || {}).Seats || 6;
+  let top = '';
+  if (v.game === 'blackjack') {
+    top = `<div class="zone"><div class="lbl">딜러</div><div class="cards">${cards(v.dealer, false, 'd')}</div>${v.dealerValue ? `<div class="val">${v.dealerValue}</div>` : ''}</div>`;
+  } else if (v.game === 'baccarat') {
+    const r = v.round;
+    const w = r ? r.winner : null;
+    top = `<div class="hands2">
+      <div class="zone ${w === 'player' ? 'win' : ''}"><div class="lbl">플레이어</div><div class="cards">${r ? cards(r.player, false, 'p') : card() + card()}</div>${r ? `<div class="val">${r.pp}</div>` : ''}</div>
+      <div class="zone ${w === 'banker' ? 'win' : ''}"><div class="lbl">뱅커</div><div class="cards">${r ? cards(r.banker, false, 'b') : card() + card()}</div>${r ? `<div class="val">${r.bp}</div>` : ''}</div></div>
+      ${w === 'tie' ? '<div class="pot"><b>타이</b></div>' : ''}`;
+  } else {
+    const b = v.board || [];
+    const five = [0, 1, 2, 3, 4].map((k) => card(b[k], false, 'bd' + k)).join('');
+    top = `<div class="zone"><div class="lbl">보드</div><div class="cards">${five}</div></div>
+      <div class="pot">팟 <b>${fmt(v.pot)}</b>칩 · 블라인드 ${fmt(v.sb)}/${fmt(v.bb)}</div>`;
+  }
+  let seats = '';
+  for (let i = 1; i <= n; i++) {
+    const s = v.seats[i] || v.seats[String(i)];
+    if (!s) { seats += `<div class="seat empty">빈자리 ${i}</div>`; continue; }
+    let cls = 'seat' + (s.me ? ' me' : '');
+    let meta = '', cs = '', tag = '';
+    if (v.game === 'blackjack') {
+      meta = s.bet ? `베팅 ${fmt(s.bet)}` : '대기';
+      cs = cards(s.hand, true, 's' + i + '-');
+      if (s.value) meta += ` · <b>${s.value}</b>`;
+    } else if (v.game === 'baccarat') {
+      const b = s.bets || {};
+      const parts = [['player', '플레이어'], ['banker', '뱅커'], ['tie', '타이']].filter(([k]) => b[k] > 0).map(([k, l]) => `${l} ${fmt(b[k])}`);
+      meta = parts.length ? parts.join(' · ') : '대기';
+    } else {
+      if (v.toAct === i && v.phase === 'hand') cls += ' turn';
+      if (s.folded || (v.phase === 'hand' && !s.inHand)) cls += ' out';
+      meta = `칩 ${fmt(s.stack)}` + (s.bet ? ` · 베팅 ${fmt(s.bet)}` : '') + (s.allin ? ' · <b>올인</b>' : '') + (s.folded ? ' · 폴드' : '');
+      cs = cards(s.hole, true, 's' + i + '-');
+      if (v.button === i) tag = '<span class="tag">D</span>';
+      if (s.handName) meta += `<br>${s.handName}`;
+    }
+    seats += `<div class="${cls}">${tag}<div class="nm">${s.me ? '★ ' : ''}${esc(s.name)}</div><div class="meta">${meta}</div>
+      ${cs ? `<div class="cards">${cs}</div>` : ''}${s.result ? `<div class="res ${resCls(s.result)}">${esc(s.result)}</div>` : ''}</div>`;
+  }
+  $('felt').innerHTML = top + `<div id="seats" style="--n:${n}">${seats}</div>`;
+  seen = seenNow;
+}
+const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+
+function statusText(v) {
+  const L = left();
+  const me = v.mine ? (v.seats[v.mine] || v.seats[String(v.mine)]) : null;
+  if (v.game === 'blackjack') {
+    if (v.phase === 'idle') return '칩을 걸면 판이 시작돼요.';
+    if (v.phase === 'bet') return `베팅 시간 <b>${L}초</b> · 다른 분도 걸 수 있어요.`;
+    if (v.phase === 'play') return me && me.hand && me.hand.length && !me.done ? `히트 또는 스탠드를 골라 주세요 · <b>${L}초</b>` : `다른 분을 기다리는 중 · <b>${L}초</b>`;
+    return '결과';
+  }
+  if (v.game === 'baccarat') {
+    if (v.phase === 'idle') return '플레이어 · 뱅커 · 타이 중에 걸면 판이 시작돼요.';
+    if (v.phase === 'bet') return `베팅 마감까지 <b>${L}초</b>`;
+    const r = v.round;
+    return r ? (r.winner === 'tie' ? `<b>타이</b> (${r.pp} : ${r.bp})` : `<b>${r.winner === 'player' ? '플레이어' : '뱅커'}</b> 승 (${r.pp} : ${r.bp})`) : '';
+  }
+  if (v.phase === 'idle') {
+    const n = Object.keys(v.seats || {}).length;
+    return n >= 2 ? `다음 판까지 <b>${L}초</b>` : '두 분 이상 앉으면 시작해요.';
+  }
+  if (v.phase === 'hand') {
+    const t = v.seats[v.toAct] || v.seats[String(v.toAct)];
+    return v.toAct === v.mine ? `<b>내 차례</b> · ${L}초` : `${esc(t ? t.name : '')} 차례 · ${L}초`;
+  }
+  return esc(v.summary || '판이 끝났어요.');
+}
+
+function quickBtns(target) {
+  return S.quick.map((q) => `<button class="btn q" data-q="${q}" data-t="${target}">+${fmt(q)}</button>`).join('') +
+    `<button class="btn q" data-clear="${target}">지우기</button>`;
+}
+
+function renderCtl(v) {
+  const me = v.mine ? (v.seats[v.mine] || v.seats[String(v.mine)]) : null;
+  const g = S.games[v.game] || {};
+  let h = '';
+  const keep = $('amt') ? $('amt').value : S.amt;
+  if (!me) {
+    if (v.game === 'holdem') {
+      h = `<input class="amt" id="amt" type="number" placeholder="바이인" value="${keep || g.MinBuy || ''}">
+        <span class="hint">바이인 ${fmt(g.MinBuy)} ~ ${fmt(g.MaxBuy)}칩</span><span class="sp"></span>
+        <button class="btn go" data-a="sit">앉기</button>`;
+    } else {
+      h = `<span class="hint">최소 ${fmt(g.MinBet)} · 최대 ${fmt(g.MaxBet)}칩</span><span class="sp"></span><button class="btn go" data-a="sit">앉기</button>`;
+    }
+  } else if (v.game === 'blackjack') {
+    if (v.phase === 'idle' || v.phase === 'bet') {
+      h = `<input class="amt" id="amt" type="number" placeholder="걸 칩" value="${keep}">${quickBtns('amt')}<span class="sp"></span>
+        <button class="btn go" data-a="bet">걸기</button>`;
+    } else if (v.phase === 'play' && me.hand && me.hand.length && !me.done) {
+      h = `<button class="btn go" data-a="hit">히트</button><button class="btn no" data-a="stand">스탠드</button>
+        ${me.canDouble ? `<button class="btn no" data-a="double">더블다운 (+${fmt(me.bet)})</button>` : ''}<span class="sp"></span>`;
+    } else h = '<span class="sp"></span>';
+    h += '<button class="btn warn" data-a="leave">일어나기</button>';
+  } else if (v.game === 'baccarat') {
+    if (v.phase === 'idle' || v.phase === 'bet') {
+      h = `<input class="amt" id="amt" type="number" placeholder="걸 칩" value="${keep}">${quickBtns('amt')}<span class="sp"></span>
+        <button class="btn go" data-side="player">플레이어 1:1</button><button class="btn go" data-side="banker">뱅커 0.95:1</button>
+        <button class="btn no" data-side="tie">타이 8:1</button>`;
+    } else h = '<span class="sp"></span>';
+    h += '<button class="btn warn" data-a="leave">일어나기</button>';
+  } else {
+    if (v.phase === 'hand' && v.toAct === v.mine && v.minTo !== undefined) {
+      const raiseTo = Math.max(v.minTo, Math.min(v.maxTo, Number(keep) || v.minTo));
+      h = `<button class="btn warn" data-a="fold">폴드</button>
+        ${v.toCall > 0 ? `<button class="btn no" data-a="call">콜 ${fmt(v.toCall)}</button>` : '<button class="btn no" data-a="check">체크</button>'}
+        ${v.maxTo > v.toCall + (me.bet || 0) && v.minTo < v.maxTo ? `<input type="range" id="rng" min="${v.minTo}" max="${v.maxTo}" step="${v.bb}" value="${raiseTo}">
+        <input class="amt" id="amt" type="number" value="${raiseTo}"><button class="btn go" data-a="raise">${v.curBet > 0 ? '레이즈' : '베팅'}</button>` : ''}
+        <button class="btn go" data-a="allin">올인 ${fmt(v.maxTo - (me.bet || 0))}</button><span class="sp"></span>`;
+    } else if (!(me.inHand && !me.folded && v.phase === 'hand') && me.stack < (g.MaxBuy || 0)) {
+      h = `<input class="amt" id="amt" type="number" placeholder="칩 더하기" value="${keep}"><button class="btn no" data-a="rebuy">테이블에 칩 더하기</button><span class="sp"></span>`;
+    } else h = '<span class="sp"></span>';
+    h += '<button class="btn warn" data-a="leave">일어나기 (칩 돌려받기)</button>';
+  }
+  // 같은 모양이면 다시 그리지 않아요 (입력 중인 값 지키기)
+  const key = h.replace(/value="[^"]*"/g, '');
+  if (key !== lastKey) { $('ctl').innerHTML = h; lastKey = key; }
+}
+
+function render() {
+  const v = S.view;
+  if (!v) return;
+  $('title').textContent = v.label;
+  $('sub').textContent = `테이블 ${v.id}` + (v.game === 'holdem' ? ' · 플레이어끼리' : ' · 딜러와');
+  $('money').innerHTML = `내 칩<br><b>${fmt(v.chips)}</b>`;
+  renderFelt(v);
+  $('status').innerHTML = statusText(v);
+  renderCtl(v);
+}
+
+/* ---------- 교환소 ---------- */
+function renderCash() {
+  const c = S.cash || {};
+  $('title').textContent = '칩 교환소';
+  $('sub').textContent = `칩 1개 = ${fmt(c.price || 1)}원 · ${c.payWith || '현금'}으로 사고팔아요`;
+  $('money').innerHTML = '';
+  $('cChips').textContent = fmt(c.chips);
+  $('cMoneyK').textContent = c.payWith || '현금';
+  $('cMoney').textContent = fmt(c.money) + '원';
+  $('cHint').textContent = '테이블에 앉아 있는 동안에는 칩을 팔 수 없어요 · ESC 닫기';
+}
+
+/* ---------- 입력 ---------- */
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'close') return post('close');
+  if (b.dataset.q) { const t = $(b.dataset.t); t.value = (Number(t.value) || 0) + Number(b.dataset.q); return; }
+  if (b.dataset.clear) { $(b.dataset.clear).value = ''; return; }
+  if (b.dataset.side) return post('bet', { side: b.dataset.side, amount: amount() });
+  const a = b.dataset.a;
+  if (!a) return;
+  if (a === 'sit') return post('sit', { buyin: amount() });
+  if (a === 'leave') return post('leave');
+  if (a === 'bet') return post('bet', { side: 'main', amount: amount() });
+  if (a === 'rebuy') return post('act', { action: 'rebuy', amount: amount() });
+  if (a === 'raise') return post('act', { action: 'raise', amount: amount() });
+  post('act', { action: a, amount: 0 });
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'rng') $('amt').value = e.target.value;
+  if (e.target.id === 'amt') S.amt = e.target.value;
+});
+$('cClear').onclick = () => { $('cAmt').value = ''; };
+$('cBuy').onclick = () => post('exchange', { kind: 'buy', amount: Number($('cAmt').value) || 0 });
+$('cSell').onclick = () => post('exchange', { kind: 'sell', amount: Number($('cAmt').value) || 0 });
+$('cSellAll').onclick = () => post('exchange', { kind: 'sell', amount: (S.cash || {}).chips || 0 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') post('close'); });
+
+setInterval(() => { if (S.mode === 'table' && S.view) $('status').innerHTML = statusText(S.view); }, 500);
+
+window.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.action === 'open') {
+    S.mode = d.mode; S.view = null; seen = new Set(); S.cash = null; lastKey = ''; S.amt = '';
+    if (d.quick) S.quick = d.quick;
+    if (d.games) S.games = d.games;
+    $('game').style.display = d.mode === 'table' ? 'block' : 'none';
+    $('cash').style.display = d.mode === 'cashier' ? 'block' : 'none';
+    if (d.mode === 'cashier') {
+      $('cQuick').innerHTML = S.quick.map((q) => `<button class="btn q" data-q="${q}" data-t="cAmt">+${fmt(q)}</button>`).join('');
+      renderCash();
+    } else { $('title').textContent = '카지노'; $('sub').textContent = '불러오는 중...'; $('felt').innerHTML = ''; $('ctl').innerHTML = ''; $('status').textContent = ''; }
+    $('msg').textContent = '';
+    $('wrap').style.display = 'flex';
+  } else if (d.action === 'close') {
+    $('wrap').style.display = 'none'; S.mode = null;
+  } else if (d.action === 'view') {
+    S.view = d.view; S.got = Date.now(); render();
+  } else if (d.action === 'cashier') {
+    S.cash = d.state; renderCash();
+  } else if (d.action === 'msg') {
+    showMsg(d.text);
+  }
+});
+</script>
+</body>
+</html>
