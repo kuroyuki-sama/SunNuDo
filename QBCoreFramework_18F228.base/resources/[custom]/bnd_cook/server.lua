@@ -20,6 +20,15 @@ local function count(src, item)
     return ok and tonumber(n) or 0
 end
 
+-- 다른 모드가 정하는 출입 (예: 카지노 바는 카지노 주인 갱단만) access = { resource, export, deny }
+local function accessOk(src, a)
+    if not a then return true end
+    if GetResourceState(a.resource) ~= 'started' then return false, a.deny end
+    local ok, allowed = pcall(function() return exports[a.resource][a.export](src) end)
+    if ok and allowed then return true end
+    return false, a.deny
+end
+
 -- 지금 이 사람이 요리할 수 있는 자리인지 (where = 'restaurant' | 'home')
 local function atStation(src, where, ref)
     local c = coords(src)
@@ -27,6 +36,8 @@ local function atStation(src, where, ref)
     if where == 'restaurant' then
         local r = Config.Restaurants[tonumber(ref) or 0]
         if not r then return false end
+        local okA, why = accessOk(src, r.access)
+        if not okA then return false, why or '여기서는 요리할 수 없어요.' end
         for _, st in ipairs(r.stations or {}) do
             if near(c, st, Config.ServerDistance) then return true end
         end
@@ -47,7 +58,8 @@ end
 
 -- 이 자리에서 만들 수 있는 레시피 목록 (재료 개수 포함)
 QBCore.Functions.CreateCallback('bnd_cook:server:recipes', function(src, cb, where, ref)
-    if not atStation(src, where, ref) then return cb(false, '요리 자리 가까이에서 해 주세요.') end
+    local okS, why = atStation(src, where, ref)
+    if not okS then return cb(false, why or '요리 자리 가까이에서 해 주세요.') end
     local list = {}
     for _, r in ipairs(Config.Recipes or {}) do
         if r.where and r.where[where] then
@@ -68,7 +80,8 @@ QBCore.Functions.CreateCallback('bnd_cook:server:start', function(src, cb, recip
     local r = recipeById(recipeId)
     if not r or not (r.where and r.where[where]) then return cb(false, '없는 레시피예요.') end
     if Cooking[src] then return cb(false, '이미 요리하고 있어요.') end
-    if not atStation(src, where, ref) then return cb(false, '요리 자리 가까이에서 해 주세요.') end
+    local okS, why = atStation(src, where, ref)
+    if not okS then return cb(false, why or '요리 자리 가까이에서 해 주세요.') end
     for _, ing in ipairs(r.ingredients or {}) do
         if count(src, ing.item) < (ing.count or 1) then return cb(false, ('재료가 부족해요: %s'):format(itemLabel(ing.item))) end
     end

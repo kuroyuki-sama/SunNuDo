@@ -37,6 +37,8 @@ Config.Restaurants = {
         -- ⚠️ 바 안쪽 자리는 추정값이에요. /cookpoint 3 자리번호 로 맞춰 주세요.
         label = '다이아몬드 카지노 바',
         blip = false,
+        -- 카지노 주인 갱단만 요리할 수 있어요 (bnd_casino 가 정해요)
+        access = { resource = 'bnd_casino', export = 'CanUseBar', deny = '카지노를 가진 조직만 이 바에서 요리할 수 있어요.' },
         stations = {
             vector4(1110.3, 208.5, -49.44, 40.0),    -- 바 카운터 안쪽 1
             vector4(1112.4, 207.2, -49.44, 40.0),    -- 바 카운터 안쪽 2
@@ -51,6 +53,7 @@ Config.Restaurants = {
 --   where       : { restaurant = true, home = true } 둘 중 어디서 만들 수 있는지
 --   ingredients : { { item = '아이템이름', count = 개수 }, ... }   (qb-core shared/items.lua 에 있어야 해요)
 --   result      : { item = '아이템이름', count = 개수 }
+-- 식당에 access = { resource = '모드', export = '함수', deny = '안내' } 를 넣으면 그 모드가 허락한 사람만 요리해요
 -- 예)
 --   { id = 'burger', label = '버거', seconds = 10, where = { restaurant = true, home = true },
 --     ingredients = { { item = 'bread', count = 1 }, { item = 'meat', count = 1 } },

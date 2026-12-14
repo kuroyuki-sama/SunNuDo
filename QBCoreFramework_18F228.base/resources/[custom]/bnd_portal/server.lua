@@ -29,6 +29,16 @@ RegisterNetEvent('bnd_portal:server:use', function(i, side)
     if GetVehiclePedIsIn(ped, false) ~= 0 then return deny('차에서 내려야 이동할 수 있어요.') end
     if #(GetEntityCoords(ped) - here.at) > Config.Radius + 1.5 then return deny() end
 
+    -- 다른 모드가 정하는 출입 (예: 카지노 펜트하우스는 카지노 주인 갱단 보스만). 나가는 쪽은 막지 않아요
+    local a = p.access
+    if a and side == a.from then
+        local okA, allowed = false, false
+        if GetResourceState(a.resource) == 'started' then
+            okA, allowed = pcall(function() return exports[a.resource][a.export](src) end)
+        end
+        if not (okA and allowed) then return deny(a.deny or '들어갈 수 없어요.') end
+    end
+
     local now = os.time()
     if now - (Last[src] or 0) < Config.Cooldown then return deny() end
     Last[src] = now
