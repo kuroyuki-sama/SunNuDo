@@ -137,3 +137,15 @@ Config.PoliceApp = {
     ShowOffDutyToAll = false, -- true 면 일반 경찰도 퇴근한 동료까지 봐요
     WantedMinutes = { 10, 30, 60, 120 },   -- 수배 요청 때 고를 수 있는 시간 (bnd_police Config.Wanted.Minutes 와 같게)
 }
+
+-- 뉴스 라이브: 방송국 사람이 뉴스 앱에서 라이브를 켜면, 시청자는 뉴스 앱에서 [시청하기] 로 기자 카메라 화면과 목소리를 실시간으로 봐요
+--   방송국 전체에서 라이브는 한 번에 하나만 돼요
+Config.Live = {
+    Enabled = true,
+    Jobs = { 'reporter' },     -- 라이브를 켤 수 있는 직업
+    MaxMinutes = 60,           -- 한 번 라이브 최대 시간 (분) · 0 이면 제한 없음
+    Volume = 1.0,              -- 시청자에게 들리는 기자 목소리 크기 (0.0 ~ 1.0)
+    CullRadius = 5000.0,       -- 시청하는 동안 멀리 있는 사람 · 차도 보이게 받는 거리 (m)
+    Prop = 'prop_v_cam_01',    -- 기자가 어깨에 메는 방송 카메라
+    AnimDict = 'missfinale_c2mcs_1', Anim = 'fin_c2_mcs_1_camman',
+}

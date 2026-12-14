@@ -1123,7 +1123,7 @@ function appNews() {
     v.style.background = '#0f0f12';
     const body = $('.body', v);
     const draw = async () => {
-        const r = await rpc('news.list');
+        const [r, lv] = await Promise.all([rpc('news.list'), rpc('live.state', {}, true)]);
         const list = r.list || [];
         if (list.length && list[0].id > (S.settings.lastNews || 0)) { S.settings.lastNews = list[0].id; saveSettings(); }
         S.badges.news = 0;
@@ -1131,9 +1131,65 @@ function appNews() {
             (r.missing ? '<div class="empty">신문사 모드(bnd_press)가 아직 켜져 있지 않아요.</div>' :
                 list.length ? list.map((a, i) => `<div class="news-card" data-i="${i}">${a.image ? (isVid(a.image) ? `<div class="nimg vcell"><video src="${esc(a.image)}" muted preload="metadata" playsinline></video><i>▶</i></div>` : `<div class="nimg" style='background-image:${cssUrl(a.image)}'></div>`) : ''}<div class="nt">${a.kind === 'scoop' ? '<span class="tag">단독</span>' : ''}${esc(a.title)}</div><div class="np">${esc(a.preview)}${a.preview.length >= 80 ? '…' : ''}</div><div class="nm">${esc(a.author)} 기자 · ${ago(a.at)}</div></div>`).join('') : '<div class="empty">아직 실린 기사가 없어요.</div>');
         $$('.news-card', body).forEach(d => d.onclick = () => newsArticle(list[+d.dataset.i].id));
+        body.querySelector('.news-mast').insertAdjacentHTML('afterend', liveBlock(lv));
+        const bw = $('.lc-watch', body), bs = $('.lc-stop', body), st = $('.live-start', body);
+        if (bw) bw.onclick = async () => { await rpc('live.watch'); };
+        if (bs) bs.onclick = async () => {
+            if (!await sheet({ title: '라이브를 끝낼까요?', ok: '끝내기', red: true })) return;
+            await rpc('live.stop'); draw();
+        };
+        if (st) st.onclick = async () => {
+            const t = await sheet({ title: '🔴 라이브 시작', sub: '지금 내 카메라 화면과 목소리가 시청자에게 나가요. 방송국 라이브는 한 번에 하나만 돼요.', ok: '시작', input: { placeholder: '라이브 제목 (예: 도심 추격전 현장)', max: 40 } });
+            if (!t) return;
+            const res = await rpc('live.start', { title: t });
+            if (res.ok) draw();
+        };
     };
     v.refresh = draw;
+    v.isNews = true;
     draw();
+}
+
+function liveBlock(lv) {
+    if (!lv || !lv.ok || lv.enabled === false) return '';
+    const L = lv.live;
+    if (L) {
+        const mins = Math.floor((L.elapsed || 0) / 60);
+        return `<div class="live-card"><div class="lc-top"><span class="lw-live"><i></i>LIVE</span><span>시청 ${L.viewers || 0}명 · ${mins}분째</span></div>` +
+            `<div class="lc-title">${esc(L.title)}</div><div class="lc-sub">${esc(L.name)} 기자</div>` +
+            (lv.mine ? '<button class="lc-stop gray">내 라이브 끝내기</button>' : '<button class="lc-watch">▶ 시청하기</button>') + '</div>';
+    }
+    return lv.canHost ? '<button class="live-start">🔴 라이브 시작</button>' : '';
+}
+
+// 라이브 화면 (휴대폰 밖, 게임 화면 위)
+const LV = { start: 0, timer: null };
+function liveFmt() {
+    const s = Math.max(0, Math.floor((Date.now() - LV.start) / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+    return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0');
+}
+function onLive(m) {
+    if (m.mode === 'viewers') {
+        $('#lw-v').textContent = `시청 ${m.viewers}`;
+        $('#lh-v').textContent = `시청자 ${m.viewers}명`;
+        return;
+    }
+    clearInterval(LV.timer);
+    $('#live-watch').classList.toggle('hidden', m.mode !== 'watch');
+    $('#live-host').classList.toggle('hidden', m.mode !== 'host');
+    if (m.mode === 'off') return;
+    LV.start = Date.now() - (m.elapsed || 0) * 1000;
+    if (m.mode === 'watch') {
+        $('#lw-title').textContent = m.title || '';
+        $('#lw-name').textContent = (m.name || '') + ' 기자';
+        $('#lw-v').textContent = `시청 ${m.viewers || 1}`;
+    } else {
+        $('#lh-v').textContent = `시청자 ${m.viewers || 0}명`;
+    }
+    const tick = () => { const t = liveFmt(); $('#lw-t').textContent = t; $('#lh-t').textContent = t; };
+    tick();
+    LV.timer = setInterval(tick, 1000);
 }
 
 async function newsArticle(id) {
@@ -1681,6 +1737,8 @@ window.addEventListener('message', e => {
             if (m.app === 'news') S.badges.news = (S.badges.news || 0) + 1;
             banner(APPS[m.app] ? m.app : 'news', m.title, m.body, APPS[m.app] ? () => { goHome(); APPS[m.app].open(); } : null);
             break;
+        case 'live': onLive(m); break;
+        case 'liveState': { const tv = topView(); if (tv && tv.isNews && tv.refresh) tv.refresh(); break; }
         case 'camAim': CAM.aim = { x: +m.x || 0.5, y: +m.y || 0.5 }; break;
         case 'camPan': CAM.pan = { x: +m.x || 0, y: +m.y || 0 }; break;
         case 'openApp': if (m.app === 'gallery') appGallery(); break;
