@@ -43,4 +43,5 @@
 · slotmachine.mp3 : 슬롯 릴 도는 소리
 · chips.mp3       : 포커 칩 소리 — "Poker Chips" by Daniel Simon, SoundBible.com, CC BY 3.0 (출처 표시 필요)
 · shuffle.mp3     : 카드 섞는 소리 (블랙잭 · 홀덤 판이 끝날 때)
+· card.mp3        : 카드 소리 (나눠 주기 · 히트 · 플랍 · 공개 · 폴드)
 · 볼륨: config.lua Config.Sound (Slot · Card · Table)
