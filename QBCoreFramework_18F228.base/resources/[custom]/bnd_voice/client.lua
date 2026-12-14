@@ -127,11 +127,11 @@ local function hasItem()
     return false
 end
 
--- 몸에 붙여서 입 앞에서 앞을 향하게 (손 뼈에 붙이면 동작마다 방향이 틀어져요)
+-- 오른손에 쥐어요 (동작이 손을 입 앞으로 들어 올려요)
 function attachMega(ped)
     if not megaProp or not DoesEntityExist(megaProp) then return end
-    local p, r = M.Pos, M.Rot
-    AttachEntityToEntity(megaProp, ped, 0, p.x + 0.0, p.y + 0.0, p.z + 0.0, r.x + 0.0, r.y + 0.0, r.z + 0.0, true, true, false, true, 1, true)
+    local p, r = M.HandPos, M.HandRot
+    AttachEntityToEntity(megaProp, ped, GetPedBoneIndex(ped, M.Bone or 28422), p.x + 0.0, p.y + 0.0, p.z + 0.0, r.x + 0.0, r.y + 0.0, r.z + 0.0, true, true, false, true, 1, true)
 end
 
 local function megaOff(msg)
@@ -242,8 +242,8 @@ RegisterNetEvent('bnd_voice:client:megafix', function()
     if not megaOn then megaStart() Wait(500) end
     if not megaProp then return TriggerEvent('QBCore:Notify', '걸어 다니는 상태에서 해 주세요.', 'error') end
     tuning = true
-    local P = { x = M.Pos.x, y = M.Pos.y, z = M.Pos.z }
-    local R = { x = M.Rot.x, y = M.Rot.y, z = M.Rot.z }
+    local P = { x = M.HandPos.x, y = M.HandPos.y, z = M.HandPos.z }
+    local R = { x = M.HandRot.x, y = M.HandRot.y, z = M.HandRot.z }
     TriggerEvent('QBCore:Notify', '← → 돌리기 · ↑ ↓ 기울이기 · Q E 옆 기울기 · PgUp/PgDn 높이 · Shift+↑↓ 앞뒤 · Enter 저장 · Backspace 취소', 'primary', 12000)
     CreateThread(function()
         while tuning do
@@ -271,11 +271,11 @@ RegisterNetEvent('bnd_voice:client:megafix', function()
             if IsDisabledControlJustPressed(0, 10) then P.z = P.z + 0.01 ch = true end
             if IsDisabledControlJustPressed(0, 11) then P.z = P.z - 0.01 ch = true end
             if ch then
-                M.Pos, M.Rot = { x = P.x, y = P.y, z = P.z }, { x = R.x % 360, y = R.y % 360, z = R.z % 360 }
+                M.HandPos, M.HandRot = { x = P.x, y = P.y, z = P.z }, { x = R.x % 360, y = R.y % 360, z = R.z % 360 }
                 attachMega(PlayerPedId())
             end
             if IsDisabledControlJustPressed(0, 191) or IsDisabledControlJustPressed(0, 201) then
-                TriggerServerEvent('bnd_voice:server:megafix', M.Pos, M.Rot)
+                TriggerServerEvent('bnd_voice:server:megafix', M.HandPos, M.HandRot)
                 tuning = false
             elseif IsDisabledControlJustPressed(0, 177) or IsDisabledControlJustPressed(0, 194) then
                 tuning = false

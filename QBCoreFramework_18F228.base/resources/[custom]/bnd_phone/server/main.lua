@@ -802,6 +802,143 @@ H['news.article'] = function(_, _, d)
         author = r.author_name or '', at = r.published_at } }
 end
 
+------------------------------------------------------------------ 뉴스 라이브 (방송국 전체에서 한 번에 하나)
+local Live = nil   -- { src, cid, name, title, at, viewers = { [src] = true }, cam = { ... }, camAt }
+
+local function liveCanHost(P)
+    local j = P and P.PlayerData.job and P.PlayerData.job.name or ''
+    for _, n in ipairs(Config.Live.Jobs or {}) do if n == j then return true end end
+    return false
+end
+
+local function liveViewers()
+    local n = 0
+    if Live then for _ in pairs(Live.viewers) do n = n + 1 end end
+    return n
+end
+
+local function livePublic()
+    if not Live then return nil end
+    return { title = Live.title, name = Live.name, at = Live.at, elapsed = now() - Live.at, viewers = liveViewers(), host = Live.src }
+end
+
+local function setCull(src, r)
+    pcall(SetPlayerCullingRadius, src, r + 0.0)
+end
+
+local function liveCountPush()
+    if not Live then return end
+    local n = liveViewers()
+    TriggerClientEvent('bnd_phone:client:liveViewers', Live.src, n)
+    for v in pairs(Live.viewers) do TriggerClientEvent('bnd_phone:client:liveViewers', v, n) end
+end
+
+local function liveLeave(src)
+    if not Live or not Live.viewers[src] then return end
+    Live.viewers[src] = nil
+    setCull(src, 0.0)
+    liveCountPush()
+end
+
+local function liveEnd(reason)
+    if not Live then return end
+    local L = Live
+    Live = nil
+    for v in pairs(L.viewers) do
+        setCull(v, 0.0)
+        TriggerClientEvent('bnd_phone:client:liveEnded', v, reason)
+    end
+    TriggerClientEvent('bnd_phone:client:liveHost', L.src, false, reason)
+    TriggerClientEvent('bnd_phone:client:liveNotify', -1, nil)
+end
+
+H['live.state'] = function(src, P)
+    return { ok = true, enabled = Config.Live.Enabled ~= false, live = livePublic(), canHost = liveCanHost(P),
+        mine = Live ~= nil and Live.src == src, watching = Live ~= nil and Live.viewers[src] == true }
+end
+
+H['live.start'] = function(src, P, d)
+    if Config.Live.Enabled == false then return fail('라이브가 꺼져 있어요.') end
+    if not liveCanHost(P) then return fail('방송국 사람만 라이브를 할 수 있어요.') end
+    if Live then
+        if Live.src == src then return fail('이미 라이브 중이에요.') end
+        return fail(('지금 %s 기자가 라이브 중이에요. 방송국 라이브는 한 번에 하나만 할 수 있어요.'):format(Live.name))
+    end
+    local title = text(d.title, 40)
+    if not title then return fail('라이브 제목을 1~40자로 적어 주세요.') end
+    Live = { src = src, cid = P.PlayerData.citizenid, name = charName(P), title = title, at = now(), viewers = {} }
+    TriggerClientEvent('bnd_phone:client:liveHost', src, true, livePublic())
+    TriggerClientEvent('bnd_phone:client:liveNotify', -1, livePublic())
+    return { ok = true, live = livePublic(), mine = true }
+end
+
+H['live.stop'] = function(src)
+    if not Live or Live.src ~= src then return fail('진행 중인 내 라이브가 없어요.') end
+    liveEnd('라이브가 끝났어요.')
+    return { ok = true }
+end
+
+H['live.watch'] = function(src)
+    if not Live then return fail('지금 진행 중인 라이브가 없어요.') end
+    if Live.src == src then return fail('내 라이브는 시청할 수 없어요.') end
+    Live.viewers[src] = true
+    setCull(src, Config.Live.CullRadius or 5000.0)
+    local info = livePublic()
+    info.cam = Live.cam
+    TriggerClientEvent('bnd_phone:client:liveWatch', src, info)
+    liveCountPush()
+    return { ok = true }
+end
+
+-- 기자 카메라 위치 (기자 → 서버 → 시청자들)
+RegisterNetEvent('bnd_phone:server:liveCam', function(c)
+    local src = source
+    if not Live or Live.src ~= src or type(c) ~= 'table' then return end
+    local t = GetGameTimer()
+    if Live.camAt and t - Live.camAt < 60 then return end
+    Live.camAt = t
+    local cam = {}
+    for _, k in ipairs({ 'x', 'y', 'z', 'rx', 'ry', 'rz', 'fov' }) do
+        local v = tonumber(c[k])
+        if not v or v ~= v then return end
+        cam[k] = v
+    end
+    Live.cam = cam
+    for v in pairs(Live.viewers) do TriggerClientEvent('bnd_phone:client:liveCam', v, cam) end
+end)
+
+RegisterNetEvent('bnd_phone:server:liveLeave', function() liveLeave(source) end)
+RegisterNetEvent('bnd_phone:server:liveStop', function()
+    local src = source
+    if Live and Live.src == src then liveEnd('라이브가 끝났어요.') end
+end)
+
+AddEventHandler('playerDropped', function()
+    local src = source
+    if not Live then return end
+    if Live.src == src then liveEnd('기자 연결이 끊겨서 라이브가 끝났어요.') else liveLeave(src) end
+end)
+
+-- 직업이 바뀌거나 시간이 다 되면 끝내요
+CreateThread(function()
+    while true do
+        Wait(5000)
+        if Live then
+            local P = QBCore.Functions.GetPlayer(Live.src)
+            if not P or P.PlayerData.citizenid ~= Live.cid then liveEnd('기자 연결이 끊겨서 라이브가 끝났어요.')
+            elseif not liveCanHost(P) then liveEnd('기자가 방송국을 떠나서 라이브가 끝났어요.')
+            elseif (Config.Live.MaxMinutes or 0) > 0 and now() - Live.at >= Config.Live.MaxMinutes * 60 then
+                liveEnd(('라이브 최대 시간(%d분)이 지나서 끝났어요.'):format(Config.Live.MaxMinutes))
+            end
+        end
+    end
+end)
+
+AddEventHandler('onResourceStop', function(r)
+    if r ~= GetCurrentResourceName() or not Live then return end
+    for v in pairs(Live.viewers) do setCull(v, 0.0) end
+end)
+
 ------------------------------------------------------------------ 은행
 local function bankLog(cid, amount, label)
     MySQL.insert('INSERT INTO bnd_phone_bank_log (citizenid, amount, label, created) VALUES (?, ?, ?, ?)', { cid, amount, label, now() })
