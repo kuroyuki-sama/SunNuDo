@@ -2,6 +2,39 @@ local QBCore = exports['qb-core']:GetCoreObject({ 'Functions' })
 local sharedVehicles = exports['qb-core']:GetShared('Vehicles')
 local OutsideVehicles = {}
 
+--------------------------------------------------------------------------------
+-- 선누도: 원격 주차 (꺼내 둔 내 차를 이 공영 주차장으로 불러 넣기, 거리 비례 요금)
+--------------------------------------------------------------------------------
+local function sndTrim(p) return (tostring(p or ''):gsub('^%s+', ''):gsub('%s+$', '')) end
+
+-- 번호판으로 세상에 있는 차 찾기 (꺼낼 때 기록한 것 → 없으면 모든 차에서)
+local function sndFindVehicle(plate)
+    local o = OutsideVehicles[plate]
+    if o and o.entity and DoesEntityExist(o.entity) then return o.entity end
+    for _, veh in ipairs(GetAllVehicles()) do
+        if DoesEntityExist(veh) and sndTrim(GetVehicleNumberPlateText(veh)) == plate then return veh end
+    end
+    return nil
+end
+
+local function sndGaragePos(id)
+    local g = Config.Garages[id]
+    local p = g and (g.takeVehicle or (g.spawnPoint and g.spawnPoint[1]))
+    if not p then return nil end
+    return vector3(p.x, p.y, p.z)
+end
+
+-- 요금: 기본 + km 당 요금 (최대 넘지 않게). 차를 못 찾으면 기본 요금만 (어디 있는지 모르는 차)
+local function sndQuote(plate, garageId)
+    local cfg = Config.SndRemotePark
+    local veh = sndFindVehicle(plate)
+    local at = sndGaragePos(garageId)
+    if not veh or not at then return cfg.Base, nil, veh end
+    local km = #(GetEntityCoords(veh) - at) / 1000.0
+    local fee = math.floor(math.min(cfg.Max, cfg.Base + km * cfg.PerKm) / 100 + 0.5) * 100
+    return fee, km, veh
+end
+
 -- Handler
 
 AddEventHandler('onResourceStart', function(resource)
@@ -84,6 +117,11 @@ QBCore.Functions.CreateCallback('qb-garages:server:GetGarageVehicles', function(
 
     if type == 'depot' then
         vehicles = MySQL.rawExecute.await('SELECT * FROM player_vehicles WHERE citizenid = ? AND depotprice > 0', { citizenId })
+    elseif type == 'public' and Config.SndSharedPublic then
+        -- 선누도: 공영 주차장끼리는 공유 (어느 공영 주차장에서든 내 차를 꺼내요 · 직업 · 갱 · 집 차고 차는 빼고)
+        local ids = {}
+        for id, g in pairs(Config.Garages) do if g.type == 'public' then ids[#ids + 1] = id end end
+        vehicles = MySQL.rawExecute.await('SELECT * FROM player_vehicles WHERE citizenid = ? AND garage IN (' .. string.rep('?', #ids, ',') .. ')', { citizenId, table.unpack(ids) })
     elseif Config.SharedGarages then
         vehicles = MySQL.rawExecute.await('SELECT * FROM player_vehicles WHERE citizenid = ?', { citizenId })
     else
@@ -92,6 +130,16 @@ QBCore.Functions.CreateCallback('qb-garages:server:GetGarageVehicles', function(
     if #vehicles == 0 then
         cb(nil)
         return
+    end
+    -- 선누도: 꺼내 둔 차에 원격 주차 요금 붙이기
+    if type == 'public' and Config.SndRemotePark and Config.SndRemotePark.Enabled then
+        for _, v in ipairs(vehicles) do
+            if v.state == 0 and (tonumber(v.depotprice) or 0) == 0 then
+                local fee, km = sndQuote(v.plate, garage)
+                v.remoteFee = fee
+                v.remoteKm = km and (math.floor(km * 10 + 0.5) / 10) or nil
+            end
+        end
     end
     if Config.ClassSystem then
         local filteredVehicles = filterVehiclesByCategory(vehicles, category)
@@ -183,6 +231,17 @@ RegisterNetEvent('qb-garages:server:updateVehicleStats', function(plate, fuel, e
     local Player = exports['qb-core']:GetPlayer(src)
     if not Player then return end
     MySQL.update('UPDATE player_vehicles SET fuel = ?, engine = ?, body = ? WHERE plate = ? AND citizenid = ?', { fuel, engine, body, plate, Player.PlayerData.citizenid })
+end)
+
+-- 선누도: 넣을 때 겉모습 저장 (튜닝 · 유리 · 문 · 타이어 · 먼지 · 찌그러진 곳) - 내 차만
+RegisterNetEvent('qb-garages:server:saveLook', function(plate, props)
+    local src = source
+    local Player = exports['qb-core']:GetPlayer(src)
+    if not Player or type(plate) ~= 'string' or type(props) ~= 'table' then return end
+    if props.plate and props.plate ~= plate then return end
+    local ok, txt = pcall(json.encode, props)
+    if not ok or not txt or #txt > 60000 then return end
+    MySQL.update('UPDATE player_vehicles SET mods = ? WHERE plate = ? AND citizenid = ?', { txt, plate, Player.PlayerData.citizenid })
 end)
 
 RegisterNetEvent('qb-garages:server:updateVehicleState', function(state, plate)
@@ -314,3 +373,58 @@ local function getAllGarages()
 end
 
 exports('getAllGarages', getAllGarages)
+
+-- 선누도: 없어진 차고(설정에서 뺀 차고)에 있던 차를 공영 주차장으로 옮기기
+CreateThread(function()
+    Wait(3000)
+    local mv = Config.SndMoveTo
+    if not mv then return end
+    local rows = MySQL.query.await('SELECT DISTINCT garage FROM player_vehicles WHERE garage IS NOT NULL') or {}
+    for _, r in ipairs(rows) do
+        local g = r.garage
+        if g and g ~= '' and not Config.Garages[g] then
+            -- 원래 차고 위치(기본 설정)를 몰라도 되게, 이름으로 북쪽 차고를 골라요
+            local north = ({ liqourparking = true, haanparking = true, grapeseedgarage = true, shoreparking = true, airsshores = true, paleto = true })[g]
+            local to = north and mv.north or mv.south
+            local n = MySQL.update.await('UPDATE player_vehicles SET garage = ? WHERE garage = ?', { to, g })
+            if n and n > 0 then print(('[qb-garages] 없어진 차고 %s 의 차 %d대를 %s 로 옮겼어요'):format(g, n, to)) end
+        end
+    end
+end)
+
+RegisterNetEvent('qb-garages:server:remotePark', function(plate, garageId)
+    local src = source
+    local cfg = Config.SndRemotePark
+    if not cfg or not cfg.Enabled then return end
+    local Player = exports['qb-core']:GetPlayer(src)
+    if not Player then return end
+    plate, garageId = sndTrim(plate), tostring(garageId or '')
+    local g = Config.Garages[garageId]
+    local function say(msg, kind) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'error', 6000) end
+    if not g or g.type ~= 'public' then return say('공영 주차장에서만 원격 주차할 수 있어요.') end
+    local at = sndGaragePos(garageId)
+    if not at or #(GetEntityCoords(GetPlayerPed(src)) - at) > cfg.NearGarage then return say('주차장 안에서 원격 주차해 주세요.') end
+    local row = MySQL.single.await('SELECT state, depotprice FROM player_vehicles WHERE plate = ? AND citizenid = ?', { plate, Player.PlayerData.citizenid })
+    if not row then return say('내 차가 아니에요.') end
+    if row.state ~= 0 or (tonumber(row.depotprice) or 0) > 0 then return say('꺼내 둔 차만 원격 주차할 수 있어요. (견인 · 압수된 차는 견인소로)') end
+    local fee, _, veh = sndQuote(plate, garageId)
+    if veh then
+        for seat = -1, 6 do
+            if GetPedInVehicleSeat(veh, seat) ~= 0 then return say('누가 타고 있는 차는 원격 주차할 수 없어요.') end
+        end
+    end
+    local pay
+    if (Player.PlayerData.money.bank or 0) >= fee then pay = 'bank'
+    elseif (Player.PlayerData.money.cash or 0) >= fee then pay = 'cash'
+    else return say(('돈이 모자라요. (원격 주차 %s원)'):format(fee)) end
+    if not Player.Functions.RemoveMoney(pay, fee, 'remote-park') then return say('결제하지 못했어요.') end
+    if veh then
+        local body, engine = GetVehicleBodyHealth(veh), GetVehicleEngineHealth(veh)
+        MySQL.update.await('UPDATE player_vehicles SET engine = ?, body = ? WHERE plate = ?', { math.ceil(engine), math.ceil(body), plate })
+        DeleteEntity(veh)
+    end
+    OutsideVehicles[plate] = nil
+    MySQL.update.await('UPDATE player_vehicles SET state = 1, garage = ? WHERE plate = ? AND citizenid = ?', { garageId, plate, Player.PlayerData.citizenid })
+    local s = tostring(fee):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')
+    TriggerClientEvent('QBCore:Notify', src, ('원격 주차 완료! %s원을 냈어요. (%s)'):format(s, g.label or '공영 주차장'), 'success', 6000)
+end)

@@ -164,25 +164,50 @@ end)
 --------------------------------------------------------------------------------
 -- 출고 화면
 --------------------------------------------------------------------------------
+local takeTruck, quitWork
+-- 출고: 경찰서 · 시청과 같은 대화창 (bnd_npc). bnd_npc 가 꺼져 있으면 예전 출고 화면
 local function openGarage()
     QBCore.Functions.TriggerCallback('bnd_truck:server:info', function(info)
         if not info then return end
-        SetNuiFocus(true, true)
-        SendNUIMessage({ action = 'garage', info = info, truck = Config.Models.truck })
+        if GetResourceState('bnd_npc') ~= 'started' then
+            SetNuiFocus(true, true)
+            SendNUIMessage({ action = 'garage', info = info, truck = Config.Models.truck })
+            return
+        end
+        local state = info.working and '지금 운송 중이에요.' or (info.wait > 0 and ('잠시 쉬었다가 출고할 수 있어요. (%d초)'):format(info.wait) or '바로 출고할 수 있어요.')
+        local text = ('화물 트럭(%s) · 숙련도 Lv.%d (돈 +%d%%) · 제한 시간 %d분. %s'):format(
+            tostring(Config.Models.truck):upper(), info.level or 1, info.bonus or 0, math.floor((info.timeLimit or 0) / 60), state)
+        local opts = {}
+        if info.working then
+            opts[#opts + 1] = { id = 'quit', label = '업무 그만두기', icon = 'exit' }
+        else
+            opts[#opts + 1] = { id = 'take', label = '트럭 출고하기', icon = 'car', disabled = info.wait > 0 }
+        end
+        opts[#opts + 1] = { id = 'exit', label = '닫기', icon = 'exit' }
+        exports.bnd_npc:Talk({ name = '운송업 주차장', text = text, options = opts }, function(id)
+            if id == 'take' and info.wait <= 0 then takeTruck()
+            elseif id == 'quit' then quitWork() end
+        end)
     end)
 end
 
 RegisterNUICallback('close', function(_, cb) SetNuiFocus(false, false) cb('ok') end)
 
+quitWork = function() TriggerServerEvent('bnd_truck:server:quit') end
+
 RegisterNUICallback('quit', function(_, cb)
     SetNuiFocus(false, false)
     cb('ok')
-    TriggerServerEvent('bnd_truck:server:quit')
+    quitWork()
 end)
 
 RegisterNUICallback('take', function(_, cb)
     SetNuiFocus(false, false)
     cb('ok')
+    takeTruck()
+end)
+
+takeTruck = function()
     QBCore.Functions.TriggerCallback('bnd_truck:server:start', function(ok, r)
         if not ok then return notify(r or '출고할 수 없어요.', 'error') end
         DoScreenFadeOut(300)
@@ -202,7 +227,7 @@ RegisterNUICallback('take', function(_, cb)
         notify('트럭 출고! 주차장의 트레일러(초록 표시) 앞에 트럭 뒤를 대고 연결하세요.', 'success')
         if E.trailer then local c = GetEntityCoords(E.trailer) SetNewWaypoint(c.x, c.y) end
     end)
-end)
+end
 
 --------------------------------------------------------------------------------
 -- 단계별 작업

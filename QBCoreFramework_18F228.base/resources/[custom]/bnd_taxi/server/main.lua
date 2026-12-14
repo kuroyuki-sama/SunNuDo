@@ -1,5 +1,4 @@
 local QBCore = exports['qb-core']:GetCoreObject()
-local Cars = {}
 
 RegisterNetEvent('QBCore:Server:UpdateObject', function()
     if source ~= '' then return false end
@@ -104,7 +103,7 @@ QBCore.Functions.CreateCallback('bnd_taxi:server:checkMeter', function(src, cb, 
     local P = QBCore.Functions.GetPlayer(src)
     if not isDriver(P, Config.NeedDuty) then return cb(false, '출근한 교통정비공사 직원만 쓸 수 있어요.') end
     local cid = P.PlayerData.citizenid
-    local c = Cars[cid]
+    local c = taxiOf(cid)
     if not c or c.net ~= net then return cb(false, '내 택시의 운전석에서만 미터기를 켤 수 있어요.') end
     cb(true)
 end)

@@ -42,6 +42,8 @@ function Config.TagFor(job, gang)
         return { t = (rank ~= '' and (label .. ' · ' .. rank) or label), c = g.color, b = g.border, dark = false }
     end
     local t = Config.Tags[job.name or '']
+    -- 퇴근하면 이름표는 '시민' (직업은 그대로, 출근하면 다시 직업 배지)
+    if t and job.onduty == false then t = nil end
     if t then
         local boss = job.isboss == true or (type(job.grade) == 'table' and job.grade.isboss == true)
         return { t = boss and t.boss or t.member, c = t.color, b = t.border, dark = t.dark == true }

@@ -1,6 +1,10 @@
 Config = {}
 Config.AutoRespawn = true          -- true == stores cars in garage on restart | false == doesnt modify car states
 Config.VisuallyDamageCars = true   -- true == damage car on spawn | false == no damage on spawn
+Config.SndDentScale = 1500.0       -- 선누도: 저장한 찌그러짐(m)을 꺼낼 때 얼마나 세게 되살릴지 (너무 약하면 올리고, 너무 심하면 내려요)
+-- 선누도: 원격 주차 - 공영 주차장에서 꺼내 둔 내 차를 이 주차장으로 불러 넣어요 (기본 + km 당, 최대 넘지 않게)
+Config.SndRemotePark = { Enabled = true, Base = 20000, PerKm = 15000, Max = 300000, NearGarage = 40.0 }
+Config.SndSharedPublic = true      -- 선누도: 공영 주차장끼리 공유 (어느 공영 주차장에서든 내 차를 꺼내요)
 Config.SharedGarages = false       -- true == take any car from any garage | false == only take car from garage stored in
 Config.ClassSystem = false         -- true == restrict vehicles by class | false == any vehicle class in any garage
 Config.FuelResource = 'bnd_fuel'  -- 선누도 기름 모드 -- supports any that has a GetFuel() and SetFuel() export
@@ -520,12 +524,19 @@ Config.Garages = {
 -- 다시 쓰고 싶은 차고가 있으면 아래 목록에 추가하세요. 차고 id 는 위 Config.Garages 에 있어요.
 --------------------------------------------------------------------------------
 Config.SndKeepGarages = {
-    pillboxgarage = '공영 주차장',
-    sapcounsel    = '공영 주차장',
-    spanishave    = '공영 주차장',
-    motelgarage   = '공영 주차장',
-    airportp      = '공영 주차장',
-    shoreparking  = '공영 주차장',
+    -- 공영 주차장 11곳 (로스산토스 7 · 북부 4)
+    pillboxgarage   = '공영 주차장 (필박스)',
+    motelgarage     = '공영 주차장 (알타)',
+    sapcounsel      = '공영 주차장 (리틀 서울)',
+    spanishave      = '공영 주차장 (델 페로)',
+    beachp          = '공영 주차장 (베스푸치 해변)',
+    airportp        = '공영 주차장 (공항)',
+    casinogarage    = '공영 주차장 (카지노)',
+    themotorhotel   = '공영 주차장 (하모니)',
+    shoreparking    = '공영 주차장 (샌디 쇼어)',
+    grapeseedgarage = '공영 주차장 (그레이프시드)',
+    haanparking     = '공영 주차장 (팔레토 베이)',
+
     depotLot      = '견인 차량 보관소',
     police        = false,
 }
@@ -537,7 +548,12 @@ for id, garage in pairs(Config.Garages) do
     elseif keep == false then
         garage.showBlip = false
     else
-        garage.blipName = keep
+        -- 지도 범례에서 한 줄로 묶이게 공영 주차장 블립 이름은 모두 같게 ('공영 주차장' 1/11 처럼 넘겨 봐요)
+        -- 주차장 화면 제목에는 지역 이름이 그대로 나와요
+        garage.blipName = (garage.type == 'public') and '공영 주차장' or keep
         garage.label = keep
     end
 end
+
+-- 없어진 차고에 넣어 둔 차는 서버가 켜질 때 공영 주차장으로 옮겨요 (북쪽 차고는 북부, 나머지는 남부)
+Config.SndMoveTo = { north = 'shoreparking', south = 'pillboxgarage', northY = 2000.0 }

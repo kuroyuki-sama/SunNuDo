@@ -1,18 +1,23 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
     <head>
         <meta charset="UTF-8" />
-        <title>Garage UI</title>
+        <title>주차장</title>
         <link rel="stylesheet" href="style.css" />
     </head>
-
     <body>
         <div class="container">
-            <div class="header">
-                <div class="garage-header" id="garage-header">Legion Square</div>
-                <img src="logo.png" id="garage-logo" alt="Garage Logo" class="garage-logo" />
+            <div class="box">
+                <div class="header">
+                    <div>
+                        <div class="garage-header" id="garage-header">공영 주차장</div>
+                        <div class="garage-sub" id="garage-sub">내 차</div>
+                    </div>
+                    <button class="close-btn" id="close-btn">✕</button>
+                </div>
+                <div class="vehicle-table" id="vehicle-container"></div>
+                <div class="foot">꺼내 둔 차는 '꺼내 둠'을 누르면 지도에 위치를 표시해요 · ESC 닫기</div>
             </div>
-            <div class="vehicle-table" id="vehicle-container"></div>
         </div>
         <script src="script.js"></script>
     </body>
