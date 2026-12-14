@@ -129,6 +129,12 @@ QBCore.Functions.CreateCallback('bnd_hideout:server:GetPoints', function(_, cb)
     cb(savedPoints)
 end)
 
+-- 소굴 문 (bnd_portal 5번 access): 3등급 시민 · 조직원 · 관리자만 들어가요
+exports('CanEnter', function(src)
+    local ok = HasHideoutAccess(QBCore.Functions.GetPlayer(src), src)
+    return ok == true
+end)
+
 -- 다른 언더그라운드 시스템이 공장지대 소굴의 한실장 위치를 사용할 수 있게 공개해요.
 exports('GetGangPoint', function()
     return savedPoints.gang

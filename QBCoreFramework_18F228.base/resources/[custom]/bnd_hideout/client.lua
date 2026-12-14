@@ -110,6 +110,8 @@ local function BuildHideoutWorld()
     local center = activePoints.center
     local baseHeading = center.w or 0.0
 
+    -- 1~3 은 예전 밖 공장 소굴 (Config.OutdoorBuild = true 일 때만). 지금은 클럽하우스 실내라 NPC 만 깔아요
+    if Config.OutdoorBuild then
     -- 1. 외곽 철망 펜스 스폰 (prop_fnclink_03e)
     local fenceHash = LoadModelSync(Config.GateSettings.FenceModel)
     if myToken ~= buildToken then return end
@@ -160,6 +162,8 @@ local function BuildHideoutWorld()
             SetModelAsNoLongerNeeded(pHash)
         end
     end
+
+    end -- Config.OutdoorBuild
 
     -- 4. 상주 NPC 4인 스폰 (한실장, 강실장, 진사장, 장씨)
     for _, npcCfg in ipairs(Config.HideoutNpcs) do
@@ -316,7 +320,8 @@ CreateThread(function()
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
 
-            -- 1. 보안 게이트 상호작용
+            -- 1. 보안 게이트 상호작용 (예전 밖 소굴일 때만. 지금은 bnd_portal 문이 출입을 확인해요)
+            if Config.OutdoorBuild then
             local gateCoords = gateEntity and DoesEntityExist(gateEntity) and GetEntityCoords(gateEntity) or GetOffsetWorldCoords(activePoints.center, Config.PerimeterLayout.gate.offset)
             local distGate = #(pos - gateCoords)
             if distGate < Config.GateSettings.DrawDist then
@@ -336,6 +341,8 @@ CreateThread(function()
                     end
                 end
             end
+
+            end -- Config.OutdoorBuild
 
             -- 2. 상주 NPC 4인 상호작용
             if not isUiOpen then

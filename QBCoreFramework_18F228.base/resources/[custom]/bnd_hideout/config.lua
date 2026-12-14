@@ -6,15 +6,20 @@ Config.CitizenGradeMetaKey = 'citizen_grade' -- QBCore PlayerData.metadata 키�
 Config.AllowAnyGangMember = true           -- 이미 갱단 소속인 경우 출입 허용 여부
 Config.RequiredAccessItem = nil            -- 특정 출입 카드 아이템 사용 시 아이템명 지정 (미사용 시 nil)
 
--- 기본 거점 중심 좌표: 라 메사 폐공장 (공장지대 - 오차드빌 에비뉴)
--- 게임 내 /hideoutpoint center | gang | pve | launder | market 명령어로 실시간 위치 수정 및 저장 가능
+-- 범죄자 소굴 = 바이커 클럽하우스 실내 (bob74_ipl Clubhouse 1, 맵 파일 없음)
+--   들어가기: 라 메사 폐공장 옛 게이트 자리 [E] 소굴로 들어가기 (bnd_portal 5번, 3등급 시민 · 조직원 · 관리자만)
+--   center 는 지도 표시 자리 (밖), NPC 4명(gang · pve · launder · market)은 클럽하우스 안
+--   ⚠️ 안쪽 NPC 자리는 추정값이에요. 그 자리에서 바라볼 방향을 보고 /hideoutpoint gang | pve | launder | market
 Config.DefaultPoints = {
     center = vector4(971.50, -1822.50, 31.18, 176.0),
-    gang = vector4(968.40, -1827.20, 31.18, 350.0),
-    pve = vector4(974.60, -1827.10, 31.18, 15.0),
-    launder = vector4(968.20, -1832.40, 31.18, 270.0),
-    market = vector4(974.90, -1832.30, 31.18, 90.0)
+    gang = vector4(1110.00, -3160.00, -36.50, 90.0),
+    pve = vector4(1110.00, -3155.00, -36.50, 90.0),
+    launder = vector4(1104.00, -3160.00, -36.50, 270.0),
+    market = vector4(1104.00, -3155.00, -36.50, 270.0)
 }
+
+-- 예전 밖 공장 소굴 (철망 · 게이트 · 프롭). 클럽하우스로 옮기면서 꺼 뒀어요 (true 면 다시 깔려요)
+Config.OutdoorBuild = false
 
 -- 보안 게이트 & 외곽 철망 펜스 모델 설정
 Config.GateSettings = {
