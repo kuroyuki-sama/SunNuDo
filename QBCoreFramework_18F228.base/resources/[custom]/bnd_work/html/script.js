@@ -140,12 +140,20 @@ function openCleaningGame(data) {
     };
 }
 
+// 미니게임을 완전히 닫고 FiveM으로 제어권을 돌려주는 함수
 function closeAllGames() {
     document.querySelectorAll('.game-container').forEach(el => {
         el.style.display = 'none';
     });
     if (animInterval) clearInterval(animInterval);
-    if (typeof loggingAnimInterval !== 'undefined' && loggingAnimInterval) clearInterval(loggingAnimInterval); // ★ 추가
+    if (typeof loggingAnimInterval !== 'undefined' && loggingAnimInterval) clearInterval(loggingAnimInterval);
+    
+    // ★ 핵심: NUI 포커스를 확실히 풀어줍니다.
+    fetch('https://bnd_work/closeNUI', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+    });
 }
 
 function post(name, body) {
@@ -202,7 +210,16 @@ window.addEventListener('keydown', function (e) {
                 let box = document.querySelector('.mining-box');
                 box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit');
                 if (currentSuccess >= targetSuccess) {
-                    sendResult({ success: true });
+                    clearInterval(animInterval);
+                    
+                    // 1. 서버에 성공 알림 (채광의 경우 oreItem이나 jobId 전달)
+                    fetch('https://bnd_work/miningResult', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ success: true, jobId: currentJobData.jobId, coords: currentJobData.coords })
+                    });
+                    
+                    // 2. 즉시 UI 닫기 및 포커스 해제
                     closeAllGames();
                 }
             } else {
