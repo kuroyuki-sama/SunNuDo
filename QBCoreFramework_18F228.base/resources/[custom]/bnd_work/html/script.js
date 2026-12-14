@@ -1,3 +1,4 @@
+let currentJobData = null;
 let animInterval = null;
 let position = 0;
 let direction = 1;
@@ -180,81 +181,102 @@ window.addEventListener('keydown', function (e) {
 });
 
 // 스페이스바 입력 감지 (ESC · X = 그만두기)
+
 window.addEventListener('keydown', function (e) {
-    let mc = document.getElementById('mining-game');
-    if ((e.code === 'Escape' || e.code === 'KeyX') && mc.style.display === 'block') {
+    // 1. 탈출 (ESC 또는 X 키)
+    if (e.code === 'Escape' || e.code === 'KeyX') {
+        let miningGame = document.getElementById('mining-game');
+        let loggingGame = document.getElementById('logging-game');
         let cleaningGame = document.getElementById('cleaning-game');
+
+        if (miningGame && miningGame.style.display === 'block') {
+            fetch('https://bnd_work/miningResult', { method: 'POST', body: JSON.stringify({ success: false }) });
+        }
+        if (loggingGame && loggingGame.style.display === 'block') {
+            fetch('https://bnd_work/loggingResult', { method: 'POST', body: JSON.stringify({ success: false }) });
+        }
         if (cleaningGame && cleaningGame.style.display === 'block') {
-            fetch('https://bnd_work/cleaningResult', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ success: false })
-            });
+            fetch('https://bnd_work/cleaningResult', { method: 'POST', body: JSON.stringify({ success: false }) });
         }
         closeAllGames();
-        return sendResult({ success: false, cancel: true });
+        return;
     }
+
+    // 2. 스페이스바 판정 (채광 및 벌목)
     if (e.code === 'Space' && !e.repeat) {
         let miningContainer = document.getElementById('mining-game');
-        if (miningContainer.style.display === 'block') {
+        let loggingContainer = document.getElementById('logging-game');
+
+        // --- 채광 미니게임 스페이스바 판정 ---
+        if (miningContainer && miningContainer.style.display === 'block') {
             e.preventDefault();
             
             let bar = document.getElementById('mining-bar');
-            let barPos = parseInt(bar.style.left);
+            let barPos = parseInt(bar.style.left || 0);
             
-            // 성공 구역: 120 ~ 180px 사이
-            if (barPos >= 120 && barPos <= 180) {
+            if (barPos >= 120 && barPos <= 180) { // 성공 구역
                 currentSuccess++;
                 document.getElementById('mining-count').innerText = currentSuccess;
                 
                 let box = document.querySelector('.mining-box');
-                box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit');
+                if (box) {
+                    box.classList.remove('hit'); 
+                    void box.offsetWidth; 
+                    box.classList.add('hit');
+                }
+
                 if (currentSuccess >= targetSuccess) {
-                    clearInterval(animInterval);
+                    if (animInterval) clearInterval(animInterval);
                     
-                    // 1. 서버에 성공 알림 (채광의 경우 oreItem이나 jobId 전달)
                     fetch('https://bnd_work/miningResult', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ success: true, jobId: currentJobData.jobId, coords: currentJobData.coords })
+                        body: JSON.stringify({ success: true, jobId: currentJobData ? currentJobData.jobId : 'mining', coords: currentJobData ? currentJobData.coords : null })
                     });
                     
-                    // 2. 즉시 UI 닫기 및 포커스 해제
                     closeAllGames();
                 }
-            } else {
-                sendResult({ success: false });
+            } else { // 실패
+                if (animInterval) clearInterval(animInterval);
+                fetch('https://bnd_work/miningResult', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ success: false })
+                });
                 closeAllGames();
             }
         }
-        let loggingContainer = document.getElementById('logging-game');
-        // 스페이스바 판정 부분 (교체)
+
+        // --- 벌목 미니게임 스페이스바 판정 ---
         if (loggingContainer && loggingContainer.style.display === 'block') {
             e.preventDefault();
-            let barPos = parseInt(document.getElementById('logging-bar').style.left);
+            
+            let bar = document.getElementById('logging-bar');
+            let barPos = parseInt(bar.style.left || 0);
             
             if (barPos >= 120 && barPos <= 180) { // 성공 구역
                 loggingCurrentSuccess++;
-                document.getElementById('logging-count').innerText = loggingCurrentSuccess;
+                let countElem = document.getElementById('logging-count');
+                if (countElem) countElem.innerText = loggingCurrentSuccess;
                 
-                if (loggingCurrentSuccess >= loggingTargetSuccess) {
-                    // ★ 즉시 인터벌 중단 및 결과 전송
-                    clearInterval(loggingAnimInterval); 
+                if (loggingCurrentSuccess >= 3) { // 3번 성공 시
+                    if (loggingAnimInterval) clearInterval(loggingAnimInterval);
+                    
                     fetch('https://bnd_work/loggingResult', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ 
-                            success: true, 
-                            jobId: 'logging', // 명시적 ID 전달
-                            coords: currentJobData.coords 
-                        })
+                        body: JSON.stringify({ success: true, jobId: currentJobData ? currentJobData.jobId : 'logging', coords: currentJobData ? currentJobData.coords : null })
                     });
-                    setTimeout(closeAllGames, 100); // 아주 약간의 지연 후 닫기
+                    
+                    closeAllGames();
                 }
-            } else {
-                // 실패 처리
-                clearInterval(loggingAnimInterval);
-                fetch('https://bnd_work/loggingResult', { method: 'POST', body: JSON.stringify({ success: false }) });
+            } else { // 실패
+                if (loggingAnimInterval) clearInterval(loggingAnimInterval);
+                fetch('https://bnd_work/loggingResult', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ success: false })
+                });
                 closeAllGames();
             }
         }
