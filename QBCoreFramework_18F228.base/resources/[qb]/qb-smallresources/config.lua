@@ -110,6 +110,7 @@ Config.Consumables = {
         ['beer'] = math.random(30, 40),
         ['vodka'] = math.random(20, 40),
         ['sunjae_soju'] = math.random(25, 35),   -- 선재처럼 (소주)
+        ['wine'] = math.random(25, 35),          -- 와인 (카지노 바에서 팔아요)
     },
     custom = { -- put any custom items here
         -- ['newitem'] = {
