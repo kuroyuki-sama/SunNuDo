@@ -94,7 +94,7 @@ end
 local function charName(src)
     local P = QBCore.Functions.GetPlayer(src)
     local ci = P and P.PlayerData.charinfo
-    return ci and ((ci.firstname or '') .. ' ' .. (ci.lastname or '')) or GetPlayerName(src) or '손님'
+    return ci and ((ci.lastname or '') .. (ci.firstname or '')) or GetPlayerName(src) or '손님'   -- 성이름 (띄어쓰기 없이, 다른 모드와 같게)
 end
 local function cidOf(src)
     local P = QBCore.Functions.GetPlayer(src)
