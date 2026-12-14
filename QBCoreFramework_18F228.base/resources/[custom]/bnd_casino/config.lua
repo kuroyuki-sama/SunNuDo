@@ -18,7 +18,27 @@ Config.Owner = {
     ChipUnit = 10000,        -- 칩은 이 단위로만 사고팔아요 (1만, 2만 ...)
     CollectGrade = 3,        -- 금고 수익을 받을 수 있는 갱단 등급 (3 = 보스)
     PenthouseGrade = 3,      -- 카지노 펜트하우스에 들어갈 수 있는 등급 (3 = 보스만, 0 = 조직원 모두)
-    BarGrade = 0,            -- 카지노 바에서 요리할 수 있는 등급 (0 = 조직원 모두)
+}
+
+-- 카지노 바: NPC 바텐더가 팔아요 (판 돈은 주인 갱단이 있으면 카지노 금고로)
+--   Stand = 손님이 서는 자리 (바텐더 쪽을 바라보고 /casinobar). ⚠️ 추정값이에요.
+Config.Bar = {
+    Stand = vector4(1111.0, 206.8, -49.44, 40.0),
+    Ped = 's_m_y_barman_01',     -- 바텐더 모델
+    PedDistance = 1.3,           -- 손님 자리에서 바텐더까지 (바라보는 방향으로)
+    PayWith = 'cash',
+    ToSafe = true,               -- 판매 금액을 카지노 금고로 (주인 갱단이 있을 때만)
+    Menu = {                     -- item = qb-core shared/items.lua 이름
+        { item = 'beer',         label = '맥주',         price = 3000 },
+        { item = 'wine',         label = '와인',         price = 6000 },
+        { item = 'vodka',        label = '보드카',       price = 7000 },
+        { item = 'whiskey',      label = '위스키',       price = 8000 },
+        { item = 'kurkakola',    label = '콜라',         price = 1500 },
+        { item = 'coffee',       label = '커피',         price = 2000 },
+        { item = 'water_bottle', label = '물',           price = 1000 },
+        { item = 'sandwich',     label = '샌드위치',     price = 3000 },
+        { item = 'tosti',        label = '치즈 토스트',  price = 3500 },
+    },
 }
 
 Config.UseDistance = 2.2           -- 테이블 · 교환소에서 [E] 가 뜨는 거리

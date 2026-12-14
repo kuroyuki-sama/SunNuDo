@@ -319,7 +319,6 @@ local function ownerMember(src, grade)
 end
 
 exports('GetOwner', function() return ownerGang() end)
-exports('CanUseBar', function(src) return isAdmin(src) or ownerMember(src, Config.Owner.BarGrade) end)
 exports('CanEnterPenthouse', function(src) return isAdmin(src) or ownerMember(src, Config.Owner.PenthouseGrade) end)
 
 --------------------------------------------------------------------------------
@@ -376,6 +375,28 @@ RegisterNetEvent('bnd_casino:server:exchange', function(kind, n)
         TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[Config.ChipItem], 'remove', n)
     end
     cashierState(src)
+end)
+
+--------------------------------------------------------------------------------
+-- 카지노 바 (NPC 바텐더)
+--------------------------------------------------------------------------------
+QBCore.Functions.CreateCallback('bnd_casino:server:barBuy', function(src, cb, idx)
+    local B = Config.Bar
+    local m = B.Menu[tonumber(idx) or 0]
+    if not m then return cb(false, '없는 메뉴예요.') end
+    local st = B.Stand
+    if #(GetEntityCoords(GetPlayerPed(src)) - vector3(st.x, st.y, st.z)) > Config.ServerDistance then return cb(false) end
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return cb(false) end
+    if (P.PlayerData.money[B.PayWith] or 0) < m.price then return cb(false, '돈이 모자라시네요.') end
+    if not P.Functions.RemoveMoney(B.PayWith, m.price, 'bnd-casino-bar') then return cb(false, '결제가 안 되네요.') end
+    if not exports['qb-inventory']:AddItem(src, m.item, 1, false, nil, 'bnd_casino:bar') then
+        P.Functions.AddMoney(B.PayWith, m.price, 'bnd-casino-bar-refund')
+        return cb(false, '가방이 꽉 찼네요.')
+    end
+    if B.ToSafe and ownerGang() then addEarnings(m.price) end
+    TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[m.item], 'add', 1)
+    cb(true)
 end)
 
 -- 주인 갱단 보스: 금고 수익 받기 (통장으로)
@@ -464,6 +485,21 @@ QBCore.Commands.Add('casinocashier', '칩 교환소를 지금 자리로 (관리�
     end
 end)
 
+QBCore.Commands.Add('casinobar', '카지노 바 손님 자리를 지금 자리로 (관리자, 바텐더 쪽을 바라보고)', {}, false, function(source)
+    local src = source
+    if not isAdmin(src) then return end
+    local p = GetEntityCoords(GetPlayerPed(src))
+    local v = { x = p.x, y = p.y, z = p.z, w = GetEntityHeading(GetPlayerPed(src)) }
+    local ok = GetResourceState('bnd_dev') == 'started' and pcall(function() return exports.bnd_dev:CfgSetValue(RES, 'Bar.Stand', v) end)
+    if not ok then
+        Config.Bar.Stand = vector4(v.x, v.y, v.z, v.w)
+        TriggerClientEvent('bnd_casino:client:barPos', -1, v)
+        notify(src, '옮겼어요 (bnd_dev 가 꺼져 있어서 다시 켜면 원래대로예요).', 'primary')
+    else
+        notify(src, '카지노 바 자리를 옮겼어요.', 'success')
+    end
+end)
+
 QBCore.Commands.Add('casinoowner', '카지노 주인 갱단 정하기 (관리자)', { { name = '갱단', help = '갱단 이름 (영어 키) · none 이면 주인 없음 · 비우면 지금 주인 보기' } }, false, function(source, args)
     local src = source
     if not isAdmin(src) then return end
@@ -485,7 +521,7 @@ QBCore.Commands.Add('casinoowner', '카지노 주인 갱단 정하기 (관리자
     notify(src, ('카지노 주인을 %s 로 정했어요.'):format(all[g].label or g), 'success')
     for _, P in pairs(QBCore.Functions.GetQBPlayers()) do
         if (P.PlayerData.gang or {}).name == g then
-            notify(P.PlayerData.source, '우리 조직이 다이아몬드 카지노의 주인이 되었어요. 펜트하우스 · 카지노 바 · 칩 수수료가 우리 것이에요.', 'success')
+            notify(P.PlayerData.source, '우리 조직이 다이아몬드 카지노의 주인이 되었어요. 펜트하우스 · 칩 수수료 · 바 매상이 우리 것이에요.', 'success')
         end
     end
 end)
