@@ -141,6 +141,13 @@ function openCleaningGame(data) {
     };
 }
 
+// 화면만 숨기기 (새 미니게임을 열 때: 게임 쪽 포커스 · 동작은 그대로 둬요)
+function hideGames() {
+    document.querySelectorAll('.game-container').forEach(el => { el.style.display = 'none'; });
+    if (animInterval) clearInterval(animInterval);
+    if (typeof loggingAnimInterval !== 'undefined' && loggingAnimInterval) clearInterval(loggingAnimInterval);
+}
+
 // 미니게임을 완전히 닫고 FiveM으로 제어권을 돌려주는 함수
 function closeAllGames() {
     document.querySelectorAll('.game-container').forEach(el => {
@@ -259,16 +266,18 @@ window.addEventListener('keydown', function (e) {
                 let countElem = document.getElementById('logging-count');
                 if (countElem) countElem.innerText = loggingCurrentSuccess;
                 
-                if (loggingCurrentSuccess >= 3) { // 3번 성공 시
+                const box = document.querySelector('.logging-box');
+                if (box) { box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); }
+                if (loggingCurrentSuccess >= loggingTargetSuccess) {
                     if (loggingAnimInterval) clearInterval(loggingAnimInterval);
                     
                     fetch('https://bnd_work/loggingResult', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ success: true, jobId: currentJobData ? currentJobData.jobId : 'logging', coords: currentJobData ? currentJobData.coords : null })
+                        body: JSON.stringify({ success: true })
                     });
                     
-                    closeAllGames();
+                    hideGames();
                 }
             } else { // 실패
                 if (loggingAnimInterval) clearInterval(loggingAnimInterval);
@@ -287,7 +296,7 @@ window.addEventListener('keydown', function (e) {
 let cleanedValue = 0;
 
 function openCleaningGame(data) {
-    closeAllGames();
+    hideGames();
     document.getElementById('cleaning-game').style.display = 'block';
     
     const overlay = document.getElementById('dirt-overlay');
@@ -330,10 +339,11 @@ let loggingCurrentSuccess = 0;
 let loggingTargetSuccess = 3;
 
 function openLoggingGame(data) {
-    closeAllGames();
+    hideGames();   // closeAllGames 를 부르면 게임 쪽 키 입력이 풀려서 스페이스바가 안 먹었어요
     document.getElementById('logging-game').style.display = 'block';
     loggingCurrentSuccess = 0;
     loggingTargetSuccess = data.target || 3;
+    loggingSpeed = data.speed || 3;
     document.getElementById('logging-count').innerText = loggingCurrentSuccess;
     document.getElementById('logging-target').innerText = loggingTargetSuccess;
 

@@ -46,7 +46,8 @@ Config.Jobs = {
         center = vector3(-552.0, 5348.0, 74.5), radius = 35.0, nodes = 6,
         hub = vector4(-572.19, 5366.80, 70.22, 346.19), hubLabel = '목재 판매소', ped = 's_m_m_lathandy_01',
         blip = { sprite = 85, colour = 25 },
-        action = { prompt = '[E] 나무 베기', label = '나무 베는 중...', seconds = 10, scenario = 'WORLD_HUMAN_HAMMERING' },
+        action = { prompt = '[E] 나무 베기', label = '나무 베는 중...', seconds = 10, scenario = 'WORLD_HUMAN_HAMMERING',
+            gap = 4, minigame = { target = 3, speed = 3 } },   -- 미니게임: 스페이스바 타이밍 3번 성공 (client/logging.lua)
         prop = 'prop_logpile_01',
         item = 'wood', -- ★ 인벤토리 아이템 이름
         gain = { 1, 2 }, 
