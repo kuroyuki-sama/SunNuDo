@@ -19,3 +19,12 @@ Config.RingSeconds = 2.0  -- 바꾼 뒤 원이 보이는 시간
 -- voice_useNativeAudio 가 켜져 있으면 게임 소리 거리가 실제보다 크게 잡혀서 줄여서 넘겨요
 -- (pma-voice 기본값 기준 약 0.45). 실제로 들리는 거리가 원보다 넓거나 좁으면 이 숫자만 조절하세요
 Config.NativeFactor = 0.45
+
+-- 확성기 (megaphone 아이템): 쓰면 손에 들고 목소리가 멀리까지 들려요. 다시 쓰거나 X 를 누르면 내려요
+Config.Megaphone = {
+    Item = 'megaphone',
+    Range = 50,               -- 들리는 거리 (m)
+    Effect = true,            -- 듣는 사람에게 확성기처럼 지직거리는 소리로 들리게
+    AllowInVehicle = true,    -- 차 안에서도 쓰기 (경찰차 방송 등)
+    Prop = 'prop_megaphone_01',
+}

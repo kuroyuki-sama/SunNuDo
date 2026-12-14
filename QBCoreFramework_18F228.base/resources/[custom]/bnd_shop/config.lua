@@ -15,6 +15,7 @@ Config.Items = {
     { cat = '주류', item = 'vodka',         label = '보드카',         desc = '많이 취해요',   price = 12000, icon = 'water' },
     { cat = '담배', item = 'cigarette',     label = '담배',           desc = '스트레스 풀림 · 라이터 필요', price = 4500, icon = 'cig' },
     { cat = '담배', item = 'lighter',       label = '라이터',         desc = '담배에 불 붙이기', price = 1500, icon = 'cig' },
+    { cat = '생활', item = 'megaphone',     label = '확성기',         desc = '목소리가 50m 까지 들려요', price = 80000, icon = 'mega' },
     { cat = '구급', item = 'bandage',       label = '붕대',           desc = '체력 +30',      price = 15000, icon = 'bandage' },
 }
 Config.MaxEach = 20              -- 한 번에 한 물건을 최대 몇 개까지

@@ -16,12 +16,14 @@ local function nameOf(m)
 end
 
 local function toPma(m) return (native() and m * Config.NativeFactor or m) + 0.0 end
+local megaOn = false   -- 확성기를 들고 있으면 범위를 확성기 거리로 바꿔요
+local function effective() return megaOn and (Config.Megaphone.Range or 50) or meters end
 
 local function apply(show)
     -- pma-voice 의 기본 ` 단계 바꾸기는 끄고 우리 범위로 덮어써요
     pcall(function() exports['pma-voice']:setAllowProximityCycleState(true) end)
-    pcall(function() exports['pma-voice']:overrideProximityRange(toPma(meters), false) end)
-    LocalPlayer.state:set('voiceMeters', meters, false)
+    pcall(function() exports['pma-voice']:overrideProximityRange(toPma(effective()), false) end)
+    LocalPlayer.state:set('voiceMeters', effective(), false)
     if show then
         ringUntil = GetGameTimer() + math.floor(Config.RingSeconds * 1000)
         SendNUIMessage({ action = 'show', meters = meters, name = nameOf(meters), min = Config.Min, max = Config.Max, ms = math.floor(Config.RingSeconds * 1000) })
@@ -101,7 +103,7 @@ CreateThread(function()
     while true do
         Wait(3000)
         local p = LocalPlayer.state.proximity
-        if not p or math.abs((tonumber(p.distance) or 0) - toPma(meters)) > 0.01 then apply(false) end
+        if not p or math.abs((tonumber(p.distance) or 0) - toPma(effective())) > 0.01 then apply(false) end
     end
 end)
 
@@ -110,3 +112,115 @@ RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() SetTimeout(2000, fun
 
 exports('GetRange', function() return meters, nameOf(meters) end)
 exports('SetRange', function(m) set(tonumber(m) or Config.Default, true) end)
+
+--------------------------------------------------------------------------------
+-- 확성기: 아이템을 쓰면 손에 들고 Config.Megaphone.Range(m) 까지 들려요
+--------------------------------------------------------------------------------
+local M = Config.Megaphone
+local megaProp = nil
+local ANIM_DICT, ANIM = 'amb@world_human_mobile_film_shocking@female@base', 'base'
+
+local function hasItem()
+    local items = ((exports['qb-core']:GetCoreObject().Functions.GetPlayerData() or {}).items) or {}
+    for _, it in pairs(items) do if it and it.name == M.Item then return true end end
+    return false
+end
+
+local function megaOff(msg)
+    if not megaOn then return end
+    megaOn = false
+    LocalPlayer.state:set('megaphone', false, true)
+    local ped = PlayerPedId()
+    StopAnimTask(ped, ANIM_DICT, ANIM, 1.0)
+    if megaProp and DoesEntityExist(megaProp) then DeleteEntity(megaProp) end
+    megaProp = nil
+    apply(false)
+    SendNUIMessage({ action = 'mega', on = false })
+    if msg then TriggerEvent('QBCore:Notify', msg, 'primary', 3000) end
+end
+
+local function megaStart()
+    local ped = PlayerPedId()
+    if IsEntityDead(ped) then return end
+    if IsPedInAnyVehicle(ped, false) and not M.AllowInVehicle then return TriggerEvent('QBCore:Notify', '차에서는 확성기를 쓸 수 없어요.', 'error') end
+    megaOn = true
+    LocalPlayer.state:set('megaphone', true, true)
+    apply(false)
+    -- 손에 들기 (걸으면서도 써요)
+    if not IsPedInAnyVehicle(ped, false) then
+        local h = GetHashKey(M.Prop)
+        RequestModel(h)
+        local t = GetGameTimer() + 3000
+        while not HasModelLoaded(h) and GetGameTimer() < t do Wait(10) end
+        if HasModelLoaded(h) then
+            local c = GetEntityCoords(ped)
+            megaProp = CreateObject(h, c.x, c.y, c.z + 0.2, true, true, false)
+            AttachEntityToEntity(megaProp, ped, GetPedBoneIndex(ped, 28422), 0.05, 0.054, -0.006, -71.885, -13.293, -16.0, true, true, false, true, 1, true)
+            SetModelAsNoLongerNeeded(h)
+        end
+        RequestAnimDict(ANIM_DICT)
+        t = GetGameTimer() + 3000
+        while not HasAnimDictLoaded(ANIM_DICT) and GetGameTimer() < t do Wait(10) end
+        TaskPlayAnim(ped, ANIM_DICT, ANIM, 3.0, 3.0, -1, 49, 0, false, false, false)
+    end
+    SendNUIMessage({ action = 'mega', on = true, meters = M.Range })
+    TriggerEvent('QBCore:Notify', ('📢 확성기를 들었어요. %dm 까지 들려요. 다시 쓰거나 X 를 누르면 내려요.'):format(M.Range), 'success', 4000)
+    CreateThread(function()
+        local nextCheck = 0
+        while megaOn do
+            local p = PlayerPedId()
+            DisableControlAction(0, 24, true) DisableControlAction(0, 25, true)   -- 들고 있는 동안 공격 · 조준 막기
+            if IsControlJustPressed(0, 73) then megaOff('확성기를 내렸어요.') break end
+            if IsEntityDead(p) or IsPedSwimming(p) or IsPedRagdoll(p) then megaOff() break end
+            if GetGameTimer() > nextCheck then
+                nextCheck = GetGameTimer() + 1500
+                if not hasItem() then megaOff('확성기가 가방에 없어서 내렸어요.') break end
+                if megaProp and not IsPedInAnyVehicle(p, false) and not IsEntityPlayingAnim(p, ANIM_DICT, ANIM, 3) then
+                    TaskPlayAnim(p, ANIM_DICT, ANIM, 3.0, 3.0, -1, 49, 0, false, false, false)
+                end
+            end
+            Wait(0)
+        end
+    end)
+end
+
+RegisterNetEvent('bnd_voice:client:megaphone', function()
+    if megaOn then megaOff('확성기를 내렸어요.') else megaStart() end
+end)
+exports('IsMegaphoneOn', function() return megaOn end)
+
+-- 듣는 쪽: 확성기 든 사람 목소리를 지직거리는 확성기 소리로 (pma-voice 무전 소리처럼)
+if M.Effect then
+    local fx = CreateAudioSubmix('BndMegaphone')
+    SetAudioSubmixEffectRadioFx(fx, 0)
+    SetAudioSubmixEffectParamInt(fx, 0, GetHashKey('default'), 1)
+    SetAudioSubmixEffectParamFloat(fx, 0, GetHashKey('freq_low'), 300.0)
+    SetAudioSubmixEffectParamFloat(fx, 0, GetHashKey('freq_hi'), 5500.0)
+    SetAudioSubmixEffectParamFloat(fx, 0, GetHashKey('rm_mix'), 0.05)
+    SetAudioSubmixOutputVolumes(fx, 0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0)
+    AddAudioSubmixOutput(fx, 0)
+    local applied = {}
+    CreateThread(function()
+        while true do
+            local seen = {}
+            for _, pl in ipairs(GetActivePlayers()) do
+                local sid = GetPlayerServerId(pl)
+                if pl ~= PlayerId() and Player(sid).state.megaphone then
+                    seen[sid] = true
+                    if not applied[sid] then MumbleSetSubmixForServerId(sid, fx) applied[sid] = true end
+                end
+            end
+            for sid in pairs(applied) do
+                if not seen[sid] then MumbleSetSubmixForServerId(sid, -1) applied[sid] = nil end
+            end
+            Wait(500)
+        end
+    end)
+end
+
+AddEventHandler('onResourceStop', function(r)
+    if r == GetCurrentResourceName() then
+        if megaProp and DoesEntityExist(megaProp) then DeleteEntity(megaProp) end
+        if megaOn then LocalPlayer.state:set('megaphone', false, true) end
+    end
+end)
