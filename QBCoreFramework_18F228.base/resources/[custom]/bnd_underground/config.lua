@@ -80,10 +80,14 @@ Config.Washer = {
     Offset = vector3(1.8, 0.3, 0.0),
     Heading = 0.0,
     InteractDistance = 1.6,
+    -- 브로커와 상관없이 정한 자리에 두기 (관리자: 세탁기를 놓을 곳을 바라보고 /ugsetwasher → 앞 1m, 다시 브로커 옆으로 /ugsetwasher off)
+    UseCoords = false,
+    Coords = vector4(-190.6, -1704.1, 31.8, 140.0),
 }
 
--- 브로커 자리 { x, y, z, h } → 세탁기 자리 vector4
+-- 브로커 자리 { x, y, z, h } → 세탁기 자리 vector4 (UseCoords 면 Coords 그대로)
 function Config.WasherPos(b)
+    if Config.Washer.UseCoords and Config.Washer.Coords then return Config.Washer.Coords end
     if not b then return nil end
     local o = Config.Washer.Offset
     local r = math.rad(b.h or 0.0)

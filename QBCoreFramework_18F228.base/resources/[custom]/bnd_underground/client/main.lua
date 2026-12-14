@@ -78,7 +78,7 @@ end
 
 local function spawnWasher()
     deleteWasher()
-    if not Config.Washer or Config.Washer.Enabled == false or not Broker then return end
+    if not Config.Washer or Config.Washer.Enabled == false or (not Broker and not Config.Washer.UseCoords) then return end
     local model
     for _, m in ipairs(Config.Washer.Models or {}) do
         if IsModelInCdimage(GetHashKey(m)) then model = m break end
@@ -96,7 +96,7 @@ local function spawnWasher()
 end
 
 local function deleteBroker()
-    deleteWasher()
+    if not Config.Washer.UseCoords then deleteWasher() end   -- 따로 둔 세탁기는 자기 거리로 깔고 치워요
     if BrokerPed and DoesEntityExist(BrokerPed) then
         DeleteEntity(BrokerPed)
     end
@@ -114,8 +114,27 @@ local function spawnBroker()
     FreezeEntityPosition(BrokerPed, true)
     SetBlockingOfNonTemporaryEvents(BrokerPed, true)
     TaskStartScenarioInPlace(BrokerPed, 'WORLD_HUMAN_SMOKING', 0, true)
-    spawnWasher()
+    if not Config.Washer.UseCoords then spawnWasher() end
 end
+
+-- 따로 둔 세탁기: 가까우면 깔고 멀면 치워요 · 설정이 바뀌면 다시 깔아요
+CreateThread(function()
+    while true do
+        if Config.Washer and Config.Washer.Enabled ~= false and Config.Washer.UseCoords then
+            local w = Config.Washer.Coords
+            local d = #(GetEntityCoords(PlayerPedId()) - vector3(w.x, w.y, w.z))
+            if d < 80.0 and not (Washer and DoesEntityExist(Washer)) then spawnWasher()
+            elseif d > 120.0 and Washer then deleteWasher() end
+        end
+        Wait(1500)
+    end
+end)
+RegisterNetEvent('bnd_cfg:set', function(res)
+    if res ~= GetCurrentResourceName() then return end
+    SetTimeout(200, function()
+        if Config.Washer.UseCoords or BrokerPed then spawnWasher() else deleteWasher() end
+    end)
+end)
 
 local BrokerBlipAllowed = false   -- 서버가 알려줘요 (평판이 blipMaxRep 이하면 true)
 local function updateBrokerBlip()
@@ -292,6 +311,7 @@ CreateThread(function()
                 nearWasher = wd < (Config.Washer.InteractDistance or 1.6) and (not nearBroker or wd < dist)
             end
             if dist < 10.0 then sleep = 0 end
+            if Washer and DoesEntityExist(Washer) and #(pos - GetEntityCoords(Washer)) < 10.0 then sleep = 0 end
             if talking or BNDC.InChase then
                 BNDC.HidePrompt('broker')
             elseif nearWasher then
