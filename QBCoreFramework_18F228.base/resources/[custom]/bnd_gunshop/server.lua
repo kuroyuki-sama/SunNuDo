@@ -12,7 +12,8 @@ QBCore.Functions.CreateCallback('bnd_gunshop:server:catalog', function(src, cb)
     local list = {}
     for _, it in ipairs(Config.Items) do
         if QBCore.Shared.Items[it.item] then
-            list[#list + 1] = { item = it.item, label = it.label, kind = it.kind, kindLabel = Config.KindNames[it.kind] or it.kind, price = it.price, desc = it.desc or '' }
+            list[#list + 1] = { item = it.item, label = it.label, kind = it.kind, kindLabel = Config.KindNames[it.kind] or it.kind, price = it.price, desc = it.desc or '',
+                photo = (it.kind ~= 'ammo' and Config.WeaponImageUrl) and Config.WeaponImageUrl:format(it.item:upper()) or nil }
         else
             print(('^3[bnd_gunshop] %s 은(는) qb-core 아이템에 없어서 목록에서 뺐어요.^7'):format(it.item))
         end

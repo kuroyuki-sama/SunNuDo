@@ -27,7 +27,8 @@ Config.MaxAmmoPerBuy = 10           -- 탄약 한 번에 최대 몇 상자
 Config.RequireLicense = false
 
 Config.MoneyType = 'bank'           -- 은행에서 결제 (모자라면 현금도 봐요)
-Config.ImageUrl = 'nui://qb-inventory/html/images/%s.png'   -- 아이템 사진 (가방 그림과 같아요)
+Config.WeaponImageUrl = 'https://docs-backend.fivem.net/weapons/%s.png'   -- 총 사진: FiveM 공식 무기 렌더 (WEAPON_PISTOL 처럼 대문자 이름)
+Config.ImageUrl = 'nui://qb-inventory/html/images/%s.png'   -- 탄약 사진 · 총 사진이 안 열릴 때 대신 (가방 그림)
 Config.PedModel = 's_m_y_ammucity_01'
 Config.Blip = { sprite = 110, color = 1, scale = 0.75 }
 Config.TalkDistance = 2.6
