@@ -121,6 +121,9 @@ Config.Music = {
     --   파일은 접속하는 사람 PC로 내려받아져요. 곡당 몇 MB 정도로 가볍게, 저작권 문제가 없는 곡만 넣어 주세요.
     Library = {
         -- { title = '선누도 테마', artist = '선누도', file = 'sunnudo_theme.mp3' },
+        -- 음원 파일은 GitHub 에 올라가지 않아요 (.gitignore). 서버 PC 의 html/music 폴더에 직접 넣어 두세요.
+        { title = 'All I Want for Christmas Is You', artist = 'Toad', file = 'All I want for Christmas is you - Toad.mp3' },
+        { title = 'Sunshine', artist = 'OneRepublic', file = 'OneRepublic - Sunshine.mp3' },
     },
 }
 
