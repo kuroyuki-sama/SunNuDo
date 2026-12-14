@@ -1570,6 +1570,75 @@ H['music.delete'] = function(src, P, d)
     return H['music.list'](src, P)
 end
 
+-- 내 곡을 다른 사람에게 보내기 (받은 사람 '내 음악'에 저장 + 문자 알림 · 접속 안 해도 돼요)
+H['music.share'] = function(src, P, d)
+    local row = MySQL.single.await('SELECT title, url FROM bnd_phone_music WHERE id = ? AND citizenid = ?', { tonumber(d.id) or 0, P.PlayerData.citizenid })
+    if not row then return fail('곡을 찾지 못했어요.') end
+    local to = digits(d.number)
+    if #to < 3 or #to > 15 then return fail('받을 사람 전화번호를 적어 주세요.') end
+    if to == myPhone(P) then return fail('내 번호로는 보낼 수 없어요.') end
+    local cid = cidByPhone(to)
+    if not cid then return fail('없는 번호예요.') end
+    if (tonumber(MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_music WHERE citizenid = ? AND url = ?', { cid, row.url })) or 0) > 0 then
+        return fail('상대가 이미 가지고 있는 곡이에요.')
+    end
+    if (tonumber(MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_music WHERE citizenid = ?', { cid })) or 0) >= Config.Music.MaxTracks then
+        return fail('상대 음악 목록이 가득 찼어요.')
+    end
+    MySQL.insert.await('INSERT INTO bnd_phone_music (citizenid, title, url, created) VALUES (?, ?, ?, ?)', { cid, row.title, row.url, now() })
+    deliverSms('선포티파이', to, ('%s님이 곡을 보냈어요 🎵 %s\n선포티파이 › 내 음악에 저장됐어요.'):format(charName(P), row.title))
+    return { ok = true }
+end
+
+-- 📢 주변에 틀기: 트는 사람 → 서버 → 모두 (각자 거리에 따라 소리 크기를 정해요)
+local Speakers, SpeakerAt = {}, {}
+
+local function libUrl(u)
+    for _, t in ipairs(Config.Music.Library or {}) do
+        if type(t) == 'table' and t.file and ('music/' .. t.file) == u then return u end
+    end
+end
+
+local function speakerOut(s)
+    return { url = s.url, title = s.title, name = s.name, elapsed = s.pos + (GetGameTimer() - s.startMs) / 1000 }
+end
+
+RegisterNetEvent('bnd_phone:server:speaker', function(d)
+    local src = source
+    local t = GetGameTimer()
+    if SpeakerAt[src] and t - SpeakerAt[src] < 300 then return end
+    SpeakerAt[src] = t
+    local url = type(d) == 'table' and Config.Music.Speaker ~= false and (libUrl(d.url) or goodUrl(d.url)) or nil
+    if not url then
+        if Speakers[src] then
+            Speakers[src] = nil
+            TriggerClientEvent('bnd_phone:client:speaker', -1, src, nil)
+        end
+        return
+    end
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return end
+    local pos = tonumber(d.pos) or 0
+    if pos ~= pos or pos < 0 or pos > 36000 then pos = 0 end
+    Speakers[src] = { url = url, title = text(d.title, 40) or '음악', name = charName(P), pos = pos, startMs = t }
+    TriggerClientEvent('bnd_phone:client:speaker', -1, src, speakerOut(Speakers[src]))
+end)
+
+-- 새로 들어온 사람에게 지금 틀고 있는 곡들 알려 주기
+RegisterNetEvent('bnd_phone:server:speakerSync', function()
+    local src = source
+    for id, s in pairs(Speakers) do TriggerClientEvent('bnd_phone:client:speaker', src, id, speakerOut(s)) end
+end)
+
+AddEventHandler('playerDropped', function()
+    local src = source
+    SpeakerAt[src] = nil
+    if Speakers[src] then
+        Speakers[src] = nil
+        TriggerClientEvent('bnd_phone:client:speaker', -1, src, nil)
+    end
+end)
+
 ------------------------------------------------------------------ 지하철 (bnd_metro)
 local function metro(fn, ...)
     if GetResourceState('bnd_metro') ~= 'started' then return fail('지하철 모드(bnd_metro)가 켜져 있지 않아요.') end

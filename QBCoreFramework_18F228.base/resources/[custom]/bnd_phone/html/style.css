@@ -568,3 +568,8 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 #live-vf .vf-x { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; background: linear-gradient(#fff,#fff) center/2px 100% no-repeat, linear-gradient(#fff,#fff) center/100% 2px no-repeat; opacity: .6; }
 #live-vf .vf-top { position: absolute; top: calc(6vh + 14px); left: calc(6vw + 18px); display: flex; gap: 12px; align-items: center; }
 #live-vf .vf-bot { position: absolute; bottom: calc(6vh + 14px); left: 50%; transform: translateX(-50%); display: flex; gap: 16px; background: rgba(0,0,0,.4); padding: 5px 14px; border-radius: 8px; font-weight: 600; }
+
+/* ───────── 📢 주변 음악 ───────── */
+#spk-pill { position: absolute; left: 24px; bottom: 200px; max-width: 320px; padding: 6px 12px; border-radius: 16px; background: rgba(43,23,69,.82); color: #fff; font: 600 12.5px 'Malgun Gothic', sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.mbar button.spk { opacity: .45; }
+.mbar button.spk.on { opacity: 1; background: #8e44ff; border-radius: 10px; }

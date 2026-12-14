@@ -217,6 +217,18 @@ function sheet({ title, sub = '', ok = '확인', cancel = '취소', red = false,
     });
 }
 
+// 여러 개 중 하나 고르기 (취소하면 null)
+function choose(title, items) {
+    return new Promise(resolve => {
+        const w = document.createElement('div');
+        w.className = 'sheet-wrap';
+        w.innerHTML = `<div class="sheet"><div class="st">${esc(title)}</div><div class="sb" style="flex-direction:column">` +
+            items.map(it => `<button data-k="${esc(it.k)}" class="${it.red ? 'red' : ''}">${esc(it.label)}</button>`).join('') + '<button data-k="">취소</button></div></div>';
+        $('#screen').appendChild(w);
+        $$('button', w).forEach(b => b.onclick = () => { w.remove(); resolve(b.dataset.k || null); });
+    });
+}
+
 // ───────── 알림 ─────────
 let bannerTimer = null;
 function banner(app, title, body, onClick, isError = false) {
@@ -1162,6 +1174,49 @@ function liveBlock(lv) {
     return lv.canHost ? '<button class="live-start">🔴 라이브 시작</button>' : '';
 }
 
+// 📢 다른 사람이 주변에 트는 음악
+const SPK = {};   // [id] = { url, title, name, t0, audio, vol, idle }
+function spkAt(sp) { return Math.max(0, (performance.now() - sp.t0) / 1000); }
+function spkKill(sp) { if (sp && sp.audio) { sp.audio.pause(); sp.audio.removeAttribute('src'); sp.audio = null; } }
+function onSpk(m) {
+    const id = String(m.id);
+    spkKill(SPK[id]);
+    if (!m.data) { delete SPK[id]; spkPill(); return; }
+    SPK[id] = { url: m.data.url, title: m.data.title || '음악', name: m.data.name || '', t0: performance.now() - (+m.data.elapsed || 0) * 1000, audio: null, vol: 0, idle: 0 };
+    onSpkVol({ vols: { [id]: (SPK[id] && SPK[id].vol) || 0 } });
+}
+function onSpkVol(m) {
+    for (const [id, v] of Object.entries(m.vols || {})) {
+        const sp = SPK[id];
+        if (!sp) continue;
+        sp.vol = +v || 0;
+        if (sp.vol > 0.001) {
+            sp.idle = 0;
+            if (!sp.audio) {   // 들리는 거리에 들어왔을 때만 불러와요
+                const a = new Audio(sp.url);
+                a.preload = 'auto';
+                a.addEventListener('loadedmetadata', () => { const at = spkAt(sp); if (a.duration && at < a.duration) a.currentTime = at; else { spkKill(sp); } });
+                a.addEventListener('ended', () => spkKill(sp));
+                a.addEventListener('error', () => spkKill(sp));
+                sp.audio = a;
+                a.play().catch(() => { });
+            }
+            sp.audio.volume = Math.min(1, sp.vol * 0.85);
+        } else if (sp.audio) {
+            sp.audio.volume = 0;
+            if (++sp.idle > 50) spkKill(sp);   // 10초 넘게 안 들리면 끊어요
+        }
+    }
+    spkPill();
+}
+function spkPill() {
+    let best = null;
+    for (const sp of Object.values(SPK)) if (sp.audio && sp.vol > 0.05 && (!best || sp.vol > best.vol)) best = sp;
+    const el = $('#spk-pill');
+    el.classList.toggle('hidden', !best);
+    if (best) el.textContent = `🔊 ${best.title}${best.name ? ' · ' + best.name : ''}`;
+}
+
 // 라이브 화면 (휴대폰 밖, 게임 화면 위)
 const LV = { start: 0, timer: null };
 function liveFmt() {
@@ -1362,7 +1417,24 @@ function memoEdit(n) {
 // ═════════════════════════════ 선포티파이 ═════════════════════════════
 const M = {
     audio: new Audio(), list: [], index: -1, radio: null, now: null, loading: false,
+    src: 'mine', q: [], speaker: false,   // src: 지금 트는 목록 ('mine' 내 음악 · 'lib' 선누도 음악), q: 그 목록
 };
+S.library = S.library || [];
+
+// 📢 주변에 틀기: 트는 곡 · 위치를 서버로 (멈추면 끄기)
+let spkTimer = null, spkLast = '';
+function spkSend() {
+    // 곡이 넘어갈 때 멈춤 → 재생이 붙어서 오니까 잠깐 모았다가 마지막 상태만 보내요
+    clearTimeout(spkTimer);
+    spkTimer = setTimeout(() => {
+        const t = M.q[M.index];
+        const on = M.speaker && t && !M.audio.paused && !M.loading;
+        const key = on ? t.url + '|' + Math.round(M.audio.currentTime || 0) : '';
+        if (!on && spkLast === '') return;
+        spkLast = key;
+        post('speaker', on ? { url: t.url, title: t.title, pos: M.audio.currentTime || 0 } : {});
+    }, 450);
+}
 M.audio.preload = 'auto';
 M.audio.addEventListener('ended', () => musicNext());
 M.audio.addEventListener('error', () => {
@@ -1372,14 +1444,19 @@ M.audio.addEventListener('error', () => {
     M.index = -1;
     musicRefresh();
 });
-M.audio.addEventListener('playing', () => { M.loading = false; musicRefresh(); });
-M.audio.addEventListener('pause', () => musicRefresh());
+M.audio.addEventListener('playing', () => { M.loading = false; musicRefresh(); spkSend(); });
+M.audio.addEventListener('pause', () => { musicRefresh(); spkSend(); });
 
 function musicVolume() { return Math.max(0, Math.min(1, (S.settings.musicVol ?? 50) / 100)); }
 function musicRefresh() { const t = topView(); if (t && t.dataset.music) t.refresh(); }
 
+function musicPlayFrom(src, i) {
+    M.src = src;
+    M.q = src === 'lib' ? S.library : M.list;
+    musicPlay(i);
+}
 function musicPlay(i) {
-    const t = M.list[i];
+    const t = M.q[i];
     if (!t) return;
     if (M.radio) radioStop(true);
     M.index = i;
@@ -1390,13 +1467,13 @@ function musicPlay(i) {
     musicRefresh();
 }
 function musicToggle() {
-    if (M.index < 0) return musicPlay(0);
+    if (M.index < 0) return musicPlayFrom(M.src, 0);
     if (M.audio.paused) M.audio.play().catch(() => { }); else M.audio.pause();
     musicRefresh();
 }
-function musicNext() { if (M.list.length) musicPlay((M.index + 1) % M.list.length); }
-function musicPrev() { if (M.list.length) musicPlay((M.index - 1 + M.list.length) % M.list.length); }
-function musicStop() { M.audio.pause(); M.audio.removeAttribute('src'); M.index = -1; M.loading = false; }
+function musicNext() { if (M.q.length) musicPlay((M.index + 1) % M.q.length); }
+function musicPrev() { if (M.q.length) musicPlay((M.index - 1 + M.q.length) % M.q.length); }
+function musicStop() { M.audio.pause(); M.audio.removeAttribute('src'); M.index = -1; M.loading = false; spkSend(); }
 
 async function radioPlay(id) {
     if (M.index >= 0) musicStop();
@@ -1428,7 +1505,7 @@ function appMusic(startTab = 'radio') {
     bar.className = 'mbar';
     const tabs = document.createElement('div');
     tabs.className = 'tabs mtabs';
-    tabs.innerHTML = '<button data-t="radio">📻<span>GTA 라디오</span></button><button data-t="mine">🎵<span>내 음악</span></button>';
+    tabs.innerHTML = '<button data-t="radio">📻<span>GTA 라디오</span></button><button data-t="lib">🏙️<span>선누도 음악</span></button><button data-t="mine">🎵<span>내 음악</span></button>';
     v.append(body, bar, tabs);
     let tab = startTab;
     const plusBtn = $('.act', v);
@@ -1441,18 +1518,23 @@ function appMusic(startTab = 'radio') {
             title = M.now && M.now.song ? M.now.song : st.label;
             sub = M.now && M.now.artist ? `${M.now.artist} · ${st.label}` : '라디오 듣는 중';
         } else if (M.index >= 0) {
-            const t = M.list[M.index];
+            const t = M.q[M.index];
             kind = 'mine'; playing = !M.audio.paused;
-            title = t ? t.title : ''; sub = M.loading ? '불러오는 중…' : '내 음악';
+            title = t ? t.title : ''; sub = M.loading ? '불러오는 중…' : (M.speaker ? '📢 주변에 트는 중' : (M.src === 'lib' ? '선누도 음악' : '내 음악'));
         }
         if (!kind) { bar.innerHTML = ''; bar.classList.add('hidden'); return; }
         bar.classList.remove('hidden');
         bar.innerHTML = `<div class="art ${playing ? 'spin' : ''}">♪</div><div class="main"><div class="t">${esc(title)}</div><div class="s">${esc(sub)}</div></div>` +
-            (kind === 'mine' ? `<button data-k="prev">⏮</button><button data-k="toggle">${playing ? '⏸' : '▶'}</button><button data-k="next">⏭</button>`
+            (kind === 'mine' ? (S.speakerOn ? `<button data-k="spk" class="spk ${M.speaker ? 'on' : ''}" title="주변에 틀기">📢</button>` : '') + `<button data-k="prev">⏮</button><button data-k="toggle">${playing ? '⏸' : '▶'}</button><button data-k="next">⏭</button>`
                 : `<button data-k="skip" title="다음 곡">⏭</button><button data-k="stop">⏹</button>`);
         const on = (k, fn) => { const b = $(`[data-k=${k}]`, bar); if (b) b.onclick = fn; };
         on('prev', musicPrev); on('toggle', musicToggle); on('next', musicNext);
         on('skip', radioSkip); on('stop', () => radioStop());
+        on('spk', () => {
+            M.speaker = !M.speaker;
+            banner('music', '선포티파이', M.speaker ? '📢 주변 사람들도 같이 들어요' : '이제 나만 들어요');
+            spkSend(); drawBar();
+        });
     };
 
     const draw = async () => {
@@ -1462,12 +1544,18 @@ function appMusic(startTab = 'radio') {
             body.innerHTML = `<div class="mhero">GTA 라디오</div><div class="note" style="color:#aaa">걸어 다니면서도 들을 수 있어요. 나에게만 들려요.</div>` +
                 `<div class="card">${S.radio.map((s, i) => `<div class="row mrow ${M.radio === s.id ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.radio === s.id ? '<span class="eq"><i></i><i></i><i></i></span>' : esc(s.label.charAt(0))}</div><div class="main"><div class="t">${esc(s.label)}</div><div class="s">${esc(s.genre)}</div></div></div>`).join('')}</div>`;
             $$('.mrow', body).forEach(r => r.onclick = () => { const s = S.radio[+r.dataset.i]; M.radio === s.id ? radioStop() : radioPlay(s.id); });
+        } else if (tab === 'lib') {
+            const L = S.library;
+            body.innerHTML = `<div class="mhero">선누도 음악</div><div class="note" style="color:#aaa">서버에 들어 있는 곡이에요. 누구나 틀 수 있어요.${S.speakerOn ? ' 아래 재생 막대의 📢 를 누르면 주변 사람도 같이 들어요.' : ''}</div>` +
+                (L.length ? `<div class="card">${L.map((t, i) => `<div class="row mrow ${M.src === 'lib' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'lib' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist || '선누도')}</div></div></div>`).join('')}</div>`
+                    : '<div class="empty" style="color:#aaa">아직 서버에 넣은 곡이 없어요.</div>');
+            $$('.mrow', body).forEach(r => r.onclick = () => { const i = +r.dataset.i; (M.src === 'lib' && M.index === i) ? musicToggle() : musicPlayFrom('lib', i); });
         } else {
-            if (!M.loaded) { const r = await rpc('music.list'); M.list = r.list || []; M.loaded = true; }
+            if (!M.loaded) { const r = await rpc('music.list'); M.list = r.list || []; M.loaded = true; if (M.src === 'mine') M.q = M.list; }
             const vol = S.settings.musicVol ?? 50;
             body.innerHTML = `<div class="mhero">내 음악</div>` +
                 `<div class="mvol"><span>🔈</span><input type="range" min="0" max="100" value="${vol}" id="m-vol"><span>🔊</span></div>` +
-                (M.list.length ? `<div class="card">${M.list.map((t, i) => `<div class="row mrow ${M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.url.replace(/^https:\/\//, ''))}</div></div><div class="r" data-del="${i}" style="font-size:18px;padding:4px">⋯</div></div>`).join('')}</div>`
+                (M.list.length ? `<div class="card">${M.list.map((t, i) => `<div class="row mrow ${M.src === 'mine' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'mine' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.url.replace(/^https:\/\//, ''))}</div></div><div class="r" data-del="${i}" style="font-size:18px;padding:4px">⋯</div></div>`).join('')}</div>`
                     : '<div class="empty" style="color:#aaa">저장한 곡이 없어요.<br>오른쪽 위 + 로 음악 파일 주소를 추가해 보세요.</div>') +
                 `<div class="note" style="color:#888">mp3 · ogg 같은 음악 파일 주소만 재생돼요. 유튜브 · 멜론 주소는 안 돼요.<br>저작권이 있는 노래는 피하고 무료 음원을 써 주세요.</div>`;
             const vr = $('#m-vol', body);
@@ -1475,14 +1563,29 @@ function appMusic(startTab = 'radio') {
             vr.onchange = saveSettings;
             $$('.mrow', body).forEach(r => r.onclick = e => {
                 if (e.target.dataset.del !== undefined) return;
-                const i = +r.dataset.i; M.index === i ? musicToggle() : musicPlay(i);
+                const i = +r.dataset.i; (M.src === 'mine' && M.index === i) ? musicToggle() : musicPlayFrom('mine', i);
             });
             $$('[data-del]', body).forEach(d => d.onclick = async () => {
                 const t = M.list[+d.dataset.del];
+                const act = await choose(t.title, [{ k: 'share', label: '📤 다른 사람에게 보내기' }, { k: 'del', label: '🗑 삭제', red: true }]);
+                if (act === 'share') {
+                    const num = await sheet({ title: '곡 보내기', sub: `"${t.title}" 을(를) 받을 사람 전화번호`, ok: '보내기', input: { placeholder: '전화번호', max: 15 } });
+                    if (!num) return;
+                    const r = await rpc('music.share', { id: t.id, number: num });
+                    if (r.ok) banner('music', '선포티파이', '곡을 보냈어요. 상대 내 음악에 저장됐어요.');
+                    return;
+                }
+                if (act !== 'del') return;
                 if (!await sheet({ title: '곡을 지울까요?', sub: t.title, ok: '삭제', red: true })) return;
-                if (M.index === +d.dataset.del) musicStop();
+                const mineNow = M.src === 'mine';
+                if (mineNow && M.index === +d.dataset.del) musicStop();
                 const r = await rpc('music.delete', { id: t.id });
-                if (r.ok) { const cur = M.index >= 0 ? M.list[M.index].id : null; M.list = r.list || []; M.index = cur ? M.list.findIndex(x => x.id === cur) : -1; draw(); }
+                if (r.ok) {
+                    const cur = mineNow && M.index >= 0 ? M.list[M.index].id : null;
+                    M.list = r.list || [];
+                    if (mineNow) { M.q = M.list; M.index = cur ? M.list.findIndex(x => x.id === cur) : -1; }
+                    draw();
+                }
             });
         }
         drawBar();
@@ -1505,7 +1608,7 @@ function appMusic(startTab = 'radio') {
         };
         $('#ma-ok', b).onclick = async () => {
             const r = await rpc('music.add', { title: $('#ma-t', b).value, url: $('#ma-u', b).value.trim() });
-            if (r.ok) { test.pause(); f.onLeave = null; M.list = r.list || []; back(); }
+            if (r.ok) { test.pause(); f.onLeave = null; M.list = r.list || []; if (M.src === 'mine') M.q = M.list; back(); }
         };
     }
     $$('button', tabs).forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
@@ -1584,10 +1687,12 @@ function appSettings() {
     const draw = () => {
         body.innerHTML = `<div class="section-title">내 정보</div><div class="card"><div class="row" id="st-num"><div class="main"><div class="t">내 전화번호</div></div><div class="r" style="font-size:14px">${fmtNum(S.phone)}</div></div></div>` +
             `<div class="section-title">배경화면</div><div class="card"><div class="walls">${S.wallpapers.map(w => `<div data-w="${esc(w.id)}" class="${w.id === S.settings.wallpaper ? 'on' : ''}" style="background:${w.css}" title="${esc(w.label)}"></div>`).join('')}</div></div>` +
-            `<div class="section-title">소리</div><div class="card"><div class="row" id="st-silent"><div class="main"><div class="t">무음 모드</div><div class="s">알림음과 벨소리를 꺼요</div></div><div class="switch ${S.settings.silent ? 'on' : ''}"></div></div></div>` +
+            `<div class="section-title">소리</div><div class="card"><div class="row" id="st-silent"><div class="main"><div class="t">무음 모드</div><div class="s">알림음과 벨소리를 꺼요</div></div><div class="switch ${S.settings.silent ? 'on' : ''}"></div></div>` +
+            `<div class="row" id="st-hear"><div class="main"><div class="t">주변 사람 음악 듣기</div><div class="s">다른 사람이 📢 로 트는 음악을 들어요</div></div><div class="switch ${S.settings.hearOthers !== false ? 'on' : ''}"></div></div></div>` +
             `<div class="section-title">정보</div><div class="card"><div class="row" style="cursor:default"><div class="main"><div class="t">기기 이름</div></div><div class="r">선누도폰</div></div><div class="row" style="cursor:default"><div class="main"><div class="t">휴대폰 열기 키</div></div><div class="r">M (키 설정에서 변경)</div></div></div>`;
         $$('[data-w]', body).forEach(d => d.onclick = () => { S.settings.wallpaper = d.dataset.w; applyWallpaper(); saveSettings(); draw(); });
         $('#st-silent', body).onclick = () => { S.settings.silent = !S.settings.silent; saveSettings(); draw(); };
+        $('#st-hear', body).onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); draw(); };
         $('#st-num', body).onclick = () => {
             const t = document.createElement('textarea');
             t.value = S.phone; document.body.appendChild(t); t.select();
@@ -1696,6 +1801,8 @@ async function onOpen(m) {
     if (m.settings) S.settings = Object.assign({ wallpaper: 'mint', silent: false, lastNews: 0, musicVol: 50 }, m.settings);
     if (m.wallpapers) S.wallpapers = m.wallpapers;
     if (m.radio) S.radio = m.radio;
+    if (Array.isArray(m.library)) S.library = m.library.filter(t => t && t.file).map(t => ({ title: String(t.title || t.file), artist: String(t.artist || ''), url: 'music/' + t.file }));
+    if (m.speakerOn !== undefined) S.speakerOn = !!m.speakerOn;
     if (m.time) $('#clock').textContent = m.time;
     applyWallpaper();
     $('#phone').classList.remove('hidden');
@@ -1747,6 +1854,8 @@ window.addEventListener('message', e => {
             banner(APPS[m.app] ? m.app : 'news', m.title, m.body, APPS[m.app] ? () => { goHome(); APPS[m.app].open(); } : null);
             break;
         case 'live': onLive(m); break;
+        case 'spk': onSpk(m); break;
+        case 'spkVol': onSpkVol(m); break;
         case 'liveState': { const tv = topView(); if (tv && tv.isNews && tv.refresh) tv.refresh(); break; }
         case 'camTalk': camTalk(m.on); break;
         case 'camAim': CAM.aim = { x: +m.x || 0.5, y: +m.y || 0.5 }; break;

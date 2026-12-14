@@ -132,7 +132,8 @@ local function openPhone()
     SetNuiFocus(true, true)
     SetNuiFocusKeepInput(true)
     walkLoop()
-    SendNUIMessage({ action = 'open', time = clock(), settings = loadSettings(), wallpapers = Config.Wallpapers, services = Config.Services, radio = Config.Radio })
+    SendNUIMessage({ action = 'open', time = clock(), settings = loadSettings(), wallpapers = Config.Wallpapers, services = Config.Services, radio = Config.Radio,
+        library = Config.Music.Library, speakerOn = Config.Music.Speaker ~= false })
     refreshAnim()
 end
 
@@ -243,7 +244,7 @@ end)
 RegisterNUICallback('saveSettings', function(data, cb)
     if type(data) == 'table' then
         local t = { wallpaper = tostring(data.wallpaper or 'mint'):sub(1, 20), silent = data.silent == true, lastNews = math.floor(tonumber(data.lastNews) or 0),
-            musicVol = math.max(0, math.min(100, math.floor(tonumber(data.musicVol) or 50))) }
+            musicVol = math.max(0, math.min(100, math.floor(tonumber(data.musicVol) or 50))), hearOthers = data.hearOthers ~= false }
         SetResourceKvp('bnd_phone_settings', json.encode(t))
     end
     cb('ok')
@@ -702,4 +703,67 @@ end)
 exports('AppNotify', function(app, title, body)
     if not loadSettings().silent then PlaySoundFrontend(-1, 'Text_Arrive_Tone', 'Phone_SoundSet_Default', true) end
     SendNUIMessage({ action = 'appNotify', app = tostring(app or ''), title = tostring(title or ''), body = tostring(body or '') })
+end)
+
+
+--------------------------------------------------------------------------------
+-- 📢 다른 사람이 주변에 트는 음악 (거리에 따라 소리 크기)
+--------------------------------------------------------------------------------
+local speakers = {}   -- [서버 번호] = true
+local spkVol = {}
+
+RegisterNUICallback('speaker', function(d, cb)
+    cb('ok')
+    TriggerServerEvent('bnd_phone:server:speaker', type(d) == 'table' and d or {})
+end)
+
+RegisterNetEvent('bnd_phone:client:speaker', function(id, data)
+    if id == GetPlayerServerId(PlayerId()) then return end   -- 내 음악은 내 휴대폰에서 이미 들려요
+    speakers[id] = data and true or nil
+    if not data then spkVol[id] = nil end
+    SendNUIMessage({ action = 'spk', id = id, data = data })
+end)
+
+CreateThread(function()
+    Wait(3000)
+    TriggerServerEvent('bnd_phone:server:speakerSync')
+end)
+
+CreateThread(function()
+    local hear, hearAt = true, 0
+    while true do
+        if next(speakers) then
+            local now = GetGameTimer()
+            if now - hearAt > 2000 then hear = loadSettings().hearOthers ~= false hearAt = now end
+            local me = PlayerPedId()
+            local myPos = GetEntityCoords(me)
+            local myVeh = GetVehiclePedIsIn(me, false)
+            local range = (Config.Music.SpeakerRange or 20.0) + 0.0
+            local out, changed = {}, false
+            for id in pairs(speakers) do
+                local v = 0.0
+                local pl = GetPlayerFromServerId(id)
+                if hear and pl ~= -1 then
+                    local ped = GetPlayerPed(pl)
+                    if ped ~= 0 and DoesEntityExist(ped) then
+                        local d = #(myPos - GetEntityCoords(ped))
+                        local veh = GetVehiclePedIsIn(ped, false)
+                        if veh ~= 0 and veh == myVeh then
+                            v = 1.0                                  -- 같은 차 안
+                        elseif d < range then
+                            v = (1.0 - d / range) ^ 1.5
+                            if veh ~= 0 or myVeh ~= 0 then v = v * 0.35 end   -- 차 안팎은 작게 (먹먹하게)
+                        end
+                    end
+                end
+                if math.abs((spkVol[id] or -1) - v) > 0.02 then changed = true end
+                spkVol[id] = v
+                out[tostring(id)] = v
+            end
+            if changed then SendNUIMessage({ action = 'spkVol', vols = out }) end
+            Wait(200)
+        else
+            Wait(1000)
+        end
+    end
 end)

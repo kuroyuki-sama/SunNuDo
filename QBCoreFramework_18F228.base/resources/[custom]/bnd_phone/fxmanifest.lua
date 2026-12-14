@@ -23,6 +23,9 @@ files {
     'html/index.html',
     'html/style.css',
     'html/app.js',
+    'html/music/*.mp3',   -- 선누도 음악 (서버 공용 곡) · config.lua 의 Config.Music.Library
+    'html/music/*.ogg',
+    'html/music/*.m4a',
 }
 
 dependencies {
