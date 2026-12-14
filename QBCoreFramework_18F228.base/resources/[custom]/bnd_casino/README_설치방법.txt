@@ -28,12 +28,19 @@
 3. 테이블 놓기: 테이블을 놓고 싶은 곳에서, 손님이 설 자리에 서서 테이블 쪽을 바라보고
      /casinotable add blackjack
      /casinotable add holdem
-     /casinotable add slots      (슬롯머신은 내 앞 0.9m, 번호마다 모양이 달라요 · 앞에 의자도 깔려요)
+     /casinotable add slots      (슬롯머신은 내 앞 0.9m, 번호마다 모양이 달라요 · 의자는 기계 모델에 붙어 있어요)
    → 내 앞 1.3m 에 테이블과 딜러가 깔려요.
    앉기를 누르면 내 자리 의자에 앉아요 (테이블 모델의 의자 위치를 써요).
    공중에 뜨거나 파묻히면 config.lua 의 Config.Sit 높이를 조절해 주세요 (F9 › 설정 탭).
+   슬롯머신 의자는 Config.Sit.SlotSeat (Forward 앞뒤 · Side 옆 · Height 높이) 로 맞춰요.
    카지노에 원래 있는 테이블을 쓰려면 그 테이블 앞에서   /casinotable add 게임 noprop  (근처 3m 의 원래 테이블 의자에 앉아요)
 4. 잘못 놓았으면 그 테이블 옆에서 /casinotable del  ·  목록 /casinotable list
    자리는 bnd_casino/tables.json 에 저장돼요.
 
 설정: config.lua (최소/최대 베팅 · 시간 · 블라인드 · 바이인 · 수수료 · 딜러/직원 모델) — F9 › 설정 탭에서도 바꿀 수 있어요.
+
+소리 파일 (html/sounds)
+· slotmachine.mp3 : 슬롯 릴 도는 소리
+· chips.mp3       : 포커 칩 소리 — "Poker Chips" by Daniel Simon, SoundBible.com, CC BY 3.0 (출처 표시 필요)
+· shuffle.mp3     : 카드 섞는 소리 (블랙잭 · 홀덤 판이 끝날 때)
+· 볼륨: config.lua Config.Sound (Slot · Card · Table)

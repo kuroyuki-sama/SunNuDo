@@ -54,7 +54,8 @@ local function registerAll()
     if Config.RemoveOtherGangs then
         local removed = {}
         for name in pairs(QBCore.Shared.Gangs) do
-            if not Config.Gangs[name] and name ~= 'none' then
+            -- 플레이어가 만든 갱단(bnd_underground, 키 ug숫자)은 지우지 않아요 (지우면 재시작할 때마다 갱단이 사라져요)
+            if not Config.Gangs[name] and name ~= 'none' and not tostring(name):match('^ug%d+$') then
                 if pcall(function() exports['qb-core']:RemoveGang(name) end) then removed[#removed + 1] = name end
             end
         end

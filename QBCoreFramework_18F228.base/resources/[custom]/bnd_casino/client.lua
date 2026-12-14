@@ -57,10 +57,6 @@ local function spawn(id, d)
         local model = Config.TableProps[d.game]
         if type(model) == 'table' then model = model[((id - 1) % #model) + 1] end   -- 슬롯머신은 번호마다 다른 모양
         s.obj = makeObj(model, d.x, d.y, d.z, d.h)
-        if d.game == 'slots' and Config.Sit.SlotStool then
-            local dist = Config.Sit.SlotDistance
-            s.stool = makeObj(Config.Sit.SlotStool, d.x - math.sin(r) * dist, d.y + math.cos(r) * dist, d.z, d.h)
-        end
     end
     -- 딜러: 블랙잭 · 홀덤 테이블 건너편 (슬롯은 없어요)
     if Config.DealerPed and d.game ~= 'slots' then
@@ -174,20 +170,38 @@ local function nearestChair(at, radius, taken)
     return best
 end
 
+-- 이 자리의 슬롯머신: 우리가 깐 기계, 없으면 2m 안의 원래 카지노 슬롯머신
+local function slotMachine(id, d)
+    local s = Spawned[id]
+    if s and s.obj and DoesEntityExist(s.obj) then return s.obj end
+    local at = vector3(d.x, d.y, d.z)
+    local best, bd = nil, 2.0
+    for _, m in ipairs(Config.TableProps.slots or {}) do
+        local o = GetClosestObjectOfType(d.x, d.y, d.z, 2.0, joaat(m), false, false, false)
+        if o and o ~= 0 then
+            local dist = #(GetEntityCoords(o) - at)
+            if dist < bd then best, bd = o, dist end
+        end
+    end
+    return best
+end
+
 local function seatPoint(id, d, i)
     local S = Config.Sit
     if d.game == 'slots' then
-        local r = math.rad(d.h)
-        local dist = S.SlotDistance
-        local front = vector3(d.x - math.sin(r) * dist, d.y + math.cos(r) * dist, d.z)
-        -- 기계 앞 가장 가까운 의자 (원래 있는 카지노 의자 · 우리가 깐 의자 모두)
-        local s = Spawned[id]
-        local chair = (s and s.stool and DoesEntityExist(s.stool)) and s.stool or nearestChair(front, S.ChairSearch or 1.4, s and s.obj and { [s.obj] = true } or {})
-        if chair then
-            local c = GetEntityCoords(chair)
-            return vector3(c.x, c.y, c.z + (S.StoolHeight or S.ChairHeight)), GetHeadingFromVector_2d(d.x - c.x, d.y - c.y)
+        -- 의자는 슬롯머신 모델의 일부예요 → 기계에서 잰 자리 (기계 앞쪽 Forward, 옆 Side, 높이 Height)
+        local seat = S.SlotSeat or { Forward = 0.85, Side = 0.0, Height = 0.75 }
+        local m = slotMachine(id, d)
+        if m then
+            local p = GetOffsetFromEntityInWorldCoords(m, seat.Side or 0.0, seat.Forward or 0.85, 0.0)
+            local mc = GetEntityCoords(m)
+            return vector3(p.x, p.y, mc.z + (seat.Height or 0.75)), GetHeadingFromVector_2d(mc.x - p.x, mc.y - p.y)
         end
-        return vector3(front.x, front.y, d.z + (S.StoolHeight or S.ChairHeight)), (d.h + 180.0) % 360.0
+        -- 기계를 못 찾으면 놓은 자리 기준
+        local r = math.rad(d.h)
+        local f = seat.Forward or 0.85
+        local x, y = d.x - math.sin(r) * f, d.y + math.cos(r) * f
+        return vector3(x, y, d.z + (seat.Height or 0.75)), GetHeadingFromVector_2d(d.x - x, d.y - y)
     end
     local obj = tableEntity(id, d)
     local c = obj and GetEntityCoords(obj) or vector3(d.x, d.y, d.z)
@@ -250,7 +264,7 @@ end
 local function openTable(id)
     Open = { kind = 'table', id = id }
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'open', mode = 'table', quick = Config.QuickBets, games = Config.Games, sound = Config.Sit.Sound and (Config.Sit.Volume or 0.35) or 0 })
+    SendNUIMessage({ action = 'open', mode = 'table', quick = Config.QuickBets, games = Config.Games, sound = { slot = Config.Sound.Slot or 0, card = Config.Sound.Card or 0, table = Config.Sound.Table or 0 } })
     TriggerServerEvent('bnd_casino:server:open', id)
 end
 

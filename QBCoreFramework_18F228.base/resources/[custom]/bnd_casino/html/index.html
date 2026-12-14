@@ -30,6 +30,18 @@
   .c { width: 54px; height: 76px; background: #f6f4ef; color: #1b1d1e; border-radius: 5px; position: relative; box-shadow: 0 4px 10px rgba(0,0,0,.35);
        font-weight: 800; }
   .c.nw { animation: deal .28s ease-out both; }
+  /* 카드 뒤집기: 뒷면으로 나와서 앞면으로 (뒷면은 ::after 덮개가 중간에 사라져요) */
+  .cards { perspective: 700px; }
+  .c.flip { animation: flip .5s ease-in-out both; }
+  .c.nw.flip { animation: dealflip .75s ease-out both; }
+  .c.flip::after { content: ''; position: absolute; inset: 0; border-radius: 5px; box-sizing: border-box; border: 3px solid #f6f4ef;
+                   background: repeating-linear-gradient(45deg, #1f6b45 0 6px, #18573a 6px 12px); animation: backoff .5s steps(1, end) both; }
+  .c.nw.flip::after { animation: backoff-late .75s steps(1, end) both; }
+  @keyframes flip { 0% { transform: rotateY(0); } 50% { transform: rotateY(90deg); } 100% { transform: rotateY(0); } }
+  @keyframes dealflip { 0% { opacity: 0; transform: translateY(-12px) scale(.92); } 35% { opacity: 1; transform: none; }
+                        67% { transform: rotateY(90deg); } 100% { transform: rotateY(0); } }
+  @keyframes backoff { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 0; } }
+  @keyframes backoff-late { 0% { opacity: 1; } 67% { opacity: 0; } 100% { opacity: 0; } }
   .c.red { color: #d32f2f; }
   .c .r { position: absolute; left: 6px; top: 4px; font-size: 16px; line-height: 1; }
   .c .s { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 26px; }
@@ -187,13 +199,20 @@ const post = (name, data) => fetch(`https://${typeof GetParentResourceName === '
 let S = { mode: null, view: null, got: 0, quick: [100, 500, 1000, 5000, 10000], games: {}, amt: '', cash: null };
 let msgTimer = null, lastKey = '';
 
-// 새로 나온 카드만 움직여요 (1초마다 다시 그려도 깜빡이지 않게)
-let seen = new Set(), seenNow = new Set();
+// 새로 나온 카드 · 뒤집힌 카드만 움직여요 (1초마다 다시 그려도 깜빡이지 않게)
+//   자리(key)마다 지난번 모습을 기억: 처음 → 나오면서 뒤집기, 뒷면 → 앞면 → 그 자리에서 뒤집기
+let seen = new Map(), seenNow = new Map(), flips = 0;
 function card(c, sm, key) {
   if (!c) return `<div class="c slot${sm ? ' sm' : ''}"></div>`;
-  const id = key ? key + ':' + c.r + '/' + c.s : null;
-  if (id) seenNow.add(id);
-  const nw = id && !seen.has(id) ? ' nw' : '';
+  let nw = '';
+  if (key) {
+    const st = c.r ? c.r + '/' + c.s : 'back';
+    const prev = seen.get(key);
+    seenNow.set(key, st);
+    if (prev === undefined) nw = c.r ? ' nw flip' : ' nw';
+    else if (prev !== st) nw = c.r ? ' flip' : ' nw';
+    if (nw.includes('flip')) flips++;
+  }
   if (!c.r) return `<div class="c back${sm ? ' sm' : ''}${nw}"></div>`;
   const red = c.s === 2 || c.s === 3;
   return `<div class="c${red ? ' red' : ''}${sm ? ' sm' : ''}${nw}"><span class="r">${RK[c.r] || c.r}</span><span class="s">${SU[c.s]}</span></div>`;
@@ -211,7 +230,7 @@ function showMsg(t) {
 
 /* ---------- 그리기 ---------- */
 function renderFelt(v) {
-  seenNow = new Set();
+  seenNow = new Map(); flips = 0;
   const n = (S.games[v.game] || {}).Seats || 6;
   let top = '';
   if (v.game === 'blackjack') {
@@ -324,53 +343,101 @@ function renderCtl(v) {
   if (key !== lastKey) { $('ctl').innerHTML = h; lastKey = key; }
 }
 
-/* ---------- 슬롯머신 소리 (WebAudio 로 직접 만들어요, 파일 없음) ---------- */
-let AC = null, VOL = 0.35;
+/* ---------- 소리 (볼륨은 config.lua Config.Sound: Slot · Card · Table) ---------- */
+let AC = null;
+const VOLS = { slot: 0.2, card: 0.3, table: 0.35 };
+let CUR = 'table';                                   // 지금 소리를 내는 쪽 (볼륨 고르기)
+function withCh(ch, fn) { const p = CUR; CUR = ch; try { fn(); } finally { CUR = p; } }
+function master() { return VOLS[CUR] || 0; }
 function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
 function tone(freq, start, dur, type, vol, slideTo) {
-  const a = ac(); if (!a || VOL <= 0) return;
+  const a = ac(); const m = master(); if (!a || m <= 0) return;
   const t = a.currentTime + start;
   const o = a.createOscillator(), g = a.createGain();
   o.type = type || 'square';
   o.frequency.setValueAtTime(freq, t);
   if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime((vol || 1) * VOL, t + 0.008);
+  g.gain.exponentialRampToValueAtTime((vol || 1) * m, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(a.destination);
   o.start(t); o.stop(t + dur + 0.02);
 }
-const SFX = {
-  pull()  { tone(180, 0, 0.12, 'sawtooth', 0.5, 90); tone(520, 0.05, 0.08, 'square', 0.25); },      // 레버
-  tick()  { tone(1400 + Math.random() * 300, 0, 0.025, 'square', 0.12); },                       // 릴 도는 딸깍
-  stop(k) { tone(140 - k * 10, 0, 0.09, 'triangle', 0.9, 70); tone(900, 0, 0.03, 'square', 0.2); }, // 릴 멈춤
-  win(big) {
-    const notes = big ? [523, 659, 784, 1047, 784, 1047, 1319, 1568] : [523, 659, 784, 1047];
-    notes.forEach((f, i) => tone(f, i * (big ? 0.11 : 0.09), 0.16, 'square', 0.45));
-    if (big) for (let i = 0; i < 14; i++) tone(2000 + Math.random() * 1500, 0.9 + i * 0.06, 0.05, 'triangle', 0.25); // 코인
-  },
-  lose()  { tone(330, 0, 0.18, 'triangle', 0.4, 220); tone(220, 0.16, 0.25, 'triangle', 0.35, 150); },
-};
-
-/* ---------- 테이블 소리 (칩 · 카드 · 노크) ---------- */
 let NOISE = null;
-function noise(start, dur, vol, hp, lp) {
-  const a = ac(); if (!a || VOL <= 0) return;
+function noiseBuf(a) {
   if (!NOISE) { NOISE = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  return NOISE;
+}
+function noise(start, dur, vol, hp, lp) {
+  const a = ac(); const m = master(); if (!a || m <= 0) return;
   const t = a.currentTime + start;
-  const src = a.createBufferSource(); src.buffer = NOISE;
+  const src = a.createBufferSource(); src.buffer = noiseBuf(a);
   const f1 = a.createBiquadFilter(); f1.type = 'highpass'; f1.frequency.value = hp || 1000;
   const f2 = a.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = lp || 9000;
   const g = a.createGain();
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime((vol || 1) * VOL, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime((vol || 1) * m, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(f1); f1.connect(f2); f2.connect(g); g.connect(a.destination);
   src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
 }
+// 카드가 펠트 위를 미끄러지는 소리: 잡음을 대역 필터로 훑어 내리고 마지막에 살짝 '탁'
+function slide(at) {
+  withCh('card', () => {
+    const a = ac(); const m = master(); if (!a || m <= 0) return;
+    const t = a.currentTime + (at || 0), dur = 0.16 + Math.random() * 0.05;
+    const src = a.createBufferSource(); src.buffer = noiseBuf(a);
+    const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(5200, t); bp.frequency.exponentialRampToValueAtTime(1600, t + dur);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9 * m, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bp); bp.connect(g); g.connect(a.destination);
+    src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
+    tone(1900, (at || 0) + dur - 0.02, 0.025, 'triangle', 0.12, 900);
+  });
+}
+// 슬롯 릴 도는 소리 (html/sounds/slotmachine.mp3, 계속 돌다가 마지막 릴이 멈추면 줄어들며 꺼져요)
+const SPIN = new Audio('sounds/slotmachine.mp3');
+SPIN.loop = true; SPIN.preload = 'auto';
+let spinFade = null;
+function spinStart() {
+  clearInterval(spinFade);
+  if (VOLS.slot <= 0) return;
+  SPIN.volume = Math.min(1, VOLS.slot); SPIN.currentTime = 0;
+  SPIN.play().catch(() => {});
+}
+function spinStop() {
+  clearInterval(spinFade);
+  spinFade = setInterval(() => {
+    SPIN.volume = Math.max(0, SPIN.volume - Math.max(0.01, VOLS.slot / 6));
+    if (SPIN.volume <= 0.001) { SPIN.pause(); clearInterval(spinFade); }
+  }, 30);
+}
+const SFX = {
+  stop(k) { withCh('slot', () => tone(140 - k * 10, 0, 0.09, 'triangle', 0.9, 70)); },          // 릴 멈춤
+  win(big) {
+    withCh('slot', () => {
+      const notes = big ? [523, 659, 784, 1047, 784, 1047, 1319, 1568] : [523, 659, 784, 1047];
+      notes.forEach((f, i) => tone(f, i * (big ? 0.11 : 0.09), 0.16, 'square', 0.45));
+      if (big) for (let i = 0; i < 14; i++) tone(2000 + Math.random() * 1500, 0.9 + i * 0.06, 0.05, 'triangle', 0.25); // 코인
+    });
+  },
+  lose()  { withCh('slot', () => { tone(330, 0, 0.18, 'triangle', 0.4, 220); tone(220, 0.16, 0.25, 'triangle', 0.35, 150); }); },
+};
+
+/* ---------- 파일 소리 (html/sounds): 칩 · 카드 섞기 ---------- */
+// 같은 소리가 겹쳐도 되게 매번 새로 만들어요
+function playFile(src, vol, delay) {
+  if (!(vol > 0)) return;
+  setTimeout(() => { const a = new Audio(src); a.volume = Math.min(1, vol); a.play().catch(() => {}); }, delay || 0);
+}
+const playChips = (delay) => playFile('sounds/chips.mp3', VOLS.table, delay);       // 포커 칩 (SoundBible.com, CC BY 3.0)
+const playShuffle = () => playFile('sounds/shuffle.mp3', VOLS.card);               // 판이 끝나면 카드 섞기
+
+/* ---------- 테이블 소리 (칩 · 카드 · 노크) ---------- */
 const TSFX = {
-  chips(n) { for (let i = 0; i < n; i++) { const t = i * 0.045 + Math.random() * 0.02; tone(2600 + Math.random() * 1400, t, 0.035, 'triangle', 0.35); noise(t, 0.03, 0.35, 3000); } },
-  card()   { noise(0, 0.09, 0.6, 1800, 7000); tone(300, 0, 0.04, 'triangle', 0.15); },
-  fold()   { noise(0, 0.22, 0.45, 600, 3500); noise(0.05, 0.16, 0.3, 1500, 6000); },
-  knock()  { tone(120, 0, 0.07, 'sine', 0.9, 70); noise(0, 0.03, 0.3, 300, 1500); tone(120, 0.14, 0.07, 'sine', 0.9, 70); noise(0.14, 0.03, 0.3, 300, 1500); },
+  chips(n) { playChips(0); if (n >= 10) playChips(350); },                          // 올인 · 당첨은 두 번
+  card()   { slide(0); },
+  fold()   { slide(0); slide(0.07); },                                              // 카드 두 장을 밀어 넣어요
+  knock()  { [0, 0.13].forEach((t) => { tone(210, t, 0.045, 'sine', 0.95, 95); noise(t, 0.025, 0.4, 250, 1800); }); },  // 테이블 톡톡 (체크)
   tap()    { tone(160, 0, 0.06, 'sine', 0.7, 90); },
   win()    { [784, 988, 1175].forEach((f, i) => tone(f, i * 0.08, 0.14, 'triangle', 0.4)); TSFX.chips(8); },
 };
@@ -386,7 +453,7 @@ function playEvents(v) {
   const maxN = list.reduce((m, e) => Math.max(m, e.n || 0), 0);
   if (evSeen === null) { evSeen = maxN; return; }      // 처음 열 때는 지난 소리를 안 내요
   const fresh = list.filter((e) => e.n > evSeen).sort((a, b) => a.n - b.n);
-  fresh.forEach((e, k) => setTimeout(() => (PLAY[e.a] || (() => {}))(), k * 180));
+  fresh.forEach((e, k) => setTimeout(() => withCh('table', PLAY[e.a] || (() => {})), k * 180));
   evSeen = Math.max(evSeen, maxN);
 }
 
@@ -421,7 +488,7 @@ function renderSlot(v) {
   const ids = symbols().map((x) => x.id);
   const stopAt = [900, 1400, 1900];
   const t0 = Date.now();
-  SFX.pull();
+  spinStart();
   const tick = () => {
     const el = Date.now() - t0;
     let moving = false;
@@ -431,7 +498,8 @@ function renderSlot(v) {
       if (el < stopAt[k]) { setReel(r, ids[Math.floor(Math.random() * ids.length)]); r.classList.add('spin'); moving = true; }
       else if (!r.dataset.stopped) { setReel(r, sp.reels[k]); r.dataset.stopped = '1'; SFX.stop(k); }
     }
-    if (moving) { SFX.tick(); Slot.timers.push(setTimeout(tick, 70)); return; }
+    if (moving) { Slot.timers.push(setTimeout(tick, 70)); return; }
+    spinStop();
     for (let k = 0; k < 3; k++) delete $('r' + k).dataset.stopped;
     Slot.spinning = false;
     const w = $('slotWin');
@@ -451,6 +519,9 @@ function renderSlot(v) {
 function render() {
   const v = S.view;
   if (!v) return;
+  // 블랙잭 · 홀덤: 판이 끝나고 다음 판을 기다리게 되면 카드 섞는 소리
+  if (S.lastPhase === 'done' && v.phase !== 'done' && (v.game === 'blackjack' || v.game === 'holdem')) playShuffle();
+  S.lastPhase = v.phase;
   $('title').textContent = v.label;
   $('sub').textContent = `${v.id}번` + (v.game === 'holdem' ? ' · 플레이어끼리' : (v.game === 'slots' ? ' · 혼자' : ' · 딜러와'));
   $('money').innerHTML = `내 칩<br><b>${fmt(v.chips)}</b>`;
@@ -520,10 +591,10 @@ setInterval(() => { if (S.mode === 'table' && S.view) $('status').innerHTML = st
 window.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.action === 'open') {
-    S.mode = d.mode; S.view = null; seen = new Set(); Slot.n = null; Slot.spinning = false; evSeen = null; S.cash = null; lastKey = ''; S.amt = '';
+    S.mode = d.mode; S.view = null; S.lastPhase = null; seen = new Map(); Slot.n = null; Slot.spinning = false; evSeen = null; S.cash = null; lastKey = ''; S.amt = '';
     if (d.quick) S.quick = d.quick;
     if (d.games) S.games = d.games;
-    if (d.sound !== undefined) VOL = Number(d.sound) || 0;
+    if (d.sound) { VOLS.slot = Number(d.sound.slot) || 0; VOLS.card = Number(d.sound.card) || 0; VOLS.table = Number(d.sound.table) || 0; }
     $('game').style.display = d.mode === 'table' ? 'block' : 'none';
     $('cash').style.display = d.mode === 'cashier' ? 'block' : 'none';
     if (d.mode === 'cashier') {
@@ -533,7 +604,7 @@ window.addEventListener('message', (e) => {
     $('msg').textContent = '';
     $('wrap').style.display = 'flex';
   } else if (d.action === 'close') {
-    $('wrap').style.display = 'none'; S.mode = null;
+    $('wrap').style.display = 'none'; S.mode = null; SPIN.pause();
   } else if (d.action === 'view') {
     S.view = d.view; S.got = Date.now(); render(); playEvents(d.view);
   } else if (d.action === 'cashier') {

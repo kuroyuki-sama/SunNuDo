@@ -70,12 +70,10 @@ Config.Sit = {
     Scenario = 'PROP_HUMAN_SEAT_CHAIR_MP_PLAYER',
     ChairHeight = 0.5,       -- 의자 바닥에서 엉덩이까지 높이 (공중에 뜨거나 파묻히면 조절)
     ChairBack = 0.0,         -- 의자 자리를 테이블에서 더 멀리(+) / 가까이(-)
-    SlotStool = 'prop_bar_stool_01',   -- 슬롯머신 앞 의자 (prop 일 때 깔아요, 없애려면 false)
-    StoolHeight = 0.5,       -- 슬롯 의자 높이 (의자 바닥에서 엉덩이까지)
-    ChairSearch = 1.4,       -- 슬롯머신 앞 이 거리 안에서 가장 가까운 의자에 앉아요 (원래 있는 카지노 의자도)
-    Sound = true,            -- 카지노 소리 (슬롯 릴 · 칩 · 카드 · 폴드 · 체크 노크 · 당첨)
-    Volume = 0.35,
-    SlotDistance = 0.75,     -- 슬롯머신에서 의자까지
+    -- 슬롯머신 의자는 슬롯머신 모델에 붙어 있어요 (따로 된 의자가 없어요) → 기계 위치에서 잰 자리에 앉아요
+    --   noprop 이면 2m 안의 원래 슬롯머신을 찾아서 그 기계에서 재요
+    --   의자 앞쪽 / 뒤쪽에 앉으면 Forward, 옆으로 어긋나면 Side, 파묻히거나 뜨면 Height 를 바꿔요
+    SlotSeat = { Forward = 0.85, Side = 0.0, Height = 0.75 },
 }
 
 -- 게임 규칙
@@ -123,3 +121,10 @@ Config.Games = {
 -- 빠른 베팅 버튼
 Config.QuickBets = { 100, 500, 1000, 5000, 10000 }
 Config.QuickChips = { 10000, 50000, 100000, 500000 }   -- 칩 교환소 빠른 버튼 (ChipUnit 의 배수)
+
+-- 소리 볼륨 (0 = 끔, 1 = 최대)
+Config.Sound = {
+    Slot = 0.2,      -- 슬롯머신: 릴 도는 소리 (html/sounds/slotmachine.mp3) · 릴 멈춤 · 당첨 · 꽝
+    Card = 0.3,      -- 카드 미끄러지는 소리 (나눠 주기 · 히트 · 플랍 · 공개 · 폴드) · 판이 끝난 뒤 카드 섞기 (sounds/shuffle.mp3)
+    Table = 0.35,    -- 칩 (sounds/chips.mp3) · 체크 톡톡 · 스탠드 · 테이블 당첨
+}
