@@ -137,7 +137,8 @@ Config.Construction = {
     CarryBone = 28422,
     CarryOffset = { 0.0, 0.35, 0.1, 0.0, 0.0, 0.0 },
 
-    NpcPos = vector3(-122.32, -1089.46, 21.69),  -- 노가다 NPC 위치 (NPC에서 E로 시작)
+    NpcPos = vector3(-122.32, -1089.46, 21.69),  -- 현장 소장 NPC 위치 (말을 걸어서 시작)
+    NpcHeading = 160.0,                          -- 현장 소장이 바라보는 방향
     DropPoint = vector3(-164.18, -1072.24, 42.14),   -- 1단계 내려놓기 / 2단계 설치용 가져오기
     InstallSpots = {
         vector4(-157.61, -1093.22, 42.47, 238.10),
@@ -152,7 +153,7 @@ Config.Construction = {
     PickupPrompt2 = '[E] 자재 가져오기 (설치용)',
     DropPrompt = '[E] 자재 내려놓기',
     InstallPrompt = '[E] 자재 설치하기',
-    StartPrompt = '[E] 노가다 시작',
+    StartPrompt = '[E] 현장 소장과 대화하기',
 
     -- 빛기둥 색 (R, G, B)
     Colors = {

@@ -143,7 +143,6 @@ RegisterKeyMapping('bnd_work_end', '노가다 끝내기 (파티장)', 'keyboard'
 -- 현재 해야 할 목표 (빛기둥과 블립이 같이 쓰여요)
 local function pillars()
     local list = {}
-    list[#list + 1] = { pos = C.NpcPos, color = C.Colors.npc }
     if stage() == 1 then
         if not carrying then list[#list + 1] = { pos = hubPos(), color = C.Colors.pickup }
         else list[#list + 1] = { pos = C.DropPoint, color = C.Colors.drop } end
@@ -190,33 +189,84 @@ CreateThread(function()
     end
 end)
 
--- NPC 생성 (BW.SpawnPed 준비될 때까지 재시도)
+--------------------------------------------------------------------------------
+-- 현장 소장 NPC: 가까이 가면 나타나고, 말을 걸면 다른 직업과 같은 대화창이 떠요
+--   (예전엔 리소스가 켜질 때 한 번만 멀리서 만들어서, 땅이 안 불러와진 곳에 생기거나 사라져서 안 보였어요)
+--------------------------------------------------------------------------------
+local npc = nil
+local talking = false
+
+local function spawnNpc()
+    local p = C.NpcPos
+    local hash = BW.LoadModel(Config.Jobs.construction.ped or 's_m_y_construct_01')
+    if not hash then return end
+    local gz = BW.GroundZ(p.x, p.y, p.z)
+    npc = CreatePed(4, hash, p.x, p.y, gz, C.NpcHeading or 0.0, false, true)
+    SetEntityAsMissionEntity(npc, true, true)
+    SetEntityHeading(npc, C.NpcHeading or 0.0)
+    FreezeEntityPosition(npc, true)
+    SetEntityInvincible(npc, true)
+    SetBlockingOfNonTemporaryEvents(npc, true)
+    SetPedCanRagdoll(npc, false)
+    TaskStartScenarioInPlace(npc, 'WORLD_HUMAN_CLIPBOARD', 0, true)
+    SetModelAsNoLongerNeeded(hash)
+end
+local function removeNpc()
+    if npc and DoesEntityExist(npc) then DeleteEntity(npc) end
+    npc = nil
+end
+
 CreateThread(function()
-    local t = GetGameTimer() + 20000
-    while not BW.SpawnPed and GetGameTimer() < t do Wait(500) end
-    if not BW.SpawnPed then
-        return print('[bnd_work] NPC 생성 실패: BW.SpawnPed 가 없어요. client/main.lua 맨 아래를 확인하세요.')
+    while true do
+        local d = #(GetEntityCoords(PlayerPedId()) - C.NpcPos)
+        if d < 60.0 and (not npc or not DoesEntityExist(npc)) then spawnNpc()
+        elseif d > 90.0 and npc then removeNpc() end
+        Wait(1000)
     end
-    local p = Config.Construction.NpcPos
-    BW.SpawnPed('construction', Config.Jobs.construction, { x = p.x, y = p.y, z = p.z, h = 0.0 })
-    Wait(1000)
-    local ped = BW.Peds and BW.Peds['construction']
-    print(('[bnd_work] NPC ped=%s exists=%s'):format(tostring(ped), tostring(ped and DoesEntityExist(ped))))
-    print('[bnd_work] 노가다 NPC 생성 시도: ' .. p.x .. ', ' .. p.y .. ', ' .. p.z)
 end)
 
-local function drawText3D(x, y, z, text)
-    local onScreen, sx, sy = GetScreenCoordFromWorldCoord(x, y, z)
-    if not onScreen then return end
-    SetTextScale(0.0, 0.4)
-    SetTextFont(4)
-    SetTextColour(255, 255, 255, 230)
-    SetTextOutline()
-    SetTextCentre(true)
-    BeginTextCommandDisplayText('STRING')
-    AddTextComponentSubstringPlayerName(text)
-    EndTextCommandDisplayText(sx, sy)
+local function fmtLeft(s) s = math.max(0, math.floor(s or 0)) return ('%d분 %02d초'):format(s // 60, s % 60) end
+
+local function talkNpc()
+    talking = true
+    local q = lastQuota
+    local opts, text
+    if not q then
+        text = '어이, 일하러 왔어? 파티원이랑 같이 자재를 날라서 공사를 끝내면 다 같이 보너스 줄게. 혼자 해도 돼.'
+        opts = {
+            { id = 'start', label = '노가다 시작하기', icon = 'job' },
+            { id = 'how', label = '어떻게 하는 거예요?', icon = 'chat' },
+            { id = 'exit', label = '나가기', icon = 'exit' },
+        }
+    else
+        text = ('%d단계 진행 중이야. 진행도 %.1f%% · 남은 시간 %s. 서둘러!'):format(q.stage or 1, q.pct or 0, fmtLeft(q.left))
+        opts = {
+            { id = 'status', label = '진행 상황 듣기', icon = 'chat' },
+            { id = 'how', label = '뭘 하면 돼요?', icon = 'chat' },
+            { id = 'end', label = '노가다 끝내기 (파티장)', icon = 'exit' },
+            { id = 'exit', label = '나가기', icon = 'exit' },
+        }
+    end
+    exports.bnd_npc:Talk({ ped = npc, name = '현장 소장', text = text, options = opts }, function(pick)
+        if pick == 'how' then
+            exports.bnd_npc:Say(('1단계: 노란 기둥(자재 보관소)에서 자재를 들고 파란 기둥(옥상)에 내려놔. %d개.\n2단계: 내려놓은 자재를 다시 들고 초록 기둥 자리에 설치해. 이것도 %d개. 제한 시간 %d분이야.'):format(C.Quota, C.Quota, math.floor(C.TimeLimit / 60)))
+            return true    -- 대화창 계속
+        elseif pick == 'status' then
+            local qq = lastQuota
+            if not qq then exports.bnd_npc:Say('지금은 진행 중인 공사가 없어.') return true end
+            local tops = {}
+            for i, t in ipairs(qq.top or {}) do tops[#tops + 1] = ('%d위 %s %.1f%%'):format(i, t.name, t.pct) end
+            exports.bnd_npc:Say(('내려놓기 %d/%d · 설치 %d/%d · 남은 시간 %s%s'):format(qq.done1 or 0, qq.total or C.Quota, qq.done2 or 0, qq.total or C.Quota, fmtLeft(qq.left),
+                #tops > 0 and ('\n열심히 한 사람: ' .. table.concat(tops, ' · ')) or ''))
+            return true
+        end
+        talking = false
+        if pick == 'start' then TriggerServerEvent('bnd_work:server:start')
+        elseif pick == 'end' then TriggerServerEvent('bnd_work:server:askEnd') end
+    end)
 end
+
+AddEventHandler('onResourceStop', function(r) if r == GetCurrentResourceName() then removeNpc() end end)
 
 -- 빛기둥 + NPC 머리 위 안내 + E 키 처리
 local curPrompt = nil
@@ -242,15 +292,13 @@ CreateThread(function()
             end
         end
 
-        -- NPC 머리 위 안내 + 시작 키
+        -- 현장 소장과 대화 (다른 직업과 같은 대화창)
+        if talking and not exports.bnd_npc:IsTalking() then talking = false end
         local dn = #(pos - C.NpcPos)
-        if dn < 10.0 then
+        if dn < 2.5 and not carrying and not talking and not IsPedInAnyVehicle(ped, false) then
             sleep = 0
-            drawText3D(C.NpcPos.x, C.NpcPos.y, C.NpcPos.z + 1.2, '노가다 (E)')
-            if dn < 3.0 and not carrying then
-                want = C.StartPrompt
-                if IsControlJustReleased(0, 38) then TriggerServerEvent('bnd_work:server:start') end
-            end
+            want = C.StartPrompt
+            if IsControlJustReleased(0, 38) then setPrompt(nil) talkNpc() end
         end
 
         if carrying then
