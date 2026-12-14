@@ -1,3 +1,4 @@
+local QBCore = exports['qb-core']:GetCoreObject()
 local Defs = {}
 local Spawned = {}       -- [id] = { obj = , ped = }
 local CashierPed = nil
@@ -73,6 +74,7 @@ RegisterNetEvent('bnd_casino:client:tables', function(list)
     Defs = list or {}
 end)
 RegisterNetEvent('bnd_casino:client:cashierPos', function(v) Config.Cashier = vector4(v.x, v.y, v.z, v.w) end)
+RegisterNetEvent('bnd_casino:client:barPos', function(v) Config.Bar.Stand = vector4(v.x, v.y, v.z, v.w) end)
 
 CreateThread(function()
     Wait(1000)
@@ -92,6 +94,7 @@ end)
 
 -- 가까우면 테이블 · 직원 깔기, 멀면 치우기
 local cashierAt = nil
+BarPed, barAt = nil, nil
 CreateThread(function()
     while true do
         local pos = GetEntityCoords(PlayerPedId())
@@ -105,12 +108,25 @@ CreateThread(function()
         local cd = #(pos - vector3(c.x, c.y, c.z))
         if Config.CashierPed and cd < 120.0 and (not CashierPed or cashierAt ~= c) then
             if CashierPed and DoesEntityExist(CashierPed) then DeletePed(CashierPed) end
+    if BarPed and DoesEntityExist(BarPed) then DeletePed(BarPed) end
+    if barTalking then pcall(function() exports.bnd_npc:Close() end) end
             -- 직원은 창구 너머 (바라보는 방향으로 1.2m) 에서 손님을 봐요
             local r = math.rad(c.w)
             CashierPed = makePed(Config.CashierPed, c.x - math.sin(r) * 1.2, c.y + math.cos(r) * 1.2, c.z - 1.0, (c.w + 180.0) % 360.0)
             cashierAt = c
         elseif CashierPed and cd > 150.0 then
             DeletePed(CashierPed) CashierPed, cashierAt = nil, nil
+        end
+        local b = Config.Bar.Stand
+        local bd = #(pos - vector3(b.x, b.y, b.z))
+        if Config.Bar.Ped and bd < 120.0 and (not BarPed or barAt ~= b) then
+            if BarPed and DoesEntityExist(BarPed) then DeletePed(BarPed) end
+            local r = math.rad(b.w)
+            local dist = Config.Bar.PedDistance or 1.3
+            BarPed = makePed(Config.Bar.Ped, b.x - math.sin(r) * dist, b.y + math.cos(r) * dist, b.z - 1.0, (b.w + 180.0) % 360.0)
+            barAt = b
+        elseif BarPed and bd > 150.0 then
+            DeletePed(BarPed) BarPed, barAt = nil, nil
         end
         Wait(1500)
     end
@@ -231,6 +247,30 @@ RegisterNUICallback('exchange', function(d, cb) if Open and Open.kind == 'cashie
 RegisterNUICallback('collect', function(_, cb) if Open and Open.kind == 'cashier' then TriggerServerEvent('bnd_casino:server:collect') end cb({}) end)
 
 --------------------------------------------------------------------------------
+-- 카지노 바: 바텐더와 대화 → 메뉴 고르기 (대화창은 그대로 두고 계속 주문)
+--------------------------------------------------------------------------------
+local barTalking = false
+local function fmtWon(n) local s, r = tostring(math.floor(n)), nil repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
+local function barOptions()
+    local o = {}
+    for i, m in ipairs(Config.Bar.Menu) do o[#o + 1] = { id = 'm' .. i, label = ('%s · %s'):format(m.label, fmtWon(m.price)), icon = 'cart' } end
+    o[#o + 1] = { id = 'exit', label = '괜찮아요', icon = 'exit' }
+    return o
+end
+local function talkBar()
+    barTalking = true
+    exports.bnd_npc:Talk({ ped = BarPed, name = '바텐더', text = '어서 오세요. 뭐로 드릴까요?', options = barOptions() }, function(pick)
+        local i = pick and tonumber(tostring(pick):match('^m(%d+)$'))
+        if not i then barTalking = false return end
+        QBCore.Functions.TriggerCallback('bnd_casino:server:barBuy', function(ok, why)
+            local m = Config.Bar.Menu[i]
+            exports.bnd_npc:Say(ok and ('%s 나왔습니다. 맛있게 드세요. 더 필요하신 건요?'):format(m.label) or (why or '죄송해요, 지금은 안 되겠네요.'), barOptions())
+        end, i)
+        return true   -- 대화창 그대로
+    end)
+end
+
+--------------------------------------------------------------------------------
 -- [E] 안내
 --------------------------------------------------------------------------------
 local nearKind, nearId = nil, nil
@@ -241,7 +281,9 @@ CreateThread(function()
         if LocalPlayer.state.isLoggedIn and not IsPedInAnyVehicle(ped, false) then
             local pos = GetEntityCoords(ped)
             local c = Config.Cashier
+            local b = Config.Bar.Stand
             if #(pos - vector3(c.x, c.y, c.z)) < Config.UseDistance then nearKind = 'cashier'
+            elseif #(pos - vector3(b.x, b.y, b.z)) < Config.UseDistance then nearKind = 'bar'
             else
                 local best = Config.UseDistance + 0.6
                 for id, d in ipairs(Defs) do
@@ -264,8 +306,10 @@ end)
 
 CreateThread(function()
     while true do
-        if nearKind and not Open then
+        if barTalking and not exports.bnd_npc:IsTalking() then barTalking = false end
+        if nearKind and not Open and not barTalking then
             if nearKind == 'cashier' then showPrompt('[E] 칩 교환소')
+            elseif nearKind == 'bar' then showPrompt('[E] 바텐더에게 주문하기')
             else
                 local d = Defs[nearId]
                 local g = d and Config.Games[d.game]
@@ -273,7 +317,7 @@ CreateThread(function()
             end
             if IsControlJustReleased(0, 38) then
                 hidePrompt()
-                if nearKind == 'cashier' then openCashier() else openTable(nearId) end
+                if nearKind == 'cashier' then openCashier() elseif nearKind == 'bar' then talkBar() else openTable(nearId) end
             end
             Wait(0)
         else
@@ -290,5 +334,7 @@ AddEventHandler('onResourceStop', function(res)
     if Open then SetNuiFocus(false, false) end
     for id in pairs(Spawned) do despawn(id) end
     if CashierPed and DoesEntityExist(CashierPed) then DeletePed(CashierPed) end
+    if BarPed and DoesEntityExist(BarPed) then DeletePed(BarPed) end
+    if barTalking then pcall(function() exports.bnd_npc:Close() end) end
     if blip then RemoveBlip(blip) end
 end)

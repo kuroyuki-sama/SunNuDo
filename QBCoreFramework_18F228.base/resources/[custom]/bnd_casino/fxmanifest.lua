@@ -3,7 +3,7 @@ game 'gta5'
 lua54 'yes'
 
 name 'bnd_casino'
-description '선누도 카지노: 칩 교환소 · 블랙잭 · 바카라 · 텍사스 홀덤 (다이아몬드 카지노 안)'
+description '선누도 카지노: 칩 교환소 · 블랙잭 · 슬롯머신 · 텍사스 홀덤 · 바텐더 (다이아몬드 카지노 안)'
 version '1.0.0'
 
 ui_page 'html/index.html'
@@ -18,4 +18,4 @@ server_scripts {
     'server/main.lua',
 }
 
-dependencies { 'qb-core', 'qb-inventory' }
+dependencies { 'qb-core', 'qb-inventory', 'bnd_npc' }
