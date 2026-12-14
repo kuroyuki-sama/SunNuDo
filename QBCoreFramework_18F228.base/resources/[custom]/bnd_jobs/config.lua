@@ -56,7 +56,7 @@ Config.Jobs = {
 Config.RemoveOtherJobs = true
 Config.KeepJobs = { unemployed = true, reporter = true }
 -- 갱도 선누도 조직만 남기기 (QBCore 기본 갱: ballas · vagos · lostmc 등은 지워요)
-Config.RemoveOtherGangs = true
+Config.RemoveOtherGangs = true   -- bnd_underground 가 만든 갱단(ug숫자)은 빼고
 
 --------------------------------------------------------------------------------
 -- 시민 조직 (QBCore에서는 '갱'으로 처리돼요)

@@ -266,7 +266,6 @@ function renderFelt(v) {
   }
   $('felt').innerHTML = top + `<div id="seats" style="--n:${n}">${seats}</div>`;
   seen = seenNow;
-  if (flips) for (let k = 0; k < Math.min(flips, 6); k++) SFX.card(k * 0.07);
 }
 const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 
@@ -344,52 +343,90 @@ function renderCtl(v) {
   if (key !== lastKey) { $('ctl').innerHTML = h; lastKey = key; }
 }
 
-/* ---------- 슬롯머신 소리 (WebAudio 로 직접 만들어요, 파일 없음) ---------- */
-let AC = null, VOL = 0.35;
+/* ---------- 소리 (볼륨은 config.lua Config.Sound: Slot · Card · Table) ---------- */
+let AC = null;
+const VOLS = { slot: 0.2, card: 0.3, table: 0.35 };
+let CUR = 'table';                                   // 지금 소리를 내는 쪽 (볼륨 고르기)
+function withCh(ch, fn) { const p = CUR; CUR = ch; try { fn(); } finally { CUR = p; } }
+function master() { return VOLS[CUR] || 0; }
 function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
 function tone(freq, start, dur, type, vol, slideTo) {
-  const a = ac(); if (!a || VOL <= 0) return;
+  const a = ac(); const m = master(); if (!a || m <= 0) return;
   const t = a.currentTime + start;
   const o = a.createOscillator(), g = a.createGain();
   o.type = type || 'square';
   o.frequency.setValueAtTime(freq, t);
   if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime((vol || 1) * VOL, t + 0.008);
+  g.gain.exponentialRampToValueAtTime((vol || 1) * m, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(a.destination);
   o.start(t); o.stop(t + dur + 0.02);
 }
-const SFX = {
-  pull()  { tone(180, 0, 0.12, 'sawtooth', 0.5, 90); tone(520, 0.05, 0.08, 'square', 0.25); },      // 레버
-  tick()  { tone(1400 + Math.random() * 300, 0, 0.025, 'square', 0.12); },                       // 릴 도는 딸깍
-  stop(k) { tone(140 - k * 10, 0, 0.09, 'triangle', 0.9, 70); tone(900, 0, 0.03, 'square', 0.2); }, // 릴 멈춤
-  win(big) {
-    const notes = big ? [523, 659, 784, 1047, 784, 1047, 1319, 1568] : [523, 659, 784, 1047];
-    notes.forEach((f, i) => tone(f, i * (big ? 0.11 : 0.09), 0.16, 'square', 0.45));
-    if (big) for (let i = 0; i < 14; i++) tone(2000 + Math.random() * 1500, 0.9 + i * 0.06, 0.05, 'triangle', 0.25); // 코인
-  },
-  card(at) { tone(2400, at || 0, 0.03, 'triangle', 0.18, 900); tone(700, (at || 0) + 0.01, 0.04, 'square', 0.06); },   // 카드 착
-  lose()  { tone(330, 0, 0.18, 'triangle', 0.4, 220); tone(220, 0.16, 0.25, 'triangle', 0.35, 150); },
-};
-
-/* ---------- 테이블 소리 (칩 · 카드 · 노크) ---------- */
 let NOISE = null;
-function noise(start, dur, vol, hp, lp) {
-  const a = ac(); if (!a || VOL <= 0) return;
+function noiseBuf(a) {
   if (!NOISE) { NOISE = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  return NOISE;
+}
+function noise(start, dur, vol, hp, lp) {
+  const a = ac(); const m = master(); if (!a || m <= 0) return;
   const t = a.currentTime + start;
-  const src = a.createBufferSource(); src.buffer = NOISE;
+  const src = a.createBufferSource(); src.buffer = noiseBuf(a);
   const f1 = a.createBiquadFilter(); f1.type = 'highpass'; f1.frequency.value = hp || 1000;
   const f2 = a.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = lp || 9000;
   const g = a.createGain();
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime((vol || 1) * VOL, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime((vol || 1) * m, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(f1); f1.connect(f2); f2.connect(g); g.connect(a.destination);
   src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
 }
+// 카드가 펠트 위를 미끄러지는 소리: 잡음을 대역 필터로 훑어 내리고 마지막에 살짝 '탁'
+function slide(at) {
+  withCh('card', () => {
+    const a = ac(); const m = master(); if (!a || m <= 0) return;
+    const t = a.currentTime + (at || 0), dur = 0.16 + Math.random() * 0.05;
+    const src = a.createBufferSource(); src.buffer = noiseBuf(a);
+    const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(5200, t); bp.frequency.exponentialRampToValueAtTime(1600, t + dur);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9 * m, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bp); bp.connect(g); g.connect(a.destination);
+    src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
+    tone(1900, (at || 0) + dur - 0.02, 0.025, 'triangle', 0.12, 900);
+  });
+}
+// 슬롯 릴 도는 소리 (html/sounds/slotmachine.mp3, 계속 돌다가 마지막 릴이 멈추면 줄어들며 꺼져요)
+const SPIN = new Audio('sounds/slotmachine.mp3');
+SPIN.loop = true; SPIN.preload = 'auto';
+let spinFade = null;
+function spinStart() {
+  clearInterval(spinFade);
+  if (VOLS.slot <= 0) return;
+  SPIN.volume = Math.min(1, VOLS.slot); SPIN.currentTime = 0;
+  SPIN.play().catch(() => {});
+}
+function spinStop() {
+  clearInterval(spinFade);
+  spinFade = setInterval(() => {
+    SPIN.volume = Math.max(0, SPIN.volume - Math.max(0.01, VOLS.slot / 6));
+    if (SPIN.volume <= 0.001) { SPIN.pause(); clearInterval(spinFade); }
+  }, 30);
+}
+const SFX = {
+  stop(k) { withCh('slot', () => tone(140 - k * 10, 0, 0.09, 'triangle', 0.9, 70)); },          // 릴 멈춤
+  win(big) {
+    withCh('slot', () => {
+      const notes = big ? [523, 659, 784, 1047, 784, 1047, 1319, 1568] : [523, 659, 784, 1047];
+      notes.forEach((f, i) => tone(f, i * (big ? 0.11 : 0.09), 0.16, 'square', 0.45));
+      if (big) for (let i = 0; i < 14; i++) tone(2000 + Math.random() * 1500, 0.9 + i * 0.06, 0.05, 'triangle', 0.25); // 코인
+    });
+  },
+  lose()  { withCh('slot', () => { tone(330, 0, 0.18, 'triangle', 0.4, 220); tone(220, 0.16, 0.25, 'triangle', 0.35, 150); }); },
+};
+
+/* ---------- 테이블 소리 (칩 · 카드 · 노크) ---------- */
 const TSFX = {
   chips(n) { for (let i = 0; i < n; i++) { const t = i * 0.045 + Math.random() * 0.02; tone(2600 + Math.random() * 1400, t, 0.035, 'triangle', 0.35); noise(t, 0.03, 0.35, 3000); } },
-  card()   { noise(0, 0.09, 0.6, 1800, 7000); tone(300, 0, 0.04, 'triangle', 0.15); },
+  card()   { slide(0); },
   fold()   { noise(0, 0.22, 0.45, 600, 3500); noise(0.05, 0.16, 0.3, 1500, 6000); },
   knock()  { tone(120, 0, 0.07, 'sine', 0.9, 70); noise(0, 0.03, 0.3, 300, 1500); tone(120, 0.14, 0.07, 'sine', 0.9, 70); noise(0.14, 0.03, 0.3, 300, 1500); },
   tap()    { tone(160, 0, 0.06, 'sine', 0.7, 90); },
@@ -407,7 +444,7 @@ function playEvents(v) {
   const maxN = list.reduce((m, e) => Math.max(m, e.n || 0), 0);
   if (evSeen === null) { evSeen = maxN; return; }      // 처음 열 때는 지난 소리를 안 내요
   const fresh = list.filter((e) => e.n > evSeen).sort((a, b) => a.n - b.n);
-  fresh.forEach((e, k) => setTimeout(() => (PLAY[e.a] || (() => {}))(), k * 180));
+  fresh.forEach((e, k) => setTimeout(() => withCh('table', PLAY[e.a] || (() => {})), k * 180));
   evSeen = Math.max(evSeen, maxN);
 }
 
@@ -442,7 +479,7 @@ function renderSlot(v) {
   const ids = symbols().map((x) => x.id);
   const stopAt = [900, 1400, 1900];
   const t0 = Date.now();
-  SFX.pull();
+  spinStart();
   const tick = () => {
     const el = Date.now() - t0;
     let moving = false;
@@ -452,7 +489,8 @@ function renderSlot(v) {
       if (el < stopAt[k]) { setReel(r, ids[Math.floor(Math.random() * ids.length)]); r.classList.add('spin'); moving = true; }
       else if (!r.dataset.stopped) { setReel(r, sp.reels[k]); r.dataset.stopped = '1'; SFX.stop(k); }
     }
-    if (moving) { SFX.tick(); Slot.timers.push(setTimeout(tick, 70)); return; }
+    if (moving) { Slot.timers.push(setTimeout(tick, 70)); return; }
+    spinStop();
     for (let k = 0; k < 3; k++) delete $('r' + k).dataset.stopped;
     Slot.spinning = false;
     const w = $('slotWin');
@@ -544,7 +582,7 @@ window.addEventListener('message', (e) => {
     S.mode = d.mode; S.view = null; seen = new Map(); Slot.n = null; Slot.spinning = false; evSeen = null; S.cash = null; lastKey = ''; S.amt = '';
     if (d.quick) S.quick = d.quick;
     if (d.games) S.games = d.games;
-    if (d.sound !== undefined) VOL = Number(d.sound) || 0;
+    if (d.sound) { VOLS.slot = Number(d.sound.slot) || 0; VOLS.card = Number(d.sound.card) || 0; VOLS.table = Number(d.sound.table) || 0; }
     $('game').style.display = d.mode === 'table' ? 'block' : 'none';
     $('cash').style.display = d.mode === 'cashier' ? 'block' : 'none';
     if (d.mode === 'cashier') {
@@ -554,7 +592,7 @@ window.addEventListener('message', (e) => {
     $('msg').textContent = '';
     $('wrap').style.display = 'flex';
   } else if (d.action === 'close') {
-    $('wrap').style.display = 'none'; S.mode = null;
+    $('wrap').style.display = 'none'; S.mode = null; SPIN.pause();
   } else if (d.action === 'view') {
     S.view = d.view; S.got = Date.now(); render(); playEvents(d.view);
   } else if (d.action === 'cashier') {

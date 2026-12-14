@@ -250,7 +250,7 @@ end
 local function openTable(id)
     Open = { kind = 'table', id = id }
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'open', mode = 'table', quick = Config.QuickBets, games = Config.Games, sound = Config.Sit.Sound and (Config.Sit.Volume or 0.35) or 0 })
+    SendNUIMessage({ action = 'open', mode = 'table', quick = Config.QuickBets, games = Config.Games, sound = { slot = Config.Sound.Slot or 0, card = Config.Sound.Card or 0, table = Config.Sound.Table or 0 } })
     TriggerServerEvent('bnd_casino:server:open', id)
 end
 

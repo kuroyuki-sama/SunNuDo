@@ -73,8 +73,6 @@ Config.Sit = {
     SlotStool = 'prop_bar_stool_01',   -- 슬롯머신 앞 의자 (prop 일 때 깔아요, 없애려면 false)
     StoolHeight = 0.5,       -- 슬롯 의자 높이 (의자 바닥에서 엉덩이까지)
     ChairSearch = 1.4,       -- 슬롯머신 앞 이 거리 안에서 가장 가까운 의자에 앉아요 (원래 있는 카지노 의자도)
-    Sound = true,            -- 카지노 소리 (슬롯 릴 · 칩 · 카드 · 폴드 · 체크 노크 · 당첨)
-    Volume = 0.35,
     SlotDistance = 0.75,     -- 슬롯머신에서 의자까지
 }
 
@@ -123,3 +121,10 @@ Config.Games = {
 -- 빠른 베팅 버튼
 Config.QuickBets = { 100, 500, 1000, 5000, 10000 }
 Config.QuickChips = { 10000, 50000, 100000, 500000 }   -- 칩 교환소 빠른 버튼 (ChipUnit 의 배수)
+
+-- 소리 볼륨 (0 = 끔, 1 = 최대)
+Config.Sound = {
+    Slot = 0.2,      -- 슬롯머신: 릴 도는 소리 (html/sounds/slotmachine.mp3) · 릴 멈춤 · 당첨 · 꽝
+    Card = 0.3,      -- 카드 미끄러지는 소리 (나눠 주기 · 히트 · 플랍 · 공개)
+    Table = 0.35,    -- 칩 · 폴드 · 체크 노크 · 스탠드 · 테이블 당첨
+}
