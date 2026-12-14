@@ -20,7 +20,7 @@ local pass, fail = 0, 0
 local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 print('FAIL ' .. l) end end
 local cat; CB['bnd_gunshop:server:catalog'](1, function(r) cat = r end)
 local guns = 0 for _, i in ipairs(cat.items) do if i.kind ~= 'ammo' then guns = guns + 1 end end
-check(guns == 6 and #cat.items == 9, '총 6종 + 탄약 3종')
+check(guns == 6 and #cat.items == 10, '총 6종 + 탄약 4종')
 _G.source = 1
 EV['bnd_gunshop:server:buy']('south', 'weapon_pistol')
 check(inv.weapon_pistol == 1 and P.PlayerData.money.bank == 3500000, '권총 은행 결제 1,500,000')
