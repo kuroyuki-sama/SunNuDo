@@ -71,7 +71,10 @@ Config.Sit = {
     ChairHeight = 0.5,       -- 의자 바닥에서 엉덩이까지 높이 (공중에 뜨거나 파묻히면 조절)
     ChairBack = 0.0,         -- 의자 자리를 테이블에서 더 멀리(+) / 가까이(-)
     SlotStool = 'prop_bar_stool_01',   -- 슬롯머신 앞 의자 (prop 일 때 깔아요, 없애려면 false)
-    StoolHeight = 0.5,       -- 슬롯 의자 높이
+    StoolHeight = 0.5,       -- 슬롯 의자 높이 (의자 바닥에서 엉덩이까지)
+    ChairSearch = 1.4,       -- 슬롯머신 앞 이 거리 안에서 가장 가까운 의자에 앉아요 (원래 있는 카지노 의자도)
+    Sound = true,            -- 슬롯머신 소리 (릴 도는 소리 · 멈추는 소리 · 당첨 소리)
+    Volume = 0.35,
     SlotDistance = 0.75,     -- 슬롯머신에서 의자까지
 }
 
