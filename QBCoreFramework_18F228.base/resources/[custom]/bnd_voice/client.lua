@@ -118,6 +118,7 @@ exports('SetRange', function(m) set(tonumber(m) or Config.Default, true) end)
 --------------------------------------------------------------------------------
 local M = Config.Megaphone
 local megaProp = nil
+local tuning = false   -- /megafix 로 자리 맞추는 중
 local ANIM_DICT, ANIM = 'amb@world_human_mobile_film_shocking@female@base', 'base'   -- 한 손을 입 앞에 드는 동작
 
 local function hasItem()
@@ -177,7 +178,7 @@ local function megaStart()
         while megaOn do
             local p = PlayerPedId()
             DisableControlAction(0, 24, true) DisableControlAction(0, 25, true)   -- 들고 있는 동안 공격 · 조준 막기
-            if IsControlJustPressed(0, 73) then megaOff('확성기를 내렸어요.') break end
+            if not tuning and IsControlJustPressed(0, 73) then megaOff('확성기를 내렸어요.') break end
             if IsEntityDead(p) or IsPedSwimming(p) or IsPedRagdoll(p) then megaOff() break end
             if GetGameTimer() > nextCheck then
                 nextCheck = GetGameTimer() + 1500
@@ -236,7 +237,6 @@ end)
 -- 관리자: 확성기 자리 맞추기  /megafix
 --   ← → 좌우 돌리기 · ↑ ↓ 위아래 기울이기 · Q E 옆으로 기울이기 · Page Up/Down 높이 · Shift + ↑ ↓ 앞뒤 · Enter 저장 · Backspace 취소
 --------------------------------------------------------------------------------
-local tuning = false
 RegisterNetEvent('bnd_voice:client:megafix', function()
     if tuning then return end
     if not megaOn then megaStart() Wait(500) end
@@ -247,6 +247,13 @@ RegisterNetEvent('bnd_voice:client:megafix', function()
     TriggerEvent('QBCore:Notify', '← → 돌리기 · ↑ ↓ 기울이기 · Q E 옆 기울기 · PgUp/PgDn 높이 · Shift+↑↓ 앞뒤 · Enter 저장 · Backspace 취소', 'primary', 12000)
     CreateThread(function()
         while tuning do
+            -- 확성기가 내려가면 (쓰러짐 · 가방에서 빠짐 등) 맞추기도 끝내요. 예전엔 여기서 멈춰서 /megafix 가 다시 안 됐어요
+            if not megaOn or not megaProp or not DoesEntityExist(megaProp) then
+                tuning = false
+                TriggerEvent('QBCore:Notify', '확성기를 내려서 맞추기를 끝냈어요. 다시 /megafix 를 쓰세요.', 'primary')
+                break
+            end
+            DisableControlAction(0, 73, true)   -- 맞추는 중엔 X 로 확성기가 내려가지 않게
             local step = IsControlPressed(0, 21) and 0.01 or 0.0
             for _, c in ipairs({ 172, 173, 174, 175, 44, 38, 10, 11, 191, 177, 194 }) do DisableControlAction(0, c, true) end
             local ch = false
