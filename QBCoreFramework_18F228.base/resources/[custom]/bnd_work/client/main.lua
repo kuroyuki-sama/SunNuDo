@@ -322,6 +322,22 @@ local function hubOptions(id, job)
     if job.rod then
         add('sell', ('%s 팔기 (1마리 %d~%d원)'):format(job.unit, job.price[1], job.price[2]), 'money', function() TriggerServerEvent('bnd_work:server:sell', id) end)
         add('rod', ('낚싯대 사기 (%d원)'):format(job.rod.price), 'cart', function() TriggerServerEvent('bnd_work:server:buyRod', id) end)
+    elseif job.type == 'gather' and (job.ores or job.item) then
+        -- 가방에 있는 광석 · 목재 아이템을 종류별로 팔아요
+        local items = (QBCore.Functions.GetPlayerData() or {}).items or {}
+        local function count(name) local n = 0 for _, it in pairs(items) do if it and it.name == name then n = n + (tonumber(it.amount) or 0) end end return n end
+        local kinds = job.ores or { { name = job.unit, item = job.item, price = job.price } }
+        local any = 0
+        for i, o in ipairs(kinds) do
+            local n = count(o.item)
+            any = any + n
+            if job.ores then
+                opts[#opts + 1] = { id = 'ore' .. i, label = ('%s %d개 팔기 (개당 %s~%s원)'):format(o.name, n, o.price[1], o.price[2]), icon = 'money', disabled = n == 0 }
+                runs['ore' .. i] = function() TriggerServerEvent('bnd_work:server:sell', id, o.item, 'all') end
+            end
+        end
+        add('sell', job.ores and ('가진 광석 전부 팔기 (%d개)'):format(any) or ('%s %d개 팔기 (개당 %s~%s원)'):format(job.unit, any, job.price[1], job.price[2]), 'money',
+            function() TriggerServerEvent('bnd_work:server:sell', id, nil, 'all') end)
     elseif job.type == 'gather' then
         add('sell', ('%s 팔기'):format(job.unit), 'money', function() TriggerServerEvent('bnd_work:server:sell', id) end)
     elseif BW.RouteHubAction then
@@ -350,7 +366,7 @@ end
 local function sellAction(id, job)
     return {
         prompt = ('[E] %s에 팔기'):format(job.unit),
-        run = function() TriggerServerEvent('bnd_work:server:sell', id, 'all') end,
+        run = function() TriggerServerEvent('bnd_work:server:sell', id, nil, 'all') end,
     }
 end
 
