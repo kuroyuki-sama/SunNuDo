@@ -34,23 +34,35 @@ local function despawn(id)
     local s = Spawned[id]
     if not s then return end
     if s.obj and DoesEntityExist(s.obj) then DeleteObject(s.obj) end
+    if s.stool and DoesEntityExist(s.stool) then DeleteObject(s.stool) end
     if s.ped and DoesEntityExist(s.ped) then DeletePed(s.ped) end
     Spawned[id] = nil
 end
 
+local function makeObj(model, x, y, z, h)
+    local m = model and loadModel(model)
+    if not m then return nil end
+    local o = CreateObject(m, x, y, z, false, false, false)
+    SetEntityHeading(o, h)
+    FreezeEntityPosition(o, true)
+    SetModelAsNoLongerNeeded(m)
+    return o
+end
+
 local function spawn(id, d)
     local s = {}
+    local r = math.rad(d.h)
     if d.prop and Config.TableProps[d.game] then
-        local m = loadModel(Config.TableProps[d.game])
-        if m then
-            s.obj = CreateObject(m, d.x, d.y, d.z, false, false, false)
-            SetEntityHeading(s.obj, d.h)
-            FreezeEntityPosition(s.obj, true)
-            SetModelAsNoLongerNeeded(m)
+        local model = Config.TableProps[d.game]
+        if type(model) == 'table' then model = model[((id - 1) % #model) + 1] end   -- 슬롯머신은 번호마다 다른 모양
+        s.obj = makeObj(model, d.x, d.y, d.z, d.h)
+        if d.game == 'slots' and Config.Sit.SlotStool then
+            local dist = Config.Sit.SlotDistance
+            s.stool = makeObj(Config.Sit.SlotStool, d.x - math.sin(r) * dist, d.y + math.cos(r) * dist, d.z, d.h)
         end
     end
-    if Config.DealerPed and d.game ~= 'holdem' then
-        local r = math.rad(d.h)
+    -- 딜러: 블랙잭 · 홀덤 테이블 건너편 (슬롯은 없어요)
+    if Config.DealerPed and d.game ~= 'slots' then
         s.ped = makePed(Config.DealerPed, d.x + math.sin(r) * 0.9, d.y - math.cos(r) * 0.9, d.z, d.h)
     end
     Spawned[id] = s
@@ -105,9 +117,72 @@ CreateThread(function()
 end)
 
 --------------------------------------------------------------------------------
+-- 의자에 앉기 (서버가 정해 준 내 자리 번호의 의자)
+--------------------------------------------------------------------------------
+local Seated = nil   -- { id, seat, back }
+
+-- noprop: 근처에 원래 있는 테이블 찾기
+local function tableEntity(id, d)
+    local s = Spawned[id]
+    if s and s.obj and DoesEntityExist(s.obj) then return s.obj end
+    for _, m in ipairs(Config.ExistingTables or {}) do
+        local o = GetClosestObjectOfType(d.x, d.y, d.z, 3.0, joaat(m), false, false, false)
+        if o and o ~= 0 then return o end
+    end
+end
+
+local function seatPoint(id, d, i)
+    local S = Config.Sit
+    if d.game == 'slots' then
+        local r = math.rad(d.h)
+        local dist = S.SlotDistance
+        return vector3(d.x - math.sin(r) * dist, d.y + math.cos(r) * dist, d.z + (S.StoolHeight or S.ChairHeight)), (d.h + 180.0) % 360.0
+    end
+    local obj = tableEntity(id, d)
+    local c = obj and GetEntityCoords(obj) or vector3(d.x, d.y, d.z)
+    if obj then
+        local b = GetEntityBoneIndexByName(obj, ('Chair_Base_%02d'):format(i))
+        if b and b ~= -1 then
+            local p = GetWorldPositionOfEntityBone(obj, b)
+            local dx, dy = p.x - c.x, p.y - c.y
+            local len = math.max(0.01, math.sqrt(dx * dx + dy * dy))
+            local x, y = p.x + dx / len * S.ChairBack, p.y + dy / len * S.ChairBack
+            return vector3(x, y, p.z + S.ChairHeight), GetHeadingFromVector_2d(c.x - x, c.y - y)
+        end
+    end
+    -- 의자 위치를 못 찾으면: 테이블 앞쪽 반원
+    local n = (Config.Games[d.game] or {}).Seats or 4
+    local a = math.rad(d.h - 60.0 + 120.0 * (i - 1) / math.max(n - 1, 1))
+    local R = 1.15 + S.ChairBack
+    local x, y = c.x - math.sin(a) * R, c.y + math.cos(a) * R
+    return vector3(x, y, d.z + S.ChairHeight), GetHeadingFromVector_2d(c.x - x, c.y - y)
+end
+
+local function sitDown(id, seat)
+    local d = Defs[id]
+    if not d then return end
+    local pos, h = seatPoint(id, d, seat)
+    local ped = PlayerPedId()
+    local back = Seated and Seated.back or GetEntityCoords(ped)
+    ClearPedTasksImmediately(ped)
+    TaskStartScenarioAtPosition(ped, Config.Sit.Scenario, pos.x, pos.y, pos.z, h, 0, true, true)
+    Seated = { id = id, seat = seat, back = back }
+end
+
+local function standUp()
+    if not Seated then return end
+    local b = Seated.back
+    Seated = nil
+    local ped = PlayerPedId()
+    ClearPedTasksImmediately(ped)
+    SetEntityCoords(ped, b.x, b.y, b.z - 1.0, false, false, false, false)
+end
+
+--------------------------------------------------------------------------------
 -- 창 열기 / 닫기
 --------------------------------------------------------------------------------
 local function closeUI(tellServer)
+    standUp()
     if not Open then return end
     local was = Open
     Open = nil
@@ -131,7 +206,13 @@ local function openCashier()
 end
 
 RegisterNetEvent('bnd_casino:client:view', function(v)
-    if Open and Open.kind == 'table' and Open.id == v.id then SendNUIMessage({ action = 'view', view = v }) end
+    if not (Open and Open.kind == 'table' and Open.id == v.id) then return end
+    SendNUIMessage({ action = 'view', view = v })
+    if v.mine then
+        if not Seated or Seated.id ~= v.id or Seated.seat ~= v.mine then sitDown(v.id, v.mine) end
+    elseif Seated and Seated.id == v.id then
+        standUp()
+    end
 end)
 RegisterNetEvent('bnd_casino:client:cashier', function(s)
     if Open and Open.kind == 'cashier' then SendNUIMessage({ action = 'cashier', state = s }) end
@@ -187,7 +268,7 @@ CreateThread(function()
             else
                 local d = Defs[nearId]
                 local g = d and Config.Games[d.game]
-                showPrompt(('[E] %s (테이블 %d)'):format(g and g.label or '테이블', nearId))
+                showPrompt(('[E] %s (%d번)'):format(g and g.label or '테이블', nearId))
             end
             if IsControlJustReleased(0, 38) then
                 hidePrompt()
@@ -204,6 +285,7 @@ end)
 AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     hidePrompt()
+    standUp()
     if Open then SetNuiFocus(false, false) end
     for id in pairs(Spawned) do despawn(id) end
     if CashierPed and DoesEntityExist(CashierPed) then DeletePed(CashierPed) end

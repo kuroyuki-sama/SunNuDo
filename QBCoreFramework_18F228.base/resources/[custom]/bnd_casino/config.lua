@@ -3,7 +3,7 @@ Config = {}
 --------------------------------------------------------------------------------
 -- 선누도 카지노 (bnd_casino) — 다이아몬드 카지노 안 (bob74_ipl 실내, 맵 파일 없음)
 --   칩 교환소: 현금 ↔ 카지노 칩 (아이템 casinochips)
---   블랙잭 · 바카라: 딜러(카지노)와 하는 게임
+--   블랙잭: 딜러(카지노)와 하는 게임 · 슬롯머신: 혼자
 --   텍사스 홀덤: 플레이어끼리 (카지노는 수수료만)
 --   모든 카드 · 돈 계산은 서버가 해요 (개발 규칙 5)
 --------------------------------------------------------------------------------
@@ -23,12 +23,27 @@ Config.Cashier = vector4(1116.0, 219.9, -49.44, 70.0)
 Config.CashierPed = 'u_f_m_casinocash_01'   -- 창구 직원 (없애려면 false)
 
 -- 테이블 모양 (테이블을 놓을 때 같이 깔아요. 원래 있는 테이블을 쓰려면 /casinotable add 게임 noprop)
+--   슬롯머신은 기계 번호마다 돌아가며 모양이 달라요
 Config.TableProps = {
     blackjack = 'vw_prop_casino_blckjack_01',
-    baccarat  = 'vw_prop_casino_3cardpoker_01',
     holdem    = 'vw_prop_casino_3cardpoker_01',
+    slots     = { 'vw_prop_casino_slot_01a', 'vw_prop_casino_slot_02a', 'vw_prop_casino_slot_03a', 'vw_prop_casino_slot_04a',
+                  'vw_prop_casino_slot_05a', 'vw_prop_casino_slot_06a', 'vw_prop_casino_slot_07a', 'vw_prop_casino_slot_08a' },
 }
-Config.DealerPed = 's_f_y_casino_01'        -- 블랙잭 · 바카라 딜러 (없애려면 false)
+-- noprop 일 때 근처(3m)에서 찾아 쓰는 원래 테이블 모양
+Config.ExistingTables = { 'vw_prop_casino_blckjack_01', 'vw_prop_casino_blckjack_01b', 'vw_prop_casino_3cardpoker_01', 'vw_prop_casino_3cardpoker_01b' }
+Config.DealerPed = 's_f_y_casino_01'        -- 블랙잭 · 홀덤 딜러 (없애려면 false)
+
+-- 의자에 앉기 (앉기 버튼을 누르면 내 자리 의자에 앉아요)
+--   테이블 의자 자리는 테이블 모델의 Chair_Base_01~04 위치를 써요 (못 찾으면 테이블 앞에 반원으로)
+Config.Sit = {
+    Scenario = 'PROP_HUMAN_SEAT_CHAIR_MP_PLAYER',
+    ChairHeight = 0.5,       -- 의자 바닥에서 엉덩이까지 높이 (공중에 뜨거나 파묻히면 조절)
+    ChairBack = 0.0,         -- 의자 자리를 테이블에서 더 멀리(+) / 가까이(-)
+    SlotStool = 'prop_bar_stool_01',   -- 슬롯머신 앞 의자 (prop 일 때 깔아요, 없애려면 false)
+    StoolHeight = 0.5,       -- 슬롯 의자 높이
+    SlotDistance = 0.75,     -- 슬롯머신에서 의자까지
+}
 
 -- 게임 규칙
 Config.Games = {
@@ -41,17 +56,25 @@ Config.Games = {
         ShowSeconds = 7,      -- 결과 보여주는 시간
         Decks = 6, CutAt = 60,
     },
-    baccarat = {
-        label = '바카라',
-        Seats = 6,
-        MinBet = 100, MaxBet = 50000,
-        BetSeconds = 20,
-        ShowSeconds = 9,
-        Decks = 8, CutAt = 30,
+    slots = {
+        label = '슬롯머신',
+        Seats = 1,
+        MinBet = 100, MaxBet = 10000,
+        SpinSeconds = 2.5,               -- 한 번 돌리고 다음까지 (릴 도는 시간)
+        -- 같은 그림 3개 → pay 배, 체리 2개 → TwoCherry 배 (건 칩 포함). 기본값은 오래 돌리면 약 95.6% 를 돌려줘요
+        CherryId = 'cherry', TwoCherry = 2,
+        Symbols = {
+            { id = 'cherry',  icon = '🍒', weight = 30, pay = 6 },
+            { id = 'lemon',   icon = '🍋', weight = 24, pay = 10 },
+            { id = 'bell',    icon = '🔔', weight = 18, pay = 15 },
+            { id = 'bar',     icon = 'BAR', weight = 13, pay = 30 },
+            { id = 'seven',   icon = '7',  weight = 8,  pay = 80 },
+            { id = 'diamond', icon = '💎', weight = 4,  pay = 250 },
+        },
     },
     holdem = {
         label = '텍사스 홀덤',
-        Seats = 6,
+        Seats = 4,                       -- 테이블 의자가 4개예요
         SmallBlind = 50, BigBlind = 100,
         MinBuy = 2000, MaxBuy = 50000,   -- 테이블에 가지고 앉는 칩
         ActSeconds = 30,                 -- 내 차례 시간 (넘기면 체크, 못 하면 폴드)

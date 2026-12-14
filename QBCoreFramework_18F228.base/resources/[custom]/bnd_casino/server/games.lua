@@ -1,5 +1,5 @@
 --------------------------------------------------------------------------------
--- 선누도 카지노 게임 규칙 (블랙잭 · 바카라 · 텍사스 홀덤)
+-- 선누도 카지노 게임 규칙 (블랙잭 · 슬롯머신 · 텍사스 홀덤)
 --   FiveM 함수를 쓰지 않아요 (tests/casino_test.lua 로 lua5.4 에서 시험해요).
 --   돈 이동은 하지 않고 t.out 에 "누구에게 칩 몇 개" 만 쌓아요 → server/main.lua 가 지급해요.
 --   now 는 초 단위 시각이에요.
@@ -199,101 +199,63 @@ function G.bjTick(t, now)
 end
 
 --------------------------------------------------------------------------------
--- 바카라 (플레이어 1:1 · 뱅커 0.95:1 · 타이 8:1, 타이면 플레이어/뱅커 건 칩은 돌려줘요)
+-- 슬롯머신 (혼자, 릴 3개). 무게 · 배당은 config.lua Config.Games.slots
+--   같은 그림 3개 → Pays[그림] 배, 체리 2개 → TwoCherry 배 (건 칩 포함해서 돌려줘요)
 --------------------------------------------------------------------------------
-local function bacVal(c) if c.r == 14 then return 1 elseif c.r >= 10 then return 0 end return c.r end
-function G.bacPoint(cards)
-    local s = 0
-    for _, c in ipairs(cards) do s = s + bacVal(c) end
-    return s % 10
-end
-
--- 표준 3번째 카드 규칙. 결과 { player = {...}, banker = {...}, winner = 'player'|'banker'|'tie' }
-function G.bacDeal(drawFn)
-    local P, B = {}, {}
-    P[1] = drawFn() B[1] = drawFn() P[2] = drawFn() B[2] = drawFn()
-    local pp, bp = G.bacPoint(P), G.bacPoint(B)
-    if pp < 8 and bp < 8 then
-        local p3
-        if pp <= 5 then p3 = drawFn() P[3] = p3 end
-        local bDraw
-        if not p3 then bDraw = bp <= 5
-        else
-            local v = bacVal(p3)
-            if bp <= 2 then bDraw = true
-            elseif bp == 3 then bDraw = v ~= 8
-            elseif bp == 4 then bDraw = v >= 2 and v <= 7
-            elseif bp == 5 then bDraw = v >= 4 and v <= 7
-            elseif bp == 6 then bDraw = v == 6 or v == 7
-            else bDraw = false end
-        end
-        if bDraw then B[3] = drawFn() end
-    end
-    pp, bp = G.bacPoint(P), G.bacPoint(B)
-    return { player = P, banker = B, pp = pp, bp = bp, winner = pp > bp and 'player' or (bp > pp and 'banker' or 'tie') }
-end
-
-function G.newBaccarat(cfg)
-    local t = newTable('baccarat', cfg)
-    t.decks = cfg.Decks or 8
-    t.shoe = G.newShoe(t.decks)
+function G.newSlots(cfg)
+    local t = newTable('slots', cfg)
+    t.nextSpin = 0
+    t.spins = 0
     return t
 end
 
-local SIDES = { player = true, banker = true, tie = true }
-local SIDE_KO = { player = '플레이어', banker = '뱅커', tie = '타이' }
-G.SIDE_KO = SIDE_KO
+local function pickSymbol(cfg)
+    local total = 0
+    for _, s in ipairs(cfg.Symbols) do total = total + s.weight end
+    local r = math.random() * total
+    for _, s in ipairs(cfg.Symbols) do
+        r = r - s.weight
+        if r < 0 then return s.id end
+    end
+    return cfg.Symbols[#cfg.Symbols].id
+end
 
-function G.bacBet(t, i, side, amount, now)
+function G.slotMultiplier(cfg, reels)
+    if reels[1] == reels[2] and reels[2] == reels[3] then
+        for _, s in ipairs(cfg.Symbols) do if s.id == reels[1] then return s.pay end end
+    end
+    local ch = 0
+    for _, r in ipairs(reels) do if r == cfg.CherryId then ch = ch + 1 end end
+    if ch == 2 then return cfg.TwoCherry end
+    return 0
+end
+
+function G.slotCanSpin(t, i, bet, now)
     local p = t.seats[i]
     if not p or p.gone then return false, '자리에 먼저 앉아 주세요.' end
-    if not SIDES[side] then return false, '어디에 걸지 골라 주세요.' end
-    if t.phase ~= 'idle' and t.phase ~= 'bet' then return false, '이번 판이 끝나면 걸 수 있어요.' end
-    amount = math.floor(tonumber(amount) or 0)
-    if amount < 1 then return false, '걸 칩을 정해 주세요.' end
-    p.bets = p.bets or { player = 0, banker = 0, tie = 0 }
-    local total = p.bets.player + p.bets.banker + p.bets.tie
-    if p.bets[side] + amount < t.cfg.MinBet then return false, ('최소 %s칩부터 걸 수 있어요.'):format(fmt(t.cfg.MinBet)) end
-    if total + amount > t.cfg.MaxBet then return false, ('한 판에 최대 %s칩까지 걸 수 있어요.'):format(fmt(t.cfg.MaxBet)) end
-    if t.phase == 'idle' then t.phase = 'bet' t.timer = now + t.cfg.BetSeconds end
-    p.bets[side] = p.bets[side] + amount
+    if now < t.nextSpin then return false, '릴이 아직 돌고 있어요.' end
+    bet = math.floor(tonumber(bet) or 0)
+    if bet < t.cfg.MinBet then return false, ('최소 %s칩부터 걸 수 있어요.'):format(fmt(t.cfg.MinBet)) end
+    if bet > t.cfg.MaxBet then return false, ('최대 %s칩까지 걸 수 있어요.'):format(fmt(t.cfg.MaxBet)) end
     return true
 end
 
-local function bacTotal(p) local b = p.bets return b and (b.player + b.banker + b.tie) or 0 end
-
-local function bacResolve(t, now)
-    local r = G.bacDeal(function() return draw(t) end)
-    t.round = r
-    for i = 1, t.cfg.Seats do
-        local p = t.seats[i]
-        local staked = p and bacTotal(p) or 0
-        if staked > 0 then
-            local b, back = p.bets, 0
-            if r.winner == 'player' then back = back + b.player * 2
-            elseif r.winner == 'banker' then back = back + math.floor(b.banker * 1.95)
-            else back = back + b.player + b.banker + b.tie * 9 end
-            pay(t, p, back, 'baccarat')
-            p.won = back - staked
-            p.result = p.won > 0 and ('+%s'):format(fmt(p.won)) or (p.won == 0 and '본전' or ('-%s'):format(fmt(-p.won)))
-        end
-    end
-    t.phase = 'done'
-    t.timer = now + t.cfg.ShowSeconds
-end
-
-function G.bacTick(t, now)
-    if t.phase == 'bet' and now >= t.timer then bacResolve(t, now)
-    elseif t.phase == 'done' and now >= t.timer then
-        for i = 1, t.cfg.Seats do
-            local p = t.seats[i]
-            if p then
-                if p.gone then t.seats[i] = nil else p.bets = { player = 0, banker = 0, tie = 0 } p.result, p.won = nil, nil end
-            end
-        end
-        t.round = nil
-        t.phase = 'idle'
-    end
+-- 칩은 main.lua 가 먼저 가져가요
+function G.slotSpin(t, i, bet, now, forced)
+    local ok, err = G.slotCanSpin(t, i, bet, now)
+    if not ok then return false, err end
+    bet = math.floor(tonumber(bet))
+    local p = t.seats[i]
+    local reels = forced or { pickSymbol(t.cfg), pickSymbol(t.cfg), pickSymbol(t.cfg) }
+    local mult = G.slotMultiplier(t.cfg, reels)
+    local win = math.floor(bet * mult)
+    pay(t, p, win, 'slots')
+    t.spins = t.spins + 1
+    t.spin = { n = t.spins, reels = reels, bet = bet, win = win, mult = mult }
+    t.nextSpin = now + t.cfg.SpinSeconds
+    p.result = win > 0 and ('+%s'):format(fmt(win - bet)) or ('-%s'):format(fmt(bet))
+    if win > 0 and win < bet then p.result = ('-%s'):format(fmt(bet - win)) end
+    return true
 end
 
 --------------------------------------------------------------------------------
@@ -680,45 +642,44 @@ end
 --------------------------------------------------------------------------------
 function G.new(game, cfg)
     if game == 'blackjack' then return G.newBlackjack(cfg)
-    elseif game == 'baccarat' then return G.newBaccarat(cfg)
+    elseif game == 'slots' then return G.newSlots(cfg)
     elseif game == 'holdem' then return G.newHoldem(cfg) end
 end
 
--- 블랙잭 · 바카라 앉기 (홀덤은 heSit)
+-- 블랙잭 · 슬롯 앉기 (홀덤은 heSit)
 function G.sit(t, i, info)
     i = i or freeSeat(t)
     if not i or i < 1 or i > t.cfg.Seats then return false, '빈자리가 없어요.' end
     if t.seats[i] then return false, '이미 누가 앉아 있어요.' end
-    t.seats[i] = { src = info.src, cid = info.cid, name = info.name, bet = 0, hand = {}, bets = { player = 0, banker = 0, tie = 0 } }
+    t.seats[i] = { src = info.src, cid = info.cid, name = info.name, bet = 0, hand = {} }
     return true, i
 end
 G.freeSeat = freeSeat
 
--- 블랙잭 · 바카라 일어나기: 베팅 시간이면 건 칩을 돌려주고, 판 중이면 끝까지 계산해서 줘요
+-- 블랙잭 · 슬롯 일어나기: 베팅 시간이면 건 칩을 돌려주고, 판 중이면 끝까지 계산해서 줘요
 function G.leave(t, i, now)
     local p = t.seats[i]
     if not p then return end
     if t.game == 'holdem' then return G.heLeave(t, i, now) end
+    if t.game == 'slots' then t.seats[i] = nil return end   -- 슬롯은 돌리는 순간 바로 계산돼요
     if t.phase == 'bet' or t.phase == 'idle' then
-        local back = t.game == 'blackjack' and p.bet or bacTotal(p)
-        pay(t, p, back, 'refund')
+        pay(t, p, p.bet, 'refund')
         t.seats[i] = nil
         -- 아무도 안 걸었으면 다시 대기
         local any = false
-        for k = 1, t.cfg.Seats do local q = t.seats[k] if q and ((q.bet or 0) > 0 or bacTotal(q) > 0) then any = true end end
+        for k = 1, t.cfg.Seats do local q = t.seats[k] if q and (q.bet or 0) > 0 then any = true end end
         if not any then t.phase = 'idle' end
     elseif t.phase == 'done' then
         t.seats[i] = nil
     else
         p.gone = true
         p.done = true
-        if t.game == 'blackjack' and bjAllDone(t) then bjFinish(t, now) end
+        if bjAllDone(t) then bjFinish(t, now) end
     end
 end
 
 function G.tick(t, now)
     if t.game == 'blackjack' then G.bjTick(t, now)
-    elseif t.game == 'baccarat' then G.bacTick(t, now)
     elseif t.game == 'holdem' then G.heTick(t, now) end
 end
 
@@ -734,8 +695,6 @@ function G.view(t, src, now)
                 s.bet, s.hand, s.done = p.bet, p.hand, p.done
                 s.value = #p.hand > 0 and G.bjValue(p.hand) or nil
                 s.canDouble = G.bjDoubleCost(t, i) ~= nil
-            elseif t.game == 'baccarat' then
-                s.bets = p.bets
             else
                 s.stack, s.bet, s.folded, s.allin, s.inHand, s.last = p.stack, p.bet, p.folded, p.allin, p.inHand, p.last
                 s.handName = p.handName
@@ -754,8 +713,9 @@ function G.view(t, src, now)
             v.dealer = t.dealer
             v.dealerValue = #t.dealer > 0 and G.bjValue(t.dealer) or nil
         end
-    elseif t.game == 'baccarat' then
-        v.round = t.round
+    elseif t.game == 'slots' then
+        v.spin = t.spin
+        v.cooldown = math.max(0, (t.nextSpin or 0) - now)
     else
         v.board, v.toAct, v.button, v.curBet, v.minRaise, v.summary = t.board, t.toAct, t.button, t.curBet, t.minRaise, t.summary
         v.sb, v.bb = t.cfg.SmallBlind, t.cfg.BigBlind

@@ -63,7 +63,14 @@ local AtTable = {}   -- [src] = id
 
 local function loadTables()
     local raw = LoadResourceFile(RES, 'tables.json')
-    Defs = (raw and json.decode(raw)) or {}
+    local all = (raw and json.decode(raw)) or {}
+    -- 없어진 게임(바카라 등) 테이블은 빼요
+    Defs = {}
+    for _, d in ipairs(all) do if Config.Games[d.game] then Defs[#Defs + 1] = d end end
+    if #Defs ~= #all then
+        print(('[bnd_casino] 없는 게임 테이블 %d개를 지웠어요.'):format(#all - #Defs))
+        SaveResourceFile(RES, 'tables.json', json.encode(Defs, { indent = true }), -1)
+    end
     for id, d in ipairs(Defs) do
         if Config.Games[d.game] then Tables[id] = Tables[id] or G.new(d.game, Config.Games[d.game]) Watch[id] = Watch[id] or {} end
     end
@@ -196,10 +203,14 @@ RegisterNetEvent('bnd_casino:server:bet', function(id, side, amount)
     local i = G.seatOf(t, src)
     amount = math.floor(tonumber(amount) or 0)
     if not i or amount <= 0 then return end
+    if t.game == 'slots' then
+        local can, why = G.slotCanSpin(t, i, amount, now())
+        if not can then return msg(src, why) end
+    end
     if not takeChips(src, amount) then return msg(src, '칩이 모자라요.') end
     local ok, err
     if t.game == 'blackjack' then ok, err = G.bjBet(t, i, amount, now())
-    elseif t.game == 'baccarat' then ok, err = G.bacBet(t, i, tostring(side), amount, now())
+    elseif t.game == 'slots' then ok, err = G.slotSpin(t, i, amount, now()) drain(id)
     else ok, err = false, '홀덤은 차례에 베팅해요.' end
     if not ok then giveChips(src, cidOf(src), amount) msg(src, err) end
     push(id, true)
@@ -324,7 +335,7 @@ end)
 --------------------------------------------------------------------------------
 QBCore.Commands.Add('casinotable', '카지노 테이블 놓기 / 지우기 (관리자)', {
     { name = '할일', help = 'add | del | list' },
-    { name = '게임', help = 'blackjack | baccarat | holdem (add 일 때)' },
+    { name = '게임', help = 'blackjack | holdem | slots (add 일 때)' },
     { name = 'noprop', help = '원래 있는 테이블을 쓰면 noprop (선택)' },
 }, false, function(source, args)
     local src = source
@@ -334,11 +345,12 @@ QBCore.Commands.Add('casinotable', '카지노 테이블 놓기 / 지우기 (관�
     local pos = GetEntityCoords(ped)
     if what == 'add' then
         local game = (args[2] or ''):lower()
-        if not Config.Games[game] then return notify(src, '/casinotable add blackjack|baccarat|holdem [noprop]', 'error') end
-        -- 내 앞 1.3m 에 테이블, 나는 손님 자리
+        if not Config.Games[game] then return notify(src, '/casinotable add blackjack|holdem|slots [noprop]', 'error') end
+        -- 내 앞 1.3m (슬롯은 0.9m) 에 테이블, 나는 손님 자리
         local h = GetEntityHeading(ped)
         local r = math.rad(h)
-        local x, y = pos.x - math.sin(r) * 1.3, pos.y + math.cos(r) * 1.3
+        local dist = game == 'slots' and 0.9 or 1.3
+        local x, y = pos.x - math.sin(r) * dist, pos.y + math.cos(r) * dist
         Defs[#Defs + 1] = { game = game, x = x, y = y, z = pos.z - 1.0, h = (h + 180.0) % 360.0, prop = (args[3] or ''):lower() ~= 'noprop' }
         local id = #Defs
         Tables[id] = G.new(game, Config.Games[game])
@@ -399,8 +411,7 @@ AddEventHandler('onResourceStop', function(res)
             local p = t.seats[i]
             if p then
                 if t.game == 'holdem' then giveChips(p.src, p.cid, (p.stack or 0) + (t.phase == 'hand' and (p.contrib or 0) or 0))
-                elseif t.game == 'blackjack' and t.phase ~= 'done' then giveChips(p.src, p.cid, p.bet or 0)
-                elseif t.game == 'baccarat' and t.phase ~= 'done' then local b = p.bets or {} giveChips(p.src, p.cid, (b.player or 0) + (b.banker or 0) + (b.tie or 0)) end
+                elseif t.game == 'blackjack' and t.phase ~= 'done' then giveChips(p.src, p.cid, p.bet or 0) end
             end
         end
         drain(id)
