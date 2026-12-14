@@ -373,7 +373,22 @@ RegisterNetEvent('bnd_start:client:spawn', function(pos, isNew)
     if GetEntityCoords(ped).z < pos.z - 2.0 then
         SetEntityCoordsNoOffset(ped, pos.x, pos.y, pos.z + 0.5, false, false, false)
     end
+    -- GTA 캐릭터 바꾸기처럼: 하늘 위 화면에서 시작해서 내 캐릭터로 내려와요
+    local switched = false
+    if Config.SwitchEffect and not IsPlayerSwitchInProgress() then
+        ped = PlayerPedId()
+        SwitchOutPlayer(ped, 0, Config.SwitchType or 1)
+        local st = GetGameTimer() + 8000
+        while GetPlayerSwitchState() ~= 5 and GetGameTimer() < st do Wait(0) HideHudAndRadarThisFrame() end
+        switched = IsPlayerSwitchInProgress()
+    end
     DoScreenFadeIn(1000)
+    if switched then
+        Wait(600)
+        SwitchInPlayer(PlayerPedId())
+        local st = GetGameTimer() + 12000
+        while IsPlayerSwitchInProgress() and GetGameTimer() < st do Wait(0) HideHudAndRadarThisFrame() end
+    end
     CreateThread(function()
         local until_ = GetGameTimer() + 5000
         while GetGameTimer() < until_ do
