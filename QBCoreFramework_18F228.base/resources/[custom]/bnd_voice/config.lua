@@ -11,6 +11,7 @@ Config.Default = 8        -- 처음 들어왔을 때 범위
 Config.Min = 1            -- 휠로 줄일 수 있는 최소
 Config.Max = 40           -- 휠로 늘릴 수 있는 최대
 Config.Step = 1           -- 휠 한 칸에 몇 m
+Config.ListenRange = 50   -- 내가 남의 목소리를 들을 수 있는 최대 거리 (m) · 내 말하는 범위와 따로예요 (확성기 거리보다 작으면 확성기 거리로)
 
 Config.Key = 'GRAVE'      -- ` 키 (숫자 1 왼쪽). 누른 채 휠 = 세밀 조절
 Config.ShowRing = true    -- 바꿀 때 발밑에 범위 원 보여 주기

@@ -19,10 +19,18 @@ local function toPma(m) return (native() and m * Config.NativeFactor or m) + 0.0
 local megaOn = false   -- 확성기를 들고 있으면 범위를 확성기 거리로 바꿔요
 local function effective() return megaOn and (Config.Megaphone.Range or 50) or meters end
 
+-- 듣는 거리는 내 말하는 범위와 따로 (FiveM 은 말하는 범위를 바꾸면 듣는 거리도 같이 줄어들어서,
+-- 속삭임으로 두면 남의 외침 · 확성기가 안 들렸어요). 듣는 건 언제나 가장 먼 범위(확성기 · 최대)까지
+local function listenMax() return toPma(math.max(Config.Max, (Config.Megaphone and Config.Megaphone.Range) or 0, Config.ListenRange or 0)) end
+local function applyListen()
+    MumbleSetAudioOutputDistance(listenMax())
+end
+
 local function apply(show)
     -- pma-voice 의 기본 ` 단계 바꾸기는 끄고 우리 범위로 덮어써요
     pcall(function() exports['pma-voice']:setAllowProximityCycleState(true) end)
     pcall(function() exports['pma-voice']:overrideProximityRange(toPma(effective()), false) end)
+    applyListen()
     LocalPlayer.state:set('voiceMeters', effective(), false)
     if show then
         ringUntil = GetGameTimer() + math.floor(Config.RingSeconds * 1000)
@@ -284,4 +292,12 @@ RegisterNetEvent('bnd_voice:client:megafix', function()
             Wait(0)
         end
     end)
+end)
+
+-- pma-voice 가 다시 연결되거나 범위를 다시 맞춰도 듣는 거리는 넓게 유지 (가벼운 확인)
+CreateThread(function()
+    while true do
+        Wait(3000)
+        applyListen()
+    end
 end)
