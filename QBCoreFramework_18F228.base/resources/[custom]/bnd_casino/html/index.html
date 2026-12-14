@@ -30,6 +30,18 @@
   .c { width: 54px; height: 76px; background: #f6f4ef; color: #1b1d1e; border-radius: 5px; position: relative; box-shadow: 0 4px 10px rgba(0,0,0,.35);
        font-weight: 800; }
   .c.nw { animation: deal .28s ease-out both; }
+  /* 카드 뒤집기: 뒷면으로 나와서 앞면으로 (뒷면은 ::after 덮개가 중간에 사라져요) */
+  .cards { perspective: 700px; }
+  .c.flip { animation: flip .5s ease-in-out both; }
+  .c.nw.flip { animation: dealflip .75s ease-out both; }
+  .c.flip::after { content: ''; position: absolute; inset: 0; border-radius: 5px; box-sizing: border-box; border: 3px solid #f6f4ef;
+                   background: repeating-linear-gradient(45deg, #1f6b45 0 6px, #18573a 6px 12px); animation: backoff .5s steps(1, end) both; }
+  .c.nw.flip::after { animation: backoff-late .75s steps(1, end) both; }
+  @keyframes flip { 0% { transform: rotateY(0); } 50% { transform: rotateY(90deg); } 100% { transform: rotateY(0); } }
+  @keyframes dealflip { 0% { opacity: 0; transform: translateY(-12px) scale(.92); } 35% { opacity: 1; transform: none; }
+                        67% { transform: rotateY(90deg); } 100% { transform: rotateY(0); } }
+  @keyframes backoff { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 0; } }
+  @keyframes backoff-late { 0% { opacity: 1; } 67% { opacity: 0; } 100% { opacity: 0; } }
   .c.red { color: #d32f2f; }
   .c .r { position: absolute; left: 6px; top: 4px; font-size: 16px; line-height: 1; }
   .c .s { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 26px; }
@@ -187,13 +199,20 @@ const post = (name, data) => fetch(`https://${typeof GetParentResourceName === '
 let S = { mode: null, view: null, got: 0, quick: [100, 500, 1000, 5000, 10000], games: {}, amt: '', cash: null };
 let msgTimer = null, lastKey = '';
 
-// 새로 나온 카드만 움직여요 (1초마다 다시 그려도 깜빡이지 않게)
-let seen = new Set(), seenNow = new Set();
+// 새로 나온 카드 · 뒤집힌 카드만 움직여요 (1초마다 다시 그려도 깜빡이지 않게)
+//   자리(key)마다 지난번 모습을 기억: 처음 → 나오면서 뒤집기, 뒷면 → 앞면 → 그 자리에서 뒤집기
+let seen = new Map(), seenNow = new Map(), flips = 0;
 function card(c, sm, key) {
   if (!c) return `<div class="c slot${sm ? ' sm' : ''}"></div>`;
-  const id = key ? key + ':' + c.r + '/' + c.s : null;
-  if (id) seenNow.add(id);
-  const nw = id && !seen.has(id) ? ' nw' : '';
+  let nw = '';
+  if (key) {
+    const st = c.r ? c.r + '/' + c.s : 'back';
+    const prev = seen.get(key);
+    seenNow.set(key, st);
+    if (prev === undefined) nw = c.r ? ' nw flip' : ' nw';
+    else if (prev !== st) nw = c.r ? ' flip' : ' nw';
+    if (nw.includes('flip')) flips++;
+  }
   if (!c.r) return `<div class="c back${sm ? ' sm' : ''}${nw}"></div>`;
   const red = c.s === 2 || c.s === 3;
   return `<div class="c${red ? ' red' : ''}${sm ? ' sm' : ''}${nw}"><span class="r">${RK[c.r] || c.r}</span><span class="s">${SU[c.s]}</span></div>`;
@@ -211,7 +230,7 @@ function showMsg(t) {
 
 /* ---------- 그리기 ---------- */
 function renderFelt(v) {
-  seenNow = new Set();
+  seenNow = new Map(); flips = 0;
   const n = (S.games[v.game] || {}).Seats || 6;
   let top = '';
   if (v.game === 'blackjack') {
@@ -247,6 +266,7 @@ function renderFelt(v) {
   }
   $('felt').innerHTML = top + `<div id="seats" style="--n:${n}">${seats}</div>`;
   seen = seenNow;
+  if (flips) for (let k = 0; k < Math.min(flips, 6); k++) SFX.card(k * 0.07);
 }
 const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 
@@ -349,6 +369,7 @@ const SFX = {
     notes.forEach((f, i) => tone(f, i * (big ? 0.11 : 0.09), 0.16, 'square', 0.45));
     if (big) for (let i = 0; i < 14; i++) tone(2000 + Math.random() * 1500, 0.9 + i * 0.06, 0.05, 'triangle', 0.25); // 코인
   },
+  card(at) { tone(2400, at || 0, 0.03, 'triangle', 0.18, 900); tone(700, (at || 0) + 0.01, 0.04, 'square', 0.06); },   // 카드 착
   lose()  { tone(330, 0, 0.18, 'triangle', 0.4, 220); tone(220, 0.16, 0.25, 'triangle', 0.35, 150); },
 };
 
@@ -520,7 +541,7 @@ setInterval(() => { if (S.mode === 'table' && S.view) $('status').innerHTML = st
 window.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.action === 'open') {
-    S.mode = d.mode; S.view = null; seen = new Set(); Slot.n = null; Slot.spinning = false; evSeen = null; S.cash = null; lastKey = ''; S.amt = '';
+    S.mode = d.mode; S.view = null; seen = new Map(); Slot.n = null; Slot.spinning = false; evSeen = null; S.cash = null; lastKey = ''; S.amt = '';
     if (d.quick) S.quick = d.quick;
     if (d.games) S.games = d.games;
     if (d.sound !== undefined) VOL = Number(d.sound) || 0;
