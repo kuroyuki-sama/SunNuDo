@@ -118,12 +118,19 @@ exports('SetRange', function(m) set(tonumber(m) or Config.Default, true) end)
 --------------------------------------------------------------------------------
 local M = Config.Megaphone
 local megaProp = nil
-local ANIM_DICT, ANIM = 'amb@world_human_mobile_film_shocking@female@base', 'base'
+local ANIM_DICT, ANIM = 'amb@world_human_mobile_film_shocking@female@base', 'base'   -- 한 손을 입 앞에 드는 동작
 
 local function hasItem()
     local items = ((exports['qb-core']:GetCoreObject().Functions.GetPlayerData() or {}).items) or {}
     for _, it in pairs(items) do if it and it.name == M.Item then return true end end
     return false
+end
+
+-- 몸에 붙여서 입 앞에서 앞을 향하게 (손 뼈에 붙이면 동작마다 방향이 틀어져요)
+function attachMega(ped)
+    if not megaProp or not DoesEntityExist(megaProp) then return end
+    local p, r = M.Pos, M.Rot
+    AttachEntityToEntity(megaProp, ped, 0, p.x + 0.0, p.y + 0.0, p.z + 0.0, r.x + 0.0, r.y + 0.0, r.z + 0.0, true, true, false, true, 1, true)
 end
 
 local function megaOff(msg)
@@ -155,7 +162,7 @@ local function megaStart()
         if HasModelLoaded(h) then
             local c = GetEntityCoords(ped)
             megaProp = CreateObject(h, c.x, c.y, c.z + 0.2, true, true, false)
-            AttachEntityToEntity(megaProp, ped, GetPedBoneIndex(ped, 28422), 0.05, 0.054, -0.006, -71.885, -13.293, -16.0, true, true, false, true, 1, true)
+            attachMega(ped)
             SetModelAsNoLongerNeeded(h)
         end
         RequestAnimDict(ANIM_DICT)
@@ -223,4 +230,51 @@ AddEventHandler('onResourceStop', function(r)
         if megaProp and DoesEntityExist(megaProp) then DeleteEntity(megaProp) end
         if megaOn then LocalPlayer.state:set('megaphone', false, true) end
     end
+end)
+
+--------------------------------------------------------------------------------
+-- 관리자: 확성기 자리 맞추기  /megafix
+--   ← → 좌우 돌리기 · ↑ ↓ 위아래 기울이기 · Q E 옆으로 기울이기 · Page Up/Down 높이 · Shift + ↑ ↓ 앞뒤 · Enter 저장 · Backspace 취소
+--------------------------------------------------------------------------------
+local tuning = false
+RegisterNetEvent('bnd_voice:client:megafix', function()
+    if tuning then return end
+    if not megaOn then megaStart() Wait(500) end
+    if not megaProp then return TriggerEvent('QBCore:Notify', '걸어 다니는 상태에서 해 주세요.', 'error') end
+    tuning = true
+    local P = { x = M.Pos.x, y = M.Pos.y, z = M.Pos.z }
+    local R = { x = M.Rot.x, y = M.Rot.y, z = M.Rot.z }
+    TriggerEvent('QBCore:Notify', '← → 돌리기 · ↑ ↓ 기울이기 · Q E 옆 기울기 · PgUp/PgDn 높이 · Shift+↑↓ 앞뒤 · Enter 저장 · Backspace 취소', 'primary', 12000)
+    CreateThread(function()
+        while tuning do
+            local step = IsControlPressed(0, 21) and 0.01 or 0.0
+            for _, c in ipairs({ 172, 173, 174, 175, 44, 38, 10, 11, 191, 177, 194 }) do DisableControlAction(0, c, true) end
+            local ch = false
+            if IsDisabledControlJustPressed(0, 174) then R.z = R.z + 15 ch = true end
+            if IsDisabledControlJustPressed(0, 175) then R.z = R.z - 15 ch = true end
+            if step > 0 then
+                if IsDisabledControlJustPressed(0, 172) then P.y = P.y + step ch = true end
+                if IsDisabledControlJustPressed(0, 173) then P.y = P.y - step ch = true end
+            else
+                if IsDisabledControlJustPressed(0, 172) then R.x = R.x + 15 ch = true end
+                if IsDisabledControlJustPressed(0, 173) then R.x = R.x - 15 ch = true end
+            end
+            if IsDisabledControlJustPressed(0, 44) then R.y = R.y + 15 ch = true end
+            if IsDisabledControlJustPressed(0, 38) then R.y = R.y - 15 ch = true end
+            if IsDisabledControlJustPressed(0, 10) then P.z = P.z + 0.01 ch = true end
+            if IsDisabledControlJustPressed(0, 11) then P.z = P.z - 0.01 ch = true end
+            if ch then
+                M.Pos, M.Rot = { x = P.x, y = P.y, z = P.z }, { x = R.x % 360, y = R.y % 360, z = R.z % 360 }
+                attachMega(PlayerPedId())
+            end
+            if IsDisabledControlJustPressed(0, 191) or IsDisabledControlJustPressed(0, 201) then
+                TriggerServerEvent('bnd_voice:server:megafix', M.Pos, M.Rot)
+                tuning = false
+            elseif IsDisabledControlJustPressed(0, 177) or IsDisabledControlJustPressed(0, 194) then
+                tuning = false
+                TriggerEvent('QBCore:Notify', '맞추기를 그만뒀어요. (저장 안 됨)', 'primary')
+            end
+            Wait(0)
+        end
+    end)
 end)
