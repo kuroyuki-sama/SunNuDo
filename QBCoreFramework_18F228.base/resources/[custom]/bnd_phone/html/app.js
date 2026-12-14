@@ -1170,12 +1170,20 @@ function liveFmt() {
     return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0');
 }
 function onLive(m) {
+    if (m.mode === 'vf') {
+        $('#live-vf').classList.toggle('hidden', !m.on);
+        $('#live-host').classList.toggle('hidden', !!m.on);
+        if (m.fov) $('#vf-z').textContent = '×' + (50 / m.fov).toFixed(1);
+        return;
+    }
     if (m.mode === 'viewers') {
+        $('#vf-v').textContent = `시청 ${m.viewers}`;
         $('#lw-v').textContent = `시청 ${m.viewers}`;
         $('#lh-v').textContent = `시청자 ${m.viewers}명`;
         return;
     }
     clearInterval(LV.timer);
+    $('#live-vf').classList.add('hidden');
     $('#live-watch').classList.toggle('hidden', m.mode !== 'watch');
     $('#live-host').classList.toggle('hidden', m.mode !== 'host');
     if (m.mode === 'off') return;
@@ -1186,8 +1194,9 @@ function onLive(m) {
         $('#lw-v').textContent = `시청 ${m.viewers || 1}`;
     } else {
         $('#lh-v').textContent = `시청자 ${m.viewers || 0}명`;
+        $('#vf-v').textContent = `시청 ${m.viewers || 0}`;
     }
-    const tick = () => { const t = liveFmt(); $('#lw-t').textContent = t; $('#lh-t').textContent = t; };
+    const tick = () => { const t = liveFmt(); $('#lw-t').textContent = t; $('#lh-t').textContent = t; $('#vf-t').textContent = t; };
     tick();
     LV.timer = setInterval(tick, 1000);
 }

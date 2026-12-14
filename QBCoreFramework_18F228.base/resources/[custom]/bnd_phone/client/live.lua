@@ -64,9 +64,29 @@ local function liveView()
     return GetFinalRenderedCamCoord(), GetFinalRenderedCamRot(2), GetFinalRenderedCamFov()
 end
 
+-- 송출 화면 보기 (뷰파인더): 우클릭으로 켜고 끄면, 시청자가 보는 화면을 기자도 그대로 봐요
+local vfCam = nil
+local function viewfinder(on)
+    if on and not vfCam then
+        local p, r, f = liveView()
+        vfCam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
+        SetCamCoord(vfCam, p.x, p.y, p.z)
+        SetCamRot(vfCam, r.x, r.y, r.z, 2)
+        SetCamFov(vfCam, f)
+        RenderScriptCams(true, true, 250, true, false)
+        SendNUIMessage({ action = 'live', mode = 'vf', on = true, fov = f })
+    elseif not on and vfCam then
+        RenderScriptCams(false, true, 250, true, false)
+        DestroyCam(vfCam, false)
+        vfCam = nil
+        SendNUIMessage({ action = 'live', mode = 'vf', on = false })
+    end
+end
+
 local function stopHosting()
     if not hosting then return end
     hosting = false
+    viewfinder(false)
     dropProp()
     local ped = PlayerPedId()
     if L.AnimDict and IsEntityPlayingAnim(ped, L.AnimDict, L.Anim, 3) then StopAnimTask(ped, L.AnimDict, L.Anim, 1.0) end
@@ -85,6 +105,7 @@ local function startHosting(info)
         while hosting do
             local ped = PlayerPedId()
             if IsPedInAnyVehicle(ped, false) or IsEntityDead(ped) or IsPedSwimming(ped) then
+                viewfinder(false)
                 dropProp()
                 Wait(300)
             else
@@ -94,8 +115,22 @@ local function startHosting(info)
                 end
                 for _, c in ipairs({ 24, 25, 37, 140, 141, 142, 257, 263, 14, 15, 16, 17 }) do DisableControlAction(0, c, true) end
                 if not phoneOpen() then
-                    if IsDisabledControlJustPressed(0, 15) then liveFov = math.max(15.0, liveFov - 5.0) end   -- 휠 위: 당겨 찍기
-                    if IsDisabledControlJustPressed(0, 14) then liveFov = math.min(70.0, liveFov + 5.0) end   -- 휠 아래: 넓게
+                    local zoomed = false
+                    if IsDisabledControlJustPressed(0, 15) then liveFov = math.max(15.0, liveFov - 5.0) zoomed = true end   -- 휠 위: 당겨 찍기
+                    if IsDisabledControlJustPressed(0, 14) then liveFov = math.min(70.0, liveFov + 5.0) zoomed = true end   -- 휠 아래: 넓게
+                    if IsDisabledControlJustPressed(0, 25) then viewfinder(not vfCam) end                                   -- 우클릭: 송출 화면 보기
+                    if zoomed and vfCam then SendNUIMessage({ action = 'live', mode = 'vf', on = true, fov = liveFov }) end
+                elseif vfCam then
+                    viewfinder(false)
+                end
+                if vfCam then
+                    -- 어깨 카메라처럼 몸이 화면 방향을 따라 돌아요
+                    local p, r, f = liveView()
+                    if not IsPedRunning(ped) and not IsPedSprinting(ped) then SetEntityHeading(ped, r.z) end
+                    SetCamCoord(vfCam, p.x, p.y, p.z)
+                    SetCamRot(vfCam, r.x, r.y, r.z, 2)
+                    SetCamFov(vfCam, f)
+                    HideHudAndRadarThisFrame()
                 end
                 Wait(0)
             end
@@ -279,5 +314,6 @@ end)
 AddEventHandler('onResourceStop', function(r)
     if r ~= GetCurrentResourceName() then return end
     if watching then stopWatching(nil, false) end
+    viewfinder(false)
     dropProp()
 end)
