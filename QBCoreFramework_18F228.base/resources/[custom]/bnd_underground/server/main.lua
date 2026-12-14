@@ -342,6 +342,27 @@ QBCore.Commands.Add('ugsetbroker', '지금 서 있는 곳으로 언더그라운�
     BND.Notify(src, '언더그라운드 브로커를 이 자리로 옮겼어요.', 'success')
 end, 'admin')
 
+-- 세탁기 자리 정하기: 바라보는 방향 앞 1m (off = 다시 브로커 옆)
+QBCore.Commands.Add('ugsetwasher', '검은돈 세탁기를 바라보는 곳 앞 1m 로 옮겨요 · off 면 브로커 옆으로 (관리자)', { { name = 'off', help = '비우면 지금 자리, off 면 브로커 옆' } }, false, function(source, args)
+    local src = source
+    local function set(path, v)
+        if GetResourceState('bnd_dev') == 'started' and pcall(function() return exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), path, v) end) then return true end
+        return false
+    end
+    if (args[1] or ''):lower() == 'off' then
+        if not set('Washer.UseCoords', false) then return BND.Notify(src, 'bnd_dev 가 꺼져 있어서 바꿀 수 없어요. config.lua 에서 UseCoords = false 로 해 주세요.', 'error') end
+        return BND.Notify(src, '검은돈 세탁기를 다시 브로커 옆으로 돌렸어요.', 'success')
+    end
+    local ped = GetPlayerPed(src)
+    local c, h = GetEntityCoords(ped), GetEntityHeading(ped)
+    local r = math.rad(h)
+    local v = { x = c.x - math.sin(r) * 1.0, y = c.y + math.cos(r) * 1.0, z = c.z - 1.0, w = (h + 180.0) % 360.0 }   -- 세탁기 앞면이 나를 봐요
+    if not set('Washer.Coords', v) or not set('Washer.UseCoords', true) then
+        return BND.Notify(src, ('bnd_dev 가 꺼져 있어서 저장할 수 없어요. config.lua 에 Coords = vector4(%.2f, %.2f, %.2f, %.1f), UseCoords = true 로 넣어 주세요.'):format(v.x, v.y, v.z, v.w), 'error', 12000)
+    end
+    BND.Notify(src, '검은돈 세탁기를 이 앞으로 옮겼어요.', 'success')
+end, 'admin')
+
 --------------------------------------------------------------------------------
 -- 습격 장소
 --------------------------------------------------------------------------------

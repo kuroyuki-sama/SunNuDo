@@ -17,7 +17,7 @@ Config.Owner = {
     FeePercent = 5,          -- 칩 사고팔 때 수수료 % → 카지노 금고에 모여요 (주인 갱단이 칩 교환소에서 받아 가요)
     ChipUnit = 10000,        -- 칩은 이 단위로만 사고팔아요 (1만, 2만 ...)
     CollectGrade = 3,        -- 금고 수익을 받을 수 있는 갱단 등급 (3 = 보스)
-    PenthouseGrade = 3,      -- 카지노 펜트하우스에 들어갈 수 있는 등급 (3 = 보스만, 0 = 조직원 모두)
+    PenthouseGrade = 0,      -- 카지노 펜트하우스에 들어갈 수 있는 등급 (0 = 조직원 모두, 3 = 보스만)
 }
 
 -- 카지노 바: NPC 바텐더가 팔아요 (판 돈은 주인 갱단이 있으면 카지노 금고로)
@@ -26,18 +26,19 @@ Config.Bar = {
     Stand = vector4(1111.0, 206.8, -49.44, 40.0),
     Ped = 's_m_y_barman_01',     -- 바텐더 모델
     PedDistance = 1.3,           -- 손님 자리에서 바텐더까지 (바라보는 방향으로)
-    PayWith = 'cash',
     ToSafe = true,               -- 판매 금액을 카지노 금고로 (주인 갱단이 있을 때만)
+    MaxEach = 10,                -- 한 번에 한 메뉴 최대 몇 개
+    -- 편의점 화면과 같은 모양 (cat = 묶음 이름, icon = 사진이 없을 때 그림: sandwich · water · candy)
     Menu = {                     -- item = qb-core shared/items.lua 이름
-        { item = 'beer',         label = '맥주',         price = 3000 },
-        { item = 'wine',         label = '와인',         price = 6000 },
-        { item = 'vodka',        label = '보드카',       price = 7000 },
-        { item = 'whiskey',      label = '위스키',       price = 8000 },
-        { item = 'kurkakola',    label = '콜라',         price = 1500 },
-        { item = 'coffee',       label = '커피',         price = 2000 },
-        { item = 'water_bottle', label = '물',           price = 1000 },
-        { item = 'sandwich',     label = '샌드위치',     price = 3000 },
-        { item = 'tosti',        label = '치즈 토스트',  price = 3500 },
+        { cat = '주류', item = 'beer',         label = '맥주',        desc = '취해요',          price = 6000,  icon = 'water' },
+        { cat = '주류', item = 'wine',         label = '와인',        desc = '취해요',          price = 12000, icon = 'water' },
+        { cat = '주류', item = 'vodka',        label = '보드카',      desc = '많이 취해요',     price = 15000, icon = 'water' },
+        { cat = '주류', item = 'whiskey',      label = '위스키',      desc = '많이 취해요',     price = 18000, icon = 'water' },
+        { cat = '음료', item = 'kurkakola',    label = '콜라',        desc = '목마름 +35~54',   price = 4000,  icon = 'water' },
+        { cat = '음료', item = 'coffee',       label = '커피',        desc = '목마름 +40~50',   price = 5000,  icon = 'water' },
+        { cat = '음료', item = 'water_bottle', label = '물',          desc = '목마름 +35~54',   price = 3000,  icon = 'water' },
+        { cat = '안주', item = 'sandwich',     label = '샌드위치',    desc = '배고픔 +35~54',   price = 7000,  icon = 'sandwich' },
+        { cat = '안주', item = 'tosti',        label = '그릴드 치즈', desc = '배고픔 +40~50',   price = 8000,  icon = 'sandwich' },
     },
 }
 
@@ -70,7 +71,10 @@ Config.Sit = {
     ChairHeight = 0.5,       -- 의자 바닥에서 엉덩이까지 높이 (공중에 뜨거나 파묻히면 조절)
     ChairBack = 0.0,         -- 의자 자리를 테이블에서 더 멀리(+) / 가까이(-)
     SlotStool = 'prop_bar_stool_01',   -- 슬롯머신 앞 의자 (prop 일 때 깔아요, 없애려면 false)
-    StoolHeight = 0.5,       -- 슬롯 의자 높이
+    StoolHeight = 0.5,       -- 슬롯 의자 높이 (의자 바닥에서 엉덩이까지)
+    ChairSearch = 1.4,       -- 슬롯머신 앞 이 거리 안에서 가장 가까운 의자에 앉아요 (원래 있는 카지노 의자도)
+    Sound = true,            -- 카지노 소리 (슬롯 릴 · 칩 · 카드 · 폴드 · 체크 노크 · 당첨)
+    Volume = 0.35,
     SlotDistance = 0.75,     -- 슬롯머신에서 의자까지
 }
 
