@@ -2,7 +2,7 @@ local QBCore = exports['qb-core']:GetCoreObject({ 'Functions', 'Commands', 'Shar
 local G = Games
 local RES = GetCurrentResourceName()
 
-local function notify(src, msg, kind) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'primary', 5000) end
+local function notify(src, msg, kind, ms) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'primary', ms or 5000) end
 local function isAdmin(src) return QBCore.Functions.HasPermission(src, 'admin') or QBCore.Functions.HasPermission(src, 'god') or IsPlayerAceAllowed(src, 'command') end
 local function now() return GetGameTimer() / 1000 end
 local function msg(src, text) TriggerClientEvent('bnd_casino:client:msg', src, text) end
@@ -535,10 +535,17 @@ QBCore.Commands.Add('casinobar', '카지노 바 손님 자리를 지금 자리�
     end
 end)
 
-QBCore.Commands.Add('casinoowner', '카지노 주인 갱단 정하기 (관리자)', { { name = '갱단', help = '갱단 이름 (영어 키) · none 이면 주인 없음 · 비우면 지금 주인 보기' } }, false, function(source, args)
+QBCore.Commands.Add('casinoowner', '카지노 주인 갱단 정하기 (관리자)', { { name = '갱단', help = '갱단 이름 (한글 이름 또는 키) · none 이면 주인 없음 · 비우면 지금 주인 보기' } }, false, function(source, args)
     local src = source
     if not isAdmin(src) then return end
-    local g = args[1]
+    local g = #args > 0 and table.concat(args, ' ') or nil
+    -- 한글 이름으로도 찾아요 (띄어쓰기 무시)
+    if g and g:lower() ~= 'none' and not gangs()[g] then
+        local want = g:gsub('%s', '')
+        for k, v in pairs(gangs()) do
+            if k ~= 'none' and v.label and v.label:gsub('%s', '') == want then g = k break end
+        end
+    end
     if not g then
         return notify(src, ('지금 주인: %s · 금고 %s원'):format(ownerLabel() or '없음', G.fmt(earnings())), 'primary')
     end
@@ -550,7 +557,7 @@ QBCore.Commands.Add('casinoowner', '카지노 주인 갱단 정하기 (관리자
     if not all[g] or g == 'none' then
         local l = {}
         for k, v in pairs(all) do if k ~= 'none' then l[#l + 1] = ('%s(%s)'):format(k, v.label or k) end end
-        return notify(src, '없는 갱단이에요. 있는 갱단: ' .. (#l > 0 and table.concat(l, ', ') or '없음'), 'error')
+        return notify(src, '없는 갱단이에요. 있는 갱단 (키(이름)): ' .. (#l > 0 and table.concat(l, ', ') or '없음'), 'error', 15000)
     end
     SetResourceKvp('owner', g)
     notify(src, ('카지노 주인을 %s 로 정했어요.'):format(all[g].label or g), 'success')

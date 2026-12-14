@@ -6,7 +6,7 @@
   사고팔 때 수수료 5% → 카지노 금고 → 카지노를 가진 갱단 보스가 칩 교환소에서 [금고 수익 받기] (통장으로)
 
 갱단 카지노
-· 관리자가 주인 갱단을 정해요:  /casinoowner 갱단이름(영어 키)   · 주인 없애기 /casinoowner none · 지금 주인 보기 /casinoowner
+· 관리자가 주인 갱단을 정해요:  /casinoowner 갱단이름 (한글 이름 그대로, 키도 돼요 · 목록은 /casinoowner 목록)   · 주인 없애기 /casinoowner none · 지금 주인 보기 /casinoowner
 · 주인 갱단이 얻는 것
   - 칩 수수료 5% (금고에 모여서 보스가 받아 가요, 보스가 접속해 있지 않아도 쌓여요)
   - 카지노 펜트하우스 (카지노 정문 옆 [E] 펜트하우스 · bnd_portal 1번): 주인 갱단 보스만 들어가요 (등급은 Config.Owner.PenthouseGrade)
