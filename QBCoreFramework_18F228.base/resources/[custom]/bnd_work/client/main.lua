@@ -251,15 +251,66 @@ end
 RegisterNetEvent('bnd_work:client:menuSell', function(id) TriggerServerEvent('bnd_work:server:sell', id) end)
 RegisterNetEvent('bnd_work:client:menuRod', function(id) TriggerServerEvent('bnd_work:server:buyRod', id) end)
 
+-- 서버로 광석 판매 요청을 보내는 이벤트
+RegisterNetEvent('bnd_work:client:executeMiningSell', function(data)
+    -- data = { jobId = 'mining', oreItem = 'copper_ore', type = 'all' 또는 'one' }
+    TriggerServerEvent('bnd_work:server:sell', data.jobId, data.oreItem, data.type)
+end)
+
+-- 각 광석별 [모두/낱개] 선택 메뉴
+RegisterNetEvent('bnd_work:client:openOreSellSubMenu', function(data)
+    local jobId = data.jobId
+    local ore = data.ore -- { name = '구리광석', item = 'copper_ore', ... }
+    local job = Config.Jobs[jobId]
+
+    exports['qb-menu']:openMenu({
+        { header = ore.name .. ' 판매', isMenuHeader = true },
+        { header = '모두 판매하기', txt = '가진 ' .. ore.name .. '을 전부 판매합니다.', params = { event = 'bnd_work:client:executeMiningSell', args = { jobId = jobId, oreItem = ore.item, type = 'all' } } },
+        { header = '낱개로 판매하기', txt = ore.name .. ' 1개를 판매합니다.', params = { event = 'bnd_work:client:executeMiningSell', args = { jobId = jobId, oreItem = ore.item, type = 'one' } } },
+        { header = '돌아가기', params = { event = 'bnd_work:client:openMiningMarketMenu', args = jobId } }
+    })
+end)
+
+-- 채광 판매소 메인 메뉴 (광석 4종류 나열)
+RegisterNetEvent('bnd_work:client:openMiningMarketMenu', function(jobId)
+    local job = Config.Jobs[jobId]
+    local menuItems = {
+        { header = job.hubLabel, txt = '판매할 광석을 선택하세요.', isMenuHeader = true }
+    }
+
+    for _, ore in ipairs(job.ores) do
+        menuItems[#menuItems + 1] = {
+            header = ore.name .. ' 팔기',
+            txt = ('개당 %d~%d원'):format(ore.price[1], ore.price[2]),
+            params = { event = 'bnd_work:client:openOreSellSubMenu', args = { jobId = jobId, ore = ore } }
+        }
+    end
+    menuItems[#menuItems + 1] = { header = '닫기', params = { event = 'qb-menu:closeMenu' } }
+
+    exports['qb-menu']:openMenu(menuItems)
+end)
+
+-- 기존 marketAction 함수에 'mining' 분기 추가
 local function marketAction(id, job)
     return {
         prompt = ('[E] %s'):format(job.hubLabel),
         run = function()
-            exports['qb-menu']:openMenu({
-                { header = job.hubLabel, txt = '물(바다 · 호수 · 강)을 보고 서면 어디서든 낚시해요.', isMenuHeader = true },
-                { header = ('%s 팔기'):format(job.unit), txt = ('1마리 %d~%d원'):format(job.price[1], job.price[2]), params = { event = 'bnd_work:client:menuSell', args = id } },
-                { header = '낚싯대 사기', txt = ('%d원 · 낚시할 때 필요해요'):format(job.rod.price), params = { event = 'bnd_work:client:menuRod', args = id } },
-            })
+            if id == 'mining' then
+                TriggerEvent('bnd_work:client:openMiningMarketMenu', id)
+            elseif id == 'logging' then
+                -- 벌목 메뉴
+                exports['qb-menu']:openMenu({
+                    { header = job.hubLabel, txt = job.desc, isMenuHeader = true },
+                    { header = ('%s 팔기'):format(job.unit), txt = ('개당 %d~%d원'):format(job.price[1], job.price[2]), params = { event = 'bnd_work:client:openSellSubMenu', args = id } },
+                })
+            else
+                -- 낚시 등 기존 로직
+                exports['qb-menu']:openMenu({
+                    { header = job.hubLabel, txt = '물(바다 · 호수 · 강)을 보고 서면 어디서든 낚시해요.', isMenuHeader = true },
+                    { header = ('%s 팔기'):format(job.unit), txt = ('1마리 %d~%d원'):format(job.price[1], job.price[2]), params = { event = 'bnd_work:client:menuSell', args = id } },
+                    { header = '낚싯대 사기', txt = ('%d원 · 낚시할 때 필요해요'):format(job.rod.price), params = { event = 'bnd_work:client:menuRod', args = id } },
+                })
+            end
         end,
     }
 end
@@ -299,7 +350,7 @@ end
 local function sellAction(id, job)
     return {
         prompt = ('[E] %s에 팔기'):format(job.unit),
-        run = function() TriggerServerEvent('bnd_work:server:sell', id) end,
+        run = function() TriggerServerEvent('bnd_work:server:sell', id, 'all') end,
     }
 end
 

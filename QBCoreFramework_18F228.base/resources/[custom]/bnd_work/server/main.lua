@@ -158,6 +158,42 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     local job = Config.Jobs[jobId]
     local P = QBCore.Functions.GetPlayer(src)
     if not job or job.type == 'route' or not P then return end
+    -- 나무 아이템 지급
+    if jobId == 'logging' then
+        local amount = math.random(job.gain[1], job.gain[2])
+        if P.Functions.AddItem(job.item, amount) then
+            TriggerClientEvent('inventory:client:ItemBox', src, QBCore.Shared.Items[job.item], 'add')
+            notify(src, ('목재를 %d개 획득했습니다.'):format(amount), 'success')
+        else
+            notify(src, '가방이 너무 무겁습니다.', 'error')
+        end
+        return
+    end
+
+        -- ★ 채광: 광석 종류 확률로 뽑아서 인벤토리에 지급
+    if jobId == 'mining' and job.ores then
+        local randChance = math.random(1, 100)
+        local currentSum = 0
+        local selectedOre = job.ores[1]
+        
+        for _, ore in ipairs(job.ores) do
+            currentSum = currentSum + ore.chance
+            if randChance <= currentSum then
+                selectedOre = ore
+                break
+            end
+        end
+
+        local gained = math.min(rand(job.gain), 40) -- 가령 최대 갯수 제한
+        if P.Functions.AddItem(selectedOre.item, gained) then
+            TriggerClientEvent('inventory:client:ItemBox', src, QBCore.Shared.Items[selectedOre.item], 'add')
+            notify(src, ('%s %d개를 획득했습니다.'):format(selectedOre.name, gained), 'success', 3000)
+        else
+            notify(src, '가방이 가득 찼습니다!', 'error', 3000)
+        end
+        return
+    end
+
     if not near(src, coords, 4.0) or not inWorkArea(jobId, job, coords) then return end
 
     local cid = P.PlayerData.citizenid
@@ -221,44 +257,44 @@ RegisterNetEvent('bnd_work:server:buyRod', function(jobId)
     notify(src, ('낚싯대를 %d원에 샀어요. 물을 보고 서서 낚시해요.'):format(job.rod.price), 'success', 6000)
 end)
 
-RegisterNetEvent('bnd_work:server:sell', function(jobId)
+-- server/main.lua 의 sell 이벤트 전체 교체 또는 수정
+RegisterNetEvent('bnd_work:server:sell', function(jobId, oreItem, sellType)
     local src = source
     local job = Config.Jobs[jobId]
     local P = QBCore.Functions.GetPlayer(src)
-    if not job or job.type ~= 'gather' or not P then return end
-    local place = WorkPlace(jobId)
-    if not near(src, place.hub, 5.0) then return end
-    local stock = stockOf(P)
-    local n = tonumber(stock[jobId]) or 0
-    if n <= 0 then return notify(src, ('팔 %s 없어요.'):format(WorkJosa(job.unit, '이', '가')), 'error') end
-    local total, parts = 0, {}
-    if job.ores then
-        -- 종류별 값으로 팔아요 (예전에 종류 없이 캔 건 첫 종류 값으로)
-        local kinds = type(stock[jobId .. '_kinds']) == 'table' and stock[jobId .. '_kinds'] or {}
-        local counted = 0
-        for _, o in ipairs(job.ores) do
-            local k = math.min(tonumber(kinds[o.name]) or 0, n - counted)
-            if k > 0 then
-                local sum = 0
-                for _ = 1, k do sum = sum + rand(o.price) end
-                total = total + sum
-                counted = counted + k
-                parts[#parts + 1] = ('%s %d개'):format(o.name, k)
+    if not job or not P then return end
+
+    if jobId == 'mining' then
+        if not oreItem then return end
+        
+        local itemData = P.Functions.GetItemByName(oreItem)
+        if not itemData or itemData.amount <= 0 then
+            return notify(src, '판매할 해당 광석이 없습니다.', 'error')
+        end
+
+        local sellCount = (sellType == 'all') and itemData.amount or 1
+        
+        -- 해당 광석의 가격 범위 찾기
+        local minPrice, maxPrice = 5000, 8000
+        local oreName = '광석'
+        for _, ore in ipairs(job.ores) do
+            if ore.item == oreItem then
+                minPrice = ore.price[1]
+                maxPrice = ore.price[2]
+                oreName = ore.name
+                break
             end
         end
-        for _ = counted + 1, n do total = total + rand(job.ores[1].price) end
-        if n > counted then parts[#parts + 1] = ('%s %d개'):format(job.ores[1].name, n - counted) end
-        stock[jobId .. '_kinds'] = {}
-    else
-        for _ = 1, n do total = total + rand(job.price) end
-    end
-    stock[jobId] = 0
-    P.Functions.SetMetaData('bnd_work', stock)
-    P.Functions.AddMoney('cash', total, 'bnd-work-sell-' .. jobId)
-    if #parts > 0 then
-        notify(src, ('%s · 모두 %d원에 팔았어요.'):format(table.concat(parts, ', '), total), 'success', 7000)
-    else
-        notify(src, ('%s %d개를 %d원에 팔았어요.'):format(job.unit, n, total), 'success', 6000)
+
+        local pricePerOne = math.random(minPrice, maxPrice)
+        local total = sellCount * pricePerOne
+
+        if P.Functions.RemoveItem(oreItem, sellCount) then
+            P.Functions.AddMoney('cash', total, 'mining-sell-' .. oreItem)
+            TriggerClientEvent('inventory:client:ItemBox', src, QBCore.Shared.Items[oreItem], 'remove')
+            notify(src, ('%s %d개를 %d원에 판매했습니다.'):format(oreName, sellCount, total), 'success')
+        end
+        return
     end
 end)
 

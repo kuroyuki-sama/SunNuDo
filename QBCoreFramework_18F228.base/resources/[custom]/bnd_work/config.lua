@@ -24,10 +24,10 @@ Config.Jobs = {
         
         -- 광석 종류 (chance = 나올 확률 %, price = 1개 판매 가격 범위)
         ores = {
-            { name = '돌멩이', chance = 50, price = { 5000, 8000 } },
-            { name = '구리광석', chance = 30, price = { 10000, 15000 } },
-            { name = '철광석', chance = 15, price = { 20000, 30000 } },
-            { name = '금광석', chance = 5, price = { 50000, 80000 } },
+            { name = '돌멩이', item = 'stone',chance = 50, price = { 5000, 8000 } },
+            { name = '구리광석', item = 'copper_ore', chance = 30, price = { 10000, 15000 } },
+            { name = '철광석', item = 'iron_ore', chance = 15, price = { 20000, 30000 } },
+            { name = '금광석', item = 'gold_ore', chance = 5, price = { 50000, 80000 } },
         },
     },
     garbage = {
@@ -44,11 +44,15 @@ Config.Jobs = {
         label = '벌목', type = 'gather', order = 4,
         desc = '팔레토 숲에서 나무를 베어 목재를 팔아요.',
         center = vector3(-552.0, 5348.0, 74.5), radius = 35.0, nodes = 6,
-        hub = vector4(-565.0, 5325.0, 73.5, 0.0), hubLabel = '목재 판매소', ped = 's_m_m_lathandy_01',
+        hub = vector4(-572.19, 5366.80, 70.22, 346.19), hubLabel = '목재 판매소', ped = 's_m_m_lathandy_01',
         blip = { sprite = 85, colour = 25 },
         action = { prompt = '[E] 나무 베기', label = '나무 베는 중...', seconds = 10, scenario = 'WORLD_HUMAN_HAMMERING' },
-        prop = 'prop_log_01',
-        gain = { 1, 2 }, capacity = 40, unit = '목재', price = { 10000, 16000 },
+        prop = 'prop_logpile_01a',
+        item = 'wood', -- ★ 인벤토리 아이템 이름
+        gain = { 1, 2 }, 
+        capacity = 40, 
+        unit = '목재', 
+        price = { 10000, 16000 },
     },
     cooking = {
         label = '요리', type = 'gather', order = 5,
