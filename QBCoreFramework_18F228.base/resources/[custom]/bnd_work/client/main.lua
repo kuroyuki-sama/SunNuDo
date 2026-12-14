@@ -550,6 +550,12 @@ BW.Peds = Peds    -- 노가다 NPC 생성 확인용
 --------------------------------------------------------------------------------
 -- F5 키: 미니게임 / 업무 강제 종료 및 마우스 포커스 해제 (비상 탈출)
 --------------------------------------------------------------------------------
+RegisterNUICallback('closeNUI', function(data, cb)
+    SetNuiFocus(false, false)
+    ClearPedTasks(PlayerPedId())
+    cb('ok')
+end)
+
 CreateThread(function()
     while true do
         Wait(0)
@@ -559,8 +565,8 @@ CreateThread(function()
             ClearPedTasks(PlayerPedId())
             exports['qb-core']:HideText()
             if BW.Busy then BW.Busy = false end
-            BW.Notify('업무 / 미니게임을 강제 종료했습니다.', 'primary', 2500)
-            Wait(1000)
+            BW.Notify('미니게임을 강제 종료했습니다.', 'error', 3000)
+            Wait(500)
         end
     end
 end)
