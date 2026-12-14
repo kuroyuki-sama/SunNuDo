@@ -72,8 +72,10 @@ Config.Sit = {
     ChairBack = 0.0,         -- 의자 자리를 테이블에서 더 멀리(+) / 가까이(-)
     -- 슬롯머신 의자는 슬롯머신 모델에 붙어 있어요 (따로 된 의자가 없어요) → 기계 위치에서 잰 자리에 앉아요
     --   noprop 이면 2m 안의 원래 슬롯머신을 찾아서 그 기계에서 재요
-    --   의자 앞쪽 / 뒤쪽에 앉으면 Forward, 옆으로 어긋나면 Side, 파묻히거나 뜨면 Height 를 바꿔요
-    SlotSeat = { Forward = 0.85, Side = 0.0, Height = 0.75 },
+    --   GTA 슬롯머신은 화면 · 의자 쪽이 모델의 -Y 라서 Forward 가 음수예요
+    --   기계 뒤에 앉으면 Forward 부호를 바꾸고, 앞뒤로 어긋나면 크기를, 옆으로 어긋나면 Side, 파묻히거나 뜨면 Height,
+    --   의자에는 맞게 앉았는데 등을 돌리고 있으면 Turn = 180
+    SlotSeat = { Forward = -0.85, Side = 0.0, Height = 0.75, Turn = 0.0 },
 }
 
 -- 게임 규칙
@@ -125,6 +127,6 @@ Config.QuickChips = { 10000, 50000, 100000, 500000 }   -- 칩 교환소 빠른 �
 -- 소리 볼륨 (0 = 끔, 1 = 최대)
 Config.Sound = {
     Slot = 0.2,      -- 슬롯머신: 릴 도는 소리 (html/sounds/slotmachine.mp3) · 릴 멈춤 · 당첨 · 꽝
-    Card = 0.3,      -- 카드 미끄러지는 소리 (나눠 주기 · 히트 · 플랍 · 공개 · 폴드) · 판이 끝난 뒤 카드 섞기 (sounds/shuffle.mp3)
+    Card = 0.3,      -- 카드 소리 (sounds/card.mp3: 나눠 주기 · 히트 · 플랍 · 공개 · 폴드) · 판이 끝난 뒤 카드 섞기 (sounds/shuffle.mp3)
     Table = 0.35,    -- 칩 (sounds/chips.mp3) · 체크 톡톡 · 스탠드 · 테이블 당첨
 }

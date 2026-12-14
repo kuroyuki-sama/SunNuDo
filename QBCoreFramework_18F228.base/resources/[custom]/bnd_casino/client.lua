@@ -56,7 +56,8 @@ local function spawn(id, d)
     if d.prop and Config.TableProps[d.game] then
         local model = Config.TableProps[d.game]
         if type(model) == 'table' then model = model[((id - 1) % #model) + 1] end   -- 슬롯머신은 번호마다 다른 모양
-        s.obj = makeObj(model, d.x, d.y, d.z, d.h)
+        -- 슬롯머신은 화면이 모델 -Y 쪽이라 반대로 돌려서, 놓은 사람이 서 있던 쪽을 보게
+        s.obj = makeObj(model, d.x, d.y, d.z, d.game == 'slots' and (d.h + 180.0) % 360.0 or d.h)
     end
     -- 딜러: 블랙잭 · 홀덤 테이블 건너편 (슬롯은 없어요)
     if Config.DealerPed and d.game ~= 'slots' then
@@ -190,18 +191,19 @@ local function seatPoint(id, d, i)
     local S = Config.Sit
     if d.game == 'slots' then
         -- 의자는 슬롯머신 모델의 일부예요 → 기계에서 잰 자리 (기계 앞쪽 Forward, 옆 Side, 높이 Height)
-        local seat = S.SlotSeat or { Forward = 0.85, Side = 0.0, Height = 0.75 }
+        local seat = S.SlotSeat or { Forward = -0.85, Side = 0.0, Height = 0.75, Turn = 0.0 }
+        local turn = seat.Turn or 0.0
         local m = slotMachine(id, d)
         if m then
-            local p = GetOffsetFromEntityInWorldCoords(m, seat.Side or 0.0, seat.Forward or 0.85, 0.0)
+            local p = GetOffsetFromEntityInWorldCoords(m, seat.Side or 0.0, seat.Forward or -0.85, 0.0)
             local mc = GetEntityCoords(m)
-            return vector3(p.x, p.y, mc.z + (seat.Height or 0.75)), GetHeadingFromVector_2d(mc.x - p.x, mc.y - p.y)
+            return vector3(p.x, p.y, mc.z + (seat.Height or 0.75)), (GetHeadingFromVector_2d(mc.x - p.x, mc.y - p.y) + turn) % 360.0
         end
-        -- 기계를 못 찾으면 놓은 자리 기준
+        -- 기계를 못 찾으면 놓은 자리 기준 (놓은 사람이 서 있던 쪽)
         local r = math.rad(d.h)
-        local f = seat.Forward or 0.85
+        local f = math.abs(seat.Forward or 0.85)
         local x, y = d.x - math.sin(r) * f, d.y + math.cos(r) * f
-        return vector3(x, y, d.z + (seat.Height or 0.75)), GetHeadingFromVector_2d(d.x - x, d.y - y)
+        return vector3(x, y, d.z + (seat.Height or 0.75)), (GetHeadingFromVector_2d(d.x - x, d.y - y) + turn) % 360.0
     end
     local obj = tableEntity(id, d)
     local c = obj and GetEntityCoords(obj) or vector3(d.x, d.y, d.z)
