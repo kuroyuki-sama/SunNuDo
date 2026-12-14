@@ -34,4 +34,13 @@ Config.Portals = {
         a = { name = '카지노 안', at = vector3(925.3, 45.6, 81.1), arrive = vector4(923.9, 44.6, 81.1, 57.6) },
         b = { name = '카지노 밖', at = vector3(1089.7, 205.9, -49.0), arrive = vector4(1088.2, 208.4, -49.0, 320.0) },
     },
+    {
+        -- 카지노 펜트하우스 안 'ROOF TERRACE' 문 ↔ 옥상 테라스 (게임 문은 열리지 않는 그림이라 포탈로 이어요)
+        -- ⚠️ 두 자리 모두 추정값이에요. 문 앞에서 /portalset 4 a , 테라스에서 /portalset 4 b
+        label = '카지노 펜트하우스 테라스',
+        a = { name = '루프 테라스', at = vector3(974.5, 74.0, 116.16), arrive = vector4(974.5, 72.6, 116.16, 180.0) },
+        b = { name = '펜트하우스 안', at = vector3(968.0, 66.0, 112.55), arrive = vector4(968.5, 67.0, 112.55, 330.0) },
+        -- 테라스(b)에서 들어올 때도 카지노 주인 조직만 (헬기로 옥상에 내려서 들어오는 것 막기)
+        access = { from = 'b', resource = 'bnd_casino', export = 'CanEnterPenthouse', deny = '카지노 주인 조직만 들어갈 수 있어요.' },
+    },
 }
