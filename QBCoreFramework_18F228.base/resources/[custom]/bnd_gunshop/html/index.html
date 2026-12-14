@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; }
+  #wrap { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+  #box { width: min(1080px, 92vw); max-height: 86vh; display: flex; flex-direction: column; background: rgba(20,23,24,.93);
+         box-shadow: 0 24px 70px rgba(0,0,0,.55); clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); }
+  .top { display: flex; align-items: center; gap: 14px; padding: 20px 26px 14px; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .top h1 { margin: 0; font-size: 21px; font-weight: 800; }
+  .top .sub { color: #9aa3a7; font-size: 13px; }
+  .top .money { margin-left: auto; font-size: 13px; color: #9aa3a7; text-align: right; line-height: 1.5; }
+  .top .money b { color: #3ddc84; font-size: 15px; }
+  .x { width: 34px; height: 34px; border: 0; background: rgba(255,255,255,.06); color: #cfd5d8; font-size: 18px; cursor: pointer; margin-left: 10px; }
+  .x:hover { background: rgba(255,255,255,.12); }
+  #grid { flex: 1; min-height: 0; padding: 18px 22px 22px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  #grid::-webkit-scrollbar { width: 6px; } #grid::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); }
+  .card { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.06); display: flex; flex-direction: column; cursor: pointer;
+          clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); transition: background .12s, border-color .12s; }
+  .card:hover { background: rgba(255,255,255,.07); border-color: rgba(61,220,132,.45); }
+  .pic { height: 128px; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(61,220,132,.10), transparent 70%); }
+  .pic img { max-width: 92%; max-height: 118px; object-fit: contain; filter: drop-shadow(0 8px 10px rgba(0,0,0,.45)); }
+  .pic .none { color: #5d6669; font-size: 13px; }
+  .info { padding: 10px 14px 14px; }
+  .cat { display: inline-block; font-size: 11px; color: #3ddc84; background: rgba(61,220,132,.10); padding: 2px 7px; margin-bottom: 6px; }
+  .nm { font-size: 16px; font-weight: 800; }
+  .br { font-size: 12px; color: #9aa3a7; margin-top: 1px; }
+  .pr { margin-top: 8px; font-size: 16px; font-weight: 800; color: #3ddc84; }
+  .foot { padding: 0 26px 16px; color: #7f888c; font-size: 12px; }
+  /* 구매 확인 */
+  #ask { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
+  #ask .in { width: 420px; background: rgba(20,23,24,.97); padding: 22px 24px; box-shadow: 0 24px 70px rgba(0,0,0,.6);
+             clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%); }
+  #ask .pic { height: 150px; }
+  #ask h2 { margin: 6px 0 4px; font-size: 19px; }
+  #ask p { margin: 4px 0 16px; color: #aab2b6; font-size: 13px; line-height: 1.55; }
+  .btns { display: flex; gap: 10px; }
+  .btn { flex: 1; height: 42px; border: 0; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .btn.go { background: #3ddc84; color: #0d1a12; } .btn.go:hover { filter: brightness(1.08); }
+  .btn.no { background: rgba(255,255,255,.07); color: #dfe4e6; } .btn.no:hover { background: rgba(255,255,255,.12); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  #msg { min-height: 18px; margin-top: 10px; font-size: 12px; color: #ff8a80; }
+  .tabs { display: flex; gap: 6px; padding: 14px 22px 0; }
+  .tabs button { border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: #cfd5d8; font-family: inherit; font-size: 13px; font-weight: 700; padding: 7px 14px; cursor: pointer; }
+  .tabs button.on { background: rgba(229,83,75,.16); border-color: rgba(229,83,75,.55); color: #ff8a80; }
+  .card:hover { border-color: rgba(229,83,75,.5); }
+  .cat { color: #ff8a80; background: rgba(229,83,75,.12); }
+  .pic { background: radial-gradient(ellipse at center, rgba(229,83,75,.10), transparent 70%); }
+  .pic img { max-width: 70%; max-height: 96px; }
+  .pic img.photo { max-width: 94%; max-height: 112px; }
+  #ask .pic img.photo { max-height: 140px; }
+  .ds { font-size: 12px; color: #9aa3a7; margin-top: 3px; min-height: 16px; }
+  .lock { display: inline-block; margin-left: 6px; font-size: 11px; color: #ffb547; }
+  .qty { display: none; align-items: center; gap: 10px; margin: -6px 0 14px; font-size: 13px; color: #aab2b6; }
+  .qty button { width: 32px; height: 30px; border: 0; background: rgba(255,255,255,.08); color: #fff; font-size: 16px; cursor: pointer; }
+  .qty b { min-width: 22px; text-align: center; color: #fff; font-size: 16px; } .qty i { font-style: normal; margin-left: auto; color: #3ddc84; font-weight: 800; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="box">
+    <div class="top">
+      <div>
+        <h1 id="title">총기 상점</h1>
+        <div class="sub" id="sub">권총 · 산탄총 · 소총 · 탄약</div>
+      </div>
+      <div class="money" id="money"></div>
+      <button class="x" id="close">✕</button>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div id="grid"></div>
+    <div class="foot" id="foot">산 물건은 바로 가방에 들어가요 · 은행에서 결제하고 모자라면 현금으로 결제해요 · ESC 닫기</div>
+  </div>
+</div>
+<div id="ask">
+  <div class="in">
+    <div class="pic" id="askPic"></div>
+    <h2 id="askName"></h2>
+    <p id="askText"></p>
+    <div class="qty" id="qtyRow"><span>몇 상자</span><button id="qMinus">−</button><b id="qVal">1</b><button id="qPlus">＋</button><i id="qSum"></i></div>
+    <div class="btns">
+      <button class="btn no" id="askNo">취소</button>
+      <button class="btn go" id="askGo">구매하기</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const post = (n, d) => fetch(`https://${GetParentResourceName()}/${n}`, { method: 'POST', body: JSON.stringify(d || {}) }).then(r => r.json()).catch(() => ({}));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const won = n => Math.floor(n || 0).toLocaleString('ko-KR') + '원';
+let S = { items: [], img: '', pick: null, busy: false, tab: 'all', qty: 1, maxAmmo: 10, needLicense: false, hasLicense: false };
+const KINDS = [['all', '전체'], ['pistol', '권총'], ['shotgun', '산탄총'], ['rifle', '소총'], ['ammo', '탄약']];
+
+function picHtml(it) {
+  const icon = S.img.replace('%s', encodeURIComponent(it.item));
+  // 총은 실제 무기 사진 → 안 열리면 가방 그림 → 그것도 없으면 글자
+  if (it.photo) return `<img class="photo" src="${esc(it.photo)}" onerror="this.onerror=function(){this.outerHTML='<span class=none>사진 없음</span>'};this.className='';this.src='${icon}'">`;
+  return `<img src="${icon}" onerror="this.outerHTML='<span class=none>사진 없음</span>'">`;
+}
+const locked = it => S.needLicense && !S.hasLicense && it.kind !== 'ammo';
+
+function render() {
+  $('tabs').innerHTML = KINDS.filter(k => k[0] === 'all' || S.items.some(i => i.kind === k[0])).map(k => `<button data-k="${k[0]}" class="${S.tab === k[0] ? 'on' : ''}">${k[1]}</button>`).join('');
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.k; render(); });
+  const list = S.items.filter(i => S.tab === 'all' || i.kind === S.tab);
+  $('grid').innerHTML = list.map(c => `
+    <div class="card" data-item="${esc(c.item)}">
+      <div class="pic">${picHtml(c)}</div>
+      <div class="info">
+        <span class="cat">${esc(c.kindLabel)}</span>${locked(c) ? '<span class="lock">🔒 면허 필요</span>' : ''}
+        <div class="nm">${esc(c.label)}</div>
+        <div class="ds">${esc(c.desc)}</div>
+        <div class="pr">${won(c.price)}${c.kind === 'ammo' ? ' <span style="font-size:12px;color:#9aa3a7">/ 1상자</span>' : ''}</div>
+      </div>
+    </div>`).join('') || '<div style="color:#8a9396;padding:30px">파는 물건이 없어요.</div>';
+  document.querySelectorAll('.card').forEach(el => el.onclick = () => ask(S.items.find(i => i.item === el.dataset.item)));
+}
+
+function setQty(n) {
+  S.qty = Math.max(1, Math.min(S.maxAmmo, n));
+  $('qVal').textContent = S.qty;
+  $('qSum').textContent = won(S.pick.price * S.qty);
+}
+function ask(c) {
+  if (!c) return;
+  S.pick = c; S.busy = false;
+  $('askPic').innerHTML = picHtml(c);
+  $('askName').textContent = c.label;
+  const isAmmo = c.kind === 'ammo';
+  $('askText').innerHTML = `<b style="color:#3ddc84">${won(c.price)}</b>${isAmmo ? ' (1상자)' : ''} · ${esc(c.desc)}<br>은행에서 결제하고, 모자라면 현금으로 결제해요. 바로 가방에 들어가요.`;
+  $('qtyRow').style.display = isAmmo ? 'flex' : 'none';
+  if (isAmmo) setQty(1);
+  $('msg').textContent = locked(c) ? '총기 면허가 있어야 살 수 있어요.' : '';
+  $('askGo').disabled = locked(c);
+  $('ask').style.display = 'flex';
+}
+function closeAsk() { $('ask').style.display = 'none'; S.pick = null; }
+$('qMinus').onclick = () => setQty(S.qty - 1);
+$('qPlus').onclick = () => setQty(S.qty + 1);
+
+$('askNo').onclick = closeAsk;
+$('askGo').onclick = async () => {
+  if (!S.pick || S.busy) return;
+  S.busy = true; $('askGo').disabled = true; $('msg').textContent = '';
+  const r = await post('buy', { item: S.pick.item, qty: S.pick.kind === 'ammo' ? S.qty : 1 });
+  if (r && r.ok) { closeAsk(); return; }
+  S.busy = false; $('askGo').disabled = false;
+  $('msg').textContent = (r && r.error) || '살 수 없어요.';
+};
+
+function close() { $('wrap').style.display = 'none'; closeAsk(); post('close'); }
+$('close').onclick = close;
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if ($('ask').style.display === 'flex') closeAsk(); else if ($('wrap').style.display === 'flex') close();
+});
+function money(d) { $('money').innerHTML = `은행 <b>${won(d.bank)}</b><br>현금 ${won(d.cash)}`; }
+
+window.addEventListener('message', e => {
+  const d = e.data || {};
+  if (d.action === 'open') {
+    S.items = d.items || []; S.img = d.img || ''; S.maxAmmo = d.maxAmmo || 10; S.tab = 'all';
+    S.needLicense = !!d.needLicense; S.hasLicense = !!d.hasLicense;
+    $('title').textContent = d.name || '총기 상점';
+    $('sub').textContent = `권총 · 산탄총 · 소총 · 탄약${S.needLicense ? (S.hasLicense ? ' · 총기 면허 있음' : ' · 총은 총기 면허가 있어야 사요') : ''}`;
+    money(d);
+    render();
+    $('wrap').style.display = 'flex';
+  } else if (d.action === 'money') {
+    money(d);
+  } else if (d.action === 'close') {
+    $('wrap').style.display = 'none'; closeAsk();
+  }
+});
+</script>
+</body>
+</html>
