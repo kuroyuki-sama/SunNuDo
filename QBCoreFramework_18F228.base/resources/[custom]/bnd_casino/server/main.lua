@@ -319,7 +319,17 @@ local function ownerMember(src, grade)
 end
 
 exports('GetOwner', function() return ownerGang() end)
-exports('CanEnterPenthouse', function(src) return isAdmin(src) or ownerMember(src, Config.Owner.PenthouseGrade) end)
+-- 펜트하우스: 들어갈 수 있으면 true, 아니면 false + 이유 (bnd_portal 이 이유를 그대로 보여 줘요)
+exports('CanEnterPenthouse', function(src)
+    if isAdmin(src) or ownerMember(src, Config.Owner.PenthouseGrade) then return true end
+    local g = ownerGang()
+    if not g then return false, '카지노 주인 조직이 아직 없어요. (관리자: /casinoowner 갱단이름)' end
+    local P = QBCore.Functions.GetPlayer(src)
+    local pg = P and P.PlayerData.gang or {}
+    if pg.name ~= g then return false, ('카지노 주인 조직(%s)만 들어갈 수 있어요.'):format(ownerLabel()) end
+    local level = type(pg.grade) == 'table' and tonumber(pg.grade.level) or tonumber(pg.grade) or 0
+    return false, ('%s 등급 %d 이상만 들어갈 수 있어요. (내 등급 %d)'):format(ownerLabel(), Config.Owner.PenthouseGrade, level)
+end)
 
 --------------------------------------------------------------------------------
 -- 칩 교환소 (칩은 1만 단위, 사고팔 때 수수료 5% → 금고)
@@ -547,7 +557,12 @@ QBCore.Commands.Add('casinoowner', '카지노 주인 갱단 정하기 (관리자
         end
     end
     if not g then
-        return notify(src, ('지금 주인: %s · 금고 %s원'):format(ownerLabel() or '없음', G.fmt(earnings())), 'primary')
+        local P = QBCore.Functions.GetPlayer(src)
+        local pg = P and P.PlayerData.gang or {}
+        local level = type(pg.grade) == 'table' and tonumber(pg.grade.level) or 0
+        local mine = (pg.name and pg.name ~= 'none') and ('%s (키 %s, 등급 %d)'):format(pg.label or pg.name, pg.name, level) or '없음'
+        return notify(src, ('지금 주인: %s (키 %s) · 금고 %s원 · 내 조직: %s · 펜트하우스는 등급 %d 이상'):format(
+            ownerLabel() or '없음', ownerGang() or '-', G.fmt(earnings()), mine, Config.Owner.PenthouseGrade), 'primary', 15000)
     end
     if g:lower() == 'none' then
         DeleteResourceKvp('owner')
