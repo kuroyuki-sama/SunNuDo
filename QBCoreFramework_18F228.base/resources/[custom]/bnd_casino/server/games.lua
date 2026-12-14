@@ -30,6 +30,15 @@ local function pay(t, p, amount, why)
     if amount > 0 then t.out[#t.out + 1] = { src = p.src, cid = p.cid, amount = amount, why = why } end
 end
 
+-- 소리용 기록: 손님 화면이 새 기록만 골라서 소리를 내요 (최근 10개)
+local function ev(t, a, seat)
+    t.evN = (t.evN or 0) + 1
+    t.events = t.events or {}
+    t.events[#t.events + 1] = { n = t.evN, a = a, seat = seat }
+    if #t.events > 10 then table.remove(t.events, 1) end
+end
+G.ev = ev
+
 local function fmt(n)
     local s = tostring(math.floor(n or 0)) local r
     repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0
@@ -82,6 +91,7 @@ function G.bjBet(t, i, amount, now)
     if p.bet + amount > t.cfg.MaxBet then return false, ('최대 %s칩까지 걸 수 있어요.'):format(fmt(t.cfg.MaxBet)) end
     if t.phase == 'idle' then t.phase = 'bet' t.timer = now + t.cfg.BetSeconds end
     p.bet = p.bet + amount
+    ev(t, 'bet', i)
     return true
 end
 
@@ -120,6 +130,7 @@ local function bjFinish(t, now)
     if anyLive then
         while G.bjValue(t.dealer) < 17 do t.dealer[#t.dealer + 1] = draw(t) end
     end
+    ev(t, 'reveal')
     bjSettle(t, now)
 end
 
@@ -136,6 +147,7 @@ local function bjDeal(t, now)
     end
     if not any then t.phase = 'idle' return end
     t.dealer = {}
+    ev(t, 'deal')
     for _ = 1, 2 do
         for i = 1, t.cfg.Seats do local p = t.seats[i] if p and p.inRound then p.hand[#p.hand + 1] = draw(t) end end
         t.dealer[#t.dealer + 1] = draw(t)
@@ -160,6 +172,7 @@ end
 function G.bjAct(t, i, action, now)
     local p = t.seats[i]
     if t.phase ~= 'play' or not p or not p.inRound or p.done then return false, '지금은 할 수 없어요.' end
+    if action == 'hit' or action == 'stand' or action == 'double' then ev(t, action, i) end
     if action == 'hit' then
         p.hand[#p.hand + 1] = draw(t)
         if G.bjValue(p.hand) >= 21 then p.done = true end
@@ -494,6 +507,7 @@ local function showdown(t, now)
         end
     end
     t.summary = #lines > 0 and ('🏆 ' .. table.concat(lines, ', ')) or nil
+    ev(t, 'win')
     t.phase = 'done'
     t.toAct = nil
     t.timer = now + t.cfg.ShowSeconds
@@ -502,6 +516,7 @@ end
 local function dealStreet(t)
     local n = (#t.board == 0) and 3 or 1
     for _ = 1, n do t.board[#t.board + 1] = table.remove(t.deck) end
+    ev(t, 'street')
     t.street = (#t.board == 3 and 'flop') or (#t.board == 4 and 'turn') or 'river'
 end
 
@@ -555,6 +570,7 @@ function G.heStart(t, now)
         end
     end
     t.phase = 'hand'
+    ev(t, 'deal')
     t.toAct = bb
     progress(t, now)
     return true
@@ -593,6 +609,9 @@ function G.heAct(t, i, action, amount, now)
     p.acted = true
     p.timeouts = 0
     p.last = action
+    if action == 'call' and toCall <= 0 then ev(t, 'check', i)
+    elseif (action == 'raise' or action == 'allin') and p.allin then ev(t, 'allin', i)
+    else ev(t, action, i) end
     progress(t, now)
     return true
 end
@@ -604,6 +623,7 @@ function G.heLeave(t, i, now)
     if t.phase == 'hand' and live(p) then
         p.folded = true
         p.acted = true
+        ev(t, 'fold', i)
         if t.toAct == i or count(t, live) <= 1 then progress(t, now) end
     end
     pay(t, p, p.stack, 'holdem-cashout')
@@ -686,7 +706,7 @@ end
 -- 이 사람에게 보여줄 테이블 모습 (남의 홀 카드 · 딜러 뒷장은 숨겨요)
 local HIDDEN = { r = 0, s = 0 }
 function G.view(t, src, now)
-    local v = { game = t.game, phase = t.phase, left = math.max(0, math.ceil((t.timer or 0) - now)), seats = {}, mine = G.seatOf(t, src) }
+    local v = { game = t.game, phase = t.phase, left = math.max(0, math.ceil((t.timer or 0) - now)), seats = {}, mine = G.seatOf(t, src), events = t.events or {} }
     for i = 1, t.cfg.Seats do
         local p = t.seats[i]
         if p and not p.gone then

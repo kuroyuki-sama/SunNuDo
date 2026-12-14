@@ -146,6 +146,7 @@ local USE_PROPS = {
     sandwich = 'prop_sandwich_01', tosti = 'prop_sandwich_01', twerks_candy = 'prop_choc_ego', snikkel_candy = 'prop_choc_meto',
     water_bottle = 'vw_prop_casino_water_bottle_01a', kurkakola = 'prop_ecola_can', coffee = 'p_amb_coffeecup_01',
     beer = 'prop_cs_beer_bot_40oz', whiskey = 'prop_whiskey_bottle', vodka = 'prop_vodka_bottle',
+    wine = 'prop_wine_bot_01',
 }
 local function startUse(dict, anim, model, bone, off, rot)
     local ped = PlayerPedId()

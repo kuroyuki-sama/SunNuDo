@@ -147,12 +147,47 @@ local function tableEntity(id, d)
     end
 end
 
+-- 근처에서 의자처럼 생긴 물건 찾기 (모델 이름 대신 크기로: 높이 0.6~1.6m, 가로 · 세로 1.1m 이하)
+--   at 에서 radius 안, 테이블 · 슬롯머신 · 우리 딜러 자리 같은 건 빼고 가장 가까운 것
+local SkipModels = {}
+CreateThread(function()
+    for _, m in pairs(Config.TableProps) do
+        if type(m) == 'table' then for _, x in ipairs(m) do SkipModels[joaat(x)] = true end else SkipModels[joaat(m)] = true end
+    end
+    for _, m in ipairs(Config.ExistingTables or {}) do SkipModels[joaat(m)] = true end
+end)
+local function chairLike(model)
+    if SkipModels[model] then return false end
+    local mn, mx = GetModelDimensions(model)
+    local w, l, h = mx.x - mn.x, mx.y - mn.y, mx.z - mn.z
+    return h >= 0.6 and h <= 1.6 and w <= 1.1 and l <= 1.1 and w >= 0.3 and l >= 0.3
+end
+local function nearestChair(at, radius, taken)
+    local best, bd = nil, radius
+    for _, o in ipairs(GetGamePool('CObject')) do
+        if not taken[o] then
+            local c = GetEntityCoords(o)
+            local dist = #(vector2(c.x, c.y) - vector2(at.x, at.y))
+            if dist < bd and math.abs(c.z - at.z) < 1.5 and chairLike(GetEntityModel(o)) then best, bd = o, dist end
+        end
+    end
+    return best
+end
+
 local function seatPoint(id, d, i)
     local S = Config.Sit
     if d.game == 'slots' then
         local r = math.rad(d.h)
         local dist = S.SlotDistance
-        return vector3(d.x - math.sin(r) * dist, d.y + math.cos(r) * dist, d.z + (S.StoolHeight or S.ChairHeight)), (d.h + 180.0) % 360.0
+        local front = vector3(d.x - math.sin(r) * dist, d.y + math.cos(r) * dist, d.z)
+        -- 기계 앞 가장 가까운 의자 (원래 있는 카지노 의자 · 우리가 깐 의자 모두)
+        local s = Spawned[id]
+        local chair = (s and s.stool and DoesEntityExist(s.stool)) and s.stool or nearestChair(front, S.ChairSearch or 1.4, s and s.obj and { [s.obj] = true } or {})
+        if chair then
+            local c = GetEntityCoords(chair)
+            return vector3(c.x, c.y, c.z + (S.StoolHeight or S.ChairHeight)), GetHeadingFromVector_2d(d.x - c.x, d.y - c.y)
+        end
+        return vector3(front.x, front.y, d.z + (S.StoolHeight or S.ChairHeight)), (d.h + 180.0) % 360.0
     end
     local obj = tableEntity(id, d)
     local c = obj and GetEntityCoords(obj) or vector3(d.x, d.y, d.z)
@@ -171,6 +206,11 @@ local function seatPoint(id, d, i)
     local a = math.rad(d.h - 60.0 + 120.0 * (i - 1) / math.max(n - 1, 1))
     local R = 1.15 + S.ChairBack
     local x, y = c.x - math.sin(a) * R, c.y + math.cos(a) * R
+    local chair = nearestChair(vector3(x, y, d.z), 0.8, obj and { [obj] = true } or {})
+    if chair then
+        local cc = GetEntityCoords(chair)
+        return vector3(cc.x, cc.y, cc.z + S.ChairHeight), GetHeadingFromVector_2d(c.x - cc.x, c.y - cc.y)
+    end
     return vector3(x, y, d.z + S.ChairHeight), GetHeadingFromVector_2d(c.x - x, c.y - y)
 end
 
@@ -210,7 +250,7 @@ end
 local function openTable(id)
     Open = { kind = 'table', id = id }
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'open', mode = 'table', quick = Config.QuickBets, games = Config.Games })
+    SendNUIMessage({ action = 'open', mode = 'table', quick = Config.QuickBets, games = Config.Games, sound = Config.Sit.Sound and (Config.Sit.Volume or 0.35) or 0 })
     TriggerServerEvent('bnd_casino:server:open', id)
 end
 
@@ -250,25 +290,34 @@ RegisterNUICallback('collect', function(_, cb) if Open and Open.kind == 'cashier
 -- 카지노 바: 바텐더와 대화 → 메뉴 고르기 (대화창은 그대로 두고 계속 주문)
 --------------------------------------------------------------------------------
 local barTalking = false
-local function fmtWon(n) local s, r = tostring(math.floor(n)), nil repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
-local function barOptions()
-    local o = {}
-    for i, m in ipairs(Config.Bar.Menu) do o[#o + 1] = { id = 'm' .. i, label = ('%s · %s'):format(m.label, fmtWon(m.price)), icon = 'cart' } end
-    o[#o + 1] = { id = 'exit', label = '괜찮아요', icon = 'exit' }
-    return o
-end
+local openBar
 local function talkBar()
     barTalking = true
-    exports.bnd_npc:Talk({ ped = BarPed, name = '바텐더', text = '어서 오세요. 뭐로 드릴까요?', options = barOptions() }, function(pick)
-        local i = pick and tonumber(tostring(pick):match('^m(%d+)$'))
-        if not i then barTalking = false return end
-        QBCore.Functions.TriggerCallback('bnd_casino:server:barBuy', function(ok, why)
-            local m = Config.Bar.Menu[i]
-            exports.bnd_npc:Say(ok and ('%s 나왔습니다. 맛있게 드세요. 더 필요하신 건요?'):format(m.label) or (why or '죄송해요, 지금은 안 되겠네요.'), barOptions())
-        end, i)
-        return true   -- 대화창 그대로
+    exports.bnd_npc:Talk({ ped = BarPed, name = '바텐더', text = '어서 오세요. 뭐로 드릴까요?', options = {
+        { id = 'order', label = '주문하기', icon = 'cart' },
+        { id = 'exit', label = '괜찮아요', icon = 'exit' },
+    } }, function(pick)
+        barTalking = false
+        if pick == 'order' then SetTimeout(350, openBar) end
     end)
 end
+
+-- 편의점과 같은 모양의 주문 화면
+openBar = function()
+    QBCore.Functions.TriggerCallback('bnd_casino:server:barWallet', function(w)
+        Open = { kind = 'bar' }
+        SetNuiFocus(true, true)
+        SendNUIMessage({ action = 'bar', store = '다이아몬드 카지노 바', items = Config.Bar.Menu, max = Config.Bar.MaxEach, cash = w.cash, bank = w.bank })
+        if BarPed then TaskLookAtEntity(BarPed, PlayerPedId(), 5000, 2048, 3) end
+    end)
+end
+
+RegisterNUICallback('barBuy', function(d, cb)
+    if not (Open and Open.kind == 'bar') then return cb({ ok = false }) end
+    QBCore.Functions.TriggerCallback('bnd_casino:server:barBuy', function(r)
+        cb(r or { ok = false, error = '잠시 뒤에 다시 해 주세요.' })
+    end, d.cart or {}, d.method)
+end)
 
 --------------------------------------------------------------------------------
 -- [E] 안내
@@ -297,6 +346,7 @@ CreateThread(function()
             local pos = GetEntityCoords(ped)
             local far
             if Open.kind == 'table' then local d = Defs[Open.id] far = not d or #(pos - vector3(d.x, d.y, d.z + 1.0)) > 4.0
+            elseif Open.kind == 'bar' then local b = Config.Bar.Stand far = #(pos - vector3(b.x, b.y, b.z)) > 4.0
             else local c = Config.Cashier far = #(pos - vector3(c.x, c.y, c.z)) > 4.0 end
             if far or IsPedDeadOrDying(ped, true) then closeUI() end
         end
@@ -313,7 +363,7 @@ CreateThread(function()
             else
                 local d = Defs[nearId]
                 local g = d and Config.Games[d.game]
-                showPrompt(('[E] %s (%d번)'):format(g and g.label or '테이블', nearId))
+                showPrompt(('[E] %s'):format(g and g.label or '테이블'))
             end
             if IsControlJustReleased(0, 38) then
                 hidePrompt()
