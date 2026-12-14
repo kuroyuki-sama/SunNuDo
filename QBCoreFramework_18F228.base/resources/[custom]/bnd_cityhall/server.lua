@@ -6,12 +6,7 @@ local function loadPoints()
     local s = GetResourceKvpString('points')
     if s then
         local ok, t = pcall(json.decode, s)
-        if ok and type(t) == 'table' then
-            local fresh = (tonumber(t._v) or 1) ~= (Config.PointsVersion or 1)   -- 시청 건물을 옮겼으면 예전 정문 자리는 안 써요
-            for k, v in pairs(t) do
-                if Points[k] and type(v) == 'table' and not (fresh and k == 'entrance') then Points[k] = v end
-            end
-        end
+        if ok and type(t) == 'table' then for k, v in pairs(t) do if Points[k] then Points[k] = v end end end
     end
 end
 
@@ -24,9 +19,7 @@ local function setPoint(src, key)
     local ped = GetPlayerPed(src)
     local c = GetEntityCoords(ped)
     Points[key] = { x = c.x, y = c.y, z = c.z, w = GetEntityHeading(ped) }
-    local save = { _v = Config.PointsVersion or 1 }
-    for k, v in pairs(Points) do save[k] = v end
-    SetResourceKvp('points', json.encode(save))
+    SetResourceKvp('points', json.encode(Points))
     sync()
 end
 
