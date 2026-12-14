@@ -76,6 +76,35 @@ local function hasItem(src, item)
     return ok and has and true or false
 end
 
+-- 아이템 주기 · 세기 · 빼기 (qb-inventory)
+local giveItem
+local function itemBox(src, item, kind, amount)
+    local data = QBCore.Shared.Items and QBCore.Shared.Items[item]
+    if data then TriggerClientEvent('qb-inventory:client:ItemBox', src, data, kind, amount) end
+end
+
+giveItem = function(src, item, amount, reason)
+    if not (QBCore.Shared.Items and QBCore.Shared.Items[item]) then
+        print('[bnd_work] items.lua 에 없는 아이템이에요: ' .. tostring(item))
+        return false
+    end
+    local ok, added = pcall(function() return exports['qb-inventory']:AddItem(src, item, amount, false, nil, reason) end)
+    if not ok or not added then return false end
+    itemBox(src, item, 'add', amount)
+    return true
+end
+
+local function countItem(src, item)
+    local ok, n = pcall(function() return exports['qb-inventory']:GetItemCount(src, item) end)
+    return ok and tonumber(n) or 0
+end
+
+local function takeItem(src, item, amount, reason)
+    local ok, removed = pcall(function() return exports['qb-inventory']:RemoveItem(src, item, amount, false, reason) end)
+    if ok and removed then itemBox(src, item, 'remove', amount) end
+    return ok and removed
+end
+
 local function pay(P, amount, reason)
     if amount <= 0 then return true end
     reason = reason or 'bnd-work'
@@ -158,42 +187,6 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     local job = Config.Jobs[jobId]
     local P = QBCore.Functions.GetPlayer(src)
     if not job or job.type == 'route' or not P then return end
-    -- 나무 아이템 지급
-    if jobId == 'logging' then
-        local amount = math.random(job.gain[1], job.gain[2])
-        if P.Functions.AddItem(job.item, amount) then
-            TriggerClientEvent('inventory:client:ItemBox', src, QBCore.Shared.Items[job.item], 'add')
-            notify(src, ('목재를 %d개 획득했습니다.'):format(amount), 'success')
-        else
-            notify(src, '가방이 너무 무겁습니다.', 'error')
-        end
-        return
-    end
-
-        -- ★ 채광: 광석 종류 확률로 뽑아서 인벤토리에 지급
-    if jobId == 'mining' and job.ores then
-        local randChance = math.random(1, 100)
-        local currentSum = 0
-        local selectedOre = job.ores[1]
-        
-        for _, ore in ipairs(job.ores) do
-            currentSum = currentSum + ore.chance
-            if randChance <= currentSum then
-                selectedOre = ore
-                break
-            end
-        end
-
-        local gained = math.min(rand(job.gain), 40) -- 가령 최대 갯수 제한
-        if P.Functions.AddItem(selectedOre.item, gained) then
-            TriggerClientEvent('inventory:client:ItemBox', src, QBCore.Shared.Items[selectedOre.item], 'add')
-            notify(src, ('%s %d개를 획득했습니다.'):format(selectedOre.name, gained), 'success', 3000)
-        else
-            notify(src, '가방이 가득 찼습니다!', 'error', 3000)
-        end
-        return
-    end
-
     if not near(src, coords, 4.0) or not inWorkArea(jobId, job, coords) then return end
 
     local cid = P.PlayerData.citizenid
@@ -201,6 +194,16 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     -- 너무 빠른 반복 막기 (미니게임 직업은 action.gap 초, 아니면 진행바 시간)
     if os.time() - (Last[cid][jobId] or 0) < (job.action.gap or job.action.seconds) - 1 then return end
     Last[cid][jobId] = os.time()
+
+    -- 아이템으로 받는 일 (채광: 광석 · 벌목: 목재). 위에서 거리 · 일터 · 너무 빠른 반복을 확인한 뒤에 줘요
+    if job.ores or job.item then
+        local pick = job.ores and pickOre(job) or { name = job.unit, item = job.item }
+        local amount = rand(job.gain)
+        if not giveItem(src, pick.item, amount, 'bnd-work-' .. jobId) then
+            return notify(src, '가방이 가득 찼어요. 판매소에 팔고 오세요.', 'error', 3000)
+        end
+        return notify(src, ('%s +%d'):format(pick.name, amount), 'success', 3000)
+    end
 
     if job.type == 'task' then
         local amount = rand(job.pay)
@@ -257,45 +260,68 @@ RegisterNetEvent('bnd_work:server:buyRod', function(jobId)
     notify(src, ('낚싯대를 %d원에 샀어요. 물을 보고 서서 낚시해요.'):format(job.rod.price), 'success', 6000)
 end)
 
--- server/main.lua 의 sell 이벤트 전체 교체 또는 수정
-RegisterNetEvent('bnd_work:server:sell', function(jobId, oreItem, sellType)
+-- 판매소에서 팔기
+--   채광 · 벌목: 가방의 광석 · 목재 아이템을 팔아요 (item 을 주면 그 종류만, mode 'one' 이면 1개만)
+--   요리 등: 예전처럼 일하면서 쌓인 양(메타데이터)을 팔아요
+RegisterNetEvent('bnd_work:server:sell', function(jobId, item, mode)
     local src = source
     local job = Config.Jobs[jobId]
     local P = QBCore.Functions.GetPlayer(src)
-    if not job or not P then return end
+    if not job or job.type ~= 'gather' or not P then return end
+    if not near(src, WorkPlace(jobId).hub, 5.0) then return end
 
-    if jobId == 'mining' then
-        if not oreItem then return end
-        
-        local itemData = P.Functions.GetItemByName(oreItem)
-        if not itemData or itemData.amount <= 0 then
-            return notify(src, '판매할 해당 광석이 없습니다.', 'error')
-        end
+    local total, parts = 0, {}
 
-        local sellCount = (sellType == 'all') and itemData.amount or 1
-        
-        -- 해당 광석의 가격 범위 찾기
-        local minPrice, maxPrice = 5000, 8000
-        local oreName = '광석'
-        for _, ore in ipairs(job.ores) do
-            if ore.item == oreItem then
-                minPrice = ore.price[1]
-                maxPrice = ore.price[2]
-                oreName = ore.name
-                break
+    -- 아이템으로 파는 일
+    if job.ores or job.item then
+        local kinds = job.ores or { { name = job.unit, item = job.item, price = job.price } }
+        for _, o in ipairs(kinds) do
+            if item == nil or item == o.item then
+                local have = countItem(src, o.item)
+                local n = (mode == 'one') and math.min(1, have) or have
+                if n > 0 and takeItem(src, o.item, n, 'bnd-work-sell-' .. jobId) then
+                    local sum = 0
+                    for _ = 1, n do sum = sum + rand(o.price) end
+                    total = total + sum
+                    parts[#parts + 1] = ('%s %d개'):format(o.name, n)
+                end
             end
         end
-
-        local pricePerOne = math.random(minPrice, maxPrice)
-        local total = sellCount * pricePerOne
-
-        if P.Functions.RemoveItem(oreItem, sellCount) then
-            P.Functions.AddMoney('cash', total, 'mining-sell-' .. oreItem)
-            TriggerClientEvent('inventory:client:ItemBox', src, QBCore.Shared.Items[oreItem], 'remove')
-            notify(src, ('%s %d개를 %d원에 판매했습니다.'):format(oreName, sellCount, total), 'success')
-        end
-        return
     end
+
+    -- 예전 방식으로 쌓인 양 (요리 · 아이템으로 바뀌기 전에 캔 광석 · 목재)
+    if item == nil then
+        local stock = stockOf(P)
+        local n = tonumber(stock[jobId]) or 0
+        if n > 0 then
+            if job.ores then
+                local kinds = type(stock[jobId .. '_kinds']) == 'table' and stock[jobId .. '_kinds'] or {}
+                local counted = 0
+                for _, o in ipairs(job.ores) do
+                    local k = math.min(tonumber(kinds[o.name]) or 0, n - counted)
+                    if k > 0 then
+                        for _ = 1, k do total = total + rand(o.price) end
+                        counted = counted + k
+                        parts[#parts + 1] = ('%s %d개'):format(o.name, k)
+                    end
+                end
+                for _ = counted + 1, n do total = total + rand(job.ores[1].price) end
+                if n > counted then parts[#parts + 1] = ('%s %d개'):format(job.ores[1].name, n - counted) end
+                stock[jobId .. '_kinds'] = {}
+            else
+                for _ = 1, n do total = total + rand(job.price) end
+                parts[#parts + 1] = ('%s %d개'):format(job.unit, n)
+            end
+            stock[jobId] = 0
+            P.Functions.SetMetaData('bnd_work', stock)
+        end
+    end
+
+    if total <= 0 then
+        return notify(src, ('팔 %s 없어요.'):format(WorkJosa(job.unit, '이', '가')), 'error')
+    end
+    P.Functions.AddMoney('cash', total, 'bnd-work-sell-' .. jobId)
+    notify(src, ('%s · 모두 %d원에 팔았어요.'):format(table.concat(parts, ', '), total), 'success', 7000)
 end)
 
 --------------------------------------------------------------------------------
