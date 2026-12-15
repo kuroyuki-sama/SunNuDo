@@ -95,6 +95,8 @@ RegisterNetEvent('bnd_business:server:buyBusiness', function(businessId)
     TriggerClientEvent('QBCore:Notify', src, ('%s 사업체를 구입했습니다.'):format(biz.label), 'success', 7000)
     -- 구매 성공 후 모든 클라이언트에게 해당 사업체 NPC 제거 명령
     TriggerClientEvent('bnd_business:client:removeNPC', -1, businessId)
+    -- 구매 성공 후 모든 클라이언트에게 해당 사업체 허브 숨김 요청
+    TriggerClientEvent('bnd_business:client:hideHub', -1, businessId)
 end)
 
 -- 이벤트: 멤버 초대 (사장만)
@@ -266,4 +268,116 @@ RegisterNetEvent('bnd_business:server:respondInvite', function(businessId, accep
         end
     end
     PendingInvites[src] = nil
+end)
+
+-- 사업체 앱용 정보 조회 (bnd_phone 연동)
+QBCore.Functions.CreateCallback('bnd_business:server:getBizInfo', function(src, cb, bizId)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return cb({ ok = false }) end
+
+    local biz = Businesses[bizId]
+    if not biz then return cb({ ok = false, error = '사업체를 찾을 수 없어요.' }) end
+
+    local members = {}
+    for _, cid in ipairs(biz.members) do
+        local memberP = QBCore.Functions.GetPlayerByCitizenId(cid)
+        local name = memberP and memberP.PlayerData.name or ('ID:' .. cid)
+        table.insert(members, { name = name, citizenid = cid })
+    end
+
+    cb({
+        ok = true,
+        business = { label = biz.label },
+        isOwner = biz.owner == P.PlayerData.citizenid,
+        members = members,
+        maxMembers = Config.MaxMembers
+    })
+end)
+
+-- ============================================================
+-- 사업체 앱 연동 (bnd_phone 서버에서 호출)
+-- ============================================================
+
+-- 시민의 사업체 정보 조회 (소유자 또는 멤버)
+exports('GetBizInfo', function(citizenid)
+    for bid, biz in pairs(Businesses) do
+        -- 소유자인지 확인
+        if biz.owner == citizenid then
+            local members = {}
+            for _, mcid in ipairs(biz.members) do
+                local mp = QBCore.Functions.GetPlayerByCitizenId(mcid)
+                table.insert(members, {
+                    name = (mp and mp.PlayerData.name) or ('ID:' .. mcid),
+                    citizenid = mcid
+                })
+            end
+            return {
+                ok = true,
+                business = { label = biz.label },
+                isOwner = true,
+                members = members,
+                maxMembers = Config.MaxMembers
+            }
+        end
+        -- 멤버인지 확인
+        for _, mcid in ipairs(biz.members) do
+            if mcid == citizenid then
+                local members = {}
+                for _, mcid2 in ipairs(biz.members) do
+                    local mp = QBCore.Functions.GetPlayerByCitizenId(mcid2)
+                    table.insert(members, {
+                        name = (mp and mp.PlayerData.name) or ('ID:' .. mcid2),
+                        citizenid = mcid2
+                    })
+                end
+                return {
+                    ok = true,
+                    business = { label = biz.label },
+                    isOwner = false,
+                    members = members,
+                    maxMembers = Config.MaxMembers
+                }
+            end
+        end
+    end
+    return { ok = false, error = '사업체 소속이 아니에요.' }
+end)
+
+-- 사업체에 멤버 초대 (앱에서 호출)
+exports('InviteMember', function(bizId, targetSrc)
+    local biz = Businesses[bizId]
+    if not biz then return { ok = false, error = '사업체를 찾을 수 없어요.' } end
+    local targetP = QBCore.Functions.GetPlayer(targetSrc)
+    if not targetP then return { ok = false, error = '플레이어를 찾을 수 없어요.' } end
+    local targetMeta = targetP.PlayerData.metadata
+    if targetMeta and targetMeta.business then
+        return { ok = false, error = '이미 다른 사업체 소속입니다.' }
+    end
+    if #biz.members >= Config.MaxMembers then
+        return { ok = false, error = '인원이 가득 찼어요 (최대 8명).' }
+    end
+    table.insert(biz.members, targetP.PlayerData.citizenid)
+    saveBusiness(bizId)
+    setPlayerBusiness(targetP.source, bizId)
+    TriggerClientEvent('QBCore:Notify', targetP.source, ('%s 사업체에 입사했습니다.'):format(biz.label), 'success', 5000)
+    return { ok = true }
+end)
+
+-- 사업체에서 멤버 해고 (앱에서 호출)
+exports('KickMember', function(bizId, citizenId)
+    local biz = Businesses[bizId]
+    if not biz then return { ok = false, error = '사업체를 찾을 수 없어요.' } end
+    for i, id in ipairs(biz.members) do
+        if id == citizenId then
+            table.remove(biz.members, i)
+            break
+        end
+    end
+    saveBusiness(bizId)
+    local targetP = QBCore.Functions.GetPlayerByCitizenId(citizenId)
+    if targetP then
+        setPlayerBusiness(targetP.source, nil)
+        TriggerClientEvent('QBCore:Notify', targetP.source, '사업체에서 퇴사했습니다.', 'error', 5000)
+    end
+    return { ok = true }
 end)
