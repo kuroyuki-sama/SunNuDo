@@ -93,6 +93,10 @@ RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, surgeM)
     local fare = BndTaxiFare(meters, surge)
 
     notify(src, ('미터 요금은 %s이에요. 요금은 승객과 직접 송금으로 주고받으세요.'):format(won(fare)), 'primary')
+    -- 교통정비공사 MDT 업무 기록 (운행 · 수익)
+    if GetResourceState('bnd_phone') == 'started' and meters >= 200 then
+        pcall(function() exports.bnd_phone:TrafficStat(src, 'rides', 1) exports.bnd_phone:TrafficStat(src, 'income', fare) end)
+    end
     TriggerClientEvent('bnd_taxi:client:result', src, fare, 0, 0)
 end)
 

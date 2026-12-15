@@ -104,6 +104,13 @@ end
 -- 저장 공간 만들기
 --------------------------------------------------------------------------------
 local TABLES = {
+    [[CREATE TABLE IF NOT EXISTS `bnd_traffic_blacklist` (
+        `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `name` VARCHAR(60) NOT NULL DEFAULT '', `phone` VARCHAR(20) NOT NULL DEFAULT '',
+        `reason` VARCHAR(160) NOT NULL DEFAULT '', `by_name` VARCHAR(60) NOT NULL DEFAULT '', `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), UNIQUE KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_traffic_msgs` (
+        `id` INT NOT NULL AUTO_INCREMENT, `name` VARCHAR(60) NOT NULL DEFAULT '', `grade` VARCHAR(40) NOT NULL DEFAULT '',
+        `body` VARCHAR(300) NOT NULL DEFAULT '', `created` INT NOT NULL DEFAULT 0, PRIMARY KEY (`id`)) DEFAULT CHARSET=utf8mb4]],
     [[CREATE TABLE IF NOT EXISTS `bnd_police_fines` (
         `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `name` VARCHAR(60) NOT NULL DEFAULT '',
         `officer_cid` VARCHAR(64) NOT NULL DEFAULT '', `officer` VARCHAR(60) NOT NULL DEFAULT '',
@@ -1050,9 +1057,15 @@ local function publicRequest(r)
         x = r.x, y = r.y, z = r.z, doneHint = hintOf(r) }
 end
 
+local TrafficDone = {}   -- 교통정비공사 MDT: 끝난 호출 (최근 60개 · 서버 메모리)
+local function workerNameOf(r) local W = r.worker and QBCore.Functions.GetPlayer(r.worker) return W and charName(W) or nil end
 local function finishRequest(r, status, msg)
     r.status = status
     r.closedAt = now()
+    if r.service == 'traffic' then
+        table.insert(TrafficDone, 1, { id = r.id, reason = r.reason, reasonLabel = r.reasonLabel, status = status, worker = workerNameOf(r), at = r.closedAt })
+        if #TrafficDone > 60 then TrafficDone[#TrafficDone] = nil end
+    end
     push(r.src, 'svcUpdate', { request = publicRequest(r), text = msg })
     if r.worker and r.worker ~= r.src then push(r.worker, 'svcUpdate', { request = publicRequest(r), text = msg, worker = true }) end
 end
@@ -1474,6 +1487,137 @@ H['police.close'] = function(src, P, d)
     end
     local ok, why = polApi('CloseIncident', tonumber(d.id), src, chief)
     if not ok then return fail(why or '종결할 수 없어요.') end
+    return { ok = true }
+end
+
+------------------------------------------------------------------ 교통정비공사 MDT
+local TJOB = 'traffic'
+local function isTraffic(P) return P and (P.PlayerData.job or {}).name == TJOB end
+local function isTrafficBoss(P)
+    local j = P and P.PlayerData.job or {}
+    return j.name == TJOB and (j.isboss == true or (j.grade and j.grade.isboss == true))
+end
+local function tstats(P)
+    local m = (P.PlayerData.metadata or {}).bnd_traffic
+    return type(m) == 'table' and m or {}
+end
+-- 업무 기록 (수리 · 운행 · 타이어 · 수익): bnd_mechanic · bnd_taxi 가 불러요
+local function addTrafficStat(src, field, n)
+    local P = QBCore.Functions.GetPlayer(tonumber(src) or -1)
+    if not isTraffic(P) then return end
+    local m = {}
+    for k, v in pairs(tstats(P)) do m[k] = v end
+    m[field] = (tonumber(m[field]) or 0) + (tonumber(n) or 1)
+    if not m.joined then m.joined = now() end
+    P.Functions.SetMetaData('bnd_traffic', m)
+end
+exports('TrafficStat', addTrafficStat)
+local function skillOf(n)
+    if n >= 150 then return '장인' elseif n >= 50 then return '베테랑' elseif n >= 10 then return '숙련' end
+    return '견습'
+end
+local function zoneOf(c)
+    local z = ''
+    if GetResourceState('bnd_zones') == 'started' then pcall(function() z = exports['bnd_zones']:GetZoneName(c.x, c.y) or '' end) end
+    return z
+end
+
+H['traffic.dash'] = function(src, P)
+    if not isTraffic(P) then return fail('교통정비공사 직원만 쓸 수 있어요.') end
+    local m = tstats(P)
+    if not m.joined then
+        local nm = {} for k, v in pairs(m) do nm[k] = v end
+        nm.joined = now() P.Functions.SetMetaData('bnd_traffic', nm) m = nm
+    end
+    local j = P.PlayerData.job or {}
+    local works = (tonumber(m.repair) or 0) + (tonumber(m.rides) or 0)
+    local me = { name = charName(P), grade = j.grade and j.grade.name or '', onduty = j.onduty == true, skill = skillOf(works), joined = m.joined,
+        repair = tonumber(m.repair) or 0, rides = tonumber(m.rides) or 0, tires = tonumber(m.tires) or 0, income = tonumber(m.income) or 0 }
+    -- 호출: 진행 (대기 · 배정) · 종료
+    local active = {}
+    for _, r in pairs(Requests) do
+        if r.service == 'traffic' and (r.status == 'pending' or r.status == 'assigned') then
+            active[#active + 1] = { id = r.id, reason = r.reason, reasonLabel = r.reasonLabel, status = r.status, worker = workerNameOf(r), at = r.at, mine = r.worker == src }
+        end
+    end
+    table.sort(active, function(a, b) return a.at > b.at end)
+    -- 인원
+    local roster, on, off, onlineCid = {}, 0, 0, {}
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if isTraffic(OP) then
+            local oj = OP.PlayerData.job or {}
+            local duty = oj.onduty == true
+            if duty then on = on + 1 else off = off + 1 end
+            onlineCid[OP.PlayerData.citizenid] = true
+            roster[#roster + 1] = { name = charName(OP), grade = oj.grade and oj.grade.name or '', level = tonumber(oj.grade and oj.grade.level) or 0,
+                onduty = duty, zone = zoneOf(GetEntityCoords(GetPlayerPed(osrc))), number = myPhone(OP) }
+        end
+    end
+    table.sort(roster, function(a, b) if a.onduty ~= b.onduty then return a.onduty end if a.level ~= b.level then return a.level > b.level end return a.name < b.name end)
+    local okT, total = pcall(MySQL.scalar.await, "SELECT COUNT(*) FROM players WHERE JSON_VALID(job) AND JSON_UNQUOTE(JSON_EXTRACT(job, '$.name')) = ?", { TJOB })
+    if not okT then total = on + off end
+    total = math.max(tonumber(total) or 0, on + off)
+    local bl = MySQL.query.await('SELECT id, name, phone, reason, by_name, created FROM bnd_traffic_blacklist ORDER BY id DESC LIMIT 20') or {}
+    return { ok = true, boss = isTrafficBoss(P), me = me, notice = GetResourceKvpString('traffic_notice') or '', noticeAt = tonumber(GetResourceKvpString('traffic_notice_at') or '') or 0,
+        calls = { active = active, done = TrafficDone }, roster = roster, counts = { on = on, off = off, offline = math.max(0, total - on - off), total = total },
+        blacklist = bl }
+end
+
+H['traffic.notice'] = function(src, P, d)
+    if not isTrafficBoss(P) then return fail('사장(보스)만 공지를 바꿀 수 있어요.') end
+    local body = tostring(d.text or ''):sub(1, 600)
+    SetResourceKvp('traffic_notice', body)
+    SetResourceKvp('traffic_notice_at', tostring(now()))
+    return { ok = true }
+end
+
+-- 블랙리스트: 직원 누구나 올리고 · 사장만 지워요
+H['traffic.blSearch'] = function(src, P, d)
+    if not isTraffic(P) then return fail('교통정비공사 직원만 쓸 수 있어요.') end
+    local q = text(d.q, 30)
+    if not q then return { ok = true, list = {} } end
+    local like = '%' .. q .. '%'
+    local rows = MySQL.query.await("SELECT citizenid, charinfo FROM players WHERE JSON_UNQUOTE(JSON_EXTRACT(charinfo, '$.phone')) LIKE ? OR CONCAT(IFNULL(JSON_UNQUOTE(JSON_EXTRACT(charinfo, '$.lastname')), ''), IFNULL(JSON_UNQUOTE(JSON_EXTRACT(charinfo, '$.firstname')), '')) LIKE ? LIMIT 15", { like, like }) or {}
+    local list = {}
+    for _, r in ipairs(rows) do
+        local ci = json.decode(r.charinfo or '{}') or {}
+        local b = MySQL.single.await('SELECT reason, by_name, created FROM bnd_traffic_blacklist WHERE citizenid = ?', { r.citizenid })
+        list[#list + 1] = { cid = r.citizenid, name = (ci.lastname or '') .. (ci.firstname or ''), phone = digits(ci.phone or ''), black = b }
+    end
+    return { ok = true, list = list }
+end
+H['traffic.blAdd'] = function(src, P, d)
+    if not isTraffic(P) then return fail('교통정비공사 직원만 쓸 수 있어요.') end
+    local cid, reason = text(d.cid, 64), text(d.reason, 150)
+    if not cid or not reason then return fail('대상과 사유를 정해 주세요.') end
+    local row = MySQL.single.await('SELECT charinfo FROM players WHERE citizenid = ?', { cid })
+    if not row then return fail('그런 사람이 없어요.') end
+    local ci = json.decode(row.charinfo or '{}') or {}
+    MySQL.insert.await('INSERT INTO bnd_traffic_blacklist (citizenid, name, phone, reason, by_name, created) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE reason = VALUES(reason), by_name = VALUES(by_name), created = VALUES(created)',
+        { cid, (ci.lastname or '') .. (ci.firstname or ''), digits(ci.phone or ''), reason, charName(P), now() })
+    return { ok = true }
+end
+H['traffic.blRemove'] = function(src, P, d)
+    if not isTrafficBoss(P) then return fail('사장(보스)만 블랙리스트에서 지울 수 있어요.') end
+    MySQL.update.await('DELETE FROM bnd_traffic_blacklist WHERE id = ?', { tonumber(d.id) or 0 })
+    return { ok = true }
+end
+
+-- 통신 (회사 단체 대화)
+H['traffic.comms'] = function(src, P)
+    if not isTraffic(P) then return fail('교통정비공사 직원만 쓸 수 있어요.') end
+    local rows = MySQL.query.await('SELECT id, name, grade, body, created FROM bnd_traffic_msgs ORDER BY id DESC LIMIT 60') or {}
+    return { ok = true, list = rows, me = charName(P) }
+end
+H['traffic.say'] = function(src, P, d)
+    if not isTraffic(P) then return fail('교통정비공사 직원만 쓸 수 있어요.') end
+    local body = text(d.text, 280)
+    if not body then return fail('내용을 적어 주세요.') end
+    local j = P.PlayerData.job or {}
+    MySQL.insert.await('INSERT INTO bnd_traffic_msgs (name, grade, body, created) VALUES (?, ?, ?, ?)', { charName(P), j.grade and j.grade.name or '', body, now() })
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if osrc ~= src and isTraffic(OP) then push(osrc, 'trafficMsg', { name = charName(P), text = body }) end
+    end
     return { ok = true }
 end
 

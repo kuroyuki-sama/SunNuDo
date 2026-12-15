@@ -15,7 +15,7 @@ const roleConfig = {
 const navs = {
   police:[['home','대시보드','⌂'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금','🧾'],['crew','인원','👥'],['chief','청장','▣']],
   press:[['home','대시보드','⌂'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['desk','편집국 데스크','▣']],
-  traffic:[['home','대시보드','⌂'],['calls','호출 관리','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
+  traffic:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['comms','통신','💬'],['_g','조회'],['blacklist','블랙리스트 조회','⊕']],
   ems:[['home','대시보드','⌂'],['calls','구조 요청','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
@@ -88,14 +88,16 @@ function setContext(ctx){
   $('#meName').textContent=ctx.name||'선누도';
   $('#meGrade').textContent=propertyMode?'부동산 관리':`${ctx.grade||'직원'}${ctx.onduty?' · 근무 중':' · 퇴근 상태'}`;
   $('#roleLabel').textContent=app.label;
+  $('#sideBrand').innerHTML=state.role==='traffic'?`<div class="sb-ic">🛠️</div><div><b>교통정비공사</b><span>모바일 데이터 터미널</span></div>`:'';
   $('#dutyPill').textContent=propertyMode?'매물 관리':(ctx.onduty?'근무 중':'퇴근 상태');
   $('#dutyPill').className='pill '+((propertyMode||ctx.onduty)?'good':'');
 }
 function renderNav(){
-  nav.innerHTML=(navs[state.role]||navs.police).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}</button>`).join('');
+  nav.innerHTML=(navs[state.role]||navs.police).map(x=>x).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>x[0]==='_g'?`<div class="nav-group">${esc(x[1])}</div>`:`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}${state.role==='traffic'?'<span class="nchev">›</span>':''}</button>`).join('');
   $$('.nav button').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});
 }
 function header(title,sub,actions=''){
+  if(state.role==='traffic'&&typeof trafHeader==='function')return trafHeader(title,actions);
   const app=roleConfig[state.role]||roleConfig.police;
   appHeader.innerHTML=`<div><div class="eyebrow">${esc(app.label)} · MOBILE DATA TERMINAL</div><div class="app-title">${esc(title)}</div><div class="app-sub">${esc(sub||app.sub)}</div></div><div class="head-actions">${actions}</div>`;
 }
@@ -126,7 +128,7 @@ function render(){
     const fn=({
       police:{home:polHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,chief:polChief},
       press:{home:pressHome,live:pressLive,write:pressWrite,mine:pressMine,desk:pressDesk},
-      traffic:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
+      traffic:{home:trafHome,calls:trafDispatch,comms:trafComms,blacklist:trafBlacklist},
       ems:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       property:{home:propertyHome,my:propertyMy,detail:propertyDetail},
@@ -169,8 +171,9 @@ window.addEventListener('message',e=>{
   const m=e.data||{};
   if(m.action==='open'){boot(m.role);}
   if(m.action==='close'){state.bootSeq++; hideMdt();}
-  if(m.action==='incoming'){showIncoming(m.data);if(state.open){state.cache.serviceManage=null;render();}}
-  if(m.action==='serviceUpdate'){state.cache.calls=null;if(state.open)render();}
+  if(m.action==='incoming'){showIncoming(m.data);if(state.open){state.cache.serviceManage=null;state.cache.trafDash=null;render();}}
+  if(m.action==='serviceUpdate'){state.cache.calls=null;state.cache.trafDash=null;if(state.open)render();}
+  if(m.action==='trafficMsg'&&state.open&&state.role==='traffic'&&state.tab==='comms'){render();}
   if(m.action==='refresh'){state.cache={};if(state.open)render();}
   if(m.action==='jobUpdate'){if(state.open)boot();}
   if(m.action==='groupUpdate'&&state.open&&state.role==='group'&&typeof grpOnUpdate==='function'){grpOnUpdate(m.kind,m.data);}
