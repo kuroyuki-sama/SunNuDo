@@ -38,6 +38,7 @@ local function atStation(src, where, ref)
         if not r then return false end
         local okA, why = accessOk(src, r.access)
         if not okA then return false, why or '여기서는 요리할 수 없어요.' end
+        if r.price and RestaurantCanCook and not RestaurantCanCook(src, ref) then return false, '이 식당 주인만 요리할 수 있어요.' end
         for _, st in ipairs(r.stations or {}) do
             if near(c, st, Config.ServerDistance) then return true end
         end

@@ -18,6 +18,8 @@ Config.Restaurants = {
     {
         label = '옐로 잭 인 (샌디 쇼어스)',
         blip = { pos = vector3(1986.0, 3054.0, 47.2), sprite = 93, colour = 47 },     -- 지도 표시 (없애려면 blip = false)
+        price = 150000000,                                 -- 식당 값 (넣으면 살 수 있는 식당 · 주인만 요리)
+        counter = vector4(1982.3, 3053.3, 47.22, 60.0),    -- 카운터 (손님 · 주인 [E]) ⚠️ 추정값 · /cookcounter 1
         stations = {
             vector4(1984.6, 3052.9, 47.22, 240.0),   -- 바 카운터 안쪽 1
             vector4(1983.2, 3050.6, 47.22, 240.0),   -- 바 카운터 안쪽 2
@@ -27,12 +29,22 @@ Config.Restaurants = {
         -- 바닐라 실내 (맵 파일 없음). ⚠️ 바 안쪽 자리는 추정값이에요. /cookpoint 2 자리번호 로 맞춰 주세요.
         label = '테킬라라 (바인우드)',
         blip = { pos = vector3(-565.1, 276.6, 83.1), sprite = 93, colour = 47 },
+        price = 250000000,
+        counter = vector4(-564.4, 288.6, 82.18, 85.0),     -- ⚠️ 추정값 · /cookcounter 2
         stations = {
             vector4(-561.6, 287.5, 82.18, 265.0),    -- 바 카운터 안쪽 1
             vector4(-562.0, 289.4, 82.18, 265.0),    -- 바 카운터 안쪽 2
         },
     },
 }
+
+-- 식당 사기 (price 가 있는 식당)
+--   카운터 [E]: 주인이 없으면 사기 · 주인은 음식 진열 · 빼기 · 금고 받기 · 식당 팔기 · 손님은 진열된 음식 사기 (돈은 식당 금고로)
+--   진열할 수 있는 음식 = 식당에서 만들 수 있는 레시피(where.restaurant)의 결과 아이템 → 식당 전용 음식은 where = { restaurant = true } 로
+Config.CounterDistance = 1.6       -- 카운터에서 [E] 가 뜨는 거리
+Config.SellBackRate = 0.5          -- 식당을 팔면 산 값의 이 비율 + 금고 돈을 받아요
+Config.MaxFoodPrice = 5000000      -- 음식 1개 최고 값
+Config.MaxStock = 100              -- 한 음식을 진열할 수 있는 최대 개수
 
 -- 레시피 (나중에 추가해요)
 --   id          : 영어 이름 (겹치지 않게)
