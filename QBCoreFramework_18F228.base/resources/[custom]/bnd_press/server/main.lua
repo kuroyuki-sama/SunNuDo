@@ -864,6 +864,7 @@ local function pressKit(src, P)
             if n > 0 then exports['qb-inventory']:RemoveItem(src, it.name, n, false, 'bnd_press:offduty') end
         end
         P.Functions.SetMetaData('bnd_press_kit', false)
+        TriggerClientEvent('qb-newsjob:client:dropAll', src)   -- 들고 있던 카메라 · 마이크도 손에서 내려놔요
         pressNotify(src, '취재 장비를 반납했어요.', 'primary')
     end
 end

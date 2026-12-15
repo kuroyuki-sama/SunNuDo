@@ -56,3 +56,20 @@ else
         TriggerClientEvent('Mic:ToggleBMic', source)
     end)
 end
+
+-- 선누도: 방송 장비가 손에 붙어 안 떨어질 때  /newsreset (본인) · /newsreset 번호 (관리자: 다른 사람)
+local NewsModels = { [joaat('prop_v_cam_01')] = true, [joaat('p_ing_microphonel_01')] = true, [joaat('prop_v_bmike_01')] = true }
+QBCore.Commands.Add('newsreset', '손에 붙은 방송 카메라 · 마이크 내려놓기 (관리자는 번호로 다른 사람도)', { { name = '번호', help = '(관리자) 다른 사람 서버 번호, 비우면 나' } }, false, function(source, args)
+    local target = tonumber(args[1]) or source
+    if target ~= source and not (QBCore.Functions.HasPermission(source, 'admin') or QBCore.Functions.HasPermission(source, 'god') or IsPlayerAceAllowed(source, 'command')) then
+        return TriggerClientEvent('QBCore:Notify', source, '다른 사람은 관리자만 풀어 줄 수 있어요.', 'error')
+    end
+    if not GetPlayerName(target) then return TriggerClientEvent('QBCore:Notify', source, '그 사람이 없어요.', 'error') end
+    TriggerClientEvent('qb-newsjob:client:dropAll', target)
+    -- 서버 쪽: 그 사람 몸에 붙은 방송 장비 지우기 (게임이 안 지워 준 경우)
+    local ped = GetPlayerPed(target)
+    for _, o in ipairs(GetAllObjects()) do
+        if NewsModels[GetEntityModel(o)] and GetEntityAttachedTo(o) == ped then DeleteEntity(o) end   -- 붙어 있는 것만 (막 꺼내는 중인 남의 장비는 건드리지 않게)
+    end
+    TriggerClientEvent('QBCore:Notify', source, '방송 장비를 내려놨어요.', 'success')
+end)
