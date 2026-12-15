@@ -210,6 +210,12 @@ local function gradesOf(def)
     return list
 end
 
+-- 직업 · 갱 목록은 그때그때 qb-core 에서 새로 받아요 (처음 받은 QBCore 는 복사본이라 게임 중에 만든 갱단이 안 보여요)
+local function sharedNow()
+    local ok, core = pcall(function() return exports['qb-core']:GetCoreObject() end)
+    return (ok and core and core.Shared) or QBCore.Shared
+end
+
 QBCore.Functions.CreateCallback('bnd_dev:server:players', function(src, cb)
     if not isAdmin(src) then return cb(nil) end
     local players = {}
@@ -223,11 +229,11 @@ QBCore.Functions.CreateCallback('bnd_dev:server:players', function(src, cb)
         }
     end
     table.sort(players, function(a, b) return a.id < b.id end)
-    local jobs, gangs = {}, {}
-    for name, def in pairs(QBCore.Shared.Jobs or {}) do jobs[#jobs + 1] = { name = name, label = def.label or name, grades = gradesOf(def) } end
-    for name, def in pairs(QBCore.Shared.Gangs or {}) do gangs[#gangs + 1] = { name = name, label = def.label or name, grades = gradesOf(def) } end
-    table.sort(jobs, function(a, b) return a.label < b.label end)
-    table.sort(gangs, function(a, b) return a.label < b.label end)
+    local jobs, gangs, S = {}, {}, sharedNow()
+    for name, def in pairs(S.Jobs or {}) do jobs[#jobs + 1] = { name = name, label = def.label or name, grades = gradesOf(def) } end
+    for name, def in pairs(S.Gangs or {}) do gangs[#gangs + 1] = { name = name, label = def.label or name, grades = gradesOf(def) } end
+    table.sort(jobs, function(a, b) return tostring(a.label) < tostring(b.label) end)
+    table.sort(gangs, function(a, b) return tostring(a.label) < tostring(b.label) end)
     cb({ players = players, jobs = jobs, gangs = gangs })
 end)
 
@@ -238,19 +244,20 @@ RegisterNetEvent('bnd_dev:server:setJob', function(target, kind, name, grade)
     if not P then return TriggerClientEvent('QBCore:Notify', src, '그 플레이어가 없어요.', 'error') end
     grade = math.floor(tonumber(grade) or 0)
     local who = (P.PlayerData.charinfo.lastname or '') .. (P.PlayerData.charinfo.firstname or '')
+    local S = sharedNow()
     if kind == 'job' then
         name = tostring(name or 'unemployed')
-        if not QBCore.Shared.Jobs[name] then return TriggerClientEvent('QBCore:Notify', src, '그런 직업이 없어요.', 'error') end
+        if not S.Jobs[name] then return TriggerClientEvent('QBCore:Notify', src, '그런 직업이 없어요.', 'error') end
         P.Functions.SetJob(name, grade)
-        local def = QBCore.Shared.Jobs[name]
+        local def = S.Jobs[name]
         local gname = def.grades and (def.grades[tostring(grade)] or def.grades[grade]) and (def.grades[tostring(grade)] or def.grades[grade]).name or grade
         TriggerClientEvent('QBCore:Notify', src, ('%s 님 → %s · %s'):format(who, def.label or name, gname), 'success')
         TriggerClientEvent('QBCore:Notify', P.PlayerData.source, ('직업이 %s · %s 로 바뀌었어요.'):format(def.label or name, gname), 'primary')
     elseif kind == 'gang' then
         name = tostring(name or 'none')
-        if not QBCore.Shared.Gangs[name] then return TriggerClientEvent('QBCore:Notify', src, '그런 갱이 없어요.', 'error') end
+        if not S.Gangs[name] then return TriggerClientEvent('QBCore:Notify', src, '그런 갱이 없어요.', 'error') end
         P.Functions.SetGang(name, grade)
-        local def = QBCore.Shared.Gangs[name]
+        local def = S.Gangs[name]
         TriggerClientEvent('QBCore:Notify', src, ('%s 님 갱 → %s'):format(who, def.label or name), 'success')
         TriggerClientEvent('QBCore:Notify', P.PlayerData.source, name == 'none' and '갱에서 빠졌어요.' or ('%s 갱에 들어갔어요.'):format(def.label or name), 'primary')
     elseif kind == 'duty' then
