@@ -4,7 +4,6 @@ local Points = nil
 local State = nil          -- 서버가 보내는 습격 상태 (내가 크루일 때만)
 local InRun = false
 local Busy = false
-local Hacking = false
 local Blip, AgentBlip = nil, nil
 local shownText = nil
 local Show = false         -- 관리자 자리 표시
@@ -199,30 +198,6 @@ RegisterNetEvent('bnd_raid:client:celebrate', function(d)
 end)
 
 --------------------------------------------------------------------------------
--- 노트북 해킹 (화살표 순서 외우기)
---------------------------------------------------------------------------------
-RegisterNetEvent('bnd_raid:client:hack', function(seq, show, seconds)
-    if Hacking then return end
-    Hacking = true
-    prompt(nil)
-    SetNuiFocus(true, false)   -- 키보드만 (마우스 커서는 안 띄움)
-    SendNUIMessage({ action = 'hack', seq = seq, show = show, seconds = seconds })
-    local ped = PlayerPedId()
-    TaskStartScenarioInPlace(ped, 'PROP_HUMAN_SEAT_COMPUTER', 0, true)
-    CreateThread(function()
-        while Hacking do DisableAllControlActions(0) Wait(0) end
-        ClearPedTasks(PlayerPedId())
-    end)
-end)
-RegisterNUICallback('hackResult', function(data, cb)
-    cb('ok')
-    if not Hacking then return end
-    Hacking = false
-    SetNuiFocus(false, false)
-    TriggerServerEvent('bnd_raid:server:hackResult', type(data) == 'table' and data.inputs or {})
-end)
-
---------------------------------------------------------------------------------
 -- 경비: 그 구역에 처음 들어간 크루원 게임이 만들어요 (크루 인스턴스 안에서만 보여요)
 --------------------------------------------------------------------------------
 RegisterNetEvent('bnd_raid:client:spawnGuards', function(list, _, zone)
@@ -280,8 +255,9 @@ RegisterNetEvent('bnd_raid:client:doProgress', function(kind, idx, seconds)
     if Busy then return end
     Busy = true
     prompt(nil)
-    local label = kind == 'vault' and ((State and State.vaultOpen) and '금고 비우는 중...' or '금고 문 여는 중...') or '뒤지는 중...'
-    local anim = kind == 'vault' and not (State and State.vaultOpen)
+    local label = kind == 'hack' and '기밀 노트북 해킹 중...' or (kind == 'vault' and ((State and State.vaultOpen) and '금고 비우는 중...' or '금고 문 여는 중...') or '뒤지는 중...')
+    local anim = kind == 'hack' and { animDict = 'anim@heists@prison_heiststation@cop_reactions', anim = 'cop_b_idle', flags = 1 }
+        or kind == 'vault' and not (State and State.vaultOpen)
         and { animDict = 'mini@safe_cracking', anim = 'dial_turn_anti_fast_1', flags = 1 }
         or { animDict = 'anim@heists@prison_heiststation@cop_reactions', anim = 'cop_b_idle', flags = 1 }
     QBCore.Functions.Progressbar('bnd_raid', label, seconds * 1000, false, true,
@@ -343,7 +319,7 @@ CreateThread(function()
     while true do
         local sleep = 600
         local text, action = nil, nil
-        if InRun and Points and State and not Busy and not Hacking then
+        if InRun and Points and State and not Busy then
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
             local zone = State.inside and State.inside[me()]
@@ -450,7 +426,6 @@ AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     prompt(nil)
     AnimpostfxStop('HeistCelebPass')
-    if Hacking then SetNuiFocus(false, false) end
     for _, ped in ipairs(Guards) do if DoesEntityExist(ped) then DeleteEntity(ped) end end
     deleteAgent()
     deleteVault()

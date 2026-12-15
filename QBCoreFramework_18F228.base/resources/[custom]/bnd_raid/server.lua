@@ -48,7 +48,7 @@ local Run = nil
 local NextRun = 0
 local ReadyAt = 0
 local PlayerReady = {}
-local finishPursuit, autoSeize
+local finishPursuit, autoSeize, finishHack
 
 local function crewList(run)
     local l = {}
@@ -386,8 +386,9 @@ RegisterNetEvent('bnd_raid:server:finish', function(kind, idx)
     local b = Run and Run.begin[src]
     if not zone or not b or b.kind ~= kind then return end
     Run.begin[src] = nil
-    local need = (kind == 'vault' and not Run.vaultOpen) and Config.VaultSeconds or Config.LootSeconds
+    local need = kind == 'hack' and Config.Hack.Seconds or ((kind == 'vault' and not Run.vaultOpen) and Config.VaultSeconds or Config.LootSeconds)
     if os.time() - b.at < need - 1 then return end
+    if kind == 'hack' then return finishHack(src) end
     if kind == 'loot' then
         idx = tonumber(idx)
         local p = Points.loot[idx]
@@ -427,38 +428,28 @@ RegisterNetEvent('bnd_raid:server:hackStart', function()
     local p = Points.loot[li]
     if (p.zone or 'office') ~= zone or not near(src, p, 2.5) then return end
     local now = os.time()
-    if Run.hacking and now - Run.hacking.at <= Run.hacking.limit then return notify(src, '다른 크루원이 해킹하고 있어요.', 'error') end
-    if now < Run.hackRetryAt then return notify(src, ('보안 시스템이 다시 켜지고 있어요. %d초 뒤에 다시 해 보세요.'):format(Run.hackRetryAt - now), 'error') end
-    local H = Config.Hack
-    local seq = {}
-    for i = 1, H.Length do seq[i] = math.random(1, 4) end
-    Run.hacking = { src = src, seq = seq, at = now, limit = math.ceil(#seq * H.ShowSeconds) + H.InputSeconds + 6 }
-    TriggerClientEvent('bnd_raid:client:hack', src, seq, H.ShowSeconds, H.InputSeconds)
+    if Run.hacking and Run.hacking.src ~= src and now - Run.hacking.at <= Config.Hack.Seconds + 5 then return notify(src, '다른 크루원이 해킹하고 있어요.', 'error') end
+    Run.hacking = { src = src, at = now }
+    Run.begin[src] = { kind = 'hack', idx = li, at = now }
+    TriggerClientEvent('bnd_raid:client:doProgress', src, 'hack', li, Config.Hack.Seconds)
 end)
 
-RegisterNetEvent('bnd_raid:server:hackResult', function(inputs)
-    local src = source
-    if not Run or not Run.hacking or Run.hacking.src ~= src or Run.hacked then return end
-    local h = Run.hacking
+finishHack = function(src)
+    local li = laptopIndex()
+    if Run.hacked or not li or not near(src, Points.loot[li], 3.0) then return end
     Run.hacking = nil
-    local ok = type(inputs) == 'table' and #inputs == #h.seq and (os.time() - h.at) <= h.limit
-    if ok then for i, v in ipairs(h.seq) do if tonumber(inputs[i]) ~= v then ok = false break end end end
-    if not ok then
-        Run.hackRetryAt = os.time() + Config.Hack.RetryDelay
-        return notify(src, ('해킹 실패! %d초 뒤에 다시 시도할 수 있어요.'):format(Config.Hack.RetryDelay), 'error')
-    end
     Run.hacked = true
-    Run.taken[laptopIndex()] = true
+    Run.taken[li] = true
     if give(src, Config.Usb.item, 1) > 0 then
         Run.usbBy = src
         crewSay(Run, ('%s 님이 노트북을 해킹해서 %s 를 챙겼어요! 건물을 빠져나가세요.'):format(nameOf(src), Config.Usb.label), 'success', 9000)
     else
         Run.hacked = false
-        Run.taken[laptopIndex()] = nil
+        Run.taken[li] = nil
         notify(src, '가방이 가득 차서 USB 를 못 챙겼어요. 비우고 다시 해킹하세요.', 'error')
     end
     pushState(Run)
-end)
+end
 
 --------------------------------------------------------------------------------
 -- 에이전트에게 USB 전달 → 미션 완료 화면 → 경찰 추격전

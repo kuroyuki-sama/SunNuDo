@@ -29,8 +29,8 @@ Config.ConsumeVaultItem = true
 Config.PursuitSeconds = 10 * 60
 Config.DeliverSeconds = 20 * 60    -- USB 를 들고 나온 뒤 에이전트에게 전달할 때까지 (초)
 
--- 기밀 노트북 해킹 (화살표 순서 외우기)
-Config.Hack = { Length = 7, ShowSeconds = 0.7, InputSeconds = 12, RetryDelay = 15 }
+-- 기밀 노트북 해킹: 미니게임 없이 진행 막대만 (이 시간 동안 노트북 앞에 있으면 성공)
+Config.Hack = { Seconds = 12 }
 Config.Usb = { item = 'classified_usb', label = '기밀 USB' }
 
 -- 에이전트 (USB 받는 사람): 작전마다 아래 중 한 곳 · /raidpoint agent [이름] 으로 더 넣을 수 있어요
