@@ -355,7 +355,7 @@ RegisterNetEvent('bnd_crime:server:mailbox', function(coords)
     if roll <= (cfg.DirtyChance or 30) and GetResourceState('bnd_dirtymoney') == 'started' then
         local n = math.random(cfg.Dirty[1], cfg.Dirty[2])
         pcall(function() exports['bnd_dirtymoney']:AddDirtyMoney(src, n * (cfg.DirtyBundle or 100000), 'bnd-crime-mailbox') end)
-        notify(src, ('우편함에서 검은돈 %d다발을 찾았어요!'):format(n), 'success')
+        notify(src, ('우편함에서 검은돈 %d개(%d원)를 찾았어요!'):format(n, n * (cfg.DirtyBundle or 10000)), 'success')
     elseif roll <= (cfg.DirtyChance or 30) + (cfg.JunkChance or 20) and cfg.JunkItem and ((QBCore.Shared or {}).Items or {})[cfg.JunkItem] then
         if exports['qb-inventory']:AddItem(src, cfg.JunkItem, 1, false, false, 'bnd-crime-mailbox') then
             TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[cfg.JunkItem], 'add')
@@ -531,9 +531,16 @@ RegisterNetEvent('bnd_crime:server:atmLoot', function()
     local P = QBCore.Functions.GetPlayer(src)
     if not P or os.time() - s.lootAt < (s.need or Config.Atm.LootSeconds) - 3 then return end
     if not near(src, s.coords, 3.5) then return notify(src, 'ATM 에서 너무 멀어져서 돈을 못 챙겼어요.', 'error') end
-    local cash = math.random(Config.Atm.Cash[1], Config.Atm.Cash[2])
-    P.Functions.AddMoney('cash', cash, 'bnd-crime-atm')
-    notify(src, ('ATM 에서 현금 %d원을 빼냈어요! 빨리 자리를 뜨세요.'):format(cash), 'success', 8000)
+    local A = Config.Atm
+    local n = math.random(A.Dirty[1], A.Dirty[2])
+    local won = n * (A.DirtyBundle or 10000)
+    local paid = false
+    if GetResourceState('bnd_dirtymoney') == 'started' then
+        local okD, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(src, won, 'bnd-crime-atm') end)
+        paid = okD and r ~= false
+    end
+    if not paid then P.Functions.AddMoney('cash', won, 'bnd-crime-atm') end
+    notify(src, ('ATM 에서 검은돈 %d개(%d원)를 빼냈어요! 빨리 자리를 뜨세요.'):format(n, won), 'success', 8000)
 end)
 
 RegisterNetEvent('bnd_crime:server:atmCancel', function()

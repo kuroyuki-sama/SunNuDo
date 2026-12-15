@@ -51,7 +51,7 @@ function renderTransfer(data) {
       }
       <div class="card-title" style="margin-top:12px;"><span>전달할 금액 (최소 ${commas(data.minAmount)}원)</span></div>
       <div style="display:flex;gap:8px;">
-        <input id="transfer-amount" type="number" min="${data.minAmount}" max="${bal}" value="${Math.min(bal, 100000)}" />
+        <input id="transfer-amount" type="number" min="${data.minAmount}" max="${bal}" value="${Math.min(bal, data.minAmount || 10000)}" />
         <button id="btn-transfer-all" class="btn btn-secondary" style="white-space:nowrap;">전액</button>
       </div>
       <div style="margin-top:14px;display:flex;justify-content:flex-end;">
@@ -81,8 +81,8 @@ function renderTransfer(data) {
 
 function renderWasher(spotIdx, spotName, data) {
   const total = Number(data.total) || 0;
-  const minAmt = Number(data.minAmount) || 100000;
-  const B = Number(data.bundle) || 100000;
+  const minAmt = Number(data.minAmount) || 10000;
+  const B = Number(data.bundle) || 10000;
   const careful = data.modes?.careful || { label: '저속 정밀 세탁', feePercent: 40, durationSec: 15, alertChance: 15 };
   const fast = data.modes?.fast || { label: '고속 대량 세탁', feePercent: 45, durationSec: 7, alertChance: 45 };
   const maxAmt = total;
