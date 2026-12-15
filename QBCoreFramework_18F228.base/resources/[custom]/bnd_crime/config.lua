@@ -15,7 +15,28 @@ Config.Mailbox = {
     AlertChance = 15,     -- 경찰 신고 확률 (%)
     BoxCooldown = 30,     -- 같은 우편함을 다시 털 수 있을 때까지 (분)
     PlayerCooldown = 20,  -- 한 사람이 다음 우편함을 털 수 있을 때까지 (초)
-    Tools = { 'weapon_crowbar' },   -- 이 중 하나가 가방에 있어야 해요 (빠루)
+    Tools = { 'weapon_crowbar' },   -- 이 중 하나가 가방에 있어야 해요 (쇠지렛대 · 한 번 털 때마다 내구도 1)
+}
+
+-- 도구 내구도: 쓸 때마다 1씩 줄고 0이 되면 부서져서 없어져요 (가방에서 '내구도: 7/10' 처럼 보여요)
+Config.ToolDurability = {
+    weapon_crowbar = 15,   -- 쇠지렛대: 우편함 15번
+    drill = 5,             -- 드릴: ATM 5번
+}
+
+-- 쓰레기통 뒤지기: 잡동사니 · 가끔 뒷골목 장물아비 위치가 적힌 쪽지
+Config.Trash = {
+    Enabled = true,
+    Models = { 'prop_dumpster_01a', 'prop_dumpster_02a', 'prop_dumpster_02b', 'prop_dumpster_3a', 'prop_dumpster_4a', 'prop_dumpster_4b',
+               'prop_bin_01a', 'prop_bin_05a', 'prop_bin_07a', 'prop_bin_07b', 'prop_bin_08a', 'prop_cs_bin_01' },
+    Seconds = 5,
+    ClueChance = 15,       -- 장물아비 쪽지가 나올 확률 (%)
+    ClueMinutes = 5,       -- 쪽지를 찾으면 지도에 이 시간 동안 장물아비 근처가 표시돼요
+    ClueRadius = 60.0,     -- 정확한 자리 말고 이 반경(m)의 동그라미로 보여 줘요 (찾아다녀야 해요)
+    CashChance = 35,       -- 잔돈이 나올 확률 (%)
+    Cash = { 500, 5000 },
+    BinCooldown = 20,      -- 같은 쓰레기통을 다시 뒤질 수 있을 때까지 (분)
+    PlayerCooldown = 15,   -- 다음 쓰레기통까지 (초)
 }
 
 -- 차량 타이어 절도: 빈 차의 바퀴 옆에서 E -> 타이어를 빼서 장물아비에게 팔기
@@ -51,6 +72,9 @@ Config.Atm = {
     Enabled = true,
     Models = { 'prop_atm_01', 'prop_atm_02', 'prop_atm_03', 'prop_fleeca_atm' },
     MinPolice = 1,        -- 근무 중인 경찰이 이만큼 있어야 가능
+    Tools = { 'drill' },  -- 드릴이 있어야 해요 (한 번 털 때마다 내구도 1)
+    UseHack = false,      -- false: 해킹 없이 드릴로 뚫어요 · true: 예전 화살표 해킹
+    DrillSeconds = 25,    -- 드릴로 뚫고 현금 빼는 시간
     HackLength = 6,       -- 해킹 화살표 개수
     HackSeconds = 10,     -- 입력 시간 (초)
     ShowSeconds = 0.75,   -- 화살표 하나 보여 주는 시간 (초)
@@ -61,11 +85,17 @@ Config.Atm = {
     PlayerCooldown = 15,  -- 한 사람이 다음 ATM 을 털 수 있을 때까지 (분)
 }
 
--- 뒷골목 장물아비: 지도에 안 나오는 골목에 숨어 있어요 (대화 → 물건 사기)
---   관리자는 그 자리에 서서 /crimesetalley 로 옮길 수 있어요
+-- 뒷골목 장물아비: 지도에 안 나오고, 아래 골목들 중 한 곳에 숨어 있다가 MoveMinutes 마다 자리를 옮겨요
+--   쓰레기통을 뒤지다 쪽지를 찾으면 지금 있는 골목 근처가 잠깐 지도에 떠요
+--   관리자: 골목에 서서 /crimesetalley (자리 추가) · /crimesetalley clear (기본 자리로) · /crimesetalley list
 Config.Alley = {
     Enabled = true,
-    coords = vector4(147.3, -1309.6, 29.2, 210.0),   -- 바닐라 유니콘 뒤 골목 (추정값 → /crimesetalley)
+    MoveMinutes = 60,
+    Spots = {   -- 추정값이에요 → 게임 안에서 /crimesetalley 로 맞는 골목을 넣어 주세요
+        vector4(147.3, -1309.6, 29.2, 210.0),    -- 바닐라 유니콘 뒤 골목
+        vector4(-1270.7, -1199.5, 5.0, 90.0),    -- 베스푸치 운하 뒷골목
+        vector4(497.6, -1491.0, 29.3, 0.0),      -- 스트로베리 창고 뒷골목
+    },
     model = 'g_m_y_strpunk_01',
     name = '수상한 남자',
     greeting = '...뭘 봐? 살 거 아니면 꺼져. 필요한 건 다 있으니까.',

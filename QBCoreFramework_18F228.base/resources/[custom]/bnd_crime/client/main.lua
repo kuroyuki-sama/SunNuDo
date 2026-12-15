@@ -18,6 +18,7 @@ local function hashes(list)
 end
 local MAILBOXES = hashes(Config.Mailbox.Models)
 local ATMS = hashes(Config.Atm.Models)
+local TRASH = hashes((Config.Trash or {}).Models or {})
 local WHEELS = {
     { bone = 'wheel_lf', index = 0 }, { bone = 'wheel_rf', index = 1 },
     { bone = 'wheel_lr', index = 4 }, { bone = 'wheel_rr', index = 5 },
@@ -47,6 +48,7 @@ local PROMPTS = {
     tire = '[E] 타이어 빼기',
     chop = '[E] 차 분해해서 팔기',
     sell = '[E] 장물아비 (도구 사기)',
+    trash = '[E] 쓰레기통 뒤지기',
 }
 
 --------------------------------------------------------------------------------
@@ -159,7 +161,13 @@ local function doAction(a)
             TriggerServerEvent('bnd_crime:server:mailbox', where)
         end)
     elseif a.kind == 'atm' then
+        if Config.Atm.Tools and not hasTool(Config.Atm.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Atm.Tools) .. ' 이 있어야 ATM 을 뚫을 수 있어요. (뒷골목 장물아비에게서 살 수 있어요)', 'error') end
         TriggerServerEvent('bnd_crime:server:atmStart', coordsOf(a.obj))
+    elseif a.kind == 'trash' then
+        local where = coordsOf(a.obj)
+        progress('bnd_crime_trash', '쓰레기통 뒤지는 중...', Config.Trash.Seconds or 5, { task = 'PROP_HUMAN_BUM_BIN' }, function()
+            TriggerServerEvent('bnd_crime:server:trash', where)
+        end)
     elseif a.kind == 'tire' then
         if not hasTool(Config.Tire.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Tire.Tools) .. ' 가 있어야 타이어를 뺄 수 있어요. (장물아비에게서 살 수 있어요)', 'error') end
         progress('bnd_crime_tire', '타이어 빼는 중...', Config.Tire.Seconds, MECHANIC, function()
@@ -201,6 +209,10 @@ CreateThread(function()
                 if obj then found = { kind = 'mailbox', obj = obj } end
             end
             if not found and Config.Tire.Enabled then found = wheelTarget(pos) end
+            if not found and (Config.Trash or {}).Enabled ~= false and #TRASH > 0 then
+                local obj = closestObject(TRASH, pos, 1.6)
+                if obj then found = { kind = 'trash', obj = obj } end
+            end
         end
         Current = found
         Wait(400)
@@ -250,8 +262,9 @@ RegisterNUICallback('hackResult', function(data, cb)
     cb({ ok = true })
 end)
 
-RegisterNetEvent('bnd_crime:client:atmLoot', function(seconds)
-    progress('bnd_crime_atm', 'ATM 에서 현금 빼는 중...', seconds, { task = 'PROP_HUMAN_ATM' }, function()
+RegisterNetEvent('bnd_crime:client:atmLoot', function(seconds, drilling)
+    local anim = drilling and { animDict = 'anim@heists@fleeca_bank@drilling', anim = 'drill_straight_idle', flags = 1 } or { task = 'PROP_HUMAN_ATM' }
+    progress('bnd_crime_atm', drilling and 'ATM 을 드릴로 뚫는 중...' or 'ATM 에서 현금 빼는 중...', seconds, anim, function()
         TriggerServerEvent('bnd_crime:server:atmLoot')
     end, function()
         TriggerServerEvent('bnd_crime:server:atmCancel')
@@ -335,6 +348,24 @@ local Alley, AlleyPed, AlleyPrompt = nil, nil, false
 local function deleteAlleyPed() if AlleyPed and DoesEntityExist(AlleyPed) then DeleteEntity(AlleyPed) end AlleyPed = nil end
 RegisterNetEvent('bnd_crime:client:alley', function(a) deleteAlleyPed() Alley = a end)
 
+-- 쓰레기통 쪽지: 장물아비 근처를 잠깐 지도에 (동그라미 · 정확한 자리는 직접 찾아요)
+local ClueBlips = {}
+RegisterNetEvent('bnd_crime:client:alleyClue', function(a, minutes, radius)
+    for _, b in ipairs(ClueBlips) do if DoesBlipExist(b) then RemoveBlip(b) end end
+    ClueBlips = {}
+    local ox, oy = (math.random() - 0.5) * radius, (math.random() - 0.5) * radius   -- 동그라미 가운데를 살짝 비켜요
+    local area = AddBlipForRadius(a.x + ox, a.y + oy, a.z, radius + 0.0)
+    SetBlipColour(area, 1) SetBlipAlpha(area, 110)
+    local pin = AddBlipForCoord(a.x + ox, a.y + oy, a.z)
+    SetBlipSprite(pin, 66) SetBlipColour(pin, 1) SetBlipScale(pin, 0.8)
+    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('쪽지: 뒷골목 장물아비?') EndTextCommandSetBlipName(pin)
+    ClueBlips = { area, pin }
+    SetTimeout(minutes * 60 * 1000, function()
+        for _, b in ipairs(ClueBlips) do if DoesBlipExist(b) then RemoveBlip(b) end end
+        ClueBlips = {}
+    end)
+end)
+
 local function wonText(n) return (tostring(n):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')) .. '원' end
 local function talkAlley()
     local A = Config.Alley
@@ -375,7 +406,10 @@ CreateThread(function()
                 local timeout = GetGameTimer() + 5000
                 while not HasModelLoaded(model) and GetGameTimer() < timeout do Wait(10) end
                 if HasModelLoaded(model) then
-                    AlleyPed = CreatePed(4, model, Alley.x, Alley.y, Alley.z - 1.0, Alley.h or 0.0, false, true)
+                    local z = Alley.z - 1.0
+                    local okG, gz = GetGroundZFor_3dCoord(Alley.x + 0.0, Alley.y + 0.0, Alley.z + 1.0, false)
+                    if okG and math.abs(gz - z) < 3.0 then z = gz end
+                    AlleyPed = CreatePed(4, model, Alley.x, Alley.y, z, Alley.h or 0.0, false, true)
                     SetModelAsNoLongerNeeded(model)
                     FreezeEntityPosition(AlleyPed, true)
                     SetEntityInvincible(AlleyPed, true)
