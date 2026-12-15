@@ -6,8 +6,9 @@ Config.CitizenGradeMetaKey = 'citizen_grade' -- QBCore PlayerData.metadata 키�
 Config.AllowAnyGangMember = true           -- 이미 갱단 소속인 경우 출입 허용 여부
 Config.RequiredAccessItem = nil            -- 특정 출입 카드 아이템 사용 시 아이템명 지정 (미사용 시 nil)
 
--- 범죄자 소굴 = 바이커 클럽하우스 실내 (bob74_ipl Clubhouse 1, 맵 파일 없음)
---   들어가기: 라 메사 폐공장 옛 게이트 자리 [E] 소굴로 들어가기 (bnd_portal 5번, 3등급 시민 · 조직원 · 관리자만)
+-- 언더그라운드 (예전 범죄자 소굴) = 바이커 클럽하우스 실내 (bob74_ipl Clubhouse 1, 맵 파일 없음)
+--   NPC: 여기 4명 (한실장 · 강실장 · 진사장 · 장씨) + 언더그라운드 브로커 · 검은돈 세탁기 (bnd_underground, /ugsetbroker)
+--   들어가기: 라 메사 폐공장 옛 게이트 자리 [E] 언더그라운드로 들어가기 (bnd_portal 5번, 3등급 시민 · 조직원 · 관리자만)
 --   center 는 지도 표시 자리 (밖), NPC 4명(gang · pve · launder · market)은 클럽하우스 안
 --   ⚠️ 안쪽 NPC 자리는 추정값이에요. 그 자리에서 바라볼 방향을 보고 /hideoutpoint gang | pve | launder | market
 Config.DefaultPoints = {
@@ -111,7 +112,7 @@ Config.Launder = {
 
 -- 갱단 창설 설정
 -- 지도 표시: 갱단 조직원에게만 소굴 위치가 보여요 (갱단이 없으면 안 보여요)
-Config.GangBlip = { Enabled = true, Sprite = 84, Colour = 1, Scale = 0.85, Name = '범죄자 소굴' }
+Config.GangBlip = { Enabled = true, Sprite = 84, Colour = 1, Scale = 0.85, Name = '언더그라운드' }
 
 Config.GangCreation = {
     Cost = 500000,          -- 화면 표시용. 실제 창설 비용 · 조건은 bnd_underground/config.lua 의 Config.Gang (Cost · MaxRep) 이에요

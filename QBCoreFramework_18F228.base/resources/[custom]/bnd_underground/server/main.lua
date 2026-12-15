@@ -285,7 +285,8 @@ end
 --------------------------------------------------------------------------------
 -- 브로커 위치
 --------------------------------------------------------------------------------
-local Broker = loadJson('broker', nil) or {
+-- 'broker_ug': 언더그라운드(클럽하우스)로 옮기면서 새 이름 · 예전 'broker' (데이비스 뒷골목에 저장된 자리)는 안 써요
+local Broker = loadJson('broker_ug', nil) or {
     x = Config.Broker.coords.x,
     y = Config.Broker.coords.y,
     z = Config.Broker.coords.z,
@@ -308,7 +309,7 @@ function BND.NearBroker(src)
     local brokerNear = BND.Dist2D(c, Broker) <= Config.Broker.interactDistance + 5.0
     if brokerNear then return true end
 
-    -- 공장지대 범죄자 소굴의 한실장 자리에서도 동일한 갱 창설 신청을 허용해요.
+    -- 언더그라운드 한실장 자리에서도 동일한 갱 창설 신청을 허용해요.
     if GetResourceState('bnd_hideout') == 'started' then
         local ok, point = pcall(function()
             return exports['bnd_hideout']:GetGangPoint()
@@ -337,7 +338,7 @@ QBCore.Commands.Add('ugsetbroker', '지금 서 있는 곳으로 언더그라운�
     local ped = GetPlayerPed(src)
     local c = GetEntityCoords(ped)
     Broker = { x = c.x, y = c.y, z = c.z - 1.0, h = GetEntityHeading(ped) }
-    saveJson('broker', Broker)
+    saveJson('broker_ug', Broker)
     TriggerClientEvent('bnd_ug:client:setBroker', -1, Broker)
     BND.Notify(src, '언더그라운드 브로커를 이 자리로 옮겼어요.', 'success')
 end, 'admin')
