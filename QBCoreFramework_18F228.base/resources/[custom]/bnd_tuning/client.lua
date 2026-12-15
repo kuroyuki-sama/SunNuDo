@@ -39,10 +39,16 @@ local function apply(veh, key, v)
     end
 end
 
+-- 켜기 부품(터보 · 제논)이 켜져 있는지: 게임이 1 을 줄 때도 있어서 true/false 로 맞춰요 (화면은 true/false 로 비교해요)
+local function toggled(veh, mod)
+    local on = IsToggleModOn(veh, mod)
+    return on == true or on == 1
+end
+
 -- 지금 차의 값
 local function current(veh, p)
     if p.kind == 'level' then return GetVehicleMod(veh, p.mod)
-    elseif p.kind == 'toggle' then return IsToggleModOn(veh, p.mod)
+    elseif p.kind == 'toggle' then return toggled(veh, p.mod)
     elseif p.kind == 'tint' then return GetVehicleWindowTint(veh)
     elseif p.kind == 'color' then local c1, c2 = GetVehicleColours(veh) return p.key == 'color1' and c1 or c2 end
 end
@@ -77,7 +83,14 @@ local function close(keep)
     SetNuiFocus(false, false)
     SendNUIMessage({ action = 'close' })
     if DoesEntityExist(s.veh) then
-        if not keep then QBCore.Functions.SetVehicleProperties(s.veh, s.orig) end
+        if not keep then
+            QBCore.Functions.SetVehicleProperties(s.veh, s.orig)
+            -- QBCore 는 켜기 부품을 켜기만 하고 끄지는 않아서, 미리 본 터보 · 제논을 직접 원래대로 돌려요
+            SetVehicleModKit(s.veh, 0)
+            for _, p in ipairs(Config.Parts) do
+                if p.kind == 'toggle' then ToggleVehicleMod(s.veh, p.mod, s.toggles[p.key] == true) end
+            end
+        end
         FreezeEntityPosition(s.veh, false)
     end
 end
@@ -87,7 +100,8 @@ local function open(veh)
     QBCore.Functions.TriggerCallback('bnd_tuning:server:open', function(r)
         if not r or not r.ok then return QBCore.Functions.Notify((r and r.error) or '지금은 할 수 없어요.', 'error') end
         SetVehicleModKit(veh, 0)
-        S = { veh = veh, net = net, plate = r.plate, price = r.price, orig = QBCore.Functions.GetVehicleProperties(veh) }
+        S = { veh = veh, net = net, plate = r.plate, price = r.price, orig = QBCore.Functions.GetVehicleProperties(veh), toggles = {} }
+        for _, p in ipairs(Config.Parts) do if p.kind == 'toggle' then S.toggles[p.key] = toggled(veh, p.mod) end end
         FreezeEntityPosition(veh, true)
         SetNuiFocus(true, true)
         local m = (QBCore.Functions.GetPlayerData() or {}).money or {}
