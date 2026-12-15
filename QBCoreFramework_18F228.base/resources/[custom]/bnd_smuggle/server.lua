@@ -218,7 +218,7 @@ local function ranks(run)
 end
 local function mmss(sec) sec = math.max(0, math.floor(sec or 0)) return ('%02d:%02d'):format(sec // 60, sec % 60) end
 
-local function endRun(reason, ok)
+local function endRun(reason, ok, noRep)
     local run = Run
     if not run then return end
     Run = nil
@@ -235,7 +235,7 @@ local function endRun(reason, ok)
     end
     toCrew(run, 'bnd_smuggle:client:ended', ok == true)
     if reason then crewSay(run, reason, ok and 'success' or 'error', 9000) end
-    if not ok then for s in pairs(run.crew) do addRep(s, -Config.FailRepLoss) end end
+    if not ok and not noRep then for s in pairs(run.crew) do addRep(s, -Config.FailRepLoss) end end
     for s in pairs(run.crew) do stopTrack(s) end
     ReadyAt = os.time() + Config.Cooldown
     print(('[bnd_smuggle] 작전 #%d 끝 (%s)'):format(run.id, ok and '성공' or tostring(reason)))
@@ -449,7 +449,7 @@ RegisterNetEvent('bnd_smuggle:server:quit', function()
     local src = source
     local run = Run
     if not run or not run.crew[src] then return end
-    endRun(('%s 님이 작전을 포기했어요. 작전 실패.'):format(nameOf(src)), false)
+    endRun(('%s 님이 작전을 포기했어요. 작전 실패. (평판은 그대로예요)'):format(nameOf(src)), false, true)   -- 포기는 평판이 안 떨어져요
 end)
 
 RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
