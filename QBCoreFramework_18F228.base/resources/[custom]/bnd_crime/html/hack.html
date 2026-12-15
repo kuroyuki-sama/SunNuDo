@@ -52,6 +52,18 @@
     }
     .key.flash { background: rgba(80, 255, 160, 0.4); color: #fff; }
     .hint { margin-top: 0.9rem; text-align: center; font-family: 'Malgun Gothic', sans-serif; font-size: 0.75rem; color: #5dd99a; }
+
+    /* 우편함 미니게임: 도는 바늘이 파란 칸에 들어왔을 때 가운데 글자를 눌러요 */
+    #skill { position: absolute; left: 50%; top: 55%; transform: translate(-50%, -50%); width: 9.5vh; height: 9.5vh; display: none; }
+    #skill.on { display: block; }
+    #skill svg { width: 100%; height: 100%; overflow: visible; }
+    #skill .skkey { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 2.6vh; height: 2.6vh; border-radius: .35vh;
+                  background: rgba(40,44,48,.92); color: #fff; font: 700 1.5vh 'Malgun Gothic', sans-serif; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 6px rgba(0,0,0,.6); }
+    #skill .dots { position: absolute; left: 50%; top: 112%; transform: translateX(-50%); display: flex; gap: .5vh; }
+    #skill .dots i { width: .9vh; height: .9vh; border-radius: 50%; background: rgba(255,255,255,.25); }
+    #skill .dots i.ok { background: #3ea6ff; }
+    #skill.bad .skkey { background: #c0392b; }
+    #skill.good .skkey { background: #2e86de; }
 </style>
 </head>
 <body>
@@ -67,6 +79,12 @@
     </div>
     <div class="hint">방향키 또는 W A S D · ESC = 포기 (실패로 처리돼요)</div>
 </div>
+<div id="skill"><svg viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(30,34,38,.75)" stroke-width="9"/>
+  <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="2"/>
+  <path id="skZone" fill="none" stroke="#2e86de" stroke-width="9" stroke-linecap="butt"/>
+  <line id="skNeedle" x1="50" y1="5" x2="50" y2="19" stroke="#ff3b3b" stroke-width="3.2" stroke-linecap="round"/>
+</svg><div class="skkey" id="skKey">W</div><div class="dots" id="skDots"></div></div>
 <script>
 const RESOURCE = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_crime';
 const ARROW = { 1: '↑', 2: '↓', 3: '←', 4: '→' };
@@ -193,6 +211,62 @@ document.addEventListener('keydown', (e) => {
     renderDots(-1);
     if (game.inputs.length === game.seq.length) finish(true);
 });
+
+// ---- 우편함 미니게임 (스킬 체크)
+(function () {
+  const RES = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_crime';
+  const el = document.getElementById('skill'), zone = document.getElementById('skZone'), needle = document.getElementById('skNeedle');
+  const keyEl = document.getElementById('skKey'), dots = document.getElementById('skDots');
+  let g = null;
+  function arc(a0, a1) {
+    const p = (a) => { const r = (a - 90) * Math.PI / 180; return [50 + 40 * Math.cos(r), 50 + 40 * Math.sin(r)]; };
+    const [x0, y0] = p(a0), [x1, y1] = p(a1);
+    return `M ${x0} ${y0} A 40 40 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
+  }
+  function round() {
+    g.key = Math.random() < 0.5 ? 'W' : 'S';
+    g.z0 = 110 + Math.random() * 200; g.z1 = g.z0 + g.size;
+    g.t0 = performance.now(); g.angle = 0;
+    keyEl.textContent = g.key;
+    zone.setAttribute('d', arc(g.z0, g.z1));
+    el.className = 'on';
+    dots.innerHTML = Array.from({ length: g.rounds }, (_, i) => `<i class="${i < g.done ? 'ok' : ''}"></i>`).join('');
+  }
+  function end(ok) {
+    if (!g) return;
+    const done = g; g = null;
+    el.className = 'on ' + (ok ? 'good' : 'bad');
+    fetch(`https://${RES}/skillResult`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok }) }).catch(() => {});
+    setTimeout(() => { if (!g) el.className = ''; }, 350);
+  }
+  function frame(now) {
+    if (!g) return;
+    g.angle = ((now - g.t0) / (g.speed * 1000)) * 360;
+    if (g.angle >= 360) return end(false);   // 한 바퀴 다 돌 때까지 못 누름
+    needle.setAttribute('transform', `rotate(${g.angle} 50 50)`);
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.action === 'skill') {
+      g = { rounds: d.rounds || 3, done: 0, speed: d.speed || 1.15, size: d.zone || 42 };
+      round(); requestAnimationFrame(frame);
+    } else if (d.action === 'skillClose') { g = null; el.className = ''; }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!g) return;
+    const k = e.key.toUpperCase();
+    if (k === 'ESCAPE') return end(false);
+    if (k !== 'W' && k !== 'S') return;
+    e.preventDefault();
+    if (k === g.key && g.angle >= g.z0 && g.angle <= g.z1) {
+      g.done++;
+      if (g.done >= g.rounds) { dots.innerHTML = Array.from({ length: g.rounds }, () => '<i class="ok"></i>').join(''); return end(true); }
+      g.speed = Math.max(0.6, g.speed * 0.9);
+      round();
+    } else end(false);
+  });
+})();
 </script>
 </body>
 </html>

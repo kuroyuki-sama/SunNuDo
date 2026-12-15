@@ -179,6 +179,16 @@ RegisterNetEvent('police:client:SeizeDriverLicense', function()
     end
 end)
 
+-- 몸 수색 (가장 가까운 사람 · 수갑을 채웠거나 기절한 사람만)
+RegisterNetEvent('police:client:SearchPlayer', function()
+    local player, distance = QBCore.Functions.GetClosestPlayer()
+    if player ~= -1 and distance < 2.5 then
+        TriggerServerEvent('police:server:SearchPlayer', GetPlayerServerId(player))
+    else
+        QBCore.Functions.Notify(Lang:t('error.none_nearby'), 'error')
+    end
+end)
+
 RegisterNetEvent('police:client:RobPlayer', function()
     local player, distance = QBCore.Functions.GetClosestPlayer()
     local ped = PlayerPedId()

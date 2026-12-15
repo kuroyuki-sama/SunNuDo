@@ -210,9 +210,9 @@ local function mainOptions(data)
     local inGang = data.gang and data.gang.name ~= 'none'
     return {
         { id = 'heist', label = '습격 의뢰', icon = 'job' },
-        { id = 'loot', label = data.loot > 0 and commas(('장물 팔기 (%d개 · 개당 %d원)'):format(data.loot, data.price)) or '장물 팔기 (가진 장물 없음)', icon = 'money', disabled = data.inChase or data.loot == 0 },
+        { id = 'loot', label = data.loot > 0 and commas(('장물 팔기 (%d개 · 모두 %d원)'):format(data.loot, data.lootValue or (data.loot * data.price))) or '장물 팔기 (가진 장물 없음)', icon = 'money', disabled = data.inChase or data.loot == 0 },
         { id = 'wash', label = '검은돈 세탁기 쓰기', icon = 'money', disabled = not (Config.Washer and Config.Washer.Enabled ~= false) or not atBroker() },
-        { id = 'gang', label = '갱단 창설 신청', icon = 'job', disabled = data.rep > data.gangMaxRep or inGang },
+        { id = 'gang', label = '갱단 창설', icon = 'job', disabled = inGang },
         { id = 'help', label = '갱단 명령어 안내', icon = 'info' },
         { id = 'exit', label = '나가기', icon = 'exit' },
     }
@@ -277,37 +277,37 @@ end
 
 RegisterNetEvent('bnd_ug:client:openMenu', function() openMainMenu() end)
 
--- 습격 의뢰 (언더그라운드 강실장이 불러요): 평판별 단계 목록 → 고르면 시작
-RegisterNetEvent('bnd_ug:client:openHeist', function(ped, name)
-    QBCore.Functions.TriggerCallback('bnd_ug:server:getMenuData', function(data)
-        if not data then return end
-        if not useNpc() then return BNDC.Notify('대화 모드(bnd_npc)가 꺼져 있어요.', 'error') end
-        local opts = {}
-        for i, t in ipairs(data.tiers) do
-            local st, off = tierStatus(t, data)
-            opts[#opts + 1] = { id = 'tier' .. i, label = ('%s · %s'):format(t.label, st), icon = 'job', disabled = off }
-        end
-        opts[#opts + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
-        local party = data.partyMode and ('파티원이 다 같이 가요 (최대 %d명, 파티장만 의뢰)'):format(Config.Heist.MaxParty)
-            or ('주변 %dm 안 사람들이 같이 가요 (최대 %d명)'):format(math.floor(Config.Heist.PartyRadius), Config.Heist.MaxParty)
-        exports.bnd_npc:Talk({ ped = ped, name = name or '습격 의뢰', text = mainText(data) .. ' · 평판이 낮을수록 큰 판이에요. ' .. party, speech = false, options = opts }, function(id)
-            local i = tonumber(tostring(id or ''):match('^tier(%d+)$'))
-            if i then TriggerServerEvent('bnd_ug:server:startHeist', i) end
-        end)
-    end)
-end)
+-- 갱단 창설 창 (조건 · 이름 입력)
+local function gangPanelQbInput()
+    local dialog = exports['qb-input']:ShowInput({
+        header = '갱단 창설 신청', submitText = '신청하기',
+        inputs = { { text = ('갱단 이름 (%d~%d글자)'):format(Config.Gang.NameMin, Config.Gang.NameMax), name = 'gangname', type = 'text', isRequired = true } },
+    })
+    if dialog and dialog.gangname and dialog.gangname ~= '' then TriggerServerEvent('bnd_ug:server:applyGang', dialog.gangname) end
+end
 
 RegisterNetEvent('bnd_ug:client:gangApply', function()
-    local dialog = exports['qb-input']:ShowInput({
-        header = '갱단 창설 신청',
-        submitText = '신청하기',
-        inputs = {
-            { text = ('갱단 이름 (%d~%d글자)'):format(Config.Gang.NameMin, Config.Gang.NameMax), name = 'gangname', type = 'text', isRequired = true },
-        },
-    })
-    if dialog and dialog.gangname and dialog.gangname ~= '' then
-        TriggerServerEvent('bnd_ug:server:applyGang', dialog.gangname)
-    end
+    if not useNpc() then return gangPanelQbInput() end
+    QBCore.Functions.TriggerCallback('bnd_ug:server:gangPanel', function(d)
+        if not d then return end
+        local info
+        if d.requireArticle then
+            info = ('신청하면 방송국 기자가 갱단 설립 기사를 내야 갱단이 만들어져요. (%d분 안 · 발행될 때 접속해 있어야 해요)'):format(d.minutes or 120)
+        else
+            info = '조건이 모두 충족되면 바로 갱단이 만들어져요.'
+        end
+        exports.bnd_npc:Panel({
+            title = '갱단 창설', icon = 'job',
+            desc = ('사업체 없이도 갱단을 창설하고 조직원을 초대할 수 있어요. (최대 %d명)\n창설하면 /ganginvite 로 조직원을 부를 수 있어요.'):format(d.maxMembers or 8),
+            section = '갱단 창설 조건',
+            rows = d.rows or {},
+            info = info,
+            input = { label = ('갱단 이름 (%d~%d글자)'):format(d.nameMin or 2, d.nameMax or 12), placeholder = '갱단 이름을 적어 주세요', max = d.nameMax or 12 },
+            buttons = { { id = 'ok', label = d.requireArticle and '창설 신청' or '갱단 창설', primary = true }, { id = 'cancel', label = '취소' } },
+        }, function(b, r)
+            if b == 'ok' and r.input and r.input ~= '' then TriggerServerEvent('bnd_ug:server:applyGang', r.input) end
+        end)
+    end)
 end)
 
 --------------------------------------------------------------------------------

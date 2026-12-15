@@ -18,6 +18,17 @@
         exports.bnd_npc:IsTalking()
 
     아이콘: cart · scale · donate · store · exit · chat · info · id · heal · car · money · job · back
+
+    설명 창 (갱단 창설 · 습격 작전처럼 조건을 보여 주고 버튼으로 정하는 창):
+        exports.bnd_npc:Panel({
+            title = '갱단 창설', icon = 'job', desc = '설명',
+            items = { { id = 'a', title = '작전 이름', meta = '보통 · 2명', desc = '...', reward = '...', rows = {...}, info = '...' } },  -- (선택) 고르는 목록
+            section = '갱단 창설 조건',
+            rows = { { label = '평판 -500 이하', ok = true }, { label = '창설 비용', ok = false, text = '현금 부족' } },
+            info = '아래 작은 안내',
+            input = { label = '갱단 이름', placeholder = '2~12글자', max = 12 },   -- (선택) 글 입력
+            buttons = { { id = 'ok', label = '갱단 창설', primary = true }, { id = 'cancel', label = '취소' } },
+        }, function(id, d) end)   -- d = { item = 고른 목록 id, input = 입력한 글 } · 조건(rows)이 하나라도 안 되면 primary 버튼은 못 눌러요
 ]]
 
 local T = nil   -- 지금 대화 중 { ped, cb, cam }
@@ -76,6 +87,34 @@ exports('Say', function(text, options)
 end)
 
 exports('Close', function() finish(nil) end)
+
+-- 설명 창
+local P = nil   -- { cb }
+local function panelDone(id, d)
+    if not P then return end
+    local p = P
+    P = nil
+    SetNuiFocus(false, false)
+    SendNUIMessage({ action = 'panelClose' })
+    if p.cb then
+        local ok, err = pcall(p.cb, id, d or {})
+        if not ok then print('[bnd_npc] ' .. tostring(err)) end
+    end
+end
+exports('Panel', function(opts, cb)
+    if T then finish(nil) end
+    if P then panelDone(nil) end
+    P = { cb = cb }
+    SetNuiFocus(true, true)
+    SendNUIMessage({ action = 'panel', data = opts or {} })
+end)
+exports('ClosePanel', function() panelDone(nil) end)
+exports('IsPanelOpen', function() return P ~= nil end)
+RegisterNUICallback('panelPick', function(d, cb)
+    cb('ok')
+    d = d or {}
+    panelDone(d.id, { item = d.item, input = d.input })
+end)
 exports('IsTalking', function() return T ~= nil end)
 
 RegisterNUICallback('pick', function(d, cb)
@@ -109,7 +148,11 @@ end)
 -- 대화 중에는 아무 데도 안 가게
 CreateThread(function()
     while true do
-        if T then
+        if P and not T then
+            DisableAllControlActions(0)
+            EnableControlAction(0, 249, true)
+            Wait(0)
+        elseif T then
             DisableAllControlActions(0)
             EnableControlAction(0, 249, true)   -- 무전 (말하기)
             if T.ped and (not DoesEntityExist(T.ped) or #(GetEntityCoords(PlayerPedId()) - GetEntityCoords(T.ped)) > 6.0) then finish(nil) end
@@ -121,6 +164,7 @@ CreateThread(function()
 end)
 
 AddEventHandler('onResourceStop', function(res)
+    if res == GetCurrentResourceName() and P then SetNuiFocus(false, false) end
     if res == GetCurrentResourceName() and T then
         SetNuiFocus(false, false)
         camOff(T.cam)
