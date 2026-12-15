@@ -283,7 +283,7 @@ local function assign(src)
     }
     if Run.bucket then
         SetRoutingBucketPopulationEnabled(Run.bucket, false)
-        SetRoutingBucketEntityLockdownMode(Run.bucket, 'relaxed')
+        SetRoutingBucketEntityLockdownMode(Run.bucket, 'inactive')   -- 'relaxed' 는 스크립트가 만든 경비 · 차량을 막아요 (자연 생성은 위에서 꺼요)
     end
     -- 밑작업 수색 구역: 화물선에서 무작위로 비켜서 (배가 가운데에 있지 않게)
     local a = math.random() * math.pi * 2
