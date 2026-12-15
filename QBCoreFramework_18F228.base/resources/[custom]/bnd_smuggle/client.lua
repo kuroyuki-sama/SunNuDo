@@ -9,7 +9,9 @@ local Searching = false
 local Arrived = false
 local Ambushed = false
 local VanReported = false
+local ScoutPct, InVan, NearDrop = 0, false, false
 ShowUntil = 0
+ScoutT, ScoutSent = 0, false
 
 local function notify(msg, kind, ms) QBCore.Functions.Notify(msg, kind or 'primary', ms or 5000) end
 
@@ -26,11 +28,13 @@ local function clearBlip(k) if Blips[k] then RemoveBlip(Blips[k]) Blips[k] = nil
 local function clearCrates() for i, o in pairs(Crates) do if DoesEntityExist(o) then DeleteEntity(o) end Crates[i] = nil end end
 
 local function cleanup()
+    SendNUIMessage({ action = 'hide' })
     for k in pairs(Blips) do clearBlip(k) end
     clearCrates()
     for _, e in ipairs(Mine) do if DoesEntityExist(e) then DeleteEntity(e) end end
     Mine = {}
     S, Searching, Arrived, Ambushed, VanReported = nil, false, false, false, false
+    ScoutT, ScoutSent, ScoutPct, InVan, NearDrop = 0, false, 0, false, false
 end
 
 local function hostileGroup()
@@ -60,17 +64,34 @@ end
 --------------------------------------------------------------------------------
 -- 브리핑: 화물선으로 GPS
 --------------------------------------------------------------------------------
-RegisterNetEvent('bnd_smuggle:client:brief', function(c, name)
+-- 밑작업: 넓은 수색 구역만 (정확한 배 위치는 안 알려 줘요)
+RegisterNetEvent('bnd_smuggle:client:brief', function(area, name)
     cleanup()
+    local r = AddBlipForRadius(area.x, area.y, area.z, (area.r or 260.0) + 0.0)
+    SetBlipColour(r, 1)
+    SetBlipAlpha(r, 110)
+    Blips.area = r
+    local b = AddBlipForCoord(area.x, area.y, area.z)
+    SetBlipSprite(b, 161)          -- 수색
+    SetBlipColour(b, 1)
+    SetBlipRoute(b, true)
+    SetBlipRouteColour(b, 1)
+    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(name .. ' · 목표 화물선 수색 구역') EndTextCommandSetBlipName(b)
+    Blips.areaC = b
+    TriggerServerEvent('bnd_smuggle:server:sync')
+end)
+
+-- 화물선을 찾았어요 → 정확한 위치
+RegisterNetEvent('bnd_smuggle:client:found', function(c)
+    clearBlip('area') clearBlip('areaC')
+    if Blips.ship then return end
     local b = AddBlipForCoord(c.x, c.y, c.z)
     SetBlipSprite(b, 410)          -- 배
     SetBlipColour(b, 1)
-    SetBlipScale(b, 1.0)
     SetBlipRoute(b, true)
     SetBlipRouteColour(b, 1)
-    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(name .. ' · 화물선') EndTextCommandSetBlipName(b)
+    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(Config.Name .. ' · 목표 화물선') EndTextCommandSetBlipName(b)
     Blips.ship = b
-    TriggerServerEvent('bnd_smuggle:server:sync')
 end)
 
 RegisterNetEvent('bnd_smuggle:client:ended', function() cleanup() end)
@@ -226,8 +247,12 @@ RegisterNetEvent('bnd_smuggle:client:state', function(st)
             end
         end
     end
-    if first and st.stage == 1 and not Blips.ship then
-        TriggerEvent('bnd_smuggle:client:brief', Config.Ship.center, Config.Name)
+    if first then
+        if st.stage == 0 and not Blips.areaC and st.area then
+            TriggerEvent('bnd_smuggle:client:brief', st.area, Config.Name)
+        elseif st.stage == 1 and not Blips.ship then
+            TriggerEvent('bnd_smuggle:client:found', Config.Ship.center)
+        end
     end
 end)
 
@@ -349,16 +374,44 @@ local function draw3D(x, y, z, text)
     ClearDrawOrigin()
 end
 
-local function hud(text)
-    SetTextFont(4)
-    SetTextScale(0.42, 0.42)
-    SetTextColour(255, 255, 255, 235)
-    SetTextOutline()
-    SetTextRightJustify(true)
-    SetTextWrap(0.0, 0.985)
-    BeginTextCommandDisplayText('STRING')
-    AddTextComponentSubstringPlayerName(text)
-    EndTextCommandDisplayText(0.985, 0.30)
+-- 미니맵 위 진행표 (트럭 운송과 같은 모양)
+local lastPanel, panelAt = '', 0
+local function panel()
+    if not S or IsPauseMenuActive() then
+        if lastPanel ~= 'hide' then SendNUIMessage({ action = 'hide' }) lastPanel = 'hide' end
+        return
+    end
+    local st = S.stage or 0
+    local steps = {
+        { label = '항구에서 목표 화물선 찾기', sub = (st == 0 and ScoutPct > 0) and ('확인 중 ' .. ScoutPct .. '%') or nil },
+        { label = '화물선에서 마약 찾기', sub = (st >= 1) and ('(' .. (S.found or 0) .. '/' .. (S.need or Config.DrugsNeeded) .. ')') or nil },
+        { label = '운반 차량 타기' },
+        { label = '목표 지점으로 운반', sub = (st == 2 and S.drop) and S.drop.name or nil },
+        { label = '마약 넘기기' },
+    }
+    local now = 1
+    if st == 1 then now = 2 elseif st == 2 then now = (not InVan) and 3 or (NearDrop and 5 or 4) end
+    for i, s in ipairs(steps) do s.done = i < now s.now = i == now end
+    local msg = { action = 'show', title = Config.Name, progress = ('%d/%d'):format(now - 1, #steps), steps = steps,
+        left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000)), footer = ('크루 %d명'):format(S.crew or 1) }
+    local key = json.encode(steps) .. msg.footer
+    if key ~= lastPanel or GetGameTimer() - panelAt > 10000 then
+        lastPanel, panelAt = key, GetGameTimer()
+        SendNUIMessage(msg)
+    end
+end
+
+-- 바라보는 방향 안에 점이 있는지 (각도, 도)
+local function lookAngle(target)
+    local cp = GetFinalRenderedCamCoord()
+    local r = GetFinalRenderedCamRot(2)
+    local rx, rz = math.rad(r.x), math.rad(r.z)
+    local f = vector3(-math.sin(rz) * math.cos(rx), math.cos(rz) * math.cos(rx), math.sin(rx))
+    local d = target - cp
+    local len = #d
+    if len < 0.01 then return 0.0 end
+    local dot = (f.x * d.x + f.y * d.y + f.z * d.z) / len
+    return math.deg(math.acos(math.max(-1.0, math.min(1.0, dot))))
 end
 
 CreateThread(function()
@@ -368,11 +421,26 @@ CreateThread(function()
             sleep = 0
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
-            local left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000))
-            local tm = ('%02d:%02d'):format(left // 60, left % 60)
+            panel()
 
-            if S.stage == 1 then
-                hud(('~r~%s~s~  1단계 화물선 수색~n~마약 %d / %d · 남은 시간 %s'):format(Config.Name, S.found or 0, S.need or Config.DrugsNeeded, tm))
+            if S.stage == 0 then
+                -- 밑작업: 화물선 가까이에서 배를 바라보고 있으면 확인
+                local c = vector3(Config.Ship.center.x, Config.Ship.center.y, Config.Ship.center.z)
+                local flat = #(vector2(pos.x, pos.y) - vector2(c.x, c.y))
+                local K = Config.Scout
+                if flat <= K.seeDistance and lookAngle(c) <= K.seeAngle then
+                    ScoutT = (ScoutT or 0) + GetFrameTime()
+                    ScoutPct = math.min(100, math.floor(ScoutT / K.seeSeconds * 100))
+                    if ScoutT >= K.seeSeconds and not ScoutSent then
+                        ScoutSent = true
+                        TriggerServerEvent('bnd_smuggle:server:scouted', S.id)
+                        SetTimeout(5000, function() ScoutSent = false end)
+                    end
+                else
+                    ScoutT = math.max(0, (ScoutT or 0) - GetFrameTime() * 0.5)
+                    ScoutPct = math.floor((ScoutT or 0) / K.seeSeconds * 100)
+                end
+            elseif S.stage == 1 then
                 -- 도착 알리기 (갑판 준비)
                 local c = Config.Ship.center
                 if not S.spots and not Arrived and #(pos - vector3(c.x, c.y, c.z)) < Config.Ship.arriveRadius then
@@ -400,8 +468,9 @@ CreateThread(function()
                     end
                 end
             elseif S.stage == 2 then
-                hud(('~r~%s~s~  2단계 운반~n~%s 까지 · 남은 시간 %s'):format(Config.Name, S.drop and S.drop.name or '', tm))
                 local van = (S.van and NetworkDoesNetworkIdExist(S.van)) and NetToVeh(S.van) or 0
+                InVan = van ~= 0 and GetVehiclePedIsIn(ped, false) == van
+                NearDrop = InVan and S.drop and #(pos - vector3(S.drop.x, S.drop.y, S.drop.z)) < Config.DeliverRadius * 2
                 if van ~= 0 and DoesEntityExist(van) then
                     if (IsEntityDead(van) or GetVehicleEngineHealth(van) <= -3900.0) and not VanReported then
                         VanReported = true

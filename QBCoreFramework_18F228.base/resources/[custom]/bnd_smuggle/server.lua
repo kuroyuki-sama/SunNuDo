@@ -61,7 +61,7 @@ local function publicState(run)
     local searched = {}
     for i in pairs(run.searched) do searched[#searched + 1] = i end
     return {
-        id = run.id, stage = run.stage, found = run.found, need = Config.DrugsNeeded,
+        id = run.id, stage = run.stage, found = run.found, need = Config.DrugsNeeded, crew = #crewList(run), area = run.area,
         spots = run.spots, searched = searched, setupBy = run.setupBy,
         van = run.vanNet, drop = run.drop, left = math.max(0, run.endsAt - os.time()),
     }
@@ -133,20 +133,41 @@ local function assign(src)
     NextId = NextId + 1
     local di = math.random(1, #Drops)
     Run = {
-        id = NextId, crew = crew, cids = cids, stage = 1, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {},
+        id = NextId, crew = crew, cids = cids, stage = 0, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {},
         setupBy = nil, nets = {}, vanNet = nil, drop = { i = di, name = Drops[di].name, x = Drops[di].x, y = Drops[di].y, z = Drops[di].z },
         startedAt = now, endsAt = now + Config.TimeLimit, leader = src,
     }
+    -- 밑작업 수색 구역: 화물선에서 무작위로 비켜서 (배가 가운데에 있지 않게)
+    local a = math.random() * math.pi * 2
+    local off = math.random() * (Config.Scout.areaOffset or 150.0)
+    local C = Config.Ship.center
+    Run.area = { x = C.x + math.cos(a) * off, y = C.y + math.sin(a) * off, z = C.z, r = Config.Scout.areaRadius }
     for m in pairs(crew) do
         PlayerReady[cids[m]] = now + Config.PlayerCooldown
-        TriggerClientEvent('bnd_smuggle:client:brief', m, Config.Ship.center, Config.Name)
-        notify(m, ('[%s] 1단계: 남부 항구 화물선에 숨겨진 마약 %d개를 찾으세요. GPS 를 따라가세요. (크루 %d명)'):format(Config.Name, Config.DrugsNeeded, #crewList(Run)), 'success', 10000)
+        TriggerClientEvent('bnd_smuggle:client:brief', m, Run.area, Config.Name)
+        notify(m, ('[%s] 밑작업: 남부 항구에 정박한 목표 화물선을 찾으세요. 지도에 표시된 구역을 둘러보세요. (크루 %d명)'):format(Config.Name, #crewList(Run)), 'success', 10000)
     end
     pushState(Run)
     print(('[bnd_smuggle] 작전 #%d 시작 · 크루 %d명 · 목표 %s'):format(Run.id, #crewList(Run), Run.drop.name))
     return true
 end
 exports('AssignHeistContract', function(src) return assign(src) end)
+
+--------------------------------------------------------------------------------
+-- 밑작업: 목표 화물선 확인 (크루 한 명이 배를 찾아 바라보면)
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_smuggle:server:scouted', function(runId)
+    local src = source
+    local run = Run
+    if not run or run.id ~= runId or not run.crew[src] or run.stage ~= 0 then return end
+    local C = Config.Ship.center
+    local ped = GetPlayerPed(src)
+    if not ped or ped == 0 or dist2(GetEntityCoords(ped), C) > Config.Scout.seeDistance + 15.0 then return end
+    run.stage = 1
+    crewSay(run, ('목표 화물선을 찾았어요! 1단계: 화물선에 올라 숨겨진 마약 %d개를 찾으세요.'):format(Config.DrugsNeeded), 'success', 9000)
+    toCrew(run, 'bnd_smuggle:client:found', C)
+    pushState(run)
+end)
 
 --------------------------------------------------------------------------------
 -- 1단계: 화물선 도착 → 한 명이 갑판 자리를 찾아 보내요 (상자 · 경비 자리)

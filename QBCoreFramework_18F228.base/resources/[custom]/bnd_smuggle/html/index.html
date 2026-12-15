@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  body { margin: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; background: transparent; }
+  /* 봉누도식 진행표: 미니맵 바로 위, 위 오른쪽 모서리가 잘린 어두운 상자 */
+  #p { position: absolute; left: 1.46vw; bottom: calc(100vh - 75.2vh); width: 16.2vw; min-width: 250px; background: rgba(38,40,40,.88);
+       color: #fff; padding: 0 0 10px; display: none; box-shadow: 0 6px 22px rgba(0,0,0,.35);
+       clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); }
+  .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; padding: 11px 14px 9px; background: rgba(20,22,22,.92); }
+  #list, .ft { padding: 0 14px; }
+  .t { font-size: 15px; font-weight: 800; }
+  .pg { font-size: 11px; color: #9aa; }
+  .row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; color: #ddd; }
+  .bx { width: 13px; height: 13px; border: 1.6px solid #888; border-radius: 3px; flex: none; position: relative; }
+  .row.done { color: #7e8a8e; text-decoration: line-through; }
+  .row.done .bx { border-color: #8fd18f; background: #8fd18f; }
+  .row.done .bx::after { content: ''; position: absolute; left: 3px; top: 0px; width: 4px; height: 8px; border: solid #111; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .row.now { color: #fff; font-weight: 700; }
+  .row.now .bx { border-color: #ffd34d; }
+  .ft { margin-top: 7px; font-size: 11.5px; color: #9aa; display: flex; justify-content: space-between; }
+  .ft b { color: #ffd34d; font-weight: 700; }
+  .ft b.late { color: #ff6b6b; }
+  .row .sub { color: #ffd34d; font-weight: 700; margin-left: 4px; }
+</style></head>
+<body>
+<!-- 봉누도식 진행표 (트럭 운송과 같은 모양): 미니맵 바로 위 -->
+<div id="p"><div class="hd"><span class="t" id="t">화물선 마약 밀수</span><span class="pg" id="pg"></span></div><div id="list"></div>
+<div class="ft"><span id="lv"></span><span>남은 작전 시간 <b id="tm">--:--</b></span></div></div>
+<script>
+let deadline = 0;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (d.action === 'hide') { $('p').style.display = 'none'; deadline = 0; return; }
+  if (d.action !== 'show') return;
+  $('p').style.display = 'block';
+  $('t').textContent = d.title;
+  $('pg').textContent = '진행도 (' + d.progress + ')';
+  $('lv').textContent = d.footer || '';
+  $('list').innerHTML = d.steps.map(s => `<div class="row ${s.done ? 'done' : ''} ${s.now ? 'now' : ''}"><span class="bx"></span><span>${esc(s.label)}${s.sub ? `<span class="sub">${esc(s.sub)}</span>` : ''}</span></div>`).join('');
+  deadline = Math.floor(Date.now() / 1000) + (d.left || 0);
+});
+setInterval(() => {
+  if (!deadline) return;
+  const left = deadline - Math.floor(Date.now() / 1000);
+  const el = $('tm');
+  if (left <= 0) { el.textContent = '시간 초과'; el.className = 'late'; return; }
+  el.className = left < 120 ? 'late' : '';
+  el.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+}, 500);
+</script>
+</body></html>
