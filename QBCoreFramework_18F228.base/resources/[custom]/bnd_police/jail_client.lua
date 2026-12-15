@@ -74,11 +74,23 @@ end)
 --------------------------------------------------------------------------------
 -- 구금된 사람
 --------------------------------------------------------------------------------
+local function wearPrison()
+    if not J.UseUniform or not J.Uniform then return end
+    local ped = PlayerPedId()
+    local g = IsPedModel(ped, `mp_f_freemode_01`) and 'female' or IsPedModel(ped, `mp_m_freemode_01`) and 'male'
+    local o = g and J.Uniform[g]
+    if o then TriggerEvent('qb-clothing:client:loadOutfit', { outfitName = '죄수복', outfitData = o }) end
+end
+
+-- 구금 중에 옷이 다시 불러와지면 (다시 접속 · 옷가게 화면 닫기 등) 죄수복을 다시 입혀요
+RegisterNetEvent('qb-clothes:loadSkin', function() if jailed then SetTimeout(1500, function() if jailed then wearPrison() end end) end end)
+
 RegisterNetEvent('bnd_police:client:jail', function(d)
     local c = J.Cells[d.cell] or J.Cells[1]
     jailed = { cell = c, endsAt = GetGameTimer() + d.left * 1000 }
     SetCurrentPedWeapon(PlayerPedId(), GetHashKey('WEAPON_UNARMED'), true)
     tp(c, c.w)
+    wearPrison()
     SendNUIMessage({ action = 'jailTimer', left = d.left, reason = d.reason, officer = d.officer, minutes = d.minutes })
     QBCore.Functions.Notify(('%d분 동안 구금돼요. 시간이 끝나면 경찰서 밖으로 풀려나요.'):format(d.minutes or math.ceil(d.left / 60)), 'error', 8000)
     LocalPlayer.state:set('jailed', true, true)
@@ -91,6 +103,7 @@ RegisterNetEvent('bnd_police:client:release', function(by)
     LocalPlayer.state:set('jailed', false, true)
     local r = J.Release
     tp(r, r.w)
+    if J.UseUniform then TriggerServerEvent('qb-clothes:loadPlayerSkin') end   -- 원래 옷으로
     if by then QBCore.Functions.Notify(('%s 경관이 일찍 풀어 줬어요. 자유예요!'):format(by), 'success', 7000)
     elseif was then QBCore.Functions.Notify('구금 시간이 끝났어요. 이제 자유예요!', 'success', 7000)
     else QBCore.Functions.Notify('구금 시간이 끝나서 경찰서 밖으로 나왔어요.', 'success', 7000) end
