@@ -83,6 +83,8 @@ local function standUp(info)
         Wait(800)
         DoScreenFadeIn(800)
         notify(('%s 에서 깨어났어요.%s'):format(info.name or '병원', (info.fee or 0) > 0 and (' 병원비 ' .. info.fee .. '원') or ''), 'primary')
+    elseif info and info.msg then
+        notify(info.msg, 'success')
     elseif info and info.by then
         notify(info.by .. ' 님이 살려 줬어요.', 'success')
     end
