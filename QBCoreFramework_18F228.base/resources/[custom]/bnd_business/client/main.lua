@@ -1,35 +1,16 @@
 local QBCore = exports['qb-core']:GetCoreObject()
-local Peds = {}
 local CurrentBiz = nil
 
 local function loadModel(model)
     local hash = type(model) == 'number' and model or joaat(model)
+    if not IsModelInCdimage(hash) then return nil end
     RequestModel(hash)
     local timeout = GetGameTimer() + 5000
     while not HasModelLoaded(hash) and GetGameTimer() < timeout do Wait(10) end
     return HasModelLoaded(hash) and hash or nil
 end
 
--- 리소스 시작 시 사업체 소유자 정보를 받아, 소유자가 없는 사업체에만 NPC 생성
-QBCore.Functions.TriggerCallback('bnd_business:server:getBusinesses', function(allBiz)
-    for _, biz in ipairs(Config.Businesses) do
-        local data = allBiz[biz.id]
-        -- 이미 누군가가 소유한 사업체는 NPC 생성 안 함
-        if data and not data.owner then
-            local hash = loadModel(biz.ped)
-            if hash then
-                local ped = CreatePed(4, hash, biz.hub.x, biz.hub.y, biz.hub.z - 1.0, biz.hub.w, false, true)
-                SetEntityInvincible(ped, true)
-                SetBlockingOfNonTemporaryEvents(ped, true)
-                FreezeEntityPosition(ped, true)
-                TaskStartScenarioInPlace(ped, 'WORLD_HUMAN_CLIPBOARD', 0, true)
-                Peds[biz.id] = ped
-            end
-        end
-    end
-end)
-
--- 블립
+-- 블립 생성
 for _, biz in ipairs(Config.Businesses) do
     local blip = AddBlipForCoord(biz.hub.x, biz.hub.y, biz.hub.z)
     SetBlipSprite(blip, biz.blip.sprite)
@@ -41,12 +22,13 @@ for _, biz in ipairs(Config.Businesses) do
     EndTextCommandSetBlipName(blip)
 end
 
--- 상호작용 루프
+-- 상호작용 루프 (허브 근처에서만 [E] 표시)
 CreateThread(function()
     while true do
         local wait = 1000
         local ped = PlayerPedId()
         local pos = GetEntityCoords(ped)
+        local nearAnyBiz = false
 
         for _, biz in ipairs(Config.Businesses) do
             local dist = #(pos - vector3(biz.hub.x, biz.hub.y, biz.hub.z))
@@ -54,6 +36,7 @@ CreateThread(function()
                 wait = 0
                 DrawMarker(2, biz.hub.x, biz.hub.y, biz.hub.z + 1.0, 0, 0, 0, 0, 180, 0, 0.5, 0.5, 0.5, 255, 255, 0, 180, false, true, 2, nil, nil, false)
                 if dist < 2.0 then
+                    nearAnyBiz = true
                     exports['qb-core']:DrawText('[E] 사업체 상호작용', 'left')
                     if IsControlJustReleased(0, 38) then
                         CurrentBiz = biz.id
@@ -64,6 +47,12 @@ CreateThread(function()
                 end
             end
         end
+
+        if not nearAnyBiz then
+            exports['qb-core']:HideText()
+            CurrentBiz = nil
+        end
+
         Wait(wait)
     end
 end)
@@ -80,25 +69,13 @@ function OpenBizMenu(bizId, myBiz)
     }
 
     if not myBiz then
-        -- 미소유자: 사업체 소유 여부 확인 후 구입 버튼 표시
-        local bizData = nil
-        for _, b in ipairs(Config.Businesses) do
-            if b.id == bizId then bizData = b break end
-        end
-        
-        -- 이미 다른 플레이어가 소유한 사업체면 구입 불가
-        if bizData and bizData.owner then
-            menu[#menu + 1] = { header = '이미 운영 중인 사업체입니다', isMenuHeader = true, disabled = true }
-        else
-            menu[#menu + 1] = {
-                header = '사업체 구입',
-                txt = ('설립 비용: %d원'):format(Config.BusinessCost * 1000),
-                params = { event = 'bnd_business:client:buyBusiness', args = biz.id }
-            }
-        end
+        menu[#menu + 1] = {
+            header = '사업체 구입',
+            txt = ('설립 비용: %d원'):format(Config.BusinessCost * 1000),
+            params = { event = 'bnd_business:client:buyBusiness', args = biz.id }
+        }
     else
         if myBiz.id == bizId then
-            -- 내 사업체
             menu[#menu + 1] = { header = '멤버 초대', params = { event = 'bnd_business:client:inviteMember', args = biz.id } }
             menu[#menu + 1] = { header = '멤버 목록', params = { event = 'bnd_business:client:memberList', args = biz.id } }
             menu[#menu + 1] = { header = '퇴사', params = { event = 'bnd_business:client:quitBusiness', args = biz.id } }
@@ -110,27 +87,42 @@ function OpenBizMenu(bizId, myBiz)
     exports['qb-menu']:openMenu(menu)
 end
 
--- 구입
+-- 사업체 구입
 RegisterNetEvent('bnd_business:client:buyBusiness', function(bizId)
     TriggerServerEvent('bnd_business:server:buyBusiness', bizId)
 end)
 
--- 멤버 초대 (서버에 현재 서버 ID 전달)
+-- 멤버 초대 (서버 ID 입력)
 RegisterNetEvent('bnd_business:client:inviteMember', function(bizId)
-    -- qb-input이 없는 환경이므로, 채팅 명령어 안내
-    TriggerClientEvent('QBCore:Notify', source, '/bizinvite [서버ID] 명령어를 사용하세요.', 'info', 5000)
+    exports['qb-input']:OpenInput({
+        header = '멤버 초대',
+        submitText = '초대',
+        inputs = {
+            {
+                type = 'number',
+                isRequired = true,
+                name = 'serverId',
+                text = '초대할 플레이어 서버 ID'
+            }
+        }
+    }, function(data)
+        if not data then return end
+        local targetId = tonumber(data.serverId)
+        if not targetId then
+            QBCore.Functions.Notify('잘못된 서버 ID입니다.', 'error', 5000)
+            return
+        end
+        TriggerServerEvent('bnd_business:server:inviteMember', bizId, targetId)
+    end)
 end)
 
--- 멤버 목록 (서버에서 사업체 정보 받아 출력)
+-- 멤버 목록 (인원 수만 확인)
 RegisterNetEvent('bnd_business:client:memberList', function(bizId)
     QBCore.Functions.TriggerCallback('bnd_business:server:getBusinessInfo', function(bizData)
         if bizData then
-            local names = {}
-            for _, cid in ipairs(bizData.members) do
-                -- 여기서는 CitizenID만 표시 (실제 이름은 서버에서 추가 로직 필요 시)
-                table.insert(names, cid:sub(1, 6) .. '..')
-            end
-            TriggerClientEvent('QBCore:Notify', source, ('멤버: %d명 / %d명'):format(#bizData.members, Config.MaxMembers), 'info', 5000)
+            QBCore.Functions.Notify(('멤버: %d명 / %d명'):format(#bizData.members, Config.MaxMembers), 'info', 5000)
+        else
+            QBCore.Functions.Notify('사업체 정보를 불러올 수 없습니다.', 'error', 5000)
         end
     end, bizId)
 end)
@@ -140,38 +132,47 @@ RegisterNetEvent('bnd_business:client:quitBusiness', function(bizId)
     TriggerServerEvent('bnd_business:server:quitBusiness', bizId)
 end)
 
--- 채팅 명령어: 멤버 초대 (사업체 내 NPC 근처에서 사용 권장)
+-- 초대 수락/거절 팝업 수신
+RegisterNetEvent('bnd_business:client:inviteOffer', function(businessId, inviterName, bizLabel)
+    exports['qb-menu']:openMenu({
+        { header = bizLabel .. ' 사업체 초대', isMenuHeader = true },
+        { header = ('%s 님이 초대했습니다.'):format(inviterName), txt = '', isMenuHeader = true },
+        { header = '수락 [Y]', params = { event = 'bnd_business:client:respondInvite', args = { businessId = businessId, accept = true } } },
+        { header = '거절 [X]', params = { event = 'bnd_business:client:respondInvite', args = { businessId = businessId, accept = false } } },
+    })
+end)
+
+-- 초대 응답 전송
+RegisterNetEvent('bnd_business:client:respondInvite', function(data)
+    TriggerServerEvent('bnd_business:server:respondInvite', data.businessId, data.accept)
+end)
+
+-- 명령어: /bizinvite [서버ID]  (직접 초대)
 RegisterCommand('bizinvite', function(args)
-    local target = tonumber(args[1])
-    if not target then
-        TriggerClientEvent('QBCore:Notify', source, '사용법: /bizinvite [서버ID]', 'error', 5000)
-        return
-    end
     if not CurrentBiz then
-        TriggerClientEvent('QBCore:Notify', source, '사업체 NPC 근처에서 사용하세요.', 'error', 5000)
+        QBCore.Functions.Notify('사업체 허브 근처에서 사용하세요.', 'error', 5000)
         return
     end
-    TriggerServerEvent('bnd_business:server:addMember', CurrentBiz, target)
+
+    local targetId = tonumber(args[1])
+    if not targetId then
+        QBCore.Functions.Notify('사용법: /bizinvite [서버ID]', 'error', 5000)
+        return
+    end
+
+    TriggerServerEvent('bnd_business:server:inviteMember', CurrentBiz, targetId)
 end, false)
 
--- 채팅 명령어: 멤버 추방
+-- 명령어: /bizkick [시민ID]
 RegisterCommand('bizkick', function(args)
     local citizenId = args[1]
     if not citizenId then
-        TriggerClientEvent('QBCore:Notify', source, '사용법: /bizkick [시민ID]', 'error', 5000)
+        QBCore.Functions.Notify('사용법: /bizkick [시민ID]', 'error', 5000)
         return
     end
     if not CurrentBiz then
-        TriggerClientEvent('QBCore:Notify', source, '사업체 NPC 근처에서 사용하세요.', 'error', 5000)
+        QBCore.Functions.Notify('사업체 허브 근처에서 사용하세요.', 'error', 5000)
         return
     end
     TriggerServerEvent('bnd_business:server:kickMember', CurrentBiz, citizenId)
 end, false)
-
--- 서버로부터 특정 사업체 NPC 삭제 요청 수신
-RegisterNetEvent('bnd_business:client:removeNPC', function(bizId)
-    if Peds[bizId] and DoesEntityExist(Peds[bizId]) then
-        DeleteEntity(Peds[bizId])
-        Peds[bizId] = nil
-    end
-end)
