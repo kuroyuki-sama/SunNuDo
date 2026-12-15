@@ -515,7 +515,7 @@ local function panel()
     if st == 1 then now = 2 elseif st == 2 then now = (not InVan) and 3 or (NearDrop and 5 or 4) elseif st == 3 then now = 6 end
     for i, s in ipairs(steps) do s.done = i < now s.now = i == now end
     local msg = { action = 'show', title = Config.Name, progress = ('%d/%d'):format(now - 1, #steps), steps = steps,
-        left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000)), footer = ('크루 %d명 · F5 작전 포기'):format(S.crew or 1) }
+        left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000)), footer = ((S.stage or 0) < 3 and S.lives) and ('크루 %d명 · 목숨 %s · F5 포기'):format(S.crew or 1, S.lives > 0 and string.rep('♥', S.lives) or '없음') or ('크루 %d명 · F5 작전 포기'):format(S.crew or 1) }
     local key = json.encode(steps) .. msg.footer
     if key ~= lastPanel or GetGameTimer() - panelAt > 10000 then
         lastPanel, panelAt = key, GetGameTimer()

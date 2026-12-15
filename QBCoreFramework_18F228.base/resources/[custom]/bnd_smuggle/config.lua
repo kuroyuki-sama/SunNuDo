@@ -116,5 +116,9 @@ Config.Reward = {
 }
 -- 운반 성공 · 작전 완료 때 GTA 습격 완료처럼 초록 화면을 띄워요
 Config.Celebrate = { Enabled = true, Seconds = 11 }
+-- 공용 목숨: 작전 중(밑작업 ~ 밴 반납까지) 크루 누가 쓰러져도 이 횟수만큼은 그 자리에서 다시 일어나요
+--   다 쓴 뒤 누가 또 쓰러지면 게임 오버 (작전 실패 · 쓰러진 사람은 일으켜 세워 원래 세계로)
+--   3단계 경찰 추격전은 해당 없어요 (쓰러지면 그 사람은 돈을 못 받아요)
+Config.Lives = { Count = 2, ReviveDelay = 3 }
 Config.RepLoss = 25             -- 성공하면 평판이 떨어져요 (악명이 높아져요)
 Config.FailRepLoss = 5          -- 실패하면

@@ -64,7 +64,7 @@ local function publicState(run)
     for s, n in pairs(run.picked or {}) do if n > 0 and run.crew[s] then holders[#holders + 1] = s end end
     return {
         id = run.id, stage = run.stage, found = run.found, need = Config.DrugsNeeded, crew = #crewList(run), area = run.area,
-        spots = run.spots, searched = searched, setupBy = run.setupBy, holders = holders,
+        spots = run.spots, searched = searched, setupBy = run.setupBy, holders = holders, lives = run.lives,
         van = run.vanNet, drop = run.drop, left = math.max(0, run.endsAt - os.time()), car = run.carNet,
     }
 end
@@ -278,7 +278,7 @@ local function assign(src)
     NextId = NextId + 1
     local di = math.random(1, #Drops)
     Run = {
-        id = NextId, crew = crew, cids = cids, stage = 0, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {}, picked = {},
+        id = NextId, crew = crew, cids = cids, stage = 0, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {}, picked = {}, lives = (Config.Lives and Config.Lives.Count) or 2,
         setupBy = nil, nets = {}, vanNet = nil, drop = { i = di, name = Drops[di].name, x = Drops[di].x, y = Drops[di].y, z = Drops[di].z },
         startedAt = now, endsAt = now + Config.TimeLimit, leader = src, cars = {},
         bucket = (I.Enabled ~= false) and ((I.BucketBase or 7000) + NextId) or nil,
@@ -444,6 +444,31 @@ RegisterNetEvent('bnd_smuggle:server:vanLost', function(runId)
     local run = Run
     if not run or run.id ~= runId or not run.crew[src] or run.stage ~= 2 then return end
     endRun('운반 차량이 부서져서 마약을 잃었어요. 작전 실패.', false)
+end)
+
+-- 공용 목숨: 크루가 쓰러지면 (bnd_death 가 알려줘요)
+local function reviveHere(s, msg)
+    if GetResourceState('bnd_death') ~= 'started' then return end
+    pcall(function() exports['bnd_death']:Revive(s, { msg = msg }) end)
+end
+
+AddEventHandler('bnd_death:server:downed', function(s)
+    local run = Run
+    s = tonumber(s)
+    if not run or not s or not run.crew[s] or (run.stage or 0) >= 3 then return end
+    local runId = run.id
+    if (run.lives or 0) > 0 then
+        run.lives = run.lives - 1
+        local left = run.lives
+        crewSay(run, ('%s 님이 쓰러졌어요! 공용 목숨을 1개 써서 다시 일어나요. (남은 목숨 %d개)'):format(nameOf(s), left), left > 0 and 'primary' or 'error', 8000)
+        pushState(run)
+        SetTimeout(((Config.Lives and Config.Lives.ReviveDelay) or 3) * 1000, function()
+            if Run and Run.id == runId then reviveHere(s, ('공용 목숨으로 다시 일어났어요. (남은 목숨 %d개)'):format(left)) end
+        end)
+    else
+        endRun(('%s 님이 쓰러졌어요. 공용 목숨을 다 써서 게임 오버! 작전 실패.'):format(nameOf(s)), false)
+        SetTimeout(3000, function() reviveHere(s, '작전 실패. 원래 세계로 돌아왔어요.') end)
+    end
 end)
 
 -- F5 작전 포기 (크루 누구나 · 크루 전체 실패)
