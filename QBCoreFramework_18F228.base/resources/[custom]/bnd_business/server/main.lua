@@ -152,16 +152,30 @@ RegisterNetEvent('bnd_business:server:kickMember', function(businessId, citizenI
 end)
 
 -- 이벤트: 자발적 퇴사
-RegisterNetEvent('bnd_business:server:quitBusiness', function(businessId)
+RegisterNetEvent('bnd_business:server:quitBusiness', function()
     local src = source
     local P = QBCore.Functions.GetPlayer(src)
-    local biz = Businesses[businessId]
-    if not biz or not P then return end
+    if not P then return end
 
     local citizenId = P.PlayerData.citizenid
+    local meta = P.PlayerData.metadata or {}
+    local bizId = meta.business
+
+    if not bizId then
+        TriggerClientEvent('QBCore:Notify', src, '사업체 소속이 아니에요.', 'error', 5000)
+        return
+    end
+
+    local biz = Businesses[bizId]
+    if not biz then
+        -- 데이터 불일치: 메타데이터에는 있지만 Businesses 테이블에 없는 경우
+        setPlayerBusiness(src, nil)
+        TriggerClientEvent('QBCore:Notify', src, '사업체 정보가 이상해요. 소속을 해제했습니다.', 'error', 5000)
+        return
+    end
 
     if citizenId == biz.owner then
-        -- 사장 퇴사: 사업체 해산
+        -- 사장 퇴사: 사업체 해산, 모든 멤버 퇴사 처리
         for _, memberCid in ipairs(biz.members) do
             local memberP = QBCore.Functions.GetPlayerByCitizenId(memberCid)
             if memberP then
@@ -171,20 +185,30 @@ RegisterNetEvent('bnd_business:server:quitBusiness', function(businessId)
         end
         biz.owner = nil
         biz.members = {}
-        saveBusiness(businessId)
+        saveBusiness(bizId)
         setPlayerBusiness(src, nil)
         TriggerClientEvent('QBCore:Notify', src, '사업체를 퇴사(해산)했습니다.', 'info', 5000)
         return
     end
 
     -- 일반 멤버 퇴사
+    local found = false
     for i, id in ipairs(biz.members) do
         if id == citizenId then
             table.remove(biz.members, i)
+            found = true
             break
         end
     end
-    saveBusiness(businessId)
+
+    if not found then
+        -- biz.members에는 없는데 메타데이터에만 남아있는 경우 (데이터 불일치)
+        setPlayerBusiness(src, nil)
+        TriggerClientEvent('QBCore:Notify', src, '사업체 소속이 아니에요.', 'error', 5000)
+        return
+    end
+
+    saveBusiness(bizId)
     setPlayerBusiness(src, nil)
     TriggerClientEvent('QBCore:Notify', src, '사업체를 퇴사했습니다.', 'info', 5000)
 end)
