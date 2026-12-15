@@ -113,6 +113,12 @@ Config.Loot = {
 -- 장물 팔기에서 같이 사는 물건 (1개당 가격)
 Config.Fence = {
     { item = 'smuggled_drug', label = '마약', price = 1000000 },   -- 화물선 마약 밀수 (bnd_smuggle)
+    -- 에이전시 본부 털기 장물 (bnd_raid Config.Sell 과 같은 값)
+    { item = 'rolex', label = '금시계', price = 35000 },
+    { item = 'goldchain', label = '금목걸이', price = 25000 },
+    { item = 'diamond_ring', label = '다이아 반지', price = 60000 },
+    { item = 'goldbar', label = '금괴', price = 150000 },
+    { item = 'diamond', label = '다이아몬드', price = 120000 },
 }
 
 --------------------------------------------------------------------------------
