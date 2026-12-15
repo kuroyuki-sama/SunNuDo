@@ -467,11 +467,9 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
     -- 운반 성공 화면 (마약은 화물선에서 찾은 사람이 이미 갖고 있어요)
     local R = Config.Reward
     local list = crewList(run)
-    local share = R.PerMember and R.Cash or math.floor(R.Cash / math.max(1, #list))
     for _, s in ipairs(list) do
         celebrate(s, {
             title = '운반 성공', top = '운반', big = '성공', ranks = ranks(run),
-            cash = share, cashTop = '추격전을 버티면',
         })
     end
     -- 도주 차량: 크루가 처음에 타고 온 차를 목표 지점 앞으로 (없으면 새 차)
