@@ -1,15 +1,4 @@
--- 태클: 서버에서도 한 번 더 확인해요 (출근한 경찰만 · 가까이 있을 때만)
 RegisterNetEvent('tackle:server:TacklePlayer', function(playerId)
-    local src = source
-    local T = Config.Tackle or {}
-    playerId = tonumber(playerId)
-    if T.Enabled == false or not playerId or playerId == src or not GetPlayerName(playerId) then return end
-    if T.PoliceOnly ~= false then
-        local P = QBCore.Functions.GetPlayer(src)
-        local job = P and P.PlayerData.job or {}
-        if job.type ~= 'leo' or not job.onduty then return end
-    end
-    if #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(GetPlayerPed(playerId))) > (T.Distance or 2.0) + 2.0 then return end
     TriggerClientEvent('tackle:client:GetTackled', playerId)
 end)
 

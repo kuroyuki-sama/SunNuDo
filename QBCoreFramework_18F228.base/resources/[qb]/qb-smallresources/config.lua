@@ -3,10 +3,6 @@ QBCore = exports['qb-core']:GetCoreObject()
 Config.UseTarget = GetConvar('UseTarget', 'false') == 'true' -- Use qb-target interactions (don't change this, go to your server.cfg and add `setr UseTarget true` to use this and just that from true to false or the other way around)
 Config.PauseMapText = '선누도'                                   -- Text shown above the map when ESC is pressed. If left empty 'FiveM' will appear
 Config.HarnessUses = 20
-
--- 태클 (달리면서 Alt): 선누도는 출근한 경찰만 쓸 수 있어요
---   Enabled = false 면 아무도 못 써요 · PoliceOnly = false 면 모두 (예전처럼)
-Config.Tackle = { Enabled = true, PoliceOnly = true, Distance = 2.0 }
 Config.DamageNeeded = 100.0                                  -- amount of damage till you can push your vehicle. 0-1000
 Config.Logging = 'discord'                                   -- fivemanage
 
