@@ -79,11 +79,16 @@ Config.TrackUpdateMs = 1500       -- 위치 갱신 간격
 -- 구금 (미션로우 경찰서 지하 유치장)
 --   수갑 찬 용의자를 접수 데스크(booking)로 데려오면 [E] → 구금 시간 고르기 → 유치장으로
 --   시간이 끝나면 경찰서 밖(release)으로 풀려나요. 나갔다 들어와도 남은 시간 그대로예요.
---   자리가 안 맞으면 게임 안에서 /jailpoint booking · /jailpoint cell 1 · /jailpoint release 로 내 자리 저장 (관리자)
+--   샌디 · 팔레토 경찰서 접수 자리(OtherBookings)에서 구금해도 미션로우 유치장으로 가요
+--   자리가 안 맞으면 게임 안에서 /jailpoint booking [1 미션로우 · 2 샌디 · 3 팔레토] · /jailpoint cell 1 · /jailpoint release 로 내 자리 저장 (관리자)
 --------------------------------------------------------------------------------
 Config.Jail = {
     Enabled = true,
     Booking = vector3(460.97, -989.18, 24.92),          -- 지하 접수 데스크 (지문 확인대 옆)
+    OtherBookings = {                                   -- 다른 경찰서 접수 자리 → 구금하면 미션로우 유치장으로 보내요
+        vector3(1851.0, 3688.2, 34.27),                 -- 샌디 해안 경찰서 (⚠️ 추정값 · /jailpoint booking 2)
+        vector3(-446.4, 6014.2, 31.72),                 -- 팔레토 경찰서 (⚠️ 추정값 · /jailpoint booking 3)
+    },
     Cells = {                                           -- 유치장 칸 (안쪽 자리 · 바라보는 방향)
         vector4(460.03, -994.12, 24.91, 270.0),
         vector4(459.65, -998.05, 24.91, 270.0),
@@ -95,6 +100,19 @@ Config.Jail = {
     BringRange = 4.0,        -- 접수 데스크에서 이 거리 안에 있는 수갑 찬 사람만 구금할 수 있어요
     CellLeash = 4.5,         -- 유치장 칸에서 이 거리보다 멀어지면 다시 안으로 (탈옥 방지)
     TakeWeapons = true,      -- 구금할 때 무기를 압수해요 (가방에서 빼서 경찰이 받는 건 아니고 사라져요)
+    UseUniform = true,       -- 구금되면 죄수복, 풀려나면 원래 옷
+    Uniform = {              -- 죄수복 (qb-clothing 옷 형식, qb-prison 값)
+        male = {
+            ['t-shirt'] = { item = 15, texture = 0 }, ['torso2'] = { item = 345, texture = 0 }, ['arms'] = { item = 19, texture = 0 },
+            ['pants'] = { item = 3, texture = 7 }, ['shoes'] = { item = 1, texture = 0 },
+            ['vest'] = { item = 0, texture = 0 }, ['bag'] = { item = 0, texture = 0 }, ['mask'] = { item = 0, texture = 0 }, ['hat'] = { item = -1, texture = 0 },
+        },
+        female = {
+            ['t-shirt'] = { item = 14, texture = 0 }, ['torso2'] = { item = 370, texture = 0 }, ['arms'] = { item = 0, texture = 0 },
+            ['pants'] = { item = 0, texture = 12 }, ['shoes'] = { item = 1, texture = 0 },
+            ['vest'] = { item = 0, texture = 0 }, ['bag'] = { item = 0, texture = 0 }, ['mask'] = { item = 0, texture = 0 }, ['hat'] = { item = -1, texture = 0 },
+        },
+    },
 }
 
 -- 수배령: 순경이 경찰청 앱에서 요청 → 청장이 승인하면 지도 아이콘이 수배자를 계속 따라다녀요

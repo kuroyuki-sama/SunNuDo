@@ -230,4 +230,133 @@ QBCore.Commands.Add('dealerpoint', '차량 판매소 딜러 자리를 내 위치
     notify(src, ('%s 딜러 자리를 저장했어요. 딜러는 내가 바라보는 방향을 봐요.'):format(d.name), 'success')
 end, 'admin')
 
-AddEventHandler('playerDropped', function() Busy[source] = nil end)
+--------------------------------------------------------------------------------
+-- 차 팔기: 딜러에게 팔기 · 다른 사람에게 팔기 (딜러 옆에 가져온 내 차)
+--------------------------------------------------------------------------------
+local function trim(p) return (tostring(p or ''):gsub('^%s+', ''):gsub('%s+$', '')) end
+local function sameHash(a, b) return a and b and (tonumber(a) - tonumber(b)) % 4294967296 == 0 end
+local function nameOfP(P) local ci = P and P.PlayerData.charinfo or {} local n = (ci.lastname or '') .. (ci.firstname or '') return n ~= '' and n or '시민' end
+
+function BndDealerSellPrice(price)
+    price = tonumber(price) or 0
+    local r = math.max(1, Config.SellRound or 1)
+    return math.floor(price * (Config.SellRate or 0) / r) * r
+end
+
+-- 딜러 근처 · 내 이름 · 아무도 안 탄 차인지 서버가 확인
+local function ownedNear(src, dealerId, net)
+    local d = Config.Dealers[tostring(dealerId or '')]
+    local P = QBCore.Functions.GetPlayer(src)
+    if not d or not P then return nil, '딜러 옆에서 다시 해 주세요.' end
+    local dpos = vector3(d.pos.x, d.pos.y, d.pos.z)
+    if #(GetEntityCoords(GetPlayerPed(src)) - dpos) > 8.0 then return nil, '딜러 옆에서만 할 수 있어요.' end
+    local veh = NetworkGetEntityFromNetworkId(tonumber(net) or -1)
+    if not veh or veh == 0 or not DoesEntityExist(veh) or GetEntityType(veh) ~= 2 then return nil, '차를 찾지 못했어요.' end
+    if #(GetEntityCoords(veh) - dpos) > Config.SellRange + 3.0 then return nil, '차를 딜러 가까이 가져와 주세요.' end
+    for seat = -1, 6 do if GetPedInVehicleSeat(veh, seat) ~= 0 then return nil, '차에 아무도 안 타 있어야 해요.' end end
+    local plate = trim(GetVehicleNumberPlateText(veh))
+    local row = MySQL.single.await('SELECT vehicle FROM player_vehicles WHERE plate = ? AND citizenid = ? LIMIT 1', { plate, P.PlayerData.citizenid })
+    if not row then return nil, '내 이름으로 된 차가 아니에요.' end
+    if not sameHash(joaat(row.vehicle), GetEntityModel(veh)) then return nil, '등록된 차와 모델이 달라요.' end
+    local info = QBCore.Shared.Vehicles[row.vehicle] or {}
+    return { veh = veh, plate = plate, model = row.vehicle, name = ((info.brand or '') .. ' ' .. (info.name or row.vehicle)):gsub('^ ', ''), price = tonumber(info.price) or 0, P = P }
+end
+
+local function moveKeys(from, to, plate)
+    if GetResourceState('qb-vehiclekeys') ~= 'started' then return end
+    if from then pcall(function() exports['qb-vehiclekeys']:RemoveKeys(from, plate) end) end
+    if to then pcall(function() exports['qb-vehiclekeys']:GiveKeys(to, plate) end) end
+end
+
+-- 딜러 근처 내 차 목록 (게임이 근처 차 번호를 보내면 서버가 골라요)
+QBCore.Functions.CreateCallback('bnd_dealer:server:myCars', function(src, cb, dealerId, nets)
+    local out = {}
+    if type(nets) == 'table' then
+        for i = 1, math.min(#nets, 12) do
+            local c = ownedNear(src, dealerId, nets[i])
+            if c then out[#out + 1] = { net = nets[i], plate = c.plate, name = c.name, sell = BndDealerSellPrice(c.price) } end
+        end
+    end
+    cb(out)
+end)
+
+-- 딜러에게 팔기: 명의를 먼저 지우고 (두 번 못 팔게) → 차 · 열쇠 정리 → 은행으로 돈
+RegisterNetEvent('bnd_dealer:server:sell', function(dealerId, net)
+    local src = source
+    if Busy[src] then return end
+    Busy[src] = true
+    local ok, err = pcall(function()
+        local c, why = ownedNear(src, dealerId, net)
+        if not c then return notify(src, why, 'error') end
+        local money = BndDealerSellPrice(c.price)
+        if money <= 0 then return notify(src, '이 차는 딜러가 값을 매길 수 없어요.', 'error') end
+        local n = MySQL.update.await('DELETE FROM player_vehicles WHERE plate = ? AND citizenid = ?', { c.plate, c.P.PlayerData.citizenid })
+        if (tonumber(n) or 0) < 1 then return notify(src, '팔지 못했어요. 다시 해 주세요.', 'error') end
+        DeleteEntity(c.veh)
+        moveKeys(src, nil, c.plate)
+        c.P.Functions.AddMoney('bank', money, 'bnd-dealer-sell-' .. c.model)
+        notify(src, ('%s(%s)을(를) 딜러에게 %s에 팔았어요. 은행으로 들어왔어요.'):format(c.name, c.plate, won(money)), 'success')
+        print(('[bnd_dealer] %s(%s) 가 %s %s 를 %s 에 팔았어요'):format(GetPlayerName(src) or src, c.P.PlayerData.citizenid, c.model, c.plate, won(money)))
+    end)
+    if not ok then print('^1[bnd_dealer] ' .. tostring(err) .. '^7') notify(src, '오류가 났어요. 잠시 후 다시 해 주세요.', 'error') end
+    Busy[src] = nil
+end)
+
+-- 다른 사람에게 팔기: 제안 → 받는 사람 수락
+local Offers = {}   -- [사는 사람] = { seller, dealerId, net, plate, price, at }
+
+-- 근처 사람 목록 (제안할 상대 고르기)
+QBCore.Functions.CreateCallback('bnd_dealer:server:nearPlayers', function(src, cb)
+    local me, out = GetEntityCoords(GetPlayerPed(src)), {}
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if osrc ~= src and #(GetEntityCoords(GetPlayerPed(osrc)) - me) <= Config.TradeRange then out[#out + 1] = { id = osrc, name = nameOfP(OP) } end
+    end
+    cb(out)
+end)
+
+RegisterNetEvent('bnd_dealer:server:offer', function(dealerId, net, buyer, price)
+    local src = source
+    buyer, price = tonumber(buyer), math.floor(tonumber(price) or -1)
+    if not buyer or buyer == src or price < 0 or price > Config.MaxTradePrice then return notify(src, '값을 0원 이상으로 정해 주세요.', 'error') end
+    local B = QBCore.Functions.GetPlayer(buyer)
+    if not B or #(GetEntityCoords(GetPlayerPed(buyer)) - GetEntityCoords(GetPlayerPed(src))) > Config.TradeRange then return notify(src, '사는 사람이 가까이 있어야 해요.', 'error') end
+    local c, why = ownedNear(src, dealerId, net)
+    if not c then return notify(src, why, 'error') end
+    Offers[buyer] = { seller = src, dealerId = dealerId, net = net, plate = c.plate, price = price, at = os.time() }
+    TriggerClientEvent('bnd_dealer:client:offer', buyer, { seller = nameOfP(c.P), name = c.name, plate = c.plate, price = price, seconds = Config.OfferSeconds })
+    notify(src, ('%s 님에게 %s(%s)을(를) %s에 팔겠다고 제안했어요.'):format(nameOfP(B), c.name, c.plate, won(price)), 'primary')
+end)
+
+RegisterNetEvent('bnd_dealer:server:answer', function(yes)
+    local src = source
+    local o = Offers[src]
+    Offers[src] = nil
+    if not o then return end
+    local S, B = QBCore.Functions.GetPlayer(o.seller), QBCore.Functions.GetPlayer(src)
+    if not yes then return notify(o.seller, '상대가 차 거래를 거절했어요.', 'error') end
+    if os.time() - o.at > Config.OfferSeconds then notify(o.seller, '차 거래 제안 시간이 지났어요.', 'error') return notify(src, '제안 시간이 지났어요.', 'error') end
+    if not S or not B or Busy[o.seller] then return notify(src, '거래할 수 없어요.', 'error') end
+    Busy[o.seller] = true
+    local ok, err = pcall(function()
+        local c, why = ownedNear(o.seller, o.dealerId, o.net)
+        if not c or c.plate ~= o.plate then notify(o.seller, why or '거래하던 차가 아니에요.', 'error') return notify(src, '차를 넘겨받지 못했어요.', 'error') end
+        if #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(GetPlayerPed(o.seller))) > Config.TradeRange + 2.0 then return notify(src, '파는 사람 가까이에서 수락해 주세요.', 'error') end
+        local payType = (B.PlayerData.money.bank or 0) >= o.price and 'bank' or (B.PlayerData.money.cash or 0) >= o.price and 'cash' or nil
+        if not payType then notify(o.seller, '상대의 돈이 모자라서 거래가 안 됐어요.', 'error') return notify(src, ('돈이 모자라요. (%s 필요)'):format(won(o.price)), 'error') end
+        if o.price > 0 and not B.Functions.RemoveMoney(payType, o.price, 'bnd-dealer-trade-' .. c.plate) then return notify(src, '결제하지 못했어요.', 'error') end
+        local n = MySQL.update.await('UPDATE player_vehicles SET citizenid = ?, license = ? WHERE plate = ? AND citizenid = ?', { B.PlayerData.citizenid, B.PlayerData.license, c.plate, S.PlayerData.citizenid })
+        if (tonumber(n) or 0) < 1 then
+            if o.price > 0 then B.Functions.AddMoney(payType, o.price, 'bnd-dealer-trade-refund') end
+            return notify(src, '명의를 바꾸지 못해서 돈을 돌려드렸어요.', 'error')
+        end
+        if o.price > 0 then S.Functions.AddMoney('bank', o.price, 'bnd-dealer-trade-' .. c.plate) end
+        moveKeys(o.seller, src, c.plate)
+        notify(o.seller, ('%s(%s)을(를) %s 님에게 %s에 팔았어요.'):format(c.name, c.plate, nameOfP(B), won(o.price)), 'success')
+        notify(src, ('%s(%s)을(를) %s에 샀어요. 이제 내 차예요!'):format(c.name, c.plate, won(o.price)), 'success')
+        print(('[bnd_dealer] 차 거래 %s → %s : %s %s · %s'):format(S.PlayerData.citizenid, B.PlayerData.citizenid, c.model, c.plate, won(o.price)))
+    end)
+    if not ok then print('^1[bnd_dealer] ' .. tostring(err) .. '^7') end
+    Busy[o.seller] = nil
+end)
+
+AddEventHandler('playerDropped', function() Busy[source] = nil Offers[source] = nil end)

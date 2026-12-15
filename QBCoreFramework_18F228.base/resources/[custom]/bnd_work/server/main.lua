@@ -340,7 +340,7 @@ RegisterNetEvent('bnd_work:server:routeStart', function(jobId)
     end
     Routes[src] = { job = jobId, stops = 0, earned = 0, last = { x = place.hub.x, y = place.hub.y }, lastAt = os.time() }
     TriggerClientEvent('bnd_work:client:routeBegin', src, jobId)
-    notify(src, ('보증금 %d원을 냈어요. 차를 반납하면 돌려받아요.'):format(job.deposit), 'primary', 7000)
+    if job.deposit > 0 then notify(src, ('보증금 %d원을 냈어요. 차를 반납하면 돌려받아요.'):format(job.deposit), 'primary', 7000) end
 end)
 
 -- 일 차 열쇠: 손님은 "차 번호(netId) + 번호판" 만 보내고, 서버가 확인한 뒤 번호판으로 열쇠를 줘요
@@ -434,7 +434,9 @@ RegisterNetEvent('bnd_work:server:routeEnd', function(netId)
     end
     takeKeys(src, r)
     local P = QBCore.Functions.GetPlayer(src)
-    if refund and P then
+    if job.deposit <= 0 then
+        notify(src, ('수고했어요! %d건 · %d원 벌었어요.'):format(r.stops, r.earned), 'success', 9000)
+    elseif refund and P then
         P.Functions.AddMoney('cash', job.deposit, 'bnd-work-deposit')
         notify(src, ('수고했어요! %d건 · %d원 벌었어요. 보증금 %d원 돌려받았어요.'):format(r.stops, r.earned, job.deposit), 'success', 9000)
     else
@@ -452,7 +454,7 @@ RegisterNetEvent('bnd_work:server:routeQuit', function(netId)
     local veh = routeVeh(r, netId)
     if veh then DeleteEntity(veh) end
     takeKeys(src, r)
-    notify(src, ('일을 그만뒀어요. %d건 · %d원 벌었어요. (회사 앞에서 끝내지 않아 보증금은 못 돌려받아요)'):format(r.stops, r.earned), 'primary', 9000)
+    notify(src, ('일을 그만뒀어요. %d건 · %d원 벌었어요.%s'):format(r.stops, r.earned, Config.Jobs[r.job].deposit > 0 and ' (회사 앞에서 끝내지 않아 보증금은 못 돌려받아요)' or ''), 'primary', 9000)
     TriggerClientEvent('bnd_work:client:routeClear', src)
 end)
 

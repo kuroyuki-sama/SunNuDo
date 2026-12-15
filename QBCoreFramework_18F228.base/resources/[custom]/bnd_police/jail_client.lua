@@ -10,7 +10,7 @@ local function hide() if shown then exports['qb-core']:HideText() shown = nil en
 
 RegisterNetEvent('bnd_police:client:jailPoint', function(kind, n, v)
     local vv = v.w and vector4(v.x, v.y, v.z, v.w) or vector3(v.x, v.y, v.z)
-    if kind == 'booking' then J.Booking = vv elseif kind == 'release' then J.Release = vv else J.Cells[n] = vv end
+    if kind == 'other' then J.OtherBookings[n] = vv elseif kind == 'booking' then J.Booking = vv elseif kind == 'release' then J.Release = vv else J.Cells[n] = vv end
 end)
 
 local function tp(p, h)
@@ -55,17 +55,23 @@ CreateThread(function()
         local j = pd.job or {}
         if J.Enabled and j.name == Config.Job and j.onduty and not formOpen and not jailed then
             local pos = GetEntityCoords(PlayerPedId())
-            local b = J.Booking
-            local d = #(pos - vector3(b.x, b.y, b.z))
-            if d < 20.0 then
-                sleep = 0
-                DrawMarker(27, b.x, b.y, b.z - 0.97, 0, 0, 0, 0, 0, 0, 1.6, 1.6, 1.0, 230, 70, 60, 150, false, false, 2, true, nil, nil, false)
-                DrawMarker(20, b.x, b.y, b.z + 0.25, 0, 0, 0, 0, 180.0, 0, 0.55, 0.55, 0.4, 230, 70, 60, 210, true, true, 2, false, nil, nil, false)
-                if d < 1.8 then
-                    prompt('[E] 용의자 구금하기')
-                    if IsControlJustPressed(0, 38) then hide() openForm() Wait(500) end
-                else hide() end
-            else hide() end
+            local spots = { J.Booking }
+            for _, o in ipairs(J.OtherBookings or {}) do spots[#spots + 1] = o end
+            local close = false
+            for i, b in ipairs(spots) do
+                local d = #(pos - vector3(b.x, b.y, b.z))
+                if d < 20.0 then
+                    sleep = 0
+                    DrawMarker(27, b.x, b.y, b.z - 0.97, 0, 0, 0, 0, 0, 0, 1.6, 1.6, 1.0, 230, 70, 60, 150, false, false, 2, true, nil, nil, false)
+                    DrawMarker(20, b.x, b.y, b.z + 0.25, 0, 0, 0, 0, 180.0, 0, 0.55, 0.55, 0.4, 230, 70, 60, 210, true, true, 2, false, nil, nil, false)
+                    if d < 1.8 then
+                        close = true
+                        prompt(i == 1 and '[E] 용의자 구금하기' or '[E] 용의자 구금하기 (미션로우 유치장으로)')
+                        if IsControlJustPressed(0, 38) then hide() openForm() Wait(500) end
+                    end
+                end
+            end
+            if not close then hide() end
         else hide() end
         Wait(sleep)
     end
@@ -74,11 +80,23 @@ end)
 --------------------------------------------------------------------------------
 -- 구금된 사람
 --------------------------------------------------------------------------------
+local function wearPrison()
+    if not J.UseUniform or not J.Uniform then return end
+    local ped = PlayerPedId()
+    local g = IsPedModel(ped, `mp_f_freemode_01`) and 'female' or IsPedModel(ped, `mp_m_freemode_01`) and 'male'
+    local o = g and J.Uniform[g]
+    if o then TriggerEvent('qb-clothing:client:loadOutfit', { outfitName = '죄수복', outfitData = o }) end
+end
+
+-- 구금 중에 옷이 다시 불러와지면 (다시 접속 · 옷가게 화면 닫기 등) 죄수복을 다시 입혀요
+RegisterNetEvent('qb-clothes:loadSkin', function() if jailed then SetTimeout(1500, function() if jailed then wearPrison() end end) end end)
+
 RegisterNetEvent('bnd_police:client:jail', function(d)
     local c = J.Cells[d.cell] or J.Cells[1]
     jailed = { cell = c, endsAt = GetGameTimer() + d.left * 1000 }
     SetCurrentPedWeapon(PlayerPedId(), GetHashKey('WEAPON_UNARMED'), true)
     tp(c, c.w)
+    wearPrison()
     SendNUIMessage({ action = 'jailTimer', left = d.left, reason = d.reason, officer = d.officer, minutes = d.minutes })
     QBCore.Functions.Notify(('%d분 동안 구금돼요. 시간이 끝나면 경찰서 밖으로 풀려나요.'):format(d.minutes or math.ceil(d.left / 60)), 'error', 8000)
     LocalPlayer.state:set('jailed', true, true)
@@ -91,6 +109,7 @@ RegisterNetEvent('bnd_police:client:release', function(by)
     LocalPlayer.state:set('jailed', false, true)
     local r = J.Release
     tp(r, r.w)
+    if J.UseUniform then TriggerServerEvent('qb-clothes:loadPlayerSkin') end   -- 원래 옷으로
     if by then QBCore.Functions.Notify(('%s 경관이 일찍 풀어 줬어요. 자유예요!'):format(by), 'success', 7000)
     elseif was then QBCore.Functions.Notify('구금 시간이 끝났어요. 이제 자유예요!', 'success', 7000)
     else QBCore.Functions.Notify('구금 시간이 끝나서 경찰서 밖으로 나왔어요.', 'success', 7000) end

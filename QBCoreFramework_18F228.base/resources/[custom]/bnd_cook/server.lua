@@ -38,6 +38,7 @@ local function atStation(src, where, ref)
         if not r then return false end
         local okA, why = accessOk(src, r.access)
         if not okA then return false, why or '여기서는 요리할 수 없어요.' end
+        if r.price and RestaurantCanCook and not RestaurantCanCook(src, ref) then return false, '이 식당 주인만 요리할 수 있어요.' end
         for _, st in ipairs(r.stations or {}) do
             if near(c, st, Config.ServerDistance) then return true end
         end
@@ -128,6 +129,7 @@ QBCore.Commands.Add('cookpoint', '식당 요리 자리를 지금 자리로 (관�
     local ri, si = tonumber(args[1]), tonumber(args[2])
     local r = ri and Config.Restaurants[ri]
     if not r or not si or si < 1 or si > #(r.stations or {}) + 1 then return notify(source, '/cookpoint 식당번호 자리번호 (자리는 하나 더 늘릴 수도 있어요)', 'error') end
+    if r.npc then return notify(source, 'NPC 식당에는 요리 자리가 없어요. NPC 자리는 /cookcounter 로 옮겨요.', 'error') end
     local ped = GetPlayerPed(source)
     local c = GetEntityCoords(ped)
     local v = { x = c.x, y = c.y, z = c.z, w = GetEntityHeading(ped) }

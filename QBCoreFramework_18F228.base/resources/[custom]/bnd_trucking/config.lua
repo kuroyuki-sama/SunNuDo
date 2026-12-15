@@ -46,5 +46,7 @@ Config.Destinations = {
     { name = '사이프러스 공장 지대',    c = vector3(840.2, -2120.4, 29.3) },
 }
 
+Config.Ped = 's_m_m_trucker_01'     -- 주차장 직원 NPC (대화하면 출고 · 그만두기)
+
 Config.DropRange = 14.0              -- 배송지에서 이 안에 트레일러를 놓으면 성공
 Config.Blip = { sprite = 477, colour = 5, scale = 0.8, name = '운송업 주차장 (트럭 운송)' }

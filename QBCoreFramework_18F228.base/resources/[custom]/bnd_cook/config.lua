@@ -12,27 +12,74 @@ Config.ServerDistance = 3.0        -- 서버가 허용하는 거리
 Config.Scenario = 'PROP_HUMAN_BBQ' -- 요리하는 동작
 Config.CancelKey = 73              -- X: 요리 그만두기
 
--- 식당 주방 요리 자리 (관리자: 그 자리에서 바라보는 방향을 보고 /cookpoint 식당번호 자리번호)
--- 바닐라 장소 (맵 파일 없음). ⚠️ 바 안쪽 자리는 추정값이에요. 게임 안에서 꼭 맞춰 주세요.
+-- 식당 (관리자: 주방 자리는 그 자리에서 바라보는 방향을 보고 /cookpoint 식당번호 자리번호, 카운터는 /cookcounter 식당번호)
+--   price 가 있는 식당 = 플레이어가 살 수 있는 식당 (주인만 요리 · 카운터에서 진열 · 판매)
+--   npc 가 있는 식당 = NPC 가 카운터(counter)에 서서 메뉴(menu)를 파는 곳 (사거나 요리할 수 없어요 · 값은 bnd_shop 과 같게)
+-- ⚠️ 자리는 추정값이에요. 게임 안에서 꼭 맞춰 주세요.
+local NpcMenu = {
+    { item = 'sandwich',     price = 6000 },
+    { item = 'tosti',        price = 7000 },
+    { item = 'kurkakola',    price = 4000 },
+    { item = 'coffee',       price = 5000 },
+    { item = 'water_bottle', price = 3000 },
+    { item = 'beer',         price = 5000 },
+}
 Config.Restaurants = {
     {
+        -- 바닐라 장소 (맵 파일 없음) · NPC 식당
         label = '옐로 잭 인 (샌디 쇼어스)',
         blip = { pos = vector3(1986.0, 3054.0, 47.2), sprite = 93, colour = 47 },     -- 지도 표시 (없애려면 blip = false)
+        counter = vector4(1984.6, 3052.9, 47.22, 240.0),   -- NPC 가 서는 바 안쪽 ⚠️ 추정값 · /cookcounter 1
+        npc = { model = 's_m_y_chef_01', menu = NpcMenu },
+        stations = {},
+    },
+    {
+        -- 바닐라 실내 (맵 파일 없음) · NPC 식당
+        label = '테킬라라 (바인우드)',
+        blip = { pos = vector3(-565.1, 276.6, 83.1), sprite = 93, colour = 47 },
+        counter = vector4(-561.6, 287.5, 82.18, 265.0),    -- NPC 가 서는 바 안쪽 ⚠️ 추정값 · /cookcounter 2
+        npc = { model = 's_f_y_bartender_01', menu = {
+            { item = 'beer',      price = 5000 },
+            { item = 'whiskey',   price = 15000 },
+            { item = 'vodka',     price = 12000 },
+            { item = 'kurkakola', price = 4000 },
+            { item = 'sandwich',  price = 6000 },
+        } },
+        stations = {},
+    },
+    {
+        -- [maps]/vw_upna 실내 맵 (Up-n-Atom 버거 바인우드). ⚠️ 주방 · 카운터 자리는 추정값이에요.
+        --   주방 그릴 앞에서 /cookpoint 3 1 · /cookpoint 3 2, 손님 쪽 카운터 앞에서 /cookcounter 3
+        label = '업앤아톰 버거 (바인우드)',
+        blip = { pos = vector3(80.76, 273.01, 110.21), sprite = 106, colour = 1 },
+        price = 200000000,
+        counter = vector4(81.5, 279.5, 110.21, 340.0),     -- ⚠️ 추정값 · /cookcounter 3
         stations = {
-            vector4(1984.6, 3052.9, 47.22, 240.0),   -- 바 카운터 안쪽 1
-            vector4(1983.2, 3050.6, 47.22, 240.0),   -- 바 카운터 안쪽 2
+            vector4(85.0, 284.0, 110.21, 160.0),     -- 주방 그릴 1 (추정)
+            vector4(83.0, 285.0, 110.21, 160.0),     -- 주방 그릴 2 (추정)
         },
     },
     {
-        -- 바닐라 실내 (맵 파일 없음). ⚠️ 바 안쪽 자리는 추정값이에요. /cookpoint 2 자리번호 로 맞춰 주세요.
-        label = '테킬라라 (바인우드)',
-        blip = { pos = vector3(-565.1, 276.6, 83.1), sprite = 93, colour = 47 },
+        -- [maps]/moreo_taco 실내 맵 (Moreo Taco Restaurant, 베스푸치 -1160, -1256). ⚠️ 주방 · 카운터 자리는 추정값이에요.
+        --   주방에서 /cookpoint 4 1 · /cookpoint 4 2, 손님 쪽 카운터 앞에서 /cookcounter 4
+        label = '모레오 타코 (베스푸치)',
+        blip = { pos = vector3(-1160.2, -1255.9, 6.0), sprite = 106, colour = 47 },
+        price = 180000000,
+        counter = vector4(-1160.2, -1255.9, 5.2, 0.0),     -- ⚠️ 추정값 · /cookcounter 4
         stations = {
-            vector4(-561.6, 287.5, 82.18, 265.0),    -- 바 카운터 안쪽 1
-            vector4(-562.0, 289.4, 82.18, 265.0),    -- 바 카운터 안쪽 2
+            vector4(-1164.0, -1262.0, 5.2, 180.0),   -- 주방 1 (추정)
+            vector4(-1162.0, -1262.0, 5.2, 180.0),   -- 주방 2 (추정)
         },
     },
 }
+
+-- 식당 사기 (price 가 있는 식당)
+--   카운터 [E]: 주인이 없으면 사기 · 주인은 음식 진열 · 빼기 · 금고 받기 · 식당 팔기 · 손님은 진열된 음식 사기 (돈은 식당 금고로)
+--   진열할 수 있는 음식 = 식당에서 만들 수 있는 레시피(where.restaurant)의 결과 아이템 → 식당 전용 음식은 where = { restaurant = true } 로
+Config.CounterDistance = 1.6       -- 카운터에서 [E] 가 뜨는 거리
+Config.SellBackRate = 0.5          -- 식당을 팔면 산 값의 이 비율 + 금고 돈을 받아요
+Config.MaxFoodPrice = 5000000      -- 음식 1개 최고 값
+Config.MaxStock = 100              -- 한 음식을 진열할 수 있는 최대 개수
 
 -- 레시피 (나중에 추가해요)
 --   id          : 영어 이름 (겹치지 않게)
