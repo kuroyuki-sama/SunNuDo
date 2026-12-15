@@ -141,6 +141,32 @@ local function assign(src)
 end
 exports('AssignHeistContract', function(src) return assign(src) end)
 
+-- 강실장 작전 창에 보여 줄 조건 (bnd_hideout): { { label, ok, text }, ... }
+exports('ContractStatus', function(src)
+    local now = os.time()
+    local rows = {}
+    local members = { src }
+    if GetResourceState('bnd_party') == 'started' then
+        local ok, list = pcall(function() return exports.bnd_party:GetPartyMembers(src) end)
+        if ok and type(list) == 'table' and #list > 0 then members = list end
+    end
+    rows[#rows + 1] = { label = '다른 크루가 작전 중이 아님', ok = Run == nil, text = Run and '진행 중' or nil }
+    rows[#rows + 1] = { label = '작전 대기 시간', ok = now >= ReadyAt, text = now < ReadyAt and (math.ceil((ReadyAt - now) / 60) .. '분 뒤') or nil }
+    local cops = countPolice()
+    if (Config.MinPolice or 0) > 0 then
+        rows[#rows + 1] = { label = ('출근한 경찰 %d명 이상'):format(Config.MinPolice), ok = cops >= Config.MinPolice, text = cops < Config.MinPolice and ('지금 %d명'):format(cops) or nil }
+    end
+    rows[#rows + 1] = { label = ('크루(파티) %d명 이하'):format(Config.MaxCrew), ok = #members <= Config.MaxCrew, text = ('지금 %d명'):format(#members) }
+    local wait = 0
+    for _, m in ipairs(members) do
+        local MP = QBCore.Functions.GetPlayer(tonumber(m) or -1)
+        if MP then wait = math.max(wait, (PlayerReady[MP.PlayerData.citizenid] or 0) - now) end
+    end
+    rows[#rows + 1] = { label = '크루 개인 대기 시간', ok = wait <= 0, text = wait > 0 and (math.ceil(wait / 60) .. '분 뒤') or nil }
+    return rows
+end)
+
+
 -- 관리자 테스트: /raidstart (내 파티로 바로 시작, 쿨다운 무시)
 QBCore.Commands.Add('raidstart', '에이전시 본부 털기 바로 시작 (관리자 테스트)', {}, false, function(src)
     ReadyAt = 0

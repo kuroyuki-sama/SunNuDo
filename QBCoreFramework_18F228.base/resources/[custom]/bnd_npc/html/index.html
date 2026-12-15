@@ -34,6 +34,45 @@
   .op.sel .ic { border-color: rgba(255,255,255,.55); background: rgba(48,54,54,.95); }
   .op.sel::before { content: ''; position: absolute; left: -1.25vw; top: 50%; transform: translateY(-50%); border-left: .8vh solid #fff; border-top: .6vh solid transparent; border-bottom: .6vh solid transparent; }
   .op.off { opacity: .45; cursor: default; }
+  /* 설명 창 (Panel) */
+  #pn { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.25); }
+  #pn.on { display: flex; }
+  .pw { position: relative; width: 27vw; min-width: 430px; max-height: 84vh; overflow-y: auto; background: #17181b; border: 1px solid rgba(255,255,255,.16);
+        box-shadow: 0 12px 40px rgba(0,0,0,.55); padding: 0 0 1.6vh; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+  .pw::before { content: ''; position: absolute; left: 0; top: 0; width: 34%; height: 2px; background: linear-gradient(90deg, #7b6cf0, rgba(123,108,240,0)); }
+  .pw::-webkit-scrollbar { width: 6px; } .pw::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); }
+  .ph { display: flex; align-items: center; gap: .7vw; padding: 1.5vh 1.3vw 1.3vh; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .ph .pi { width: 3.1vh; height: 3.1vh; display: flex; align-items: center; justify-content: center; background: #2a2c31; border: 1px solid rgba(255,255,255,.18); }
+  .ph .pi svg, .psec svg { width: 1.9vh; height: 1.9vh; fill: none; stroke: #e6e9ec; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .ph b { flex: 1; font-size: 1.6vh; font-weight: 800; }
+  .ph .px { cursor: pointer; color: #aaa; font-size: 2vh; line-height: 1; padding: 0 .2vw; } .ph .px:hover { color: #fff; }
+  .pb { padding: 1.3vh 1.3vw 0; }
+  .pd { font-size: 1.32vh; line-height: 1.6; color: #b9bdc3; white-space: pre-line; margin-bottom: 1.6vh; }
+  .psec { display: flex; align-items: center; gap: .5vw; font-size: 1.4vh; font-weight: 800; margin: 0 0 .9vh; }
+  .psec .pi2 { width: 2.4vh; height: 2.4vh; display: flex; align-items: center; justify-content: center; background: #2a2c31; border: 1px solid rgba(255,255,255,.16); }
+  .psec .pi2 svg { width: 1.5vh; height: 1.5vh; }
+  .pbox { border: 1px solid rgba(255,255,255,.2); background: #121316; padding: 1vh .9vw; min-height: 9vh; margin-bottom: 1.2vh; }
+  .prow { display: flex; justify-content: space-between; align-items: center; font-size: 1.32vh; font-weight: 700; padding: .45vh 0; color: #e5e7ea; gap: 1vw; }
+  .pst { display: flex; align-items: center; gap: .35vw; font-size: 1.18vh; font-weight: 700; white-space: nowrap; }
+  .pst i { width: 1.5vh; height: 1.5vh; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 1vh; color: #121316; font-weight: 900; }
+  .pst.ok { color: #3ecf8e; } .pst.ok i { background: #3ecf8e; }
+  .pst.no { color: #ff6464; } .pst.no i { background: #ff6464; }
+  .pst.na { color: #9aa0a6; } .pst.na i { background: #9aa0a6; }
+  .pinfo { display: flex; gap: .45vw; font-size: 1.18vh; color: #8f949a; margin-bottom: 1.5vh; line-height: 1.5; white-space: pre-line; }
+  .pinfo:before { content: 'i'; flex: none; width: 1.45vh; height: 1.45vh; border: 1px solid #8f949a; border-radius: 50%; font-size: .95vh; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; margin-top: .12vh; }
+  .pin { margin-bottom: 1.4vh; } .pin label { display: block; font-size: 1.25vh; font-weight: 700; color: #c9cdd2; margin-bottom: .6vh; }
+  .pin input { width: 100%; background: #0f1012; border: 1px solid rgba(255,255,255,.2); color: #fff; font: inherit; font-size: 1.4vh; padding: 1vh .8vw; outline: none; }
+  .pin input:focus { border-color: #7b6cf0; }
+  .pbtn { display: flex; gap: .6vw; }
+  .pbtn button { flex: 1; height: 4.2vh; font: inherit; font-size: 1.38vh; font-weight: 700; color: #e6e8eb; background: #2a2c31; border: 1px solid rgba(255,255,255,.22); cursor: pointer; }
+  .pbtn button:hover { background: #34373d; }
+  .pbtn button.pr { background: #3a3f8f; border-color: #5b61c9; color: #fff; } .pbtn button.pr:hover { background: #474db0; }
+  .pbtn button:disabled { background: #22242b; border-color: rgba(255,255,255,.08); color: #6b6f76; cursor: default; }
+  .plist { display: flex; flex-direction: column; gap: .7vh; margin-bottom: 1.6vh; }
+  .pit { border: 1px solid rgba(255,255,255,.14); background: #1d1f23; padding: 1vh .9vw; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 1vw; }
+  .pit b { font-size: 1.42vh; } .pit span { font-size: 1.15vh; color: #9aa0a6; white-space: nowrap; }
+  .pit:hover { background: #24272c; } .pit.on { border-color: #7b6cf0; background: #23213a; } .pit.off { opacity: .5; }
+  .prw { font-size: 1.25vh; color: #e2b85a; font-weight: 700; margin: -0.8vh 0 1.5vh; white-space: pre-line; }
 </style></head>
 <body>
 <div id="w">
@@ -45,6 +84,7 @@
   <div class="say"><span class="nm" id="nm"></span><span class="tx" id="tx"></span></div>
   <div class="menu" id="menu"></div>
 </div>
+<div id="pn"><div class="pw" id="pw"></div></div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -80,8 +120,50 @@ function pick(i) {
   post('pick', { id: o.id });
 }
 function close() { $('w').classList.remove('on'); clearInterval(typing); post('close'); }
+// ---- 설명 창
+let PD = null, PSEL = null;
+function pnRender() {
+  const d = PD; if (!d) return;
+  const items = d.items || [];
+  const it = items.find(x => x.id === PSEL) || null;
+  const cur = it || d;
+  const rows = cur.rows || [];
+  const allOk = rows.every(r => r.ok !== false) && !(it && it.disabled) && (!items.length || it);
+  const st = r => r.ok === false ? `<span class="pst no"><i>✕</i>${esc(r.text || '확인 필요')}</span>` : r.ok === true ? `<span class="pst ok"><i>✓</i>${esc(r.text || '조건 충족')}</span>` : `<span class="pst na"><i>·</i>${esc(r.text || '')}</span>`;
+  const inputVal = (document.getElementById('pinv') || {}).value || '';
+  $('pw').innerHTML = `
+    <div class="ph"><span class="pi"><svg viewBox="0 0 24 24">${I[d.icon] || I.info}</svg></span><b>${esc(d.title || '')}</b><span class="px" id="pxx">×</span></div>
+    <div class="pb">
+      ${d.desc ? `<div class="pd">${esc(d.desc)}</div>` : ''}
+      ${items.length ? `<div class="plist">${items.map(x => `<div class="pit ${x.id === PSEL ? 'on' : ''} ${x.disabled ? 'off' : ''}" data-id="${esc(x.id)}"><b>${esc(x.title)}</b><span>${esc(x.meta || '')}</span></div>`).join('')}</div>` : ''}
+      ${it && it.desc ? `<div class="pd">${esc(it.desc)}</div>` : ''}
+      ${it && it.reward ? `<div class="prw">보상 · ${esc(it.reward)}</div>` : ''}
+      ${(rows.length || cur.section || d.section) && (!items.length || it) ? `<div class="psec"><span class="pi2"><svg viewBox="0 0 24 24">${I[d.icon] || I.info}</svg></span>${esc(cur.section || d.section || '조건')}</div>
+      <div class="pbox">${rows.map(r => `<div class="prow"><span>${esc(r.label)}</span>${st(r)}</div>`).join('') || '<div class="prow"><span>조건 없음</span></div>'}</div>` : ''}
+      ${(cur.info || (!it && d.info)) ? `<div class="pinfo">${esc(cur.info || d.info)}</div>` : ''}
+      ${d.input ? `<div class="pin"><label>${esc(d.input.label || '')}</label><input id="pinv" maxlength="${d.input.max || 40}" placeholder="${esc(d.input.placeholder || '')}" value="${esc(inputVal)}"></div>` : ''}
+      <div class="pbtn">${(d.buttons || [{ id: 'cancel', label: '닫기' }]).map(b => `<button class="${b.primary ? 'pr' : ''}" data-b="${esc(b.id)}" ${(b.primary && !allOk) || b.disabled ? 'disabled' : ''}>${esc(b.label)}</button>`).join('')}</div>
+    </div>`;
+  $('pxx').onclick = () => panelPick(null);
+  document.querySelectorAll('.pit').forEach(el => el.onclick = () => { PSEL = el.dataset.id; pnRender(); });
+  document.querySelectorAll('.pbtn button').forEach(el => el.onclick = () => {
+    if (el.disabled) return;
+    const b = (d.buttons || []).find(x => x.id === el.dataset.b) || {};
+    const v = ((document.getElementById('pinv') || {}).value || '').trim();
+    if (b.primary && d.input && d.input.required !== false && !v) { const i = $('pinv'); i.focus(); i.style.borderColor = '#ff6464'; return; }
+    panelPick(el.dataset.b, v);
+  });
+  const inp = $('pinv'); if (inp) inp.focus();
+}
+function panelPick(id, input) {
+  if (!PD) return;
+  post('panelPick', { id, item: PSEL, input: input ?? (((document.getElementById('pinv') || {}).value) || '').trim() });
+  PD = null; $('pn').classList.remove('on');
+}
 window.addEventListener('message', e => {
   const m = e.data;
+  if (m.action === 'panel') { PD = m.data || {}; PSEL = (PD.items && PD.items.length) ? (PD.selected || PD.items[0].id) : null; pnRender(); $('pn').classList.add('on'); return; }
+  if (m.action === 'panelClose') { PD = null; $('pn').classList.remove('on'); return; }
   if (m.action === 'open') { $('nm').textContent = m.name || ''; OPTS = m.options || []; sel = 0; draw(); typeText(m.text); $('w').classList.add('on'); }
   else if (m.action === 'say') { typeText(m.text); if (m.options) { OPTS = m.options; sel = 0; draw(); } }
   else if (m.action === 'close') { $('w').classList.remove('on'); clearInterval(typing); }
@@ -89,6 +171,7 @@ window.addEventListener('message', e => {
 $('menu').addEventListener('mousemove', e => { const o = e.target.closest('.op'); if (o && +o.dataset.i !== sel) { sel = +o.dataset.i; draw(); } });
 $('menu').addEventListener('click', e => { const o = e.target.closest('.op'); if (o) pick(+o.dataset.i); });
 document.addEventListener('keydown', e => {
+  if (PD) { if (e.key === 'Escape') panelPick(null); else if (e.key === 'Enter') { const b = document.querySelector('.pbtn button.pr'); if (b) b.click(); } return; }
   if (!$('w').classList.contains('on')) return;
   if (e.key === 'Escape' || e.key === 'Backspace') close();
   else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { sel = (sel + 1) % OPTS.length; draw(); }
