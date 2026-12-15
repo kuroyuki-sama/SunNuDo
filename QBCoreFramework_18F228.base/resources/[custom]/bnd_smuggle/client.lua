@@ -12,6 +12,7 @@ local VanReported = false
 local ScoutPct, InVan, NearDrop = 0, false, false
 ShowUntil = 0
 ScoutT, ScoutSent = 0, false
+ZoneIn, ZoneAt = nil, 0
 
 local function notify(msg, kind, ms) QBCore.Functions.Notify(msg, kind or 'primary', ms or 5000) end
 
@@ -35,6 +36,7 @@ local function cleanup()
     Mine = {}
     S, Searching, Arrived, Ambushed, VanReported = nil, false, false, false, false
     ScoutT, ScoutSent, ScoutPct, InVan, NearDrop = 0, false, 0, false, false
+    ZoneIn, ZoneAt = nil, 0
 end
 
 local function hostileGroup()
@@ -422,6 +424,19 @@ CreateThread(function()
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
             panel()
+
+            -- 따로 세션: 수색 구역 안에 들어가면 크루만 있는 세션으로 (서버가 옮겨요)
+            if S.area and (S.stage or 0) < 2 then
+                local inside = #(vector2(pos.x, pos.y) - vector2(S.area.x, S.area.y)) < (S.area.r or 260.0)
+                if inside ~= ZoneIn or GetGameTimer() > ZoneAt then
+                    if inside ~= ZoneIn then
+                        ZoneIn = inside
+                        TriggerServerEvent('bnd_smuggle:server:zone', S.id, inside)
+                    end
+                    ZoneAt = GetGameTimer() + 5000
+                    if inside then TriggerServerEvent('bnd_smuggle:server:zone', S.id, true) end   -- 차에서 내리기 전 실패했어도 다시
+                end
+            end
 
             if S.stage == 0 then
                 -- 밑작업: 화물선 가까이에서 배를 바라보고 있으면 확인

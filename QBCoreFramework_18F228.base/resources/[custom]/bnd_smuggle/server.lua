@@ -76,6 +76,85 @@ local function stopTrack(src)
 end
 
 local setSpots
+--------------------------------------------------------------------------------
+-- 따로 세션 (라우팅 버킷)
+--------------------------------------------------------------------------------
+local I = Config.Instance or {}
+local function instOn(run) return I.Enabled ~= false and run and run.bucket and (run.stage < 2 or I.Mode == 'all') end
+
+local function moveVehicle(veh, bucket)
+    if veh and veh ~= 0 and DoesEntityExist(veh) then SetEntityRoutingBucket(veh, bucket) end
+end
+
+-- 크루 한 명을 세션 안/밖으로 (타고 있는 차까지)
+local function putIn(run, src, inside)
+    if not run or not run.bucket then return true end
+    local target = inside and run.bucket or 0
+    if GetPlayerRoutingBucket(src) == target then return true end
+    local ped = GetPlayerPed(src)
+    local veh = ped and GetVehiclePedIsIn(ped, false) or 0
+    if veh and veh ~= 0 then
+        if GetPedInVehicleSeat(veh, -1) ~= ped then return false end   -- 운전자가 옮겨요
+        for seat = -1, 6 do
+            local p = GetPedInVehicleSeat(veh, seat)
+            if p and p ~= 0 then
+                local owner = NetworkGetEntityOwner(p)
+                if p ~= ped and IsPedAPlayer(p) and not run.crew[owner] then
+                    notify(src, '작전 크루가 아닌 사람이 타 있어서 작전 구역에 들어갈 수 없어요.', 'error')
+                    return false
+                end
+            end
+        end
+        moveVehicle(veh, target)
+        local net = NetworkGetNetworkIdFromEntity(veh)
+        if inside then run.cars[net] = true else run.cars[net] = nil end
+        for seat = -1, 6 do
+            local p = GetPedInVehicleSeat(veh, seat)
+            if p and p ~= 0 and IsPedAPlayer(p) then
+                local owner = NetworkGetEntityOwner(p)
+                if run.crew[owner] then SetPlayerRoutingBucket(owner, target) end
+            end
+        end
+    else
+        SetPlayerRoutingBucket(src, target)
+    end
+    return true
+end
+
+-- 모두 원래 세계로 (작전 끝 · 운반 시작)
+local function releaseAll(run)
+    if not run or not run.bucket then return end
+    for net in pairs(run.cars or {}) do
+        local e = NetworkGetEntityFromNetworkId(net)
+        moveVehicle(e, 0)
+    end
+    run.cars = {}
+    for s in pairs(run.crew) do
+        if GetPlayerName(s) and GetPlayerRoutingBucket(s) ~= 0 then SetPlayerRoutingBucket(s, 0) end
+    end
+end
+
+-- 손님이 수색 구역 안/밖을 알려 줘요
+RegisterNetEvent('bnd_smuggle:server:zone', function(runId, inside)
+    local src = source
+    local run = Run
+    if not run or run.id ~= runId or not run.crew[src] then return end
+    if not instOn(run) then return end
+    if inside then
+        local ped = GetPlayerPed(src)
+        local A = run.area
+        if not ped or ped == 0 or not A or dist2(GetEntityCoords(ped), A) > (A.r or 260.0) + 40.0 then return end
+        if putIn(run, src, true) then
+            if not run.entered then
+                run.entered = true
+                crewSay(run, '작전 구역에 들어왔어요. 지금부터는 크루만 있는 따로 세션이에요. (다른 플레이어가 끼어들 수 없어요)', 'primary', 7000)
+            end
+        end
+    else
+        putIn(run, src, false)
+    end
+end)
+
 local function deleteNet(net)
     local e = net and NetworkGetEntityFromNetworkId(net)
     if e and e ~= 0 and DoesEntityExist(e) then DeleteEntity(e) end
@@ -86,6 +165,7 @@ local function endRun(reason, ok)
     if not run then return end
     Run = nil
     for _, n in ipairs(run.nets) do deleteNet(n) end
+    releaseAll(run)
     if run.vanNet then
         local net = run.vanNet
         SetTimeout(ok and 15000 or 1000, function() deleteNet(net) end)
@@ -135,8 +215,13 @@ local function assign(src)
     Run = {
         id = NextId, crew = crew, cids = cids, stage = 0, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {},
         setupBy = nil, nets = {}, vanNet = nil, drop = { i = di, name = Drops[di].name, x = Drops[di].x, y = Drops[di].y, z = Drops[di].z },
-        startedAt = now, endsAt = now + Config.TimeLimit, leader = src,
+        startedAt = now, endsAt = now + Config.TimeLimit, leader = src, cars = {},
+        bucket = (I.Enabled ~= false) and ((I.BucketBase or 7000) + NextId) or nil,
     }
+    if Run.bucket then
+        SetRoutingBucketPopulationEnabled(Run.bucket, false)
+        SetRoutingBucketEntityLockdownMode(Run.bucket, 'relaxed')
+    end
     -- 밑작업 수색 구역: 화물선에서 무작위로 비켜서 (배가 가운데에 있지 않게)
     local a = math.random() * math.pi * 2
     local off = math.random() * (Config.Scout.areaOffset or 150.0)
@@ -272,9 +357,15 @@ RegisterNetEvent('bnd_smuggle:server:van', function(runId, net)
     if not run or run.id ~= runId or run.vanBy ~= src or run.vanNet or not tonumber(net) then return end
     run.vanNet = tonumber(net)
     run.departAt = os.time()
+    if run.bucket and I.Mode ~= 'all' then
+        -- 운반은 원래 세계에서 (경찰이 쫓을 수 있게)
+        moveVehicle(NetworkGetEntityFromNetworkId(run.vanNet), 0)
+        releaseAll(run)
+        crewSay(run, '따로 세션이 끝났어요. 이제부터는 원래 세계예요 — 경찰과 다른 플레이어를 조심하세요!', 'error', 8000)
+    end
     toCrew(run, 'bnd_smuggle:client:keys', Config.VanPlate)
-    -- 경찰 신고 + 실시간 추적 (운반 차량을 받은 사람)
-    if GetResourceState('bnd_police') == 'started' then
+    -- 경찰 신고 + 실시간 추적 (운반 차량을 받은 사람) · 전부 따로 세션이면 경찰이 볼 수 없어서 안 해요
+    if GetResourceState('bnd_police') == 'started' and not (run.bucket and I.Mode == 'all') then
         pcall(function()
             exports['bnd_police']:TrackSuspect(src, '항구 마약 밀수', ('남부 항구 화물선에서 마약을 실은 밴(%s)이 빠져나가고 있어요'):format(Config.VanPlate), Config.PursuitSeconds)
         end)
