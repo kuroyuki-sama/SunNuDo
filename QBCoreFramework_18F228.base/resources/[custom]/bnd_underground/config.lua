@@ -65,7 +65,7 @@ Config.Broker = {
     coords = vector4(1107.0, -3162.0, -36.5, 0.0),
     model = 'g_m_m_chiboss_01',
     showBlip = false,      -- true 로 하면 모두에게 지도에 표시돼요 (선누도처럼 숨기려면 false)
-    blipMaxRep = -400,     -- 평판이 이 값 이하인 사람에게만 지도에 표시돼요 (끄려면 nil)
+    -- 지도 표시: 우편함에서 '언더그라운드 쪽지' 를 찾거나 읽은 캐릭터에게만 보여요 (bnd_crime)
     blipLabel = '언더그라운드',
     blipAt = vector3(971.21, -1826.69, 31.18),   -- 지도 표시는 실내가 아니라 들어가는 문 (bnd_portal 5번 라 메사)
     interactDistance = 2.5,

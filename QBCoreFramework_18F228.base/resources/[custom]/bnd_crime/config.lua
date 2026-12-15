@@ -8,9 +8,14 @@ Config.AlertSeconds = 90               -- 경찰 지도에 신고 위치가 떠 
 Config.Mailbox = {
     Enabled = true,
     Models = { 'prop_letterbox_01', 'prop_letterbox_02', 'prop_letterbox_03', 'prop_letterbox_04', 'prop_postbox_01a' },
-    Seconds = 6,          -- 뒤지는 시간
-    Cash = { 20000, 90000 },    -- 나오는 현금 (최소, 최대)
-    EmptyChance = 25,     -- 빈 우편함일 확률 (%)
+    Seconds = 4,          -- 미니게임을 깨고 뒤지는 시간
+    -- 미니게임: 원 위를 도는 바늘이 파란 칸에 들어왔을 때 가운데 글자(W/S)를 눌러요
+    Skill = { Rounds = 3, Speed = 1.15, Zone = 42 },   -- 몇 번 성공해야 하는지 · 한 바퀴 도는 시간(초) · 파란 칸 크기(도)
+    -- 나오는 것 (한 번에 하나): 검은돈 30% (1~3다발) · 쓰레기 20% · 나머지 꽝
+    DirtyChance = 30, Dirty = { 1, 3 }, DirtyBundle = 100000,
+    JunkChance = 20, JunkItem = 'junk',
+    -- 따로: 10% 로 '언더그라운드 쪽지' (읽으면 언더그라운드 위치가 지도에 계속 · 아직 모르는 사람에게만)
+    NoteChance = 10, NoteItem = 'underground_note',
     Rep = -3,             -- 평판 변화
     AlertChance = 15,     -- 경찰 신고 확률 (%)
     BoxCooldown = 30,     -- 같은 우편함을 다시 털 수 있을 때까지 (분)
@@ -31,6 +36,7 @@ Config.Trash = {
                'prop_bin_01a', 'prop_bin_05a', 'prop_bin_07a', 'prop_bin_07b', 'prop_bin_08a', 'prop_cs_bin_01' },
     Seconds = 5,
     ClueChance = 15,       -- 장물아비 쪽지가 나올 확률 (%) · 한 번 찾으면 그 캐릭터 지도에 장물아비가 계속 표시돼요
+    NoteItem = 'fence_note', -- 쪽지 아이템 '장물아비의 쪽지' (가방에서 읽으면 위치가 지도에 · 다른 사람에게 줘도 돼요)
     CashChance = 35,       -- 잔돈이 나올 확률 (%)
     Cash = { 500, 5000 },
     BinCooldown = 20,      -- 같은 쓰레기통을 다시 뒤질 수 있을 때까지 (분)

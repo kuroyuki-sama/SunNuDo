@@ -75,11 +75,22 @@ end
 
 local function jobOf(Player) return Player.PlayerData.job and Player.PlayerData.job.name or nil end
 
--- 브로커 지도 표시: 평판이 Config.Broker.blipMaxRep 이하인 사람에게만
-local function brokerBlipFor(rep)
-    local max = Config.Broker.blipMaxRep
-    return Config.Broker.showBlip == true or (type(max) == 'number' and type(rep) == 'number' and rep <= max)
+-- 브로커(언더그라운드) 지도 표시: 우편함에서 '언더그라운드 쪽지' 를 찾은(읽은) 캐릭터에게만
+--   (Config.Broker.showBlip = true 면 모두에게)
+local function knowsUg(P) return P and P.PlayerData.metadata and P.PlayerData.metadata.bnd_ug_known == true end
+local function brokerBlipFor(P)
+    return Config.Broker.showBlip == true or knowsUg(P)
 end
+-- 다른 모드(bnd_crime 쪽지)가 위치를 알려 줘요: exports.bnd_underground:RevealLocation(src, 길안내)
+exports('RevealLocation', function(src, route)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return false end
+    P.Functions.SetMetaData('bnd_ug_known', true)
+    TriggerClientEvent('bnd_ug:client:brokerBlip', src, true)
+    if route then TriggerClientEvent('bnd_ug:client:brokerWaypoint', src, Config.Broker.blipAt or Broker) end
+    return true
+end)
+exports('KnowsLocation', function(src) return knowsUg(QBCore.Functions.GetPlayer(src)) end)
 
 -- 갱단원 평판이 일반 이상으로 오르면 갱단에서 자동으로 나가요 (봉누도2 기준)
 local function gangKickCheck(Player, rep)
@@ -98,7 +109,7 @@ function BND.SetRep(src, value)
     local before = Config.ClassOf(BND.GetRep(Player), jobOf(Player))
     value = math.floor(math.max(Config.Rep.Min, math.min(Config.Rep.Max, value)))
     Player.Functions.SetMetaData(Config.Rep.Key, value)
-    TriggerClientEvent('bnd_ug:client:brokerBlip', src, brokerBlipFor(value))
+    TriggerClientEvent('bnd_ug:client:brokerBlip', src, brokerBlipFor(Player))
     gangKickCheck(Player, value)
     local after = Config.ClassOf(value, jobOf(Player))
     if after ~= before then
@@ -323,7 +334,7 @@ function BND.NearBroker(src)
 end
 
 QBCore.Functions.CreateCallback('bnd_ug:server:getBroker', function(src, cb)
-    cb(Broker, brokerBlipFor(BND.GetRep(QBCore.Functions.GetPlayer(src))))
+    cb(Broker, brokerBlipFor(QBCore.Functions.GetPlayer(src)))
 end)
 
 -- 브로커가 지금 어디 있는지 (관리자): 좌표 안내 + 지도에 경로
