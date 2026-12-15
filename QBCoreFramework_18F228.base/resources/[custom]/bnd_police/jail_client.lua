@@ -30,7 +30,35 @@ end
 --------------------------------------------------------------------------------
 -- 경찰: 접수 데스크에서 [E] → 구금 화면
 --------------------------------------------------------------------------------
-local function openForm()
+-- 경찰: 구금된 사람 풀어 주기 (접수 데스크에서 목록 → 고르기)
+local function openRelease()
+    QBCore.Functions.TriggerCallback('bnd_police:server:jailedList', function(r)
+        if not r or not r.ok then return QBCore.Functions.Notify((r and r.error) or '지금은 할 수 없어요.', 'error') end
+        if #r.list == 0 then return QBCore.Functions.Notify('지금 구금된 사람이 없어요.', 'primary') end
+        local opts = {}
+        for i, p in ipairs(r.list) do
+            opts[#opts + 1] = { id = 'p' .. i, label = ('%s · %d분 남음 (%s)'):format(p.name, math.ceil(p.left / 60), p.reason ~= '' and p.reason or '사유 없음'), icon = 'id' }
+        end
+        opts[#opts + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+        exports.bnd_npc:Talk({ name = '유치장 접수 데스크', text = '누구를 풀어 줄까요? 풀려나면 경찰서 밖으로 나가요.', options = opts }, function(id)
+            local p = id and id:sub(1, 1) == 'p' and r.list[tonumber(id:sub(2))]
+            if p then TriggerServerEvent('bnd_police:server:unjail', p.src) end
+        end)
+    end)
+end
+
+local openForm
+local function deskMenu()
+    exports.bnd_npc:Talk({ name = '유치장 접수 데스크', text = '무엇을 할까요?', options = {
+        { id = 'jail', label = '용의자 구금하기', icon = 'scale' },
+        { id = 'release', label = '구금된 사람 풀어 주기', icon = 'id' },
+        { id = 'exit', label = '나가기', icon = 'exit' },
+    } }, function(id)
+        if id == 'jail' then openForm() elseif id == 'release' then openRelease() end
+    end)
+end
+
+openForm = function()
     QBCore.Functions.TriggerCallback('bnd_police:server:jailCandidates', function(r)
         if not r or not r.ok then return QBCore.Functions.Notify((r and r.error) or '지금은 할 수 없어요.', 'error') end
         if #r.list == 0 then return QBCore.Functions.Notify('접수 데스크 근처에 수갑 찬 용의자가 없어요. 데려와 주세요.', 'error') end
@@ -66,8 +94,8 @@ CreateThread(function()
                     DrawMarker(20, b.x, b.y, b.z + 0.25, 0, 0, 0, 0, 180.0, 0, 0.55, 0.55, 0.4, 230, 70, 60, 210, true, true, 2, false, nil, nil, false)
                     if d < 1.8 then
                         close = true
-                        prompt(i == 1 and '[E] 용의자 구금하기' or '[E] 용의자 구금하기 (미션로우 유치장으로)')
-                        if IsControlJustPressed(0, 38) then hide() openForm() Wait(500) end
+                        prompt(i == 1 and '[E] 유치장 접수 (구금 · 풀어 주기)' or '[E] 유치장 접수 (미션로우 유치장 구금 · 풀어 주기)')
+                        if IsControlJustPressed(0, 38) and not exports.bnd_npc:IsTalking() then hide() deskMenu() Wait(500) end
                     end
                 end
             end
@@ -115,23 +143,12 @@ RegisterNetEvent('bnd_police:client:release', function(by)
     else QBCore.Functions.Notify('구금 시간이 끝나서 경찰서 밖으로 나왔어요.', 'success', 7000) end
 end)
 
--- 유치장 밖으로 못 나가요 · 싸움 · 무기 막기
-local nextLeash = 0
+-- 구금 중 싸움 · 무기 막기 (유치장 밖으로 나가도 자동으로 되돌리지 않아요 · 문 · 경찰이 막아요)
 CreateThread(function()
     while true do
         if jailed then
-            local ped = PlayerPedId()
-            local c = jailed.cell
             DisableControlAction(0, 24, true) DisableControlAction(0, 25, true) DisableControlAction(0, 37, true)
             DisableControlAction(0, 140, true) DisableControlAction(0, 141, true) DisableControlAction(0, 142, true) DisableControlAction(0, 263, true)
-            if GetGameTimer() >= nextLeash then
-                nextLeash = GetGameTimer() + 700
-                if IsPedInAnyVehicle(ped, false) or #(GetEntityCoords(ped) - vector3(c.x, c.y, c.z)) > J.CellLeash then
-                    SetEntityCoords(ped, c.x, c.y, c.z - 0.95, false, false, false, false)
-                    SetEntityHeading(ped, c.w or 0.0)
-                    QBCore.Functions.Notify('구금 중에는 유치장 밖으로 나갈 수 없어요.', 'error')
-                end
-            end
             Wait(0)
         else
             Wait(1000)
