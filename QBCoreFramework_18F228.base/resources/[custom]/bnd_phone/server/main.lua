@@ -1865,6 +1865,7 @@ end)
 -- ============================================================
 -- 사업체 앱 (bnd_business 연동)
 -- ============================================================
+
 -- 사업체 정보 조회
 H['biz.info'] = function(src, P)
     local cid = P.PlayerData.citizenid
@@ -1882,7 +1883,17 @@ H['biz.invite'] = function(src, P, data)
     if not bizId then
         return { ok = false, error = '사업체 소속이 아니에요.' }
     end
-    return exports['bnd_business']:InviteMember(bizId, targetServerId)
+    if not targetServerId then
+        return { ok = false, error = '서버 ID를 입력해 주세요.' }
+    end
+    local ok, res = pcall(function()
+        return exports['bnd_business']:InviteMember(bizId, targetServerId)
+    end)
+    if not ok then
+        print(('^1[bnd_phone] biz.invite 오류: %s^7'):format(tostring(res)))
+        return { ok = false, error = '서버 오류가 발생했습니다.' }
+    end
+    return res
 end
 
 -- 멤버 해고
@@ -1892,5 +1903,12 @@ H['biz.kick'] = function(src, P, data)
     if not bizId then
         return { ok = false, error = '사업체 소속이 아니에요.' }
     end
-    return exports['bnd_business']:KickMember(bizId, citizenId)
+    local ok, res = pcall(function()
+        return exports['bnd_business']:KickMember(bizId, citizenId)
+    end)
+    if not ok then
+        print(('^1[bnd_phone] biz.kick 오류: %s^7'):format(tostring(res)))
+        return { ok = false, error = '서버 오류가 발생했습니다.' }
+    end
+    return res
 end

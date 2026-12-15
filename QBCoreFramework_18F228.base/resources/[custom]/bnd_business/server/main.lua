@@ -99,6 +99,7 @@ RegisterNetEvent('bnd_business:server:buyBusiness', function(businessId)
     setPlayerBusiness(src, businessId)
 
     TriggerClientEvent('QBCore:Notify', src, ('%s 사업체를 구입했습니다.'):format(biz.label), 'success', 7000)
+    TriggerClientEvent('bnd_business:client:hideHub', -1, businessId)
 end)
 
 -- 이벤트: 멤버 초대 (사장만)
@@ -157,18 +158,17 @@ end)
 RegisterNetEvent('bnd_business:server:quitBusiness', function()
     local src = source
     local P = QBCore.Functions.GetPlayer(src)
-    local biz = Businesses[bizId]  -- bizId는 아래에서 구함
     if not P then return end
 
     local citizenId = P.PlayerData.citizenid
     local meta = P.PlayerData.metadata or {}
-    bizId = meta.business
+    local bizId = meta.business
     if not bizId then
         TriggerClientEvent('QBCore:Notify', src, '사업체 소속이 아니에요.', 'error', 5000)
         return
     end
 
-    biz = Businesses[bizId]
+    local biz = Businesses[bizId]
     if not biz then
         setPlayerBusiness(src, nil)
         TriggerClientEvent('QBCore:Notify', src, '사업체 정보가 이상해요. 소속을 해제했습니다.', 'error', 5000)
@@ -176,7 +176,7 @@ RegisterNetEvent('bnd_business:server:quitBusiness', function()
     end
 
     if citizenId == biz.owner then
-        -- 사장 퇴사: 사업체 해산
+        -- 사장 퇴사: 사업체 해산, 모든 멤버 퇴사 처리
         for _, memberCid in ipairs(biz.members) do
             local memberP = QBCore.Functions.GetPlayerByCitizenId(memberCid)
             if memberP then
@@ -189,6 +189,7 @@ RegisterNetEvent('bnd_business:server:quitBusiness', function()
         saveBusiness(bizId)
         setPlayerBusiness(src, nil)
         TriggerClientEvent('QBCore:Notify', src, '사업체를 퇴사(해산)했습니다.', 'info', 5000)
+        TriggerClientEvent('bnd_business:client:showHub', -1, businessId)
         return
     end
 
