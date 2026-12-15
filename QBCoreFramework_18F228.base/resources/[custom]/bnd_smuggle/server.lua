@@ -497,6 +497,17 @@ AddEventHandler('bnd_death:server:downed', function(s)
     end
 end)
 
+-- 경찰이 경찰청 앱에서 추격을 포기하면: 추격전을 바로 끝내고 안 잡힌 크루에게 보상
+AddEventHandler('bnd_police:server:pursuitGivenUp', function(srcs, cop)
+    local run = Run
+    if not run or run.stage ~= 3 or type(srcs) ~= 'table' then return end
+    local hit = false
+    for _, s in ipairs(srcs) do if run.crew[tonumber(s)] then hit = true end end
+    if not hit then return end
+    crewSay(run, ('경찰(%s)이 추격을 포기했어요! 도주 성공!'):format(tostring(cop or '경찰')), 'success', 9000)
+    finishPursuit(run)
+end)
+
 -- F5 작전 포기 (크루 누구나 · 크루 전체 실패)
 RegisterNetEvent('bnd_smuggle:server:quit', function()
     local src = source
