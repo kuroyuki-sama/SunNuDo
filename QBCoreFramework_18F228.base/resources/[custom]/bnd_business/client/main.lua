@@ -33,9 +33,5 @@ end, false)
 -- 퇴사 (채팅 명령어)
 -- 명령어: /bizquit (사업체 퇴사)
 RegisterCommand('bizquit', function()
-    if not CurrentBiz then
-        QBCore.Functions.Notify('사업체 소속이 아니에요.', 'error', 5000)
-        return
-    end
-    TriggerServerEvent('bnd_business:server:quitBusiness', CurrentBiz)
+    TriggerServerEvent('bnd_business:server:quitBusiness')
 end, false)
