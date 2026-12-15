@@ -449,7 +449,8 @@ RegisterNetEvent('bnd_smuggle:server:quit', function()
     local src = source
     local run = Run
     if not run or not run.crew[src] then return end
-    endRun(('%s 님이 작전을 포기했어요. 작전 실패. (평판은 그대로예요)'):format(nameOf(src)), false, true)   -- 포기는 평판이 안 떨어져요
+    if (run.stage or 0) >= 3 then takeBackDrugs(run) end   -- 포기하면 추격전 중이어도 이번에 찾은 마약은 사라져요 (운반 전이면 endRun 이 거둬요)
+    endRun(('%s 님이 작전을 포기했어요. 작전 실패. 이번에 찾은 마약은 사라져요. (평판은 그대로예요)'):format(nameOf(src)), false, true)   -- 포기는 평판이 안 떨어져요
 end)
 
 RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
