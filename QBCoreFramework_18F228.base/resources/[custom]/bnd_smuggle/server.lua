@@ -203,8 +203,18 @@ end
 -- GTA 습격 완료 화면 (초록)
 local function celebrate(s, data)
     if Config.Celebrate and Config.Celebrate.Enabled == false then return end
-    data.seconds = (Config.Celebrate and Config.Celebrate.Seconds) or 9
+    data.seconds = (Config.Celebrate and Config.Celebrate.Seconds) or 11
     TriggerClientEvent('bnd_smuggle:client:celebrate', s, data)
+end
+-- 마약을 많이 찾은 순서로 등급 (플래티넘 · 골드 · 실버 · 브론즈)
+local GRADES = { '플래티넘', '골드', '실버', '브론즈' }
+local function ranks(run)
+    local list = {}
+    for _, s in ipairs(crewList(run)) do list[#list + 1] = { s = s, n = run.picked[s] or 0 } end
+    table.sort(list, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.s < b.s end)
+    local out = {}
+    for i, x in ipairs(list) do out[i] = { name = nameOf(x.s), grade = GRADES[math.min(i, #GRADES)] } end
+    return out
 end
 local function mmss(sec) sec = math.max(0, math.floor(sec or 0)) return ('%02d:%02d'):format(sec // 60, sec % 60) end
 
@@ -460,15 +470,8 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
     local share = R.PerMember and R.Cash or math.floor(R.Cash / math.max(1, #list))
     for _, s in ipairs(list) do
         celebrate(s, {
-            title = '운반 성공', mission = '화물선 마약 밀수',
-            rows = {
-                { '내가 챙긴 마약', ((run.picked[s] or 0) .. '개') },
-                { '크루가 챙긴 마약', (run.found .. '개') },
-                { '걸린 시간', mmss(now - (run.startedAt or now)) },
-                { '크루 인원', (#list .. '명') },
-            },
-            cashLabel = '추격전을 버티면 받을 몫', cash = share,
-            foot = ('경찰이 쫓아와요! %d분 동안 잡히지 마세요'):format(math.floor(Config.PursuitSeconds / 60)),
+            title = '운반 성공', top = '운반', big = '성공', ranks = ranks(run),
+            cash = share, cashTop = '추격전을 버티면',
         })
     end
     -- 도주 차량: 크루가 처음에 타고 온 차를 목표 지점 앞으로 (없으면 새 차)
@@ -544,14 +547,8 @@ finishPursuit = function(run)
         addRep(s, -Config.RepLoss)
         notify(s, ('밀수 작전 성공! 경찰을 따돌렸어요. 돈 %s 을(를) 받았어요. 마약은 언더그라운드 장물 팔기에서 팔 수 있어요.'):format(won(cash)), 'success', 12000)
         celebrate(s, {
-            title = '작전 완료', mission = '화물선 마약 밀수',
-            rows = {
-                { '내가 챙긴 마약', ((run.picked[s] or 0) .. '개') },
-                { '도주 성공', (#winners .. ' / ' .. n .. '명') },
-                { '걸린 시간', mmss(os.time() - (run.startedAt or os.time())) },
-            },
-            cashLabel = '받은 돈', cash = cash,
-            foot = '마약은 언더그라운드 장물 팔기에서 팔 수 있어요',
+            title = '작전 완료', top = '밀수', big = '성공', ranks = ranks(run),
+            cash = cash, cashTop = '받은 돈',
         })
     end
     for _, s in ipairs(crewList(run)) do

@@ -112,6 +112,6 @@ Config.Reward = {
     PerMember = false,          -- true 면 나누지 않고 한 사람마다 400만 원을 다 줘요
 }
 -- 운반 성공 · 작전 완료 때 GTA 습격 완료처럼 초록 화면을 띄워요
-Config.Celebrate = { Enabled = true, Seconds = 9 }
+Config.Celebrate = { Enabled = true, Seconds = 11 }
 Config.RepLoss = 25             -- 성공하면 평판이 떨어져요 (악명이 높아져요)
 Config.FailRepLoss = 5          -- 실패하면

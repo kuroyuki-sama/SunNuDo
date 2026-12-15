@@ -21,64 +21,68 @@
   .ft b { color: #ffd34d; font-weight: 700; }
   .ft b.late { color: #ff6b6b; }
   .row .sub { color: #ffd34d; font-weight: 700; margin-left: 4px; }
-  /* GTA 습격 완료 화면 */
-  #cel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none;
-         background: radial-gradient(ellipse at center, rgba(22,120,62,.78) 0%, rgba(8,70,34,.9) 60%, rgba(3,30,14,.95) 100%);
-         font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: #fff; }
-  #cel.on { display: flex; animation: celIn .45s ease-out; }
-  #cel.out { animation: celOut .6s ease-in forwards; }
-  @keyframes celIn { from { opacity: 0 } to { opacity: 1 } }
-  @keyframes celOut { to { opacity: 0 } }
-  .cw { width: min(760px, 80vw); text-align: center; }
-  .cm { font-size: 22px; letter-spacing: .32em; color: #c9f5d6; font-weight: 700; opacity: 0; animation: up .5s .25s forwards; }
-  .ct { font-size: 92px; font-weight: 900; letter-spacing: .04em; line-height: 1.05; margin: 8px 0 4px; text-shadow: 0 6px 30px rgba(0,0,0,.35);
-        opacity: 0; transform: scale(1.35); animation: pop .55s .45s cubic-bezier(.2,1.4,.4,1) forwards; }
-  .cline { height: 3px; background: linear-gradient(90deg, transparent, #fff, transparent); margin: 18px auto 22px; width: 0; animation: grow .6s .9s forwards; }
-  .crows { display: grid; gap: 4px; }
-  .cr { display: flex; justify-content: space-between; font-size: 22px; padding: 8px 26px; background: rgba(0,0,0,.28); opacity: 0; transform: translateY(14px); }
-  .cr span:first-child { color: #bfe9cb; } .cr span:last-child { font-weight: 800; }
-  .cc { margin-top: 18px; padding: 14px 26px; background: rgba(0,0,0,.42); display: flex; justify-content: space-between; align-items: center; opacity: 0; transform: translateY(14px); }
-  .cc .l { font-size: 20px; color: #bfe9cb; } .cc .v { font-size: 44px; font-weight: 900; color: #8dff9e; }
-  .cf { margin-top: 16px; font-size: 18px; color: #e6ffe9; opacity: 0; animation: up .5s forwards; }
-  .show { animation: up .4s forwards; }
-  @keyframes up { to { opacity: 1; transform: none } }
-  @keyframes pop { to { opacity: 1; transform: scale(1) } }
-  @keyframes grow { to { width: 100% } }
+  /* GTA 습격 완료 화면: 게임 화면 위에 초록 효과(HeistCelebPass) + 커다란 반투명 글씨가 미끄러져 지나가요 */
+  #cel { position: fixed; inset: 0; display: none; pointer-events: none; overflow: hidden;
+         background: rgba(30,90,30,.22); font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+  #cel.on { display: block; animation: fadeIn .35s ease-out; }
+  #cel.out { animation: fadeOut .7s ease-in forwards; }
+  @keyframes fadeIn { from { opacity: 0 } } @keyframes fadeOut { to { opacity: 0 } }
+  .gt { position: relative; color: rgba(232,232,232,.6); font-weight: 400; letter-spacing: -.02em; line-height: .95; white-space: nowrap;
+        text-shadow: 0 0 2px rgba(0,0,0,.08); }
+  /* 1장: "운반 / 성공" */
+  #s1 { position: absolute; left: 3vw; top: 19vh; }
+  #s1 .a { font-size: 13vh; margin-left: .6vw; }
+  #s1 .b { font-size: 62vh; margin-top: -8vh; letter-spacing: -.04em; }
+  #s1 { animation: s1in .7s cubic-bezier(.15,.9,.25,1) both, s1out 1.1s 3.2s cubic-bezier(.6,0,.9,.4) forwards; }
+  @keyframes s1in { from { transform: translateX(-40vw) scale(1.25); opacity: 0 } to { transform: none; opacity: 1 } }
+  @keyframes s1out { 45% { transform: translate(-1vw, 45vh); } to { transform: translate(-3vw, 115vh); } }
+  /* 2장: 이름 + 등급 */
+  #s2 { position: absolute; left: 46vw; top: 12vh; text-align: left; }
+  #s2 .r { font-size: 11vh; line-height: 1.02; opacity: 0; transform: translateX(60vw); }
+  #s2.go .r { animation: rin .55s cubic-bezier(.15,.9,.25,1) forwards, rout .8s cubic-bezier(.6,0,.9,.4) forwards; }
+  #s2 .r span { margin-left: 2.2vw; }
+  @keyframes rin { to { opacity: 1; transform: none } }
+  @keyframes rout { to { opacity: 0; transform: translateX(-60vw) } }
+  /* 3장: 돈 */
+  #s3 { position: absolute; left: 0; right: 0; top: 30vh; text-align: center; opacity: 0; }
+  #s3 .a { font-size: 9vh; }
+  #s3 .b { font-size: 22vh; margin-top: 1vh; }
+  #s3.go { animation: s3in .6s cubic-bezier(.15,.9,.25,1) forwards; }
+  @keyframes s3in { from { opacity: 0; transform: translateY(-30vh) scale(1.2) } to { opacity: 1; transform: none } }
 </style></head>
 <body>
 <!-- 봉누도식 진행표 (트럭 운송과 같은 모양): 미니맵 바로 위 -->
 <div id="p"><div class="hd"><span class="t" id="t">화물선 마약 밀수</span><span class="pg" id="pg"></span></div><div id="list"></div>
 <div class="ft"><span id="lv"></span><span>남은 작전 시간 <b id="tm">--:--</b></span></div></div>
-<div id="cel"><div class="cw"><div class="cm" id="cm"></div><div class="ct" id="ct"></div><div class="cline"></div>
-<div class="crows" id="crows"></div><div class="cc" id="cc"><span class="l" id="cl"></span><span class="v" id="cv"></span></div><div class="cf" id="cf"></div></div></div>
+<div id="cel"><div id="s1"><div class="gt a" id="c1a"></div><div class="gt b" id="c1b"></div></div>
+<div id="s2"></div><div id="s3"><div class="gt a" id="c3a"></div><div class="gt b" id="c3b"></div></div></div>
 <script>
 let deadline = 0;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const wonFmt = n => Math.floor(n).toLocaleString('ko-KR') + '원';
 let celTimers = [];
 function celebrate(d) {
   celTimers.forEach(clearTimeout); celTimers = [];
-  const c = document.getElementById('cel');
+  const c = $('cel');
   c.className = ''; void c.offsetWidth;
-  $('cm').textContent = d.mission || '';
-  $('ct').textContent = d.title || '작전 성공';
-  $('crows').innerHTML = (d.rows || []).map(r => `<div class="cr"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('');
-  $('cl').textContent = d.cashLabel || '';
-  $('cv').textContent = wonFmt(0);
-  $('cc').style.display = d.cash ? 'flex' : 'none';
-  $('cc').classList.remove('show');
-  $('cf').textContent = d.foot || ''; $('cf').style.animationDelay = (1.6 + (d.rows || []).length * .22 + .9) + 's';
+  $('c1a').textContent = d.top || '습격';
+  $('c1b').textContent = d.big || '성공';
+  const rk = (d.ranks || []).slice(0, 4);
+  $('s2').className = '';
+  $('s2').innerHTML = rk.map(r => `<div class="gt r">${esc(r.name)}<span>${esc(r.grade)}</span></div>`).join('');
+  [...$('s2').children].forEach((el, i) => { el.style.animationDelay = `${(3.5 + i * .18).toFixed(2)}s, ${(6.2 + i * .12).toFixed(2)}s`; });
+  $('s3').className = ''; $('c3a').textContent = d.cashTop || ''; $('c3b').textContent = '+' + wonFmt(0);
   c.className = 'on';
-  [...document.querySelectorAll('.cr')].forEach((el, i) => celTimers.push(setTimeout(() => el.classList.add('show'), 1300 + i * 220)));
-  const at = 1300 + (d.rows || []).length * 220 + 200;
+  $('s2').className = 'go';
+  const cashAt = rk.length ? 7200 : 4200;
   if (d.cash) celTimers.push(setTimeout(() => {
-    $('cc').classList.add('show');
-    const t0 = performance.now(), dur = 1400;
-    const step = now => { const k = Math.min(1, (now - t0) / dur); $('cv').textContent = wonFmt(d.cash * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+    $('s3').className = 'go';
+    const t0 = performance.now(), dur = 1300;
+    const step = now => { const k = Math.min(1, (now - t0) / dur); $('c3b').textContent = '+' + wonFmt(d.cash * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
-  }, at));
+  }, cashAt));
 }
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 window.addEventListener('message', e => {
   const d = e.data;
   if (d.action === 'celebrate') { celebrate(d.data || {}); return; }

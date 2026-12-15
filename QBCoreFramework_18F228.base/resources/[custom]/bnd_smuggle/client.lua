@@ -102,7 +102,7 @@ RegisterNetEvent('bnd_smuggle:client:ended', function() cleanup() end)
 local CelebUntil = 0
 RegisterNetEvent('bnd_smuggle:client:celebrate', function(d)
     if type(d) ~= 'table' then return end
-    local secs = tonumber(d.seconds) or 9
+    local secs = tonumber(d.seconds) or 11
     CelebUntil = GetGameTimer() + secs * 1000
     local myUntil = CelebUntil
     AnimpostfxPlay('HeistCelebPass', 0, true)
