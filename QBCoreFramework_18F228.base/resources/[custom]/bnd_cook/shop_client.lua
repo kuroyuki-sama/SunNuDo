@@ -3,9 +3,54 @@ local QBCore = exports['qb-core']:GetCoreObject()
 local shown, open = false, false
 
 local function won(n) local s = tostring(math.floor(n or 0)) local r repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
-local function prompt(on) if on and not shown then exports['qb-core']:DrawText('[E] 카운터', 'left') shown = true elseif not on and shown then exports['qb-core']:HideText() shown = false end end
+local function prompt(on, text)
+    if on and shown ~= text then exports['qb-core']:DrawText(text, 'left') shown = text
+    elseif not on and shown then exports['qb-core']:HideText() shown = false end
+end
 
-RegisterNetEvent('bnd_cook:client:counter', function(ri, c) if Config.Restaurants[ri] then Config.Restaurants[ri].counter = c end end)
+-- NPC 식당 직원 (카운터 자리에 서 있어요 · /cookcounter 로 옮기면 따라 옮겨요)
+local Peds = {}
+local function spawnPed(ri)
+    local r = Config.Restaurants[ri]
+    if Peds[ri] and DoesEntityExist(Peds[ri]) then DeleteEntity(Peds[ri]) end
+    Peds[ri] = nil
+    if not r or not r.npc or not r.counter then return end
+    local hash = GetHashKey(r.npc.model or 's_m_y_chef_01')
+    if not IsModelInCdimage(hash) then return end
+    RequestModel(hash)
+    local t = GetGameTimer() + 5000
+    while not HasModelLoaded(hash) and GetGameTimer() < t do Wait(10) end
+    if not HasModelLoaded(hash) then return end
+    local c = r.counter
+    local ped = CreatePed(4, hash, c.x, c.y, c.z - 1.0, c.w or 0.0, false, true)
+    SetModelAsNoLongerNeeded(hash)
+    FreezeEntityPosition(ped, true)
+    SetEntityInvincible(ped, true)
+    SetBlockingOfNonTemporaryEvents(ped, true)
+    Peds[ri] = ped
+end
+CreateThread(function() for ri in ipairs(Config.Restaurants or {}) do spawnPed(ri) end end)
+
+RegisterNetEvent('bnd_cook:client:counter', function(ri, c) if Config.Restaurants[ri] then Config.Restaurants[ri].counter = c CreateThread(function() spawnPed(ri) end) end end)
+AddEventHandler('bnd_cfg:all', function(res) if res == GetCurrentResourceName() then SetTimeout(300, function() for ri in ipairs(Config.Restaurants or {}) do spawnPed(ri) end end) end end)
+AddEventHandler('bnd_cfg:set', function(res) if res == GetCurrentResourceName() then SetTimeout(300, function() for ri in ipairs(Config.Restaurants or {}) do spawnPed(ri) end end) end end)
+
+-- NPC 식당: 메뉴 고르기 → 1개 사기 (계속 사려면 다시 열려요)
+local function npcMenu(ri)
+    local r = Config.Restaurants[ri]
+    local opts = {}
+    for i, m in ipairs(r.npc.menu or {}) do
+        local def = QBCore.Shared.Items[m.item]
+        if def then opts[#opts + 1] = { id = 'm' .. i, label = ('%s · %s'):format(def.label, won(m.price)), icon = 'cart' } end
+    end
+    opts[#opts + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+    open = true
+    exports.bnd_npc:Talk({ ped = Peds[ri], name = r.label, text = '어서 오세요! 뭘 드릴까요?', options = opts }, function(p)
+        open = false
+        local i = p and p:sub(1, 1) == 'm' and tonumber(p:sub(2))
+        if i then TriggerServerEvent('bnd_cook:server:buyNpc', ri, i) SetTimeout(600, function() npcMenu(ri) end) end
+    end)
+end
 
 local counter
 local function talk(name, text, options, cb)
@@ -98,22 +143,30 @@ CreateThread(function()
         if LocalPlayer.state.isLoggedIn and not open and not IsPedInAnyVehicle(PlayerPedId(), false) then
             local pos = GetEntityCoords(PlayerPedId())
             for ri, r in ipairs(Config.Restaurants or {}) do
-                local c = r.price and r.counter
+                local c = (r.price or r.npc) and r.counter
                 if c then
                     local d = #(pos - vector3(c.x, c.y, c.z))
                     if d < 15.0 then
                         sleep = 0
-                        DrawMarker(20, c.x, c.y, c.z + 0.1, 0, 0, 0, 0, 180.0, 0, 0.35, 0.35, 0.3, 61, 220, 132, 190, true, true, 2, false, nil, nil, false)
-                        if d < Config.CounterDistance then near = ri end
+                        if not r.npc then DrawMarker(20, c.x, c.y, c.z + 0.1, 0, 0, 0, 0, 180.0, 0, 0.35, 0.35, 0.3, 61, 220, 132, 190, true, true, 2, false, nil, nil, false) end
+                        if d < (r.npc and 2.5 or Config.CounterDistance) then near = ri end
                     end
                 end
             end
         end
         if open and not exports.bnd_npc:IsTalking() then open = false end
-        prompt(near ~= nil)
-        if near and IsControlJustReleased(0, 38) then prompt(false) counter(near) end
+        local isNpc = near and Config.Restaurants[near].npc
+        prompt(near ~= nil, isNpc and '[E] 음식 주문하기' or '[E] 카운터')
+        if near and IsControlJustReleased(0, 38) then
+            prompt(false)
+            if isNpc then npcMenu(near) else counter(near) end
+        end
         Wait(sleep)
     end
 end)
 
-AddEventHandler('onResourceStop', function(res) if res == GetCurrentResourceName() then prompt(false) end end)
+AddEventHandler('onResourceStop', function(res)
+    if res ~= GetCurrentResourceName() then return end
+    prompt(false)
+    for _, p in pairs(Peds) do if DoesEntityExist(p) then DeleteEntity(p) end end
+end)

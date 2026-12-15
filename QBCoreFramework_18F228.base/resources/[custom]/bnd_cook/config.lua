@@ -12,29 +12,40 @@ Config.ServerDistance = 3.0        -- 서버가 허용하는 거리
 Config.Scenario = 'PROP_HUMAN_BBQ' -- 요리하는 동작
 Config.CancelKey = 73              -- X: 요리 그만두기
 
--- 식당 주방 요리 자리 (관리자: 그 자리에서 바라보는 방향을 보고 /cookpoint 식당번호 자리번호)
--- 바닐라 장소 (맵 파일 없음). ⚠️ 바 안쪽 자리는 추정값이에요. 게임 안에서 꼭 맞춰 주세요.
+-- 식당 (관리자: 주방 자리는 그 자리에서 바라보는 방향을 보고 /cookpoint 식당번호 자리번호, 카운터는 /cookcounter 식당번호)
+--   price 가 있는 식당 = 플레이어가 살 수 있는 식당 (주인만 요리 · 카운터에서 진열 · 판매)
+--   npc 가 있는 식당 = NPC 가 카운터(counter)에 서서 메뉴(menu)를 파는 곳 (사거나 요리할 수 없어요 · 값은 bnd_shop 과 같게)
+-- ⚠️ 자리는 추정값이에요. 게임 안에서 꼭 맞춰 주세요.
+local NpcMenu = {
+    { item = 'sandwich',     price = 6000 },
+    { item = 'tosti',        price = 7000 },
+    { item = 'kurkakola',    price = 4000 },
+    { item = 'coffee',       price = 5000 },
+    { item = 'water_bottle', price = 3000 },
+    { item = 'beer',         price = 5000 },
+}
 Config.Restaurants = {
     {
+        -- 바닐라 장소 (맵 파일 없음) · NPC 식당
         label = '옐로 잭 인 (샌디 쇼어스)',
         blip = { pos = vector3(1986.0, 3054.0, 47.2), sprite = 93, colour = 47 },     -- 지도 표시 (없애려면 blip = false)
-        price = 150000000,                                 -- 식당 값 (넣으면 살 수 있는 식당 · 주인만 요리)
-        counter = vector4(1982.3, 3053.3, 47.22, 60.0),    -- 카운터 (손님 · 주인 [E]) ⚠️ 추정값 · /cookcounter 1
-        stations = {
-            vector4(1984.6, 3052.9, 47.22, 240.0),   -- 바 카운터 안쪽 1
-            vector4(1983.2, 3050.6, 47.22, 240.0),   -- 바 카운터 안쪽 2
-        },
+        counter = vector4(1984.6, 3052.9, 47.22, 240.0),   -- NPC 가 서는 바 안쪽 ⚠️ 추정값 · /cookcounter 1
+        npc = { model = 's_m_y_chef_01', menu = NpcMenu },
+        stations = {},
     },
     {
-        -- 바닐라 실내 (맵 파일 없음). ⚠️ 바 안쪽 자리는 추정값이에요. /cookpoint 2 자리번호 로 맞춰 주세요.
+        -- 바닐라 실내 (맵 파일 없음) · NPC 식당
         label = '테킬라라 (바인우드)',
         blip = { pos = vector3(-565.1, 276.6, 83.1), sprite = 93, colour = 47 },
-        price = 250000000,
-        counter = vector4(-564.4, 288.6, 82.18, 85.0),     -- ⚠️ 추정값 · /cookcounter 2
-        stations = {
-            vector4(-561.6, 287.5, 82.18, 265.0),    -- 바 카운터 안쪽 1
-            vector4(-562.0, 289.4, 82.18, 265.0),    -- 바 카운터 안쪽 2
-        },
+        counter = vector4(-561.6, 287.5, 82.18, 265.0),    -- NPC 가 서는 바 안쪽 ⚠️ 추정값 · /cookcounter 2
+        npc = { model = 's_f_y_bartender_01', menu = {
+            { item = 'beer',      price = 5000 },
+            { item = 'whiskey',   price = 15000 },
+            { item = 'vodka',     price = 12000 },
+            { item = 'kurkakola', price = 4000 },
+            { item = 'sandwich',  price = 6000 },
+        } },
+        stations = {},
     },
     {
         -- [maps]/vw_upna 실내 맵 (Up-n-Atom 버거 바인우드). ⚠️ 주방 · 카운터 자리는 추정값이에요.
@@ -46,6 +57,18 @@ Config.Restaurants = {
         stations = {
             vector4(85.0, 284.0, 110.21, 160.0),     -- 주방 그릴 1 (추정)
             vector4(83.0, 285.0, 110.21, 160.0),     -- 주방 그릴 2 (추정)
+        },
+    },
+    {
+        -- [maps]/moreo_taco 실내 맵 (Moreo Taco Restaurant, 베스푸치 -1160, -1256). ⚠️ 주방 · 카운터 자리는 추정값이에요.
+        --   주방에서 /cookpoint 4 1 · /cookpoint 4 2, 손님 쪽 카운터 앞에서 /cookcounter 4
+        label = '모레오 타코 (베스푸치)',
+        blip = { pos = vector3(-1160.2, -1255.9, 6.0), sprite = 106, colour = 47 },
+        price = 180000000,
+        counter = vector4(-1160.2, -1255.9, 5.2, 0.0),     -- ⚠️ 추정값 · /cookcounter 4
+        stations = {
+            vector4(-1164.0, -1262.0, 5.2, 180.0),   -- 주방 1 (추정)
+            vector4(-1162.0, -1262.0, 5.2, 180.0),   -- 주방 2 (추정)
         },
     },
 }

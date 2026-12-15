@@ -40,31 +40,31 @@ local pass, fail = 0, 0
 local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 print('FAIL ' .. l) end end
 local function call(n, ...) local r1, r2 local args = { ... } CB[n](args[1], function(a, b) r1, r2 = a, b end, table.unpack(args, 2)) return r1, r2 end
 local function finish(s) source = s EV['bnd_cook:server:finish']() end
-local st = Config.Restaurants[1].stations[1]
+local st = Config.Restaurants[3].stations[1]
 
 -- 식당: 멀리서는 안 돼요
 pos[1] = vector3(0, 0, 0)
-check(not call('bnd_cook:server:recipes', 1, 'restaurant', 1), '멀리서 레시피 목록 거절')
+check(not call('bnd_cook:server:recipes', 1, 'restaurant', 3), '멀리서 레시피 목록 거절')
 pos[1] = vector3(st.x, st.y, st.z)
-local ok, list = call('bnd_cook:server:recipes', 1, 'restaurant', 1)
+local ok, list = call('bnd_cook:server:recipes', 1, 'restaurant', 3)
 check(ok and #list == 2 and list[1].can and list[2].can, '식당: 레시피 2개 · 재료 있음')
 -- 버거 요리
-check(call('bnd_cook:server:start', 1, 'burger', 'restaurant', 1), '버거 시작')
+check(call('bnd_cook:server:start', 1, 'burger', 'restaurant', 3), '버거 시작')
 now = now + 3 finish(1)
 check(inv[1].burger == nil and inv[1].meat == 2, '시간 안 됐으면 실패 · 재료 그대로')
-check(call('bnd_cook:server:start', 1, 'burger', 'restaurant', 1), '다시 시작')
+check(call('bnd_cook:server:start', 1, 'burger', 'restaurant', 3), '다시 시작')
 now = now + 10 finish(1)
 check(inv[1].burger == 1 and inv[1].bread == 0 and inv[1].meat == 0, '완성: 재료 쓰고 버거 1개')
 -- 재료 부족
-check(not call('bnd_cook:server:start', 1, 'burger', 'restaurant', 1), '재료 없으면 시작 거절')
+check(not call('bnd_cook:server:start', 1, 'burger', 'restaurant', 3), '재료 없으면 시작 거절')
 -- 자리 떠나면 실패
 inv[1] = { bread = 1, meat = 2 }
-call('bnd_cook:server:start', 1, 'burger', 'restaurant', 1)
+call('bnd_cook:server:start', 1, 'burger', 'restaurant', 3)
 pos[1] = vector3(0, 0, 0) now = now + 20 finish(1)
 check(inv[1].burger == nil and inv[1].meat == 2, '자리 떠나면 실패')
 -- 가방 꽉 참 → 재료 돌려줌
 pos[1] = vector3(st.x, st.y, st.z)
-full = true call('bnd_cook:server:start', 1, 'burger', 'restaurant', 1) now = now + 20 finish(1)
+full = true call('bnd_cook:server:start', 1, 'burger', 'restaurant', 3) now = now + 20 finish(1)
 check(inv[1].burger == nil and inv[1].bread == 1 and inv[1].meat == 2, '가방 꽉 차면 재료 환불')
 full = false
 

@@ -174,6 +174,24 @@ RegisterNetEvent('bnd_cook:server:buyFood', function(ri, item)
     notify(src, ('%s을(를) %s에 샀어요.'):format(label(item), won(s.price)), 'success')
 end)
 
+-- NPC 식당: 메뉴에서 1개 사기 (현금 → 모자라면 은행) · 값은 config 가 정해요
+RegisterNetEvent('bnd_cook:server:buyNpc', function(ri, i)
+    local src = source
+    local r, P = Config.Restaurants[tonumber(ri) or 0], QBCore.Functions.GetPlayer(src)
+    local m = r and r.npc and r.npc.menu and r.npc.menu[tonumber(i) or 0]
+    if not m or not P or not r.counter or not atCounter(src, r) then return end
+    local def = QBCore.Shared.Items[m.item]
+    if not def then return notify(src, '지금은 팔지 않는 메뉴예요.', 'error') end
+    local paid = pay(P, m.price, 'bnd-cook-npc')
+    if not paid then return notify(src, ('돈이 모자라요. (%s 필요)'):format(won(m.price)), 'error') end
+    if not exports['qb-inventory']:AddItem(src, m.item, 1, false, nil, 'bnd_cook:npc') then
+        if m.price > 0 then P.Functions.AddMoney(paid, m.price, 'bnd-cook-npc-refund') end
+        return notify(src, '가방이 꽉 차서 못 샀어요. 돈은 돌려드렸어요.', 'error')
+    end
+    TriggerClientEvent('qb-inventory:client:ItemBox', src, def, 'add', 1)
+    notify(src, ('%s을(를) %s에 샀어요.'):format(def.label, won(m.price)), 'success')
+end)
+
 exports('GetRestaurantOwner', function(ri) local d = Data[key(ri)] return d and d.owner, d and d.ownerName end)
 
 -- 관리자: 주인 없애기  /restaurantowner 번호 off   (진열한 음식 · 금고도 같이 사라져요)
