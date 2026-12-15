@@ -456,7 +456,7 @@ function setReel(el, id) {
 function renderSlot(v) {
   const g = S.games.slots || {};
   if (!$('reels')) {
-    const pt = symbols().map((x) => `<span>${x.icon} 3개 <b>×${x.pay}</b></span>`).join('') +
+    const pt = symbols().map((x) => `<span>${x.icon} 3개 <b>×${x.pay}</b>${x.jackpot ? ' <b style="color:#ffd54a">잭팟</b>' : ''}</span>`).join('') +
       `<span>🍒 2개 <b>×${g.TwoCherry || 2}</b></span>`;
     $('felt').innerHTML = `<div class="slot"><div class="reels" id="reels"><div class="reel" id="r0"></div><div class="reel" id="r1"></div><div class="reel" id="r2"></div><div class="payline"></div></div>
       <div class="win" id="slotWin"></div><div class="paytab">${pt}</div></div>`;

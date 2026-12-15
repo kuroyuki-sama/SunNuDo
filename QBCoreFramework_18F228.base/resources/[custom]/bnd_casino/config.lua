@@ -95,14 +95,16 @@ Config.Games = {
         MinBet = 100, MaxBet = 10000,
         SpinSeconds = 2.5,               -- 한 번 돌리고 다음까지 (릴 도는 시간)
         -- 같은 그림 3개 → pay 배, 체리 2개 → TwoCherry 배 (건 칩 포함). 기본값은 오래 돌리면 약 95.6% 를 돌려줘요
+        --   777 = 잭팟 ×7777 (약 9만 4천 번에 한 번) · 💎💎💎 ×70 (약 750 번에 한 번)
+        --   ⚠️ pay 나 weight 를 바꾸면 돌려주는 비율이 크게 바뀌어요. 7 의 weight 를 올리면 카지노가 크게 잃어요 (8 이면 약 436%)
         CherryId = 'cherry', TwoCherry = 2,
         Symbols = {
-            { id = 'cherry',  icon = '🍒', weight = 30, pay = 6 },
+            { id = 'cherry',  icon = '🍒', weight = 22, pay = 6 },
             { id = 'lemon',   icon = '🍋', weight = 24, pay = 10 },
-            { id = 'bell',    icon = '🔔', weight = 18, pay = 15 },
+            { id = 'bell',    icon = '🔔', weight = 20, pay = 15 },
             { id = 'bar',     icon = 'BAR', weight = 13, pay = 30 },
-            { id = 'seven',   icon = '7',  weight = 8,  pay = 80 },
-            { id = 'diamond', icon = '💎', weight = 4,  pay = 250 },
+            { id = 'seven',   icon = '7',  weight = 2,  pay = 7777, jackpot = true },
+            { id = 'diamond', icon = '💎', weight = 10, pay = 70 },
         },
     },
     holdem = {
