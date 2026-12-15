@@ -7,9 +7,9 @@ Config.AllowAnyGangMember = true           -- 이미 갱단 소속인 경우 출
 Config.RequiredAccessItem = nil            -- 특정 출입 카드 아이템 사용 시 아이템명 지정 (미사용 시 nil)
 
 -- 언더그라운드 (예전 범죄자 소굴) = 바이커 클럽하우스 실내 (bob74_ipl Clubhouse 1, 맵 파일 없음)
---   NPC: 여기 4명 (한실장 · 강실장 · 진사장 · 장씨) + 언더그라운드 브로커 · 검은돈 세탁기 (bnd_underground, /ugsetbroker)
+--   NPC: 여기 3명 (한실장 · 강실장 · 장씨) + 언더그라운드 브로커 · 검은돈 세탁기 (bnd_underground, /ugsetbroker) · 진사장은 없앴어요 (세탁은 브로커 옆 세탁기)
 --   들어가기: 라 메사 폐공장 옛 게이트 자리 [E] 언더그라운드로 들어가기 (bnd_portal 5번, 3등급 시민 · 조직원 · 관리자만)
---   center 는 지도 표시 자리 (밖), NPC 4명(gang · pve · launder · market)은 클럽하우스 안
+--   center 는 지도 표시 자리 (밖), NPC 3명(gang · pve · market)은 클럽하우스 안 (launder 자리는 안 써요)
 --   ⚠️ 안쪽 NPC 자리는 추정값이에요. 그 자리에서 바라볼 방향을 보고 /hideoutpoint gang | pve | launder | market
 Config.DefaultPoints = {
     center = vector4(971.50, -1822.50, 31.18, 176.0),
