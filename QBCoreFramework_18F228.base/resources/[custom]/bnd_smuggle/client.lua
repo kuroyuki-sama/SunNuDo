@@ -9,6 +9,7 @@ local Searching = false
 local Arrived = false
 local Ambushed = false
 local VanReported = false
+ShowUntil = 0
 
 local function notify(msg, kind, ms) QBCore.Functions.Notify(msg, kind or 'primary', ms or 5000) end
 
@@ -140,7 +141,8 @@ local function spread(points, n, avoid)
     return out
 end
 
-RegisterNetEvent('bnd_smuggle:client:setup', function(runId)
+RegisterNetEvent('bnd_smuggle:client:setup', function(runId, manual)
+    manual = manual or {}
     CreateThread(function()
         local c = Config.Ship.center
         local deadline = GetGameTimer() + 15000
@@ -150,16 +152,21 @@ RegisterNetEvent('bnd_smuggle:client:setup', function(runId)
             Wait(300)
         end
         Wait(500)
-        local deck = scanDeck()
-        local spots = spread(deck, Config.SearchSpots)
-        -- 경비: 상자 근처를 지키도록 갑판 곳곳에
-        local guardSpots = spread(deck, Config.GuardCount, spots)
+        -- 관리자가 찍은 자리가 있으면 그걸 쓰고, 없으면 갑판을 자동으로 찾아요
+        local spots = manual.spots
+        local guardSpots = manual.guards
+        if not spots or not guardSpots then
+            local deck = scanDeck()
+            spots = spots or spread(deck, Config.SearchSpots)
+            guardSpots = guardSpots or spread(deck, Config.GuardCount, spots)
+        end
         local g = hostileGroup()
         local nets = {}
         for i, p in ipairs(guardSpots) do
             local h = loadModel(Config.GuardModels[((i - 1) % #Config.GuardModels) + 1])
             if h then
-                local ped = CreatePed(4, h, p.x, p.y, p.z, math.random(0, 359) + 0.0, true, true)
+                RequestCollisionAtCoord(p.x, p.y, p.z)
+                local ped = CreatePed(4, h, p.x, p.y, p.z, (p.w or math.random(0, 359)) + 0.0, true, true)
                 armPed(ped, g, Config.GuardWeapons[((i - 1) % #Config.GuardWeapons) + 1])
                 TaskGuardCurrentPosition(ped, 10.0, 10.0, true)
                 SetModelAsNoLongerNeeded(h)
@@ -425,6 +432,27 @@ CreateThread(function()
         end
         Wait(sleep)
     end
+end)
+
+-- 관리자: 저장한 자리 보기 (60초) · 노랑 = 화물 상자, 빨강 = 경비, 초록 = 목표 지점
+RegisterNetEvent('bnd_smuggle:client:showPoints', function(pts)
+    local untilT = GetGameTimer() + 60000
+    ShowUntil = untilT
+    CreateThread(function()
+        while GetGameTimer() < untilT and ShowUntil == untilT do
+            local function mark(list, r, g, b, label)
+                for i, p in ipairs(list or {}) do
+                    local z = (p.z or 0) + (label == '목표' and -1.0 or 0.0)
+                    DrawMarker(1, p.x, p.y, z, 0, 0, 0, 0, 0, 0, 0.8, 0.8, 0.6, r, g, b, 150, false, false, 2, false, nil, nil, false)
+                    draw3D(p.x, p.y, z + 1.2, ('%s %d'):format(label, i))
+                end
+            end
+            mark(pts.crates, 255, 200, 60, '상자')
+            mark(pts.guards, 255, 60, 60, '경비')
+            mark(pts.drops, 60, 220, 120, '목표')
+            Wait(0)
+        end
+    end)
 end)
 
 AddEventHandler('onResourceStop', function(r)

@@ -16,10 +16,14 @@ end
 -- 목표 지점 (points.json → 없으면 config)
 --------------------------------------------------------------------------------
 local Drops = {}
+local Crates, Guards = {}, {}   -- 관리자가 찍은 화물 상자 · 경비 자리 (비어 있으면 갑판을 자동으로 찾아요)
 local function loadPoints()
     local raw = LoadResourceFile(GetCurrentResourceName(), 'points.json')
     local saved = raw and json.decode(raw) or {}
     Drops = {}
+    Crates, Guards = {}, {}
+    for _, p in ipairs(saved.crates or {}) do if type(p) == 'table' and p.x then Crates[#Crates + 1] = p end end
+    for _, p in ipairs(saved.guards or {}) do if type(p) == 'table' and p.x then Guards[#Guards + 1] = p end end
     for i, d in ipairs(Config.Dropoffs) do Drops[i] = { name = d.name, x = d.x, y = d.y, z = d.z } end
     for k, v in pairs(saved.drops or {}) do
         local i = tonumber(k)
@@ -27,7 +31,7 @@ local function loadPoints()
     end
 end
 local function savePoints()
-    SaveResourceFile(GetCurrentResourceName(), 'points.json', json.encode({ drops = Drops }, { indent = true }), -1)
+    SaveResourceFile(GetCurrentResourceName(), 'points.json', json.encode({ drops = Drops, crates = Crates, guards = Guards }, { indent = true }), -1)
 end
 loadPoints()
 
@@ -71,6 +75,7 @@ local function stopTrack(src)
     if GetResourceState('bnd_police') == 'started' then pcall(function() exports['bnd_police']:StopTrack(src) end) end
 end
 
+local setSpots
 local function deleteNet(net)
     local e = net and NetworkGetEntityFromNetworkId(net)
     if e and e ~= 0 and DoesEntityExist(e) then DeleteEntity(e) end
@@ -152,13 +157,37 @@ RegisterNetEvent('bnd_smuggle:server:arrived', function()
     if not run or not run.crew[src] or run.stage ~= 1 or run.setupBy then return end
     if not near(src, Config.Ship.center, Config.Ship.arriveRadius + 20.0) then return end
     run.setupBy = src
-    TriggerClientEvent('bnd_smuggle:client:setup', src, run.id)
+    if #Crates >= Config.DrugsNeeded then
+        -- 관리자가 찍어 둔 상자 자리를 써요
+        setSpots(run, Crates)
+    end
+    TriggerClientEvent('bnd_smuggle:client:setup', src, run.id, { spots = run.spots, guards = (#Guards > 0) and Guards or nil })
 end)
+
+-- 상자 자리 정하기 + 어느 상자에 마약이 있는지 (서버만 알아요)
+setSpots = function(run, list)
+    local spots = {}
+    for i, p in ipairs(list) do spots[i] = { x = p.x, y = p.y, z = p.z } end
+    run.spots = spots
+    local idx = {}
+    for i = 1, #spots do idx[i] = i end
+    for i = #idx, 2, -1 do local j = math.random(1, i) idx[i], idx[j] = idx[j], idx[i] end
+    for k = 1, math.min(Config.DrugsNeeded, #idx) do run.drugAt[idx[k]] = true end
+    crewSay(run, ('화물선에 화물 상자 %d개가 있어요. 경비를 조심하면서 [E] 로 뒤져 보세요.'):format(#spots), 'primary', 8000)
+    pushState(run)
+end
+
+local function addNets(run, nets)
+    for _, n in ipairs(type(nets) == 'table' and nets or {}) do
+        if tonumber(n) and #run.nets < 40 then run.nets[#run.nets + 1] = tonumber(n) end
+    end
+end
 
 RegisterNetEvent('bnd_smuggle:server:spots', function(runId, spots, guardNets)
     local src = source
     local run = Run
-    if not run or run.id ~= runId or run.setupBy ~= src or run.spots then return end
+    if not run or run.id ~= runId or run.setupBy ~= src then return end
+    if run.spots then return addNets(run, guardNets) end   -- 상자는 관리자 자리 · 경비 번호만 받아요
     if type(spots) ~= 'table' then return end
     local list = {}
     for _, p in ipairs(spots) do
@@ -173,17 +202,8 @@ RegisterNetEvent('bnd_smuggle:server:spots', function(runId, spots, guardNets)
         run.setupBy = nil
         return notify(src, '갑판 자리를 찾지 못했어요. 화물선에 조금 더 가까이 가 보세요.', 'error')
     end
-    run.spots = list
-    -- 어느 상자에 마약이 있는지는 서버만 알아요
-    local idx = {}
-    for i = 1, #list do idx[i] = i end
-    for i = #idx, 2, -1 do local j = math.random(1, i) idx[i], idx[j] = idx[j], idx[i] end
-    for k = 1, math.min(Config.DrugsNeeded, #idx) do run.drugAt[idx[k]] = true end
-    for _, n in ipairs(type(guardNets) == 'table' and guardNets or {}) do
-        if tonumber(n) then run.nets[#run.nets + 1] = tonumber(n) end
-    end
-    crewSay(run, ('화물선 갑판에 화물 상자 %d개가 있어요. 경비를 조심하면서 [E] 로 뒤져 보세요.'):format(#list), 'primary', 8000)
-    pushState(run)
+    addNets(run, guardNets)
+    setSpots(run, list)
 end)
 
 RegisterNetEvent('bnd_smuggle:server:startSearch', function(i)
@@ -335,15 +355,46 @@ end)
 --------------------------------------------------------------------------------
 -- 관리자
 --------------------------------------------------------------------------------
-QBCore.Commands.Add('smugpoint', '밀수 목표 지점을 내 자리로 (관리자)', { { name = 'drop', help = 'drop' }, { name = '번호', help = '목표 지점 번호' } }, true, function(src, args)
+local HELP = '/smugpoint crate <번호|clear> · guard <번호|clear> · drop <번호> · show · list'
+
+QBCore.Commands.Add('smugpoint', '밀수 자리 저장: 화물 상자 · 경비 · 목표 지점 (관리자)', {
+    { name = '종류', help = 'crate(화물 상자) · guard(경비) · drop(목표 지점) · show(표시) · list(개수)' },
+    { name = '번호', help = '번호 또는 clear(전부 지우기)' },
+}, false, function(src, args)
     if not isAdmin(src) then return end
-    if args[1] ~= 'drop' then return notify(src, '/smugpoint drop <번호>', 'error') end
-    local i = tonumber(args[2])
-    if not i or i < 1 or i > #Drops + 1 then return notify(src, ('번호는 1~%d 예요.'):format(#Drops + 1), 'error') end
-    local c = GetEntityCoords(GetPlayerPed(src))
-    Drops[i] = { name = (Drops[i] and Drops[i].name) or ('목표 지점 ' .. i), x = c.x, y = c.y, z = c.z }
+    local kind, arg = args[1], args[2]
+    local ped = GetPlayerPed(src)
+    local c = GetEntityCoords(ped)
+    local here = { x = math.floor(c.x * 100) / 100, y = math.floor(c.y * 100) / 100, z = math.floor((c.z - 1.0) * 100) / 100, w = math.floor(GetEntityHeading(ped)) }
+
+    if kind == 'list' then
+        return notify(src, ('화물 상자 %d개 · 경비 %d명 · 목표 지점 %d곳 (상자가 %d개 미만이면 갑판을 자동으로 찾아요)'):format(#Crates, #Guards, #Drops, Config.DrugsNeeded), 'primary', 9000)
+    elseif kind == 'show' then
+        return TriggerClientEvent('bnd_smuggle:client:showPoints', src, { crates = Crates, guards = Guards, drops = Drops })
+    end
+
+    local list, max, label
+    if kind == 'crate' then list, max, label = Crates, 20, '화물 상자'
+    elseif kind == 'guard' then list, max, label = Guards, 20, '경비'
+    elseif kind == 'drop' then list, max, label = Drops, 10, '목표 지점'
+    else return notify(src, HELP, 'error', 9000) end
+
+    if arg == 'clear' then
+        if kind == 'drop' then return notify(src, '목표 지점은 하나씩 덮어써 주세요.', 'error') end
+        for i = #list, 1, -1 do list[i] = nil end
+        savePoints()
+        return notify(src, ('%s 자리를 모두 지웠어요. (다음 작전부터 자동)'):format(label), 'success')
+    end
+    local i = tonumber(arg) or (#list + 1)
+    if i < 1 or i > math.min(max, #list + 1) then return notify(src, ('%s 번호는 1~%d 예요. (다음 빈 번호: %d)'):format(label, math.min(max, #list + 1), #list + 1), 'error') end
+    if kind == 'drop' then
+        list[i] = { name = (list[i] and list[i].name) or ('목표 지점 ' .. i), x = here.x, y = here.y, z = here.z + 1.0 }
+    else
+        list[i] = here
+    end
     savePoints()
-    notify(src, ('밀수 목표 지점 %d 을(를) 여기로 저장했어요.'):format(i), 'success')
+    notify(src, ('%s %d번을 여기로 저장했어요. (지금 %s %d개)'):format(label, i, label, #list), 'success')
+    TriggerClientEvent('bnd_smuggle:client:showPoints', src, { crates = Crates, guards = Guards, drops = Drops })
 end, 'admin')
 
 QBCore.Commands.Add('smugstop', '진행 중인 밀수 작전 끝내기 (관리자)', {}, false, function(src)
