@@ -210,7 +210,7 @@ local function mainOptions(data)
     local inGang = data.gang and data.gang.name ~= 'none'
     return {
         { id = 'heist', label = '습격 의뢰', icon = 'job' },
-        { id = 'loot', label = data.loot > 0 and commas(('장물 팔기 (%d개 · 개당 %d원)'):format(data.loot, data.price)) or '장물 팔기 (가진 장물 없음)', icon = 'money', disabled = data.inChase or data.loot == 0 },
+        { id = 'loot', label = data.loot > 0 and commas(('장물 팔기 (%d개 · 모두 %d원)'):format(data.loot, data.lootValue or (data.loot * data.price))) or '장물 팔기 (가진 장물 없음)', icon = 'money', disabled = data.inChase or data.loot == 0 },
         { id = 'wash', label = '검은돈 세탁기 쓰기', icon = 'money', disabled = not (Config.Washer and Config.Washer.Enabled ~= false) or not atBroker() },
         { id = 'gang', label = '갱단 창설 신청', icon = 'job', disabled = data.rep > data.gangMaxRep or inGang },
         { id = 'help', label = '갱단 명령어 안내', icon = 'info' },

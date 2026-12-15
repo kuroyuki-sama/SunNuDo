@@ -476,10 +476,19 @@ QBCore.Functions.CreateCallback('bnd_ug:server:getMenuData', function(source, cb
             cooldown = BND.CooldownLeft and BND.CooldownLeft(i) or 0,
         }
     end
+    -- 장물 가방 + 장물 팔기에서 같이 사는 물건 (마약 등)
+    local lootCount = BND.CountItem(source, Config.Loot.name)
+    local lootValue = lootCount * Config.Loot.price
+    for _, f in ipairs(Config.Fence or {}) do
+        local n = BND.CountItem(source, f.item)
+        lootCount = lootCount + n
+        lootValue = lootValue + n * f.price
+    end
     cb({
         rep = rep,
         tiers = tiers,
-        loot = BND.CountItem(source, Config.Loot.name),
+        loot = lootCount,
+        lootValue = lootValue,
         price = Config.Loot.price,
         inChase = BND.InChase and BND.InChase(source) or false,
         heistActive = BND.HeistActive and BND.HeistActive() or false,
@@ -502,18 +511,24 @@ RegisterNetEvent('bnd_ug:server:sellLoot', function()
         BND.Notify(src, '경찰 추격이 끝난 뒤에 팔 수 있어요.', 'error')
         return
     end
-    local count = BND.CountItem(src, Config.Loot.name)
-    if count <= 0 then
+    -- 장물 가방 + 같이 사는 물건 (마약 등) 을 한 번에
+    local kinds = { { item = Config.Loot.name, label = Config.Loot.label or '장물', price = Config.Loot.price } }
+    for _, f in ipairs(Config.Fence or {}) do kinds[#kinds + 1] = f end
+    local total, parts = 0, {}
+    for _, k in ipairs(kinds) do
+        local n = BND.CountItem(src, k.item)
+        if n > 0 and BND.RemoveItem(src, k.item, n) then
+            total = total + n * k.price
+            parts[#parts + 1] = ('%s %d개'):format(k.label, n)
+        end
+    end
+    if total <= 0 then
         BND.Notify(src, '팔 장물이 없어요.', 'error')
         return
     end
-    if not BND.RemoveItem(src, Config.Loot.name, count) then
-        BND.Notify(src, '장물을 꺼내지 못했어요. 다시 시도해 주세요.', 'error')
-        return
-    end
-    local total = count * Config.Loot.price
     Player.Functions.AddMoney('cash', total, 'bnd-underground-fence')
-    BND.Notify(src, ('장물 %d개를 %s원에 넘겼어요.'):format(count, total), 'success', 7000)
+    local won = tostring(total):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')
+    BND.Notify(src, ('%s 를 %s원에 넘겼어요.'):format(table.concat(parts, ', '), won), 'success', 8000)
 end)
 
 --------------------------------------------------------------------------------

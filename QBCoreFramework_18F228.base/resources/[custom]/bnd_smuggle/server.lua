@@ -107,7 +107,15 @@ local function putIn(run, src, inside)
         end
         moveVehicle(veh, target)
         local net = NetworkGetNetworkIdFromEntity(veh)
-        if inside then run.cars[net] = true else run.cars[net] = nil end
+        if inside then
+            run.cars[net] = true
+            run.ownCars = run.ownCars or {}
+            local known = false
+            for _, n in ipairs(run.ownCars) do if n == net then known = true end end
+            if not known then run.ownCars[#run.ownCars + 1] = net end
+        else
+            run.cars[net] = nil
+        end
         for seat = -1, 6 do
             local p = GetPedInVehicleSeat(veh, seat)
             if p and p ~= 0 and IsPedAPlayer(p) then
@@ -170,9 +178,9 @@ local function endRun(reason, ok)
         local net = run.vanNet
         SetTimeout(1000, function() deleteNet(net) end)
     end
-    if run.carNet then
+    if run.carNet and not run.carIsOwn then
         local net = run.carNet
-        SetTimeout(ok and 120000 or 30000, function() deleteNet(net) end)   -- 도주 차량은 잠시 뒤 정리
+        SetTimeout(ok and 120000 or 30000, function() deleteNet(net) end)   -- 새로 만든 도주 차량만 잠시 뒤 정리 (크루 차는 그대로)
     end
     toCrew(run, 'bnd_smuggle:client:ended', ok == true)
     if reason then crewSay(run, reason, ok and 'success' or 'error', 9000) end
@@ -401,7 +409,24 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
     run.pursuitEnds = now + Config.PursuitSeconds
     run.endsAt = run.pursuitEnds
     run.carBy = src
-    TriggerClientEvent('bnd_smuggle:client:spawnGetaway', src, run.id, run.drop)
+    -- 마약은 지금 나눠 받아요 (경찰에게 잡히면 압수될 수 있어요)
+    local R = Config.Reward
+    local list = crewList(run)
+    local base = R.PerMember and R.DrugCount or math.floor(R.DrugCount / math.max(1, #list))
+    local extra = R.PerMember and 0 or (R.DrugCount - base * #list)
+    run.drugsGiven = {}
+    for i, s in ipairs(list) do
+        local n = base + ((i <= extra) and 1 or 0)
+        if n > 0 and GetPlayerName(s) then
+            local ok = pcall(function() return exports['qb-inventory']:AddItem(s, R.DrugItem, n, false, nil, 'bnd_smuggle:drugs') end)
+            local info = QBCore.Shared and QBCore.Shared.Items and QBCore.Shared.Items[R.DrugItem]
+            if ok and info then TriggerClientEvent('qb-inventory:client:ItemBox', s, info, 'add', n) end
+            run.drugsGiven[s] = n
+            notify(s, ('마약 %d개를 챙겼어요. 경찰에게 잡히면 압수당해요!'):format(n), 'primary', 8000)
+        end
+    end
+    -- 도주 차량: 크루가 처음에 타고 온 차를 목표 지점 앞으로 (없으면 새 차)
+    TriggerClientEvent('bnd_smuggle:client:getawaySpot', src, run.id, run.drop)
     for s in pairs(run.crew) do
         if GetResourceState('bnd_police') == 'started' then
             pcall(function()
@@ -411,6 +436,29 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
     end
     crewSay(run, ('밴을 반납했어요! 3단계: 원래 세계로 돌아왔어요. 크루 도주 차량(%s)을 타고 %d분 동안 경찰을 따돌리세요!'):format(Config.GetawayPlate, math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
     pushState(run)
+end)
+
+-- 목표 지점 근처 도로 자리를 받아서, 크루가 타고 온 차를 옮겨 놓아요
+RegisterNetEvent('bnd_smuggle:server:getawaySpot', function(runId, p)
+    local src = source
+    local run = Run
+    if not run or run.id ~= runId or run.carBy ~= src or run.carNet or type(p) ~= 'table' then return end
+    local x, y, z, h = tonumber(p.x), tonumber(p.y), tonumber(p.z), tonumber(p.h) or 0.0
+    if not (x and y and z) or dist2({ x = x, y = y }, run.drop) > 80.0 then return end
+    for _, net in ipairs(run.ownCars or {}) do
+        local veh = NetworkGetEntityFromNetworkId(net)
+        if veh and veh ~= 0 and DoesEntityExist(veh) then
+            SetEntityRoutingBucket(veh, 0)
+            SetEntityCoords(veh, x, y, z + 0.5, false, false, false, false)
+            SetEntityHeading(veh, h)
+            run.carNet = net
+            run.carIsOwn = true
+            crewSay(run, '크루가 타고 온 차가 목표 지점 앞에 준비돼 있어요. 타고 도망치세요!', 'primary', 8000)
+            pushState(run)
+            return
+        end
+    end
+    TriggerClientEvent('bnd_smuggle:client:spawnGetaway', src, run.id, run.drop)   -- 타고 온 차가 없으면 새 차
 end)
 
 RegisterNetEvent('bnd_smuggle:server:getaway', function(runId, net)
@@ -439,9 +487,7 @@ finishPursuit = function(run)
     end
     local n = #winners
     local cash = R.PerMember and R.Cash or math.floor(R.Cash / n)
-    local baseDrug = R.PerMember and R.DrugCount or math.floor(R.DrugCount / n)
-    local extra = R.PerMember and 0 or (R.DrugCount - baseDrug * n)
-    for i, s in ipairs(winners) do
+    for _, s in ipairs(winners) do
         local MP = QBCore.Functions.GetPlayer(s)
         local paid = false
         if R.CashType == 'dirty' and GetResourceState('bnd_dirtymoney') == 'started' then
@@ -449,19 +495,13 @@ finishPursuit = function(run)
             paid = ok and r
         end
         if not paid and MP then MP.Functions.AddMoney('cash', cash, 'bnd_smuggle:reward') end
-        local drugs = baseDrug + ((i <= extra) and 1 or 0)
-        if drugs > 0 and R.DrugItem and R.DrugItem ~= '' then
-            local ok = pcall(function() return exports['qb-inventory']:AddItem(s, R.DrugItem, drugs, false, nil, 'bnd_smuggle:reward') end)
-            local info = QBCore.Shared and QBCore.Shared.Items and QBCore.Shared.Items[R.DrugItem]
-            if ok and info then TriggerClientEvent('qb-inventory:client:ItemBox', s, info, 'add', drugs) end
-        end
         addRep(s, -Config.RepLoss)
-        notify(s, ('밀수 작전 성공! 경찰을 따돌렸어요. 돈 %s · 마약 %d개를 받았어요.'):format(won(cash), drugs), 'success', 12000)
+        notify(s, ('밀수 작전 성공! 경찰을 따돌렸어요. 돈 %s 을(를) 받았어요. 마약은 언더그라운드 장물 팔기에서 팔 수 있어요.'):format(won(cash)), 'success', 12000)
     end
     for _, s in ipairs(crewList(run)) do
         local got = false
         for _, w in ipairs(winners) do if w == s then got = true end end
-        if not got then notify(s, '추격전에서 잡히거나 쓰러져서 보상을 못 받았어요.', 'error', 9000) end
+        if not got then notify(s, '추격전에서 잡히거나 쓰러져서 돈 보상을 못 받았어요.', 'error', 9000) end
     end
     endRun(nil, true)
 end
@@ -584,3 +624,53 @@ QBCore.Commands.Add('smugstart', '밀수 작전 바로 시작 (관리자 · 테�
     local ok, err = assign(src)
     if not ok then notify(src, err, 'error') end
 end, 'admin')
+
+--------------------------------------------------------------------------------
+-- 경찰: 마약 압수 (/마약압수 [번호]) · 압수한 경찰에게 1개당 포상금 (계좌)
+--------------------------------------------------------------------------------
+local function isPoliceP(P)
+    local j = P and P.PlayerData.job or {}
+    for _, n in ipairs(Config.Seize.PoliceJobs or { 'police' }) do if j.name == n then return true end end
+    return j.type == 'leo'
+end
+
+local function seizeDrugs(copSrc, targetSrc)
+    local Cop, T = QBCore.Functions.GetPlayer(copSrc), QBCore.Functions.GetPlayer(targetSrc)
+    if not Cop or not T then return false, '대상을 찾을 수 없어요.' end
+    if not isPoliceP(Cop) then return false, '경찰만 마약을 압수할 수 있어요.' end
+    if Cop.PlayerData.job.onduty == false then return false, '출근 상태에서만 압수할 수 있어요.' end
+    if #(GetEntityCoords(GetPlayerPed(copSrc)) - GetEntityCoords(GetPlayerPed(targetSrc))) > Config.Seize.Distance then return false, '대상과 너무 멀어요.' end
+    local m = T.PlayerData.metadata or {}
+    if not (m.ishandcuffed or m.isdead or m.inlaststand) then return false, '수갑을 찼거나 제압된 사람에게서만 압수할 수 있어요.' end
+    local item = Config.Seize.Item
+    local okC, n = pcall(function() return exports['qb-inventory']:GetItemCount(targetSrc, item) end)
+    n = okC and tonumber(n) or 0
+    if n <= 0 then return false, '대상에게 마약이 없어요.' end
+    local okR, removed = pcall(function() return exports['qb-inventory']:RemoveItem(targetSrc, item, n, false, 'bnd_smuggle:seize') end)
+    if not okR or not removed then return false, '압수하지 못했어요.' end
+    local info = QBCore.Shared and QBCore.Shared.Items and QBCore.Shared.Items[item]
+    if info then TriggerClientEvent('qb-inventory:client:ItemBox', targetSrc, info, 'remove', n) end
+    local pay = n * (Config.Seize.PerDrug or 0)
+    if pay > 0 then Cop.Functions.AddMoney('bank', pay, 'bnd_smuggle:seize') end
+    notify(copSrc, ('마약 %d개를 압수했어요! 포상금 %s 을(를) 계좌로 받았어요.'):format(n, won(pay)), 'success', 9000)
+    notify(targetSrc, ('경찰에게 마약 %d개를 압수당했어요.'):format(n), 'error', 9000)
+    return true
+end
+exports('SeizeDrugs', seizeDrugs)
+
+QBCore.Commands.Add('마약압수', '제압된 사람의 마약 압수 (경찰)', { { name = '번호', help = '대상 서버 번호 (비우면 가장 가까운 사람)' } }, false, function(src, args)
+    local target = tonumber(args[1])
+    if not target then
+        local my = GetEntityCoords(GetPlayerPed(src))
+        local best = Config.Seize.Distance + 0.1
+        for o in pairs(QBCore.Functions.GetQBPlayers()) do
+            if o ~= src then
+                local d = #(my - GetEntityCoords(GetPlayerPed(o)))
+                if d < best then best, target = d, o end
+            end
+        end
+    end
+    if not target then return notify(src, '주변에 압수할 대상이 없어요.', 'error') end
+    local ok, err = seizeDrugs(src, target)
+    if not ok then notify(src, err, 'error') end
+end)

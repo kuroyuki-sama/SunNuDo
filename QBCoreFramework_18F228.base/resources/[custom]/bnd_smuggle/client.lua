@@ -256,7 +256,7 @@ RegisterNetEvent('bnd_smuggle:client:state', function(st)
             if v ~= 0 then
                 local b = AddBlipForEntity(v)
                 SetBlipSprite(b, 225) SetBlipColour(b, 3)
-                BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('크루 도주 차량') EndTextCommandSetBlipName(b)
+                BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('크루 차량 (도주)') EndTextCommandSetBlipName(b)
                 Blips.car = b
             end
         end
@@ -368,6 +368,17 @@ RegisterNetEvent('bnd_smuggle:client:spawnVan', function(runId, c)
 end)
 
 -- 3단계: 크루 도주 차량 (밴을 반납한 사람 화면에서 · 원래 세계)
+-- 목표 지점 근처 도로 자리를 서버에 알려 줘요 (크루가 타고 온 차를 거기로 옮겨요)
+RegisterNetEvent('bnd_smuggle:client:getawaySpot', function(runId, d)
+    CreateThread(function()
+        Wait(1500)
+        clearBlip('drop') clearBlip('van')
+        local ok, node, head = GetClosestVehicleNodeWithHeading(d.x + 0.0, d.y + 0.0, d.z + 0.0, 1, 3.0, 0)
+        if not ok then local me = GetEntityCoords(PlayerPedId()) node, head = me, GetEntityHeading(PlayerPedId()) end
+        TriggerServerEvent('bnd_smuggle:server:getawaySpot', runId, { x = node.x, y = node.y, z = node.z, h = head })
+    end)
+end)
+
 RegisterNetEvent('bnd_smuggle:client:spawnGetaway', function(runId, d)
     CreateThread(function()
         Wait(1500)   -- 원래 세계로 옮겨진 뒤에 만들어요
