@@ -76,7 +76,7 @@ function OpenBizMenu(bizId, myBiz)
         }
     else
         if myBiz.id == bizId then
-            menu[#menu + 1] = { header = '멤버 초대', params = { event = 'bnd_business:client:inviteMember', args = biz.id } }
+            menu[#menu + 1] = { header = '멤버 초대 (채팅 /bizinvite ID)', params = { event = 'bnd_business:client:inviteMemberInfo', args = biz.id } }
             menu[#menu + 1] = { header = '멤버 목록', params = { event = 'bnd_business:client:memberList', args = biz.id } }
             menu[#menu + 1] = { header = '퇴사', params = { event = 'bnd_business:client:quitBusiness', args = biz.id } }
         else
@@ -92,28 +92,9 @@ RegisterNetEvent('bnd_business:client:buyBusiness', function(bizId)
     TriggerServerEvent('bnd_business:server:buyBusiness', bizId)
 end)
 
--- 멤버 초대 (서버 ID 입력)
-RegisterNetEvent('bnd_business:client:inviteMember', function(bizId)
-    exports['qb-input']:OpenInput({
-        header = '멤버 초대',
-        submitText = '초대',
-        inputs = {
-            {
-                type = 'number',
-                isRequired = true,
-                name = 'serverId',
-                text = '초대할 플레이어 서버 ID'
-            }
-        }
-    }, function(data)
-        if not data then return end
-        local targetId = tonumber(data.serverId)
-        if not targetId then
-            QBCore.Functions.Notify('잘못된 서버 ID입니다.', 'error', 5000)
-            return
-        end
-        TriggerServerEvent('bnd_business:server:inviteMember', bizId, targetId)
-    end)
+-- 멤버 초대 안내 (채팅 명령어 사용 유도)
+RegisterNetEvent('bnd_business:client:inviteMemberInfo', function(bizId)
+    QBCore.Functions.Notify('채팅창에 /bizinvite [초대할 플레이어 서버ID] 를 입력하세요.', 'primary', 7000)
 end)
 
 -- 멤버 목록 (인원 수만 확인)
@@ -147,8 +128,8 @@ RegisterNetEvent('bnd_business:client:respondInvite', function(data)
     TriggerServerEvent('bnd_business:server:respondInvite', data.businessId, data.accept)
 end)
 
--- 명령어: /bizinvite [서버ID]  (직접 초대)
-RegisterCommand('bizinvite', function(args)
+-- 명령어: /bizinvite [서버ID]
+RegisterCommand('bizinvite', function(_, args)
     if not CurrentBiz then
         QBCore.Functions.Notify('사업체 허브 근처에서 사용하세요.', 'error', 5000)
         return
@@ -164,7 +145,7 @@ RegisterCommand('bizinvite', function(args)
 end, false)
 
 -- 명령어: /bizkick [시민ID]
-RegisterCommand('bizkick', function(args)
+RegisterCommand('bizkick', function(_, args)
     local citizenId = args[1]
     if not citizenId then
         QBCore.Functions.Notify('사용법: /bizkick [시민ID]', 'error', 5000)
