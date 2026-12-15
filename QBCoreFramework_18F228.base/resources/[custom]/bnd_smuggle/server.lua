@@ -218,7 +218,7 @@ local function ranks(run)
 end
 local function mmss(sec) sec = math.max(0, math.floor(sec or 0)) return ('%02d:%02d'):format(sec // 60, sec % 60) end
 
-local function endRun(reason, ok)
+local function endRun(reason, ok, noRep)
     local run = Run
     if not run then return end
     Run = nil
@@ -235,7 +235,7 @@ local function endRun(reason, ok)
     end
     toCrew(run, 'bnd_smuggle:client:ended', ok == true)
     if reason then crewSay(run, reason, ok and 'success' or 'error', 9000) end
-    if not ok then for s in pairs(run.crew) do addRep(s, -Config.FailRepLoss) end end
+    if not ok and not noRep then for s in pairs(run.crew) do addRep(s, -Config.FailRepLoss) end end
     for s in pairs(run.crew) do stopTrack(s) end
     ReadyAt = os.time() + Config.Cooldown
     print(('[bnd_smuggle] 작전 #%d 끝 (%s)'):format(run.id, ok and '성공' or tostring(reason)))
@@ -442,6 +442,15 @@ RegisterNetEvent('bnd_smuggle:server:vanLost', function(runId)
     local run = Run
     if not run or run.id ~= runId or not run.crew[src] or run.stage ~= 2 then return end
     endRun('운반 차량이 부서져서 마약을 잃었어요. 작전 실패.', false)
+end)
+
+-- F5 작전 포기 (크루 누구나 · 크루 전체 실패)
+RegisterNetEvent('bnd_smuggle:server:quit', function()
+    local src = source
+    local run = Run
+    if not run or not run.crew[src] then return end
+    if (run.stage or 0) >= 3 then takeBackDrugs(run) end   -- 포기하면 추격전 중이어도 이번에 찾은 마약은 사라져요 (운반 전이면 endRun 이 거둬요)
+    endRun(('%s 님이 작전을 포기했어요. 작전 실패. 이번에 찾은 마약은 사라져요. (평판은 그대로예요)'):format(nameOf(src)), false, true)   -- 포기는 평판이 안 떨어져요
 end)
 
 RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
