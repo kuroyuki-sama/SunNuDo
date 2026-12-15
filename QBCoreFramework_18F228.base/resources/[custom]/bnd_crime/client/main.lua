@@ -18,6 +18,7 @@ local function hashes(list)
 end
 local MAILBOXES = hashes(Config.Mailbox.Models)
 local ATMS = hashes(Config.Atm.Models)
+local TRASH = hashes((Config.Trash or {}).Models or {})
 local WHEELS = {
     { bone = 'wheel_lf', index = 0 }, { bone = 'wheel_rf', index = 1 },
     { bone = 'wheel_lr', index = 4 }, { bone = 'wheel_rr', index = 5 },
@@ -47,6 +48,7 @@ local PROMPTS = {
     tire = '[E] 타이어 빼기',
     chop = '[E] 차 분해해서 팔기',
     sell = '[E] 장물아비 (도구 사기)',
+    trash = '[E] 쓰레기통 뒤지기',
 }
 
 --------------------------------------------------------------------------------
@@ -159,7 +161,13 @@ local function doAction(a)
             TriggerServerEvent('bnd_crime:server:mailbox', where)
         end)
     elseif a.kind == 'atm' then
+        if Config.Atm.Tools and not hasTool(Config.Atm.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Atm.Tools) .. ' 이 있어야 ATM 을 뚫을 수 있어요. (뒷골목 장물아비에게서 살 수 있어요)', 'error') end
         TriggerServerEvent('bnd_crime:server:atmStart', coordsOf(a.obj))
+    elseif a.kind == 'trash' then
+        local where = coordsOf(a.obj)
+        progress('bnd_crime_trash', '쓰레기통 뒤지는 중...', Config.Trash.Seconds or 5, { task = 'PROP_HUMAN_BUM_BIN' }, function()
+            TriggerServerEvent('bnd_crime:server:trash', where)
+        end)
     elseif a.kind == 'tire' then
         if not hasTool(Config.Tire.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Tire.Tools) .. ' 가 있어야 타이어를 뺄 수 있어요. (장물아비에게서 살 수 있어요)', 'error') end
         progress('bnd_crime_tire', '타이어 빼는 중...', Config.Tire.Seconds, MECHANIC, function()
@@ -201,6 +209,10 @@ CreateThread(function()
                 if obj then found = { kind = 'mailbox', obj = obj } end
             end
             if not found and Config.Tire.Enabled then found = wheelTarget(pos) end
+            if not found and (Config.Trash or {}).Enabled ~= false and #TRASH > 0 then
+                local obj = closestObject(TRASH, pos, 1.6)
+                if obj then found = { kind = 'trash', obj = obj } end
+            end
         end
         Current = found
         Wait(400)
@@ -250,8 +262,9 @@ RegisterNUICallback('hackResult', function(data, cb)
     cb({ ok = true })
 end)
 
-RegisterNetEvent('bnd_crime:client:atmLoot', function(seconds)
-    progress('bnd_crime_atm', 'ATM 에서 현금 빼는 중...', seconds, { task = 'PROP_HUMAN_ATM' }, function()
+RegisterNetEvent('bnd_crime:client:atmLoot', function(seconds, drilling)
+    local anim = drilling and { animDict = 'anim@heists@fleeca_bank@drilling', anim = 'drill_straight_idle', flags = 1 } or { task = 'PROP_HUMAN_ATM' }
+    progress('bnd_crime_atm', drilling and 'ATM 을 드릴로 뚫는 중...' or 'ATM 에서 현금 빼는 중...', seconds, anim, function()
         TriggerServerEvent('bnd_crime:server:atmLoot')
     end, function()
         TriggerServerEvent('bnd_crime:server:atmCancel')
@@ -328,8 +341,107 @@ CreateThread(function()
     end
 end)
 
+--------------------------------------------------------------------------------
+-- 뒷골목 장물아비 (지도에 안 나와요 · 대화 화면으로 드릴 · 쇠지렛대 팔기)
+--------------------------------------------------------------------------------
+local Alley, AlleyPed, AlleyPrompt = nil, nil, false
+local function deleteAlleyPed() if AlleyPed and DoesEntityExist(AlleyPed) then DeleteEntity(AlleyPed) end AlleyPed = nil end
+
+-- 쓰레기통 쪽지를 찾은 캐릭터: 장물아비 위치가 지도에 계속 찍혀요
+local Known, AlleyBlip = false, nil
+local function refreshAlleyBlip()
+    if AlleyBlip and DoesBlipExist(AlleyBlip) then RemoveBlip(AlleyBlip) end
+    AlleyBlip = nil
+    if not Known or not Alley then return end
+    local B = (Config.Alley or {}).blip or {}
+    AlleyBlip = AddBlipForCoord(Alley.x, Alley.y, Alley.z)
+    SetBlipSprite(AlleyBlip, B.sprite or 66) SetBlipColour(AlleyBlip, B.colour or 1) SetBlipScale(AlleyBlip, B.scale or 0.8)
+    SetBlipAsShortRange(AlleyBlip, true)
+    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(B.name or '뒷골목 장물아비') EndTextCommandSetBlipName(AlleyBlip)
+end
+RegisterNetEvent('bnd_crime:client:alley', function(a) deleteAlleyPed() Alley = a refreshAlleyBlip() end)
+RegisterNetEvent('bnd_crime:client:alleyClue', function(a) Alley = a Known = true refreshAlleyBlip() end)
+local function fetchAlley()
+    QBCore.Functions.TriggerCallback('bnd_crime:server:getAlley', function(a, known) Alley = a Known = known == true refreshAlleyBlip() end)
+end
+RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() Wait(1500) fetchAlley() end)
+RegisterNetEvent('QBCore:Client:OnPlayerUnload', function() Known = false refreshAlleyBlip() end)
+
+local function wonText(n) return (tostring(n):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')) .. '원' end
+local function talkAlley()
+    local A = Config.Alley
+    local cur = A.currency == 'dirty' and '검은돈' or '현금'
+    local function opts()
+        local o = {}
+        for i, t in ipairs(A.Items or {}) do o[#o + 1] = { id = 'it' .. i, label = ('%s · %s %s'):format(t.label, cur, wonText(t.price)), icon = 'cart' } end
+        o[#o + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+        return o
+    end
+    if GetResourceState('bnd_npc') ~= 'started' then
+        local menu = { { header = A.name or '수상한 남자', isMenuHeader = true } }
+        for i, t in ipairs(A.Items or {}) do menu[#menu + 1] = { header = t.label, txt = cur .. ' ' .. wonText(t.price), params = { isServer = true, event = 'bnd_crime:server:buyAlley', args = i } } end
+        return exports['qb-menu']:openMenu(menu)
+    end
+    exports.bnd_npc:Talk({ ped = AlleyPed, name = A.name or '수상한 남자', text = A.greeting or '뭘 찾아?', speech = false, options = opts() }, function(id)
+        local i = tonumber(tostring(id or ''):match('^it(%d+)$'))
+        if i then
+            TriggerServerEvent('bnd_crime:server:buyAlley', i)
+            exports.bnd_npc:Say('...조용히 가져가. 어디서 샀는지는 잊어버리고.', opts())
+            return true
+        end
+    end)
+end
+
+CreateThread(function()
+    if (Config.Alley or {}).Enabled == false then return end
+    Wait(2000)
+    fetchAlley()
+    while true do
+        local sleep = 1000
+        if Alley then
+            local pos = GetEntityCoords(PlayerPedId())
+            local d = #(pos - vector3(Alley.x, Alley.y, Alley.z))
+            if d < 60.0 and not AlleyPed then
+                local model = joaat(Config.Alley.model)
+                RequestModel(model)
+                local timeout = GetGameTimer() + 5000
+                while not HasModelLoaded(model) and GetGameTimer() < timeout do Wait(10) end
+                if HasModelLoaded(model) then
+                    local z = Alley.z - 1.0
+                    local okG, gz = GetGroundZFor_3dCoord(Alley.x + 0.0, Alley.y + 0.0, Alley.z + 1.0, false)
+                    if okG and math.abs(gz - z) < 3.0 then z = gz end
+                    AlleyPed = CreatePed(4, model, Alley.x, Alley.y, z, Alley.h or 0.0, false, true)
+                    SetModelAsNoLongerNeeded(model)
+                    FreezeEntityPosition(AlleyPed, true)
+                    SetEntityInvincible(AlleyPed, true)
+                    SetBlockingOfNonTemporaryEvents(AlleyPed, true)
+                    TaskStartScenarioInPlace(AlleyPed, 'WORLD_HUMAN_LEANING', 0, true)
+                end
+            elseif d > 80.0 and AlleyPed then
+                deleteAlleyPed()
+            end
+            if d < 2.2 and not (GetResourceState('bnd_npc') == 'started' and exports.bnd_npc:IsTalking()) then
+                sleep = 0
+                if not AlleyPrompt then exports['qb-core']:DrawText('[E] 수상한 남자에게 말 걸기', 'left') AlleyPrompt = true end
+                if IsControlJustReleased(0, 38) then
+                    exports['qb-core']:HideText() AlleyPrompt = false
+                    talkAlley()
+                end
+            elseif AlleyPrompt then
+                exports['qb-core']:HideText() AlleyPrompt = false
+            elseif d < 10.0 then
+                sleep = 200
+            end
+        end
+        Wait(sleep)
+    end
+end)
+
 AddEventHandler('onResourceStop', function(resourceName)
     if resourceName ~= GetCurrentResourceName() then return end
+    deleteAlleyPed()
+    if AlleyBlip and DoesBlipExist(AlleyBlip) then RemoveBlip(AlleyBlip) end
+    if AlleyPrompt then exports['qb-core']:HideText() end
     deleteShopPed()
     setPrompt(nil)
     if Hacking then SetNuiFocus(false, false) end

@@ -1477,6 +1477,19 @@ H['police.close'] = function(src, P, d)
     return { ok = true }
 end
 
+-- 추격 포기 (출근한 경찰 누구나): 같은 사건의 용의자 추적을 모두 끝내요
+H['police.giveup'] = function(src, P, d)
+    if not isPolice(P) or not (P.PlayerData.job or {}).onduty then return fail('출근한 경찰만 추격을 포기할 수 있어요.') end
+    local ok, n, title = polApi('GiveUpPursuit', tonumber(d.id), src)
+    if not ok then return fail(n or '추격을 포기할 수 없어요.') end
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if osrc ~= src and isPolice(OP) and (OP.PlayerData.job or {}).onduty then
+            push(osrc, 'policeInfo', { text = ('%s 경관이 "%s" 추격을 포기했어요. (용의자 %d명 추적 끝)'):format(charName(P), title or '사건', n or 0) })
+        end
+    end
+    return { ok = true, message = ('"%s" 추격을 포기했어요. (용의자 %d명 추적 끝)'):format(title or '사건', n or 0) }
+end
+
 ------------------------------------------------------------------ 내 정보 (스탯)
 H['stats.me'] = function(src, P)
     local pd = P.PlayerData
