@@ -5,6 +5,7 @@ local Run = nil          -- 서버가 알려 준 진행 상황
 local E = {}             -- 내가 꺼낸 것들 { truck, trailer }
 local prompt = nil
 local garageBlip, destBlip = nil, nil
+local garagePed = nil
 
 --------------------------------------------------------------------------------
 -- 도우미
@@ -116,8 +117,28 @@ end
 --------------------------------------------------------------------------------
 -- 서버 → 게임
 --------------------------------------------------------------------------------
+-- 주차장 직원 NPC (자리를 /truckset 으로 옮기면 따라 옮겨요)
+local function spawnGaragePed()
+    if garagePed and DoesEntityExist(garagePed) then DeleteEntity(garagePed) end
+    garagePed = nil
+    local g = Points and Points.garage
+    local hash = GetHashKey(Config.Ped or 's_m_m_trucker_01')
+    if not g or not IsModelInCdimage(hash) then return end
+    RequestModel(hash)
+    local t = GetGameTimer() + 5000
+    while not HasModelLoaded(hash) and GetGameTimer() < t do Wait(10) end
+    if not HasModelLoaded(hash) then return end
+    garagePed = CreatePed(4, hash, g.x, g.y, g.z - 1.0, g.w or 0.0, false, true)
+    SetModelAsNoLongerNeeded(hash)
+    FreezeEntityPosition(garagePed, true)
+    SetEntityInvincible(garagePed, true)
+    SetBlockingOfNonTemporaryEvents(garagePed, true)
+    TaskStartScenarioInPlace(garagePed, 'WORLD_HUMAN_CLIPBOARD', 0, true)
+end
+
 RegisterNetEvent('bnd_truck:client:places', function(p, d)
     Points, Dests = p, d or {}
+    CreateThread(spawnGaragePed)
     if garageBlip then RemoveBlip(garageBlip) end
     local g = Points.garage
     garageBlip = AddBlipForCoord(g.x, g.y, g.z)
@@ -184,7 +205,7 @@ local function openGarage()
             opts[#opts + 1] = { id = 'take', label = '트럭 출고하기', icon = 'car', disabled = info.wait > 0 }
         end
         opts[#opts + 1] = { id = 'exit', label = '닫기', icon = 'exit' }
-        exports.bnd_npc:Talk({ name = '운송업 주차장', text = text, options = opts }, function(id)
+        exports.bnd_npc:Talk({ ped = garagePed, name = '운송업 주차장 직원', text = text, options = opts }, function(id)
             if id == 'take' and info.wait <= 0 then takeTruck()
             elseif id == 'quit' then quitWork() end
         end)
@@ -243,9 +264,9 @@ CreateThread(function()
             -- 주차장 (출고 화면)
             if #(pos - g) < 30.0 then
                 sleep = 0
-                if not Run or Run.stage ~= 'return' then marker(g, 255, 200, 60, 2.2) end
-                if #(pos - g) < 2.2 and not IsPedInAnyVehicle(ped, false) then
-                    text = '[E] 운송업 주차장 (트럭 출고)'
+                if (not Run or Run.stage ~= 'return') and not (garagePed and DoesEntityExist(garagePed)) then marker(g, 255, 200, 60, 2.2) end
+                if #(pos - g) < 2.5 and not IsPedInAnyVehicle(ped, false) then
+                    text = '[E] 운송업 직원과 대화하기'
                     if IsControlJustReleased(0, 38) then hidePrompt() openGarage() end
                 end
             end
@@ -360,6 +381,7 @@ AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     SetNuiFocus(false, false)
     cleanupLocal()
+    if garagePed and DoesEntityExist(garagePed) then DeleteEntity(garagePed) end
 end)
 
 -- 선누도 퀵슬롯에서 쓰는 기능
