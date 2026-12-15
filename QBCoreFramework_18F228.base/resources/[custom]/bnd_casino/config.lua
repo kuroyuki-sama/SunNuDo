@@ -110,7 +110,7 @@ Config.Games = {
     holdem = {
         label = '텍사스 홀덤',
         Seats = 4,                       -- 테이블 의자가 4개예요
-        SmallBlind = 50, BigBlind = 100,
+        SmallBlind = 500, BigBlind = 1000,
         MinBuy = 2000, MaxBuy = 50000,   -- 테이블에 가지고 앉는 칩
         ActSeconds = 30,                 -- 내 차례 시간 (넘기면 체크, 못 하면 폴드)
         KickAfterTimeouts = 2,           -- 연속으로 시간을 넘기면 자리에서 일으켜요 (남은 칩은 돌려줘요)
