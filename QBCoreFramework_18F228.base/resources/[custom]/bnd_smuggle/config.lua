@@ -82,6 +82,8 @@ Config.Seize = {
     Item = 'smuggled_drug',
     PerDrug = 1000000,
     Distance = 4.0,
+    ShareRadius = 80.0,         -- 추격전에서 잡히면 마약을 바로 압수 → 이 거리 안 출근 경찰이 나눠 받아요 (없으면 출근 경찰 모두)
+                                -- 경찰이 수색(인벤토리)으로 빼앗은 마약도 몇 초 안에 1개당 포상금으로 바뀌어요
     PoliceJobs = { 'police' },
 }
 
