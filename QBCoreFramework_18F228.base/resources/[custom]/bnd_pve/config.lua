@@ -5,7 +5,7 @@ Config.MinPolice = 0                 -- 습격을 시작하는 데 필요한 최
 Config.PoliceJobs = { 'police' }     -- 출근 인원으로 계산할 경찰 직업 이름
 Config.AllowPoliceHeist = false      -- 경찰 직업도 PVE 습격에 참여할 수 있는지 여부
 Config.GangOnly = false              -- true 면 갱단(흑수협·해영·씨드머니·판도라) 소속만 습격할 수 있어요
-Config.RequireBriefing = false       -- true 면 지상 범죄자 소굴 작전관에게 작전 브리핑을 받아야만 해킹할 수 있어요
+Config.RequireBriefing = false       -- true 면 언더그라운드 강실장에게 작전 브리핑을 받아야만 해킹할 수 있어요
 
 -- 재사용 대기시간 (쿨타임)
 Config.GlobalCooldown = 1800         -- 한 거점이 털린 뒤 다시 열릴 때까지 대기 시간 (초, 1800 = 30분)

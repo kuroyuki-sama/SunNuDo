@@ -126,6 +126,30 @@ end)
 RegisterNetEvent('bnd_police:server:jailResume', function() resume(source) end)   -- 모드 다시 켰을 때
 AddEventHandler('playerDropped', function() Jailed[source] = nil end)
 
+-- 경찰: 접수 데스크에서 구금된 사람 목록 · 풀어 주기 (아무 경찰서 접수 자리에서나)
+QBCore.Functions.CreateCallback('bnd_police:server:jailedList', function(src, cb)
+    if not dutyCop(QBCore.Functions.GetPlayer(src)) then return cb({ ok = false, error = '출근한 경찰만 할 수 있어요.' }) end
+    if not bookingAt(src, J.BringRange + 2.0) then return cb({ ok = false, error = '유치장 접수 데스크에서 할 수 있어요.' }) end
+    local out, now = {}, os.time()
+    for s, r in pairs(Jailed) do
+        out[#out + 1] = { src = s, name = nameOf(QBCore.Functions.GetPlayer(s)), left = math.max(0, r.untilT - now), reason = r.reason or '' }
+    end
+    table.sort(out, function(a, b) return a.left < b.left end)
+    cb({ ok = true, list = out })
+end)
+
+RegisterNetEvent('bnd_police:server:unjail', function(target)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    target = tonumber(target)
+    if not dutyCop(P) then return notify(src, '출근한 경찰만 할 수 있어요.', 'error') end
+    if not bookingAt(src, J.BringRange + 2.0) then return notify(src, '유치장 접수 데스크에서 할 수 있어요.', 'error') end
+    if not target or not Jailed[target] then return notify(src, '구금된 사람이 아니에요.', 'error') end
+    release(target, nameOf(P))
+    notify(src, ('%s 님을 풀어 줬어요.'):format(nameOf(QBCore.Functions.GetPlayer(target))), 'success')
+    print(('[bnd_police] %s → %s 풀어 줌'):format(GetPlayerName(src), GetPlayerName(target)))
+end)
+
 -- 경찰: 일찍 풀어 주기  /unjail 번호
 QBCore.Commands.Add('unjail', '구금된 사람을 일찍 풀어 주기 (경찰)', { { name = '번호', help = '서버 번호 (PID)' } }, true, function(src, args)
     local P = QBCore.Functions.GetPlayer(src)

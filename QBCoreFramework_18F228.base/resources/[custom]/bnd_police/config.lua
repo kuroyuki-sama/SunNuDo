@@ -98,7 +98,6 @@ Config.Jail = {
     MinMinutes = 1,
     MaxMinutes = 60,
     BringRange = 4.0,        -- 접수 데스크에서 이 거리 안에 있는 수갑 찬 사람만 구금할 수 있어요
-    CellLeash = 4.5,         -- 유치장 칸에서 이 거리보다 멀어지면 다시 안으로 (탈옥 방지)
     TakeWeapons = true,      -- 구금할 때 무기를 압수해요 (가방에서 빼서 경찰이 받는 건 아니고 사라져요)
     UseUniform = true,       -- 구금되면 죄수복, 풀려나면 원래 옷
     Uniform = {              -- 죄수복 (qb-clothing 옷 형식, qb-prison 값)

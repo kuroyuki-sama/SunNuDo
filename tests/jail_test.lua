@@ -59,4 +59,21 @@ check(Ps[4].PlayerData.metadata.bnd_jail and toMR, '샌디에서 구금해도 �
 pos[1] = vector3(1000, 1000, 0)
 CB['bnd_police:server:jailCandidates'](1, function(r) res = r end)
 check(not res.ok, '접수 자리가 아니면 못 함')
+-- 접수 데스크에서 풀어 주기 (4번은 샌디에서 구금된 상태)
+local mr = Config.Jail.Booking
+pos[1] = vector3(mr.x, mr.y, mr.z)
+CB['bnd_police:server:jailedList'](1, function(r) res = r end)
+local found = false for _, p in ipairs(res.list or {}) do if p.src == 4 then found = true end end
+check(res.ok and found, '접수 데스크에서 구금된 사람 목록 (다른 경찰서에서 구금한 사람도)')
+Ps[1].PlayerData.job.onduty = false
+CB['bnd_police:server:jailedList'](1, function(r) res = r end)
+check(not res.ok, '퇴근한 경찰은 목록 못 봄')
+sent = {}; _G.source = 1; EV['bnd_police:server:unjail'](4)
+check(Ps[4].PlayerData.metadata.bnd_jail, '퇴근한 경찰은 못 풀어 줌')
+Ps[1].PlayerData.job.onduty = true
+pos[1] = vector3(1000, 1000, 0); EV['bnd_police:server:unjail'](4)
+check(Ps[4].PlayerData.metadata.bnd_jail, '접수 데스크가 아니면 못 풀어 줌')
+pos[1] = vector3(mr.x, mr.y, mr.z); sent = {}; EV['bnd_police:server:unjail'](4)
+local freed = false for _, m in ipairs(sent) do if m.n == 'bnd_police:client:release' and m.s == 4 then freed = m.a ~= nil end end
+check(freed and Ps[4].PlayerData.metadata.bnd_jail == false, '출근한 경찰이 데스크에서 풀어 줌')
 print(('jail: %d passed, %d failed'):format(pass, fail))

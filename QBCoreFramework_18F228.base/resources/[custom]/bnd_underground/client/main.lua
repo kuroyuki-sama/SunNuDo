@@ -55,7 +55,8 @@ end
 
 function BNDC.GroundZ(x, y, zHint)
     RequestCollisionAtCoord(x, y, zHint)
-    for _, startZ in ipairs({ zHint + 25.0, zHint + 100.0, 1000.0 }) do
+    -- 지하 실내(z < -5)는 바로 위에서만 찾아요 (위로 올라가면 바깥 땅 위에 서요)
+    for _, startZ in ipairs(zHint < -5.0 and { zHint + 3.0 } or { zHint + 25.0, zHint + 100.0, 1000.0 }) do
         local found, z = GetGroundZFor_3dCoord(x, y, startZ, false)
         if found then return z end
     end
@@ -140,7 +141,8 @@ local BrokerBlipAllowed = false   -- 서버가 알려줘요 (평판이 blipMaxRe
 local function updateBrokerBlip()
     if BrokerBlip then RemoveBlip(BrokerBlip) BrokerBlip = nil end
     if not (Config.Broker.showBlip or BrokerBlipAllowed) or not Broker then return end
-    BrokerBlip = AddBlipForCoord(Broker.x, Broker.y, Broker.z)
+    local at = Config.Broker.blipAt or Broker
+    BrokerBlip = AddBlipForCoord(at.x, at.y, at.z)
     SetBlipSprite(BrokerBlip, 84)
     SetBlipColour(BrokerBlip, 1)
     SetBlipScale(BrokerBlip, 0.8)

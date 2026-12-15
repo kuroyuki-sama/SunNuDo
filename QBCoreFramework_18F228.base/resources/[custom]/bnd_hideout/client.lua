@@ -45,7 +45,7 @@ local function RefreshGangBlip(gangName)
     SetBlipScale(hideoutBlip, B.Scale or 0.85)
     SetBlipAsShortRange(hideoutBlip, false)
     BeginTextCommandSetBlipName('STRING')
-    AddTextComponentSubstringPlayerName(B.Name or '범죄자 소굴')
+    AddTextComponentSubstringPlayerName(B.Name or '언더그라운드')
     EndTextCommandSetBlipName(hideoutBlip)
 end
 RegisterNetEvent('QBCore:Client:OnGangUpdate', function(gang) RefreshGangBlip(gang and gang.name or 'none') end)

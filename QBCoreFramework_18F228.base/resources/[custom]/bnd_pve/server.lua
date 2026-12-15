@@ -263,7 +263,7 @@ QBCore.Functions.CreateCallback('bnd_pve:server:canStart', function(src, cb, sit
     end
 
     if Config.RequireBriefing and AssignedContracts[src] ~= siteId then
-        return cb(false, '먼저 지상 범죄자 소굴의 작전관에게 작전 브리핑을 받아야 해요.')
+        return cb(false, '먼저 언더그라운드 강실장에게 작전 브리핑을 받아야 해요.')
     end
 
     if not near(src, site.terminal, 4.5) then

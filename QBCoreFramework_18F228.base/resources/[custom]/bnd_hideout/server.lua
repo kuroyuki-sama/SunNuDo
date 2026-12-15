@@ -158,7 +158,7 @@ QBCore.Functions.CreateCallback('bnd_hideout:server:GetHideoutData', function(so
 end)
 
 -- 관리자 명령어: /hideoutpoint center | gang | pve | launder | market
-QBCore.Commands.Add('hideoutpoint', '범죄자 소굴 중심 및 NPC 위치 설정 (center | gang | pve | launder | market)', {
+QBCore.Commands.Add('hideoutpoint', '언더그라운드 중심 및 NPC 위치 설정 (center | gang | pve | launder | market)', {
     { name = 'target', help = 'center, gang(한실장), pve(강실장), launder(진사장), market(장씨)' }
 }, true, function(source, args)
     local target = tostring(args[1] or ''):lower()

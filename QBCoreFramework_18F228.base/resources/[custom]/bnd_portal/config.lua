@@ -44,11 +44,11 @@ Config.Portals = {
         access = { from = 'b', resource = 'bnd_casino', export = 'CanEnterPenthouse', deny = '카지노 주인 조직만 들어갈 수 있어요.' },
     },
     {
-        -- 범죄자 소굴: 라 메사 폐공장 옛 게이트 자리 ↔ 바이커 클럽하우스 실내 (bob74_ipl Clubhouse 1)
+        -- 언더그라운드 (예전 범죄자 소굴 + 브로커): 라 메사 폐공장 옛 게이트 자리 ↔ 바이커 클럽하우스 실내 (bob74_ipl Clubhouse 1)
         -- 밖(a)에서 들어갈 때 bnd_hideout 이 확인 (3등급 시민 · 조직원 · 관리자). 지도 표시는 bnd_hideout 이 조직원에게만 해요
         -- ⚠️ 안쪽(b) 자리는 추정값이에요. 클럽하우스 문 앞에서 /portalset 5 b
-        label = '범죄자 소굴',
-        a = { name = '소굴로 들어가기', at = vector3(971.21, -1826.69, 31.18), arrive = vector4(971.10, -1828.30, 31.18, 176.0) },
+        label = '언더그라운드',
+        a = { name = '언더그라운드로 들어가기', at = vector3(971.21, -1826.69, 31.18), arrive = vector4(971.10, -1828.30, 31.18, 176.0) },
         b = { name = '밖으로 나가기',  at = vector3(1107.00, -3155.80, -36.50), arrive = vector4(1107.04, -3157.40, -36.50, 180.0) },
         access = { from = 'a', resource = 'bnd_hideout', export = 'CanEnter', deny = '출입 거부: 3등급 시민이나 조직원만 들어갈 수 있어요.' },
     },
