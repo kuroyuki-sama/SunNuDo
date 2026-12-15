@@ -60,9 +60,11 @@ end
 local function publicState(run)
     local searched = {}
     for i in pairs(run.searched) do searched[#searched + 1] = i end
+    local holders = {}   -- 마약을 가진 크루 (추격조가 쫓아요)
+    for s, n in pairs(run.picked or {}) do if n > 0 and run.crew[s] then holders[#holders + 1] = s end end
     return {
         id = run.id, stage = run.stage, found = run.found, need = Config.DrugsNeeded, crew = #crewList(run), area = run.area,
-        spots = run.spots, searched = searched, setupBy = run.setupBy,
+        spots = run.spots, searched = searched, setupBy = run.setupBy, holders = holders,
         van = run.vanNet, drop = run.drop, left = math.max(0, run.endsAt - os.time()), car = run.carNet,
     }
 end

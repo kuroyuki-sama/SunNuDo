@@ -92,6 +92,9 @@ Config.Ambush = {
     model = 'cavalcade2',
     pedModels = { 'g_m_y_mexgoon_01', 'g_m_y_mexgoon_02' },
     weapon = 'weapon_microsmg',
+    -- 마약을 가진 크루 모두를 쫓아요 (차마다 가장 가까운 사람을 골라 몇 초마다 다시 골라요)
+    retarget = 2,               -- 몇 초마다 목표를 다시 고를지
+    despawn = 300.0,            -- 마약을 가진 크루 누구와도 이만큼(m) 멀어지면 추격조 차를 없애요
 }
 
 -- 목표 지점 (작전마다 하나를 골라요) · 관리자 /smugpoint drop <번호> 로 내 자리 저장
