@@ -349,7 +349,7 @@ RegisterNetEvent('bnd_raid:server:begin', function(kind, idx)
         if zone ~= 'garage' or Run.vaultTaken or not near(src, Points.vault, 3.0) then return end
         if not Run.vaultOpen and Config.VaultItem ~= '' then
             local has = exports['qb-inventory']:HasItem(src, Config.VaultItem, 1)
-            if not has then return notify(src, ('금고를 뚫으려면 %s 이(가) 필요해요.'):format(itemLabel(Config.VaultItem)), 'error') end
+            if not has then return notify(src, ('금고를 열려면 %s 이(가) 필요해요.'):format(itemLabel(Config.VaultItem)), 'error') end
         end
     else return end
     Run.begin[src] = { kind = kind, idx = idx, at = os.time() }
@@ -667,6 +667,9 @@ QBCore.Commands.Add('raidpoint', '습격 자리 저장 (관리자): street · in
         savePoints()
         if key == 'agents' and #Points.agents == 0 then Points.agents = Config.Agents end
         return notify(src, ('%s 자리를 %s. (남은 %d개%s)'):format(NAME[opt], kind == 'clear' and '모두 지웠어요' or '하나 지웠어요', #Points[key], key == 'agents' and Points.agents == Config.Agents and ' · 기본 자리 사용' or ''), 'success')
+    end
+    if kind == 'list' then
+        return notify(src, ('털 자리 %d개 (노트북 %s) · 경비 %d명 · 에이전트 %d곳 · 금고 %s'):format(#Points.loot, laptopIndex() and ('#' .. laptopIndex()) or '없음', #Points.guards, #Points.agents, Points.vault and '있음' or '없음'), 'primary', 9000)
     end
     notify(src, '예: /raidpoint street · /raidpoint loot quest · /raidpoint guard · /raidpoint agent 레기온 광장 · /raidpoint undo agent', 'primary', 9000)
 end, 'admin')

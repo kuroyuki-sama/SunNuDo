@@ -10,6 +10,7 @@ local shownText = nil
 local Show = false         -- 관리자 자리 표시
 local Guards = {}
 local AgentPed = nil
+local VaultObj = nil
 local LeftAt = 0
 
 local function v3(p) return vector3(p.x + 0.0, p.y + 0.0, p.z + 0.0) end
@@ -34,6 +35,34 @@ local function deleteAgent()
     AgentPed = nil
 end
 
+local function deleteVault()
+    if VaultObj and DoesEntityExist(VaultObj) then DeleteEntity(VaultObj) end
+    VaultObj = nil
+end
+
+-- 지하 금고: 자리에 금고 물건을 놓아요 (내 화면에만 · 크루 세션 안)
+local function spawnVault(p)
+    for _, m in ipairs(Config.VaultModels or {}) do
+        local h = GetHashKey(m)
+        if IsModelInCdimage(h) then
+            RequestModel(h)
+            local t = GetGameTimer() + 4000
+            while not HasModelLoaded(h) and GetGameTimer() < t do Wait(20) end
+            if HasModelLoaded(h) then
+                local z = p.z - 1.0
+                local ok, gz = GetGroundZFor_3dCoord(p.x + 0.0, p.y + 0.0, p.z + 0.5, false)
+                if ok and math.abs(gz - z) < 2.0 then z = gz end
+                VaultObj = CreateObject(h, p.x + 0.0, p.y + 0.0, z, false, false, false)
+                SetEntityHeading(VaultObj, (p.w or 0.0) + 0.0)
+                FreezeEntityPosition(VaultObj, true)
+                SetEntityInvincible(VaultObj, true)
+                SetModelAsNoLongerNeeded(h)
+                return
+            end
+        end
+    end
+end
+
 local function cleanup()
     InRun, State, Busy = false, nil, false
     Blip = clearBlip(Blip)
@@ -41,6 +70,7 @@ local function cleanup()
     for _, ped in ipairs(Guards) do if DoesEntityExist(ped) and NetworkHasControlOfEntity(ped) then DeleteEntity(ped) end end
     Guards = {}
     deleteAgent()
+    deleteVault()
     prompt(nil)
     SendNUIMessage({ action = 'hide' })
 end
@@ -210,9 +240,9 @@ RegisterNetEvent('bnd_raid:client:doProgress', function(kind, idx, seconds)
     if Busy then return end
     Busy = true
     prompt(nil)
-    local label = kind == 'vault' and ((State and State.vaultOpen) and '금고 비우는 중...' or '금고 문 뚫는 중...') or '뒤지는 중...'
+    local label = kind == 'vault' and ((State and State.vaultOpen) and '금고 비우는 중...' or '금고 문 여는 중...') or '뒤지는 중...'
     local anim = kind == 'vault' and not (State and State.vaultOpen)
-        and { animDict = 'anim@heists@fleeca_bank@drilling', anim = 'drill_straight_idle', flags = 1 }
+        and { animDict = 'mini@safe_cracking', anim = 'dial_turn_anti_fast_1', flags = 1 }
         or { animDict = 'anim@heists@prison_heiststation@cop_reactions', anim = 'cop_b_idle', flags = 1 }
     QBCore.Functions.Progressbar('bnd_raid', label, seconds * 1000, false, true,
         { disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true }, anim, {}, {},
@@ -301,6 +331,13 @@ CreateThread(function()
                 end
             else
                 sleep = 0
+                -- 지하 금고: 금고 물건 + 원 (멀리서도 보여요)
+                if zone == 'garage' and Points.vault then
+                    if not VaultObj or not DoesEntityExist(VaultObj) then spawnVault(Points.vault) end
+                    if not State.vaultTaken and #(pos - v3(Points.vault)) < 60.0 then ring(Points.vault, 1.1, 255, 170, 60, 100) end
+                elseif zone ~= 'garage' and VaultObj then
+                    deleteVault()
+                end
                 if zone == 'office' then ring(Points.inside, 0.9, 61, 220, 132, 90) end
                 if zone == 'office' and Points.down then ring(Points.down, 0.9, 240, 194, 75, 90) end
                 if zone == 'garage' and Points.up then ring(Points.up, 0.9, 240, 194, 75, 90) end
@@ -309,7 +346,7 @@ CreateThread(function()
                 elseif zone == 'office' and at(Points.down, 1.6) then text, action = '[E] 지하로 내려가기', function() TriggerServerEvent('bnd_raid:server:move', 'garage') end
                 elseif zone == 'garage' and at(Points.up, 1.6) then text, action = '[E] 위층으로 올라가기', function() TriggerServerEvent('bnd_raid:server:move', 'office') end
                 elseif zone == 'garage' and at(Points.vault, 2.0) and not State.vaultTaken then
-                    text = State.vaultOpen and '[E] 금고 비우기' or ('[E] 금고 문 뚫기' .. (Config.VaultItem ~= '' and ' (드릴 필요)' or ''))
+                    text = State.vaultOpen and '[E] 금고 비우기' or ('[E] 금고 문 열기' .. (Config.VaultItem ~= '' and ' (드릴 필요)' or ''))
                     action = function() TriggerServerEvent('bnd_raid:server:begin', 'vault') end
                 else
                     for i, p in ipairs(Points.loot) do
@@ -329,8 +366,8 @@ CreateThread(function()
                         local d = #(pos - v3(p))
                         if i == li and not State.hacked and d < 25.0 then
                             DrawMarker(2, p.x, p.y, p.z + 0.35, 0, 0, 0, 180.0, 0, 0, 0.3, 0.3, 0.3, 90, 160, 255, 220, true, true, 2, false, nil, nil, false)
-                        elseif i ~= li and d < 8.0 then
-                            DrawMarker(2, p.x, p.y, p.z + 0.2, 0, 0, 0, 180.0, 0, 0, 0.18, 0.18, 0.18, 61, 220, 132, 170, false, true, 2, false, nil, nil, false)
+                        elseif i ~= li and d < 20.0 then
+                            DrawMarker(2, p.x, p.y, p.z + 0.25, 0, 0, 0, 180.0, 0, 0, 0.24, 0.24, 0.24, 61, 220, 132, 190, true, true, 2, false, nil, nil, false)
                         end
                     end
                 end
@@ -373,4 +410,5 @@ AddEventHandler('onResourceStop', function(res)
     if Hacking then SetNuiFocus(false, false) end
     for _, ped in ipairs(Guards) do if DoesEntityExist(ped) then DeleteEntity(ped) end end
     deleteAgent()
+    deleteVault()
 end)

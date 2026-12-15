@@ -11,8 +11,9 @@ Config.BucketBase = 6000           -- 크루 전용 인스턴스(라우팅 버�
 
 -- 털기 시간 (초)
 Config.LootSeconds = 7
-Config.VaultSeconds = 30           -- 지하 금고 드릴
-Config.VaultItem = 'drill'         -- 금고를 열 때 필요한 아이템 ('' 면 없이) · 쓰면 1개 없어져요
+Config.VaultSeconds = 20           -- 지하 금고 문 여는 시간 (다이얼 돌리기)
+Config.VaultItem = ''              -- 금고를 열 때 필요한 아이템 ('' 면 없이 · 'drill' 처럼 넣으면 그 아이템이 있어야 하고 1개 없어져요)
+Config.VaultModels = { 'p_v_43_safe_s', 'prop_ld_int_safe_01', 'h4_prop_h4_safe_01a' }   -- 금고 자리에 놓을 금고 (앞에서부터 있는 걸로)
 Config.ConsumeVaultItem = true
 
 -- 흐름: 잠입 → 노트북 해킹(기밀 USB) · 장물 털기(찾은 사람이 가져요) → 건물 밖 → 에이전트에게 USB 전달
