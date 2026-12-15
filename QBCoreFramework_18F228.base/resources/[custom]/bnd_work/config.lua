@@ -7,7 +7,7 @@ Config.Blips = true       -- 일터를 지도에 표시
 -- 시민 직업 7가지 (12-13 택배 배달 뺌 · 트럭 운송은 bnd_trucking) (직업 배정 없이 누구나 가서 일할 수 있어요)
 --   gather : 일하면 가방에 쌓이고, 판매소 NPC 에게 팔아요 (채광, 벌목, 낚시, 요리)
 --   task   : 작업 지점을 끝낼 때마다 바로 돈이 들어와요 (노가다, 청소)
---   route  : 보증금을 내고 일 차를 받아 지도에 뜨는 곳을 돌아요 (운송, 환경미화)
+--   route  : (보증금이 있으면 내고) 일 차를 받아 지도에 뜨는 곳을 돌아요 (운송, 환경미화)
 -- 위치는 관리자가 게임 안에서 /worksethub, /worksetzone, /worksetcar(일 차 나오는 곳) 로 옮길 수 있어요.
 --------------------------------------------------------------------------------
 Config.Jobs = {
@@ -35,7 +35,7 @@ Config.Jobs = {
         desc = '쓰레기차를 받아 동네 쓰레기를 수거해요.',
         hub = vector4(-313.84, -1522.82, 27.56, 260.0), hubLabel = '환경미화 센터', ped = 's_m_y_garbage',
         blip = { sprite = 318, colour = 25 },
-        vehicle = 'trash', deposit = 250000,
+        vehicle = 'trash', deposit = 0,      -- 차 보증금 (0 = 없음)
         minDist = 400, maxDist = 1200,
         bags = { 2, 4 },                        -- 한 곳에서 실을 봉투 수
         pay = { 90000, 140000 }, distanceBonus = 20,
