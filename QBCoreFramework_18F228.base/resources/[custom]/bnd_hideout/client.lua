@@ -16,6 +16,41 @@ local function DrawText3D(x, y, z, text)
     exports.bnd_label:Text3D(vector3(x, y, z), t, 0.35)
 end
 
+--------------------------------------------------------------------------------
+-- 지도 표시: 갱단 조직원에게만 보여요 (갱단이 없으면 지도에 안 나와요)
+--------------------------------------------------------------------------------
+local hideoutBlip = nil
+local function myGang()
+    local pd = QBCore.Functions.GetPlayerData() or {}
+    local g = pd.gang or {}
+    return g.name
+end
+local function RefreshGangBlip(gangName)
+    gangName = gangName or myGang()
+    local B = Config.GangBlip or {}
+    local show = B.Enabled ~= false and gangName and gangName ~= 'none' and activePoints and activePoints.center
+    if not show then
+        if hideoutBlip and DoesBlipExist(hideoutBlip) then RemoveBlip(hideoutBlip) end
+        hideoutBlip = nil
+        return
+    end
+    local c = activePoints.center
+    if hideoutBlip and DoesBlipExist(hideoutBlip) then
+        SetBlipCoords(hideoutBlip, c.x, c.y, c.z)
+        return
+    end
+    hideoutBlip = AddBlipForCoord(c.x, c.y, c.z)
+    SetBlipSprite(hideoutBlip, B.Sprite or 84)
+    SetBlipColour(hideoutBlip, B.Colour or 1)
+    SetBlipScale(hideoutBlip, B.Scale or 0.85)
+    SetBlipAsShortRange(hideoutBlip, false)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentSubstringPlayerName(B.Name or '범죄자 소굴')
+    EndTextCommandSetBlipName(hideoutBlip)
+end
+RegisterNetEvent('QBCore:Client:OnGangUpdate', function(gang) RefreshGangBlip(gang and gang.name or 'none') end)
+RegisterNetEvent('QBCore:Client:OnPlayerUnload', function() RefreshGangBlip('none') end)
+
 local function LoadModelSync(modelName)
     local hash = type(modelName) == 'number' and modelName or joaat(modelName)
     if not IsModelInCdimage(hash) then return nil end
@@ -75,6 +110,8 @@ local function BuildHideoutWorld()
     local center = activePoints.center
     local baseHeading = center.w or 0.0
 
+    -- 1~3 은 예전 밖 공장 소굴 (Config.OutdoorBuild = true 일 때만). 지금은 클럽하우스 실내라 NPC 만 깔아요
+    if Config.OutdoorBuild then
     -- 1. 외곽 철망 펜스 스폰 (prop_fnclink_03e)
     local fenceHash = LoadModelSync(Config.GateSettings.FenceModel)
     if myToken ~= buildToken then return end
@@ -125,6 +162,8 @@ local function BuildHideoutWorld()
             SetModelAsNoLongerNeeded(pHash)
         end
     end
+
+    end -- Config.OutdoorBuild
 
     -- 4. 상주 NPC 4인 스폰 (한실장, 강실장, 진사장, 장씨)
     for _, npcCfg in ipairs(Config.HideoutNpcs) do
@@ -192,6 +231,7 @@ local function FetchAndBuildHideout()
     QBCore.Functions.TriggerCallback('bnd_hideout:server:GetPoints', function(points)
         activePoints = points or Config.DefaultPoints
         BuildHideoutWorld()
+        RefreshGangBlip()
     end)
 end
 
@@ -230,6 +270,7 @@ AddEventHandler('onResourceStop', function(resourceName)
     if GetCurrentResourceName() ~= resourceName then return end
     CloseHideoutUI()
     CleanupHideoutWorld()
+    if hideoutBlip and DoesBlipExist(hideoutBlip) then RemoveBlip(hideoutBlip) end
 end)
 
 RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function()
@@ -240,6 +281,7 @@ end)
 RegisterNetEvent('bnd_hideout:client:UpdatePoints', function(updatedPoints)
     activePoints = updatedPoints
     BuildHideoutWorld()
+    RefreshGangBlip()
 end)
 
 local function TalkToHideoutNpc(npcCfg, ped)
@@ -278,7 +320,8 @@ CreateThread(function()
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
 
-            -- 1. 보안 게이트 상호작용
+            -- 1. 보안 게이트 상호작용 (예전 밖 소굴일 때만. 지금은 bnd_portal 문이 출입을 확인해요)
+            if Config.OutdoorBuild then
             local gateCoords = gateEntity and DoesEntityExist(gateEntity) and GetEntityCoords(gateEntity) or GetOffsetWorldCoords(activePoints.center, Config.PerimeterLayout.gate.offset)
             local distGate = #(pos - gateCoords)
             if distGate < Config.GateSettings.DrawDist then
@@ -298,6 +341,8 @@ CreateThread(function()
                     end
                 end
             end
+
+            end -- Config.OutdoorBuild
 
             -- 2. 상주 NPC 4인 상호작용
             if not isUiOpen then

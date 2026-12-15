@@ -129,6 +129,12 @@ QBCore.Functions.CreateCallback('bnd_hideout:server:GetPoints', function(_, cb)
     cb(savedPoints)
 end)
 
+-- 소굴 문 (bnd_portal 5번 access): 3등급 시민 · 조직원 · 관리자만 들어가요
+exports('CanEnter', function(src)
+    local ok = HasHideoutAccess(QBCore.Functions.GetPlayer(src), src)
+    return ok == true
+end)
+
 -- 다른 언더그라운드 시스템이 공장지대 소굴의 한실장 위치를 사용할 수 있게 공개해요.
 exports('GetGangPoint', function()
     return savedPoints.gang
@@ -192,11 +198,11 @@ RegisterNetEvent('bnd_hideout:server:CreateGang', function(data)
         return
     end
 
-    local gangCode = tostring(data.gangCode or ''):gsub('%s+', ''):lower()
+    -- 갱단 키는 bnd_underground 가 자동으로 만들어요 → 이름만 받아요
     local gangLabel = tostring(data.gangLabel or ''):gsub('^%s*(.-)%s*$', '%1')
 
-    if #gangCode < 2 or #gangLabel < 2 then
-        TriggerClientEvent('QBCore:Notify', src, '조직 코드와 조직명을 2글자 이상 입력해 주세요.', 'error')
+    if (utf8.len(gangLabel) or #gangLabel) < 2 then
+        TriggerClientEvent('QBCore:Notify', src, '갱단 이름을 2글자 이상 넣어 주세요.', 'error')
         return
     end
 

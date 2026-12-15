@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; }
+  /* 습격 진행 화면 (오른쪽 위) */
+  #hud { position: fixed; right: 26px; top: 22%; width: 290px; display: none; background: rgba(20,23,24,.93);
+         box-shadow: 0 14px 40px rgba(0,0,0,.45); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
+  #hud.on { display: block; animation: in .25s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+  .hd { padding: 14px 16px 10px; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .hd .k { font-size: 11px; font-weight: 800; color: #3ddc84; letter-spacing: .5px; }
+  .hd .t { display: flex; align-items: baseline; justify-content: space-between; margin-top: 2px; }
+  .hd .t b { font-size: 16px; font-weight: 800; }
+  .hd .t span { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; color: #dfe4e6; }
+  .hd .t span.warn { color: #ff8a80; }
+  .bar { height: 6px; background: rgba(255,255,255,.08); margin-top: 10px; }
+  .bar i { display: block; height: 100%; width: 0; background: #3ddc84; transition: width .4s ease; }
+  .pc { font-size: 11px; color: #9aa3a7; margin-top: 5px; text-align: right; font-variant-numeric: tabular-nums; }
+  ul { list-style: none; margin: 0; padding: 10px 16px 14px; }
+  li { display: flex; align-items: center; gap: 9px; font-size: 13px; color: #9aa3a7; padding: 4px 0; }
+  li .c { width: 16px; height: 16px; flex: none; border: 2px solid rgba(255,255,255,.22); box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #0d1a12; }
+  li.done { color: #6f7a7e; text-decoration: line-through; }
+  li.done .c { background: #3ddc84; border-color: #3ddc84; }
+  li.now { color: #fff; font-weight: 700; }
+  li.now .c { border-color: #3ddc84; }
+  li .n { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 12px; color: #bcd3c6; text-decoration: none; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="hd">
+    <div class="k">습격 진행</div>
+    <div class="t"><b id="title">작전</b><span id="time"></span></div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="pc" id="pc">0%</div>
+  </div>
+  <ul id="steps"></ul>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+let left = null, got = 0;
+function mmss(s) { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function tickTime() {
+  if (left == null) { $('time').textContent = ''; return; }
+  const s = left - (Date.now() - got) / 1000;
+  $('time').textContent = `남은 시간 ${mmss(s)}`;
+  $('time').className = s < 120 ? 'warn' : '';
+}
+setInterval(tickTime, 500);
+window.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.action === 'hide') { $('hud').classList.remove('on'); return; }
+  if (d.action !== 'hud') return;
+  $('title').textContent = d.title || '작전';
+  const steps = d.steps || [];
+  const doneN = steps.filter((x) => x.done).length;
+  const pct = steps.length ? Math.round(doneN / steps.length * 100) : 0;
+  $('bar').style.width = pct + '%';
+  $('pc').textContent = `${doneN} / ${steps.length} 단계 · ${pct}%`;
+  let first = true;
+  $('steps').innerHTML = steps.map((x) => {
+    let cls = x.done ? 'done' : (first ? 'now' : '');
+    if (!x.done && first) first = false;
+    return `<li class="${cls}"><span class="c">${x.done ? '✓' : ''}</span>${esc(x.label)}${x.count ? `<span class="n">${esc(x.count)}</span>` : ''}</li>`;
+  }).join('');
+  if (d.left !== undefined && d.left !== null) { if (d.fresh) { left = d.left; got = Date.now(); } } else left = null;
+  tickTime();
+  $('hud').classList.add('on');
+});
+</script>
+</body>
+</html>

@@ -57,7 +57,7 @@ Config.DefaultPoints = {
     garage = { x = -1071.83, y = -77.96, z = -94.0, w = 0.0 },
     up     = { x = -1069.5, y = -80.5, z = -94.0, w = 0.0 },
     vault  = { x = -1076.0, y = -72.0, z = -94.0, w = 0.0 },
-    handin = { x = 974.6, y = -1827.1, z = 31.18, w = 15.0 },   -- 지상 범죄자 소굴 작전관 옆
+    handin = { x = 1110.0, y = -3156.6, z = -36.5, w = 90.0 },  -- 범죄자 소굴 (클럽하우스 안) 강실장 옆 · 추정값 → /raidpoint handin
     loot = {},     -- { x, y, z, zone = 'office'|'garage', quest = true|nil }
     guards = {},   -- { x, y, z, w, zone = 'office'|'garage' }
 }
