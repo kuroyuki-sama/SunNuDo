@@ -4,14 +4,15 @@ local Points = nil
 local State = nil          -- 서버가 보내는 습격 상태 (내가 크루일 때만)
 local InRun = false
 local Busy = false
-local Hacking = false
 local Blip, AgentBlip = nil, nil
 local shownText = nil
 local Show = false         -- 관리자 자리 표시
 local Guards = {}
 local AgentPed = nil
 local VaultObj = nil
+local Boxes = {}           -- [털 자리 번호] = 상자 · 노트북 (내 화면에만)
 local LeftAt = 0
+local BoxSyncAt = 0
 
 local function v3(p) return vector3(p.x + 0.0, p.y + 0.0, p.z + 0.0) end
 local function me() return tostring(GetPlayerServerId(PlayerId())) end
@@ -63,6 +64,43 @@ local function spawnVault(p)
     end
 end
 
+local function loadFirst(list)
+    for _, m in ipairs(list or {}) do
+        local h = GetHashKey(m)
+        if IsModelInCdimage(h) then
+            RequestModel(h)
+            local t = GetGameTimer() + 4000
+            while not HasModelLoaded(h) and GetGameTimer() < t do Wait(20) end
+            if HasModelLoaded(h) then return h end
+        end
+    end
+end
+local function clearBoxes() for i, o in pairs(Boxes) do if DoesEntityExist(o) then DeleteEntity(o) end Boxes[i] = nil end end
+-- 지금 구역의 안 털린 자리에 작은 상자 (노트북 자리는 노트북) · 털린 자리는 치워요
+local function syncBoxes(zone)
+    local taken = (State and State.taken) or {}
+    for i, p in ipairs(Points.loot or {}) do
+        local want = (p.zone or 'office') == zone and not taken[tostring(i)]
+        if want and not Boxes[i] then
+            local isLaptop = i == (State and State.laptop)
+            local h = loadFirst(isLaptop and Config.LaptopModels or Config.LootModels)
+            if h then
+                local z = p.z - 1.0
+                local ok, gz = GetGroundZFor_3dCoord(p.x + 0.0, p.y + 0.0, p.z + 0.5, false)
+                if ok and math.abs(gz - z) < 2.0 then z = gz end
+                local o = CreateObject(h, p.x + 0.0, p.y + 0.0, z, false, false, false)
+                SetEntityHeading(o, (p.w or 0.0) + 0.0)
+                FreezeEntityPosition(o, true)
+                SetModelAsNoLongerNeeded(h)
+                Boxes[i] = o
+            end
+        elseif not want and Boxes[i] then
+            if DoesEntityExist(Boxes[i]) then DeleteEntity(Boxes[i]) end
+            Boxes[i] = nil
+        end
+    end
+end
+
 local function cleanup()
     InRun, State, Busy = false, nil, false
     Blip = clearBlip(Blip)
@@ -71,6 +109,7 @@ local function cleanup()
     Guards = {}
     deleteAgent()
     deleteVault()
+    clearBoxes()
     prompt(nil)
     SendNUIMessage({ action = 'hide' })
 end
@@ -125,7 +164,7 @@ CreateThread(function()
             local left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000))
             local msg = { action = 'show', title = Config.Name, progress = ('%d/%d'):format(now - 1, 5), steps = steps, left = (st >= 2) and left or nil,
                 leftLabel = st == 4 and '추격전 남은 시간' or (st == 3 and '전달 남은 시간' or '남은 작전 시간'),
-                footer = ('크루 %d명 · F5 작전 포기'):format(State.crew or 1) }
+                footer = (st < 4 and State.lives) and ('크루 %d명 · 목숨 %s · F5 포기'):format(State.crew or 1, State.lives > 0 and string.rep('♥', State.lives) or '없음') or ('크루 %d명 · F5 작전 포기'):format(State.crew or 1) }
             local key = json.encode(steps) .. tostring(st)
             if key ~= lastPanel or GetGameTimer() - panelAt > 10000 then
                 lastPanel, panelAt = key, GetGameTimer()
@@ -156,30 +195,6 @@ RegisterNetEvent('bnd_raid:client:celebrate', function(d)
         AnimpostfxStop('HeistCelebPass')
         SendNUIMessage({ action = 'celebrateEnd' })
     end)
-end)
-
---------------------------------------------------------------------------------
--- 노트북 해킹 (화살표 순서 외우기)
---------------------------------------------------------------------------------
-RegisterNetEvent('bnd_raid:client:hack', function(seq, show, seconds)
-    if Hacking then return end
-    Hacking = true
-    prompt(nil)
-    SetNuiFocus(true, false)   -- 키보드만 (마우스 커서는 안 띄움)
-    SendNUIMessage({ action = 'hack', seq = seq, show = show, seconds = seconds })
-    local ped = PlayerPedId()
-    TaskStartScenarioInPlace(ped, 'PROP_HUMAN_SEAT_COMPUTER', 0, true)
-    CreateThread(function()
-        while Hacking do DisableAllControlActions(0) Wait(0) end
-        ClearPedTasks(PlayerPedId())
-    end)
-end)
-RegisterNUICallback('hackResult', function(data, cb)
-    cb('ok')
-    if not Hacking then return end
-    Hacking = false
-    SetNuiFocus(false, false)
-    TriggerServerEvent('bnd_raid:server:hackResult', type(data) == 'table' and data.inputs or {})
 end)
 
 --------------------------------------------------------------------------------
@@ -240,8 +255,9 @@ RegisterNetEvent('bnd_raid:client:doProgress', function(kind, idx, seconds)
     if Busy then return end
     Busy = true
     prompt(nil)
-    local label = kind == 'vault' and ((State and State.vaultOpen) and '금고 비우는 중...' or '금고 문 여는 중...') or '뒤지는 중...'
-    local anim = kind == 'vault' and not (State and State.vaultOpen)
+    local label = kind == 'hack' and '기밀 노트북 해킹 중...' or (kind == 'vault' and ((State and State.vaultOpen) and '금고 비우는 중...' or '금고 문 여는 중...') or '뒤지는 중...')
+    local anim = kind == 'hack' and { animDict = 'anim@heists@prison_heiststation@cop_reactions', anim = 'cop_b_idle', flags = 1 }
+        or kind == 'vault' and not (State and State.vaultOpen)
         and { animDict = 'mini@safe_cracking', anim = 'dial_turn_anti_fast_1', flags = 1 }
         or { animDict = 'anim@heists@prison_heiststation@cop_reactions', anim = 'cop_b_idle', flags = 1 }
     QBCore.Functions.Progressbar('bnd_raid', label, seconds * 1000, false, true,
@@ -303,13 +319,14 @@ CreateThread(function()
     while true do
         local sleep = 600
         local text, action = nil, nil
-        if InRun and Points and State and not Busy and not Hacking then
+        if InRun and Points and State and not Busy then
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
             local zone = State.inside and State.inside[me()]
             local st = State.stage or 1
             local function at(p, r) return p and #(pos - v3(p)) <= (r or 1.8) end
             if not zone then
+                if next(Boxes) then clearBoxes() end
                 -- 건물 입구: 크고 잘 보이는 초록 원
                 if st <= 2 and #(pos - v3(Points.street)) < 120.0 then
                     sleep = 0
@@ -331,6 +348,8 @@ CreateThread(function()
                 end
             else
                 sleep = 0
+                -- 털 자리 상자 (1초마다 맞춰요)
+                if GetGameTimer() > (BoxSyncAt or 0) then BoxSyncAt = GetGameTimer() + 1000 syncBoxes(zone) end
                 -- 지하 금고: 금고 물건 + 원 (멀리서도 보여요)
                 if zone == 'garage' and Points.vault then
                     if not VaultObj or not DoesEntityExist(VaultObj) then spawnVault(Points.vault) end
@@ -407,8 +426,8 @@ AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     prompt(nil)
     AnimpostfxStop('HeistCelebPass')
-    if Hacking then SetNuiFocus(false, false) end
     for _, ped in ipairs(Guards) do if DoesEntityExist(ped) then DeleteEntity(ped) end end
     deleteAgent()
     deleteVault()
+    clearBoxes()
 end)
