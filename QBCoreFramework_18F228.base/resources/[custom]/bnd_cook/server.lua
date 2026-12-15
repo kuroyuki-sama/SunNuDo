@@ -24,7 +24,8 @@ end
 local function accessOk(src, a)
     if not a then return true end
     if GetResourceState(a.resource) ~= 'started' then return false, a.deny end
-    local ok, allowed = pcall(function() return exports[a.resource][a.export](src) end)
+    local res = exports[a.resource]
+    local ok, allowed = pcall(function() return res[a.export](res, src) end)   -- res:Fn(src) 과 같아요
     if ok and allowed then return true end
     return false, a.deny
 end

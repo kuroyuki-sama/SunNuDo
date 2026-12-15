@@ -34,7 +34,8 @@ RegisterNetEvent('bnd_portal:server:use', function(i, side)
     if a and side == a.from then
         local okA, allowed, why = false, false, nil
         if GetResourceState(a.resource) == 'started' then
-            okA, allowed, why = pcall(function() return exports[a.resource][a.export](src) end)
+            local res = exports[a.resource]
+            okA, allowed, why = pcall(function() return res[a.export](res, src) end)   -- 다른 모드 export 는 첫 칸(res)을 버려요 · res:Fn(src) 과 같아요
         end
         if not (okA and allowed) then return deny((okA and type(why) == 'string' and why) or a.deny or '들어갈 수 없어요.') end
     end
