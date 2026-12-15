@@ -295,19 +295,22 @@ local function TalkToHideoutNpc(npcCfg, ped)
         name = npcCfg.name,
         text = npcCfg.greeting or (npcCfg.name .. '이(가) 당신을 바라봅니다.'),
         speech = false,
-        options = {
-            { id = 'work', label = npcCfg.menuLabel or '업무 보기', icon = npcCfg.icon or 'info' },
-            { id = 'exit', label = '나가기', icon = 'exit' },
-        },
+        options = (function()
+            local o = { { id = 'work', label = npcCfg.menuLabel or '업무 보기', icon = npcCfg.icon or 'info' } }
+            for _, e in ipairs(npcCfg.extra or {}) do o[#o + 1] = { id = e.id, label = e.label, icon = e.icon } end
+            o[#o + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+            return o
+        end)(),
     }, function(id)
         if id == 'work' then
-            SetTimeout(250, function()
-                if npcCfg.key == 'gang' and GetResourceState('bnd_underground') == 'started' then
-                    TriggerEvent('bnd_ug:client:openMenu')
-                else
-                    OpenHideoutUI(npcCfg.tab)
-                end
-            end)
+            SetTimeout(250, function() OpenHideoutUI(npcCfg.tab) end)   -- 이 NPC 의 화면만 열려요
+            return
+        end
+        for _, e in ipairs(npcCfg.extra or {}) do
+            if e.id == id then
+                if e.event then SetTimeout(250, function() TriggerEvent(e.event, ped, npcCfg.name) end) end
+                if e.serverEvent then TriggerServerEvent(e.serverEvent) end
+            end
         end
     end)
 end

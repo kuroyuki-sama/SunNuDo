@@ -83,6 +83,7 @@ Config.HideoutNpcs = {
         greeting = '오늘 들어온 작전들이 있습니다. 위험한 일도 준비되어 있어요.',
         menuLabel = '습격 작전 브리핑',
         icon = 'info',
+        extra = { { id = 'heist', label = '습격 의뢰 (평판별)', icon = 'job', event = 'bnd_ug:client:openHeist' } },   -- bnd_underground 습격
         pedModel = 's_m_y_blackops_01',
         scenario = 'WORLD_HUMAN_GUARD_STAND'
     },
@@ -96,6 +97,7 @@ Config.HideoutNpcs = {
         greeting = '찾는 물건이 있으면 조용히 말하세요. 재고는 매번 달라요.',
         menuLabel = '암시장 특수 장비 거래',
         icon = 'store',
+        extra = { { id = 'loot', label = '장물 팔기', icon = 'money', serverEvent = 'bnd_ug:server:sellLoot' } },     -- bnd_underground 장물
         pedModel = 'g_m_m_armboss_01',
         scenario = 'WORLD_HUMAN_SMOKING'
     }

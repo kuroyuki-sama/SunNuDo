@@ -140,7 +140,7 @@ end)
 local BrokerBlipAllowed = false   -- 서버가 알려줘요 (평판이 blipMaxRep 이하면 true)
 local function updateBrokerBlip()
     if BrokerBlip then RemoveBlip(BrokerBlip) BrokerBlip = nil end
-    if not (Config.Broker.showBlip or BrokerBlipAllowed) or not Broker then return end
+    if Config.Broker.enabled == false or not (Config.Broker.showBlip or BrokerBlipAllowed) or not Broker then return end
     local at = Config.Broker.blipAt or Broker
     BrokerBlip = AddBlipForCoord(at.x, at.y, at.z)
     SetBlipSprite(BrokerBlip, 84)
@@ -277,6 +277,26 @@ end
 
 RegisterNetEvent('bnd_ug:client:openMenu', function() openMainMenu() end)
 
+-- 습격 의뢰 (언더그라운드 강실장이 불러요): 평판별 단계 목록 → 고르면 시작
+RegisterNetEvent('bnd_ug:client:openHeist', function(ped, name)
+    QBCore.Functions.TriggerCallback('bnd_ug:server:getMenuData', function(data)
+        if not data then return end
+        if not useNpc() then return BNDC.Notify('대화 모드(bnd_npc)가 꺼져 있어요.', 'error') end
+        local opts = {}
+        for i, t in ipairs(data.tiers) do
+            local st, off = tierStatus(t, data)
+            opts[#opts + 1] = { id = 'tier' .. i, label = ('%s · %s'):format(t.label, st), icon = 'job', disabled = off }
+        end
+        opts[#opts + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+        local party = data.partyMode and ('파티원이 다 같이 가요 (최대 %d명, 파티장만 의뢰)'):format(Config.Heist.MaxParty)
+            or ('주변 %dm 안 사람들이 같이 가요 (최대 %d명)'):format(math.floor(Config.Heist.PartyRadius), Config.Heist.MaxParty)
+        exports.bnd_npc:Talk({ ped = ped, name = name or '습격 의뢰', text = mainText(data) .. ' · 평판이 낮을수록 큰 판이에요. ' .. party, speech = false, options = opts }, function(id)
+            local i = tonumber(tostring(id or ''):match('^tier(%d+)$'))
+            if i then TriggerServerEvent('bnd_ug:server:startHeist', i) end
+        end)
+    end)
+end)
+
 RegisterNetEvent('bnd_ug:client:gangApply', function()
     local dialog = exports['qb-input']:ShowInput({
         header = '갱단 창설 신청',
@@ -299,7 +319,7 @@ CreateThread(function()
         if Broker then
             local pos = GetEntityCoords(PlayerPedId())
             local dist = #(vector2(pos.x, pos.y) - vector2(Broker.x, Broker.y))
-            if dist < 80.0 and not BrokerPed then
+            if dist < 80.0 and not BrokerPed and Config.Broker.enabled ~= false then
                 spawnBroker()
             elseif dist > 120.0 and BrokerPed then
                 deleteBroker()
