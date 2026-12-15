@@ -108,6 +108,9 @@ local TABLES = {
         `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `name` VARCHAR(60) NOT NULL DEFAULT '', `phone` VARCHAR(20) NOT NULL DEFAULT '',
         `reason` VARCHAR(160) NOT NULL DEFAULT '', `by_name` VARCHAR(60) NOT NULL DEFAULT '', `created` INT NOT NULL DEFAULT 0,
         PRIMARY KEY (`id`), UNIQUE KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_org_msgs` (
+        `id` INT NOT NULL AUTO_INCREMENT, `org` VARCHAR(20) NOT NULL DEFAULT '', `name` VARCHAR(60) NOT NULL DEFAULT '', `grade` VARCHAR(40) NOT NULL DEFAULT '',
+        `body` VARCHAR(300) NOT NULL DEFAULT '', `created` INT NOT NULL DEFAULT 0, PRIMARY KEY (`id`), KEY `org` (`org`)) DEFAULT CHARSET=utf8mb4]],
     [[CREATE TABLE IF NOT EXISTS `bnd_traffic_msgs` (
         `id` INT NOT NULL AUTO_INCREMENT, `name` VARCHAR(60) NOT NULL DEFAULT '', `grade` VARCHAR(40) NOT NULL DEFAULT '',
         `body` VARCHAR(300) NOT NULL DEFAULT '', `created` INT NOT NULL DEFAULT 0, PRIMARY KEY (`id`)) DEFAULT CHARSET=utf8mb4]],
@@ -1057,14 +1060,18 @@ local function publicRequest(r)
         x = r.x, y = r.y, z = r.z, doneHint = hintOf(r) }
 end
 
-local TrafficDone = {}   -- 교통정비공사 MDT: 끝난 호출 (최근 60개 · 서버 메모리)
+local orgOnDone = nil     -- 직업 MDT 업무 기록 (아래에서 정해요)
+local ServiceDone = {}   -- 직업 MDT: 서비스별 끝난 호출 (최근 60개 · 서버 메모리) [service] = { ... }
 local function workerNameOf(r) local W = r.worker and QBCore.Functions.GetPlayer(r.worker) return W and charName(W) or nil end
 local function finishRequest(r, status, msg)
     r.status = status
     r.closedAt = now()
-    if r.service == 'traffic' then
-        table.insert(TrafficDone, 1, { id = r.id, reason = r.reason, reasonLabel = r.reasonLabel, status = status, worker = workerNameOf(r), at = r.closedAt })
-        if #TrafficDone > 60 then TrafficDone[#TrafficDone] = nil end
+    if r.service then
+        local L = ServiceDone[r.service] or {}
+        ServiceDone[r.service] = L
+        table.insert(L, 1, { id = r.id, reason = r.reason, reasonLabel = r.reasonLabel, status = status, worker = workerNameOf(r), at = r.closedAt })
+        if #L > 60 then L[#L] = nil end
+        if status == 'done' and r.worker and orgOnDone then pcall(orgOnDone, r) end
     end
     push(r.src, 'svcUpdate', { request = publicRequest(r), text = msg })
     if r.worker and r.worker ~= r.src then push(r.worker, 'svcUpdate', { request = publicRequest(r), text = msg, worker = true }) end
@@ -1490,28 +1497,44 @@ H['police.close'] = function(src, P, d)
     return { ok = true }
 end
 
------------------------------------------------------------------- 교통정비공사 MDT
-local TJOB = 'traffic'
-local function isTraffic(P) return P and (P.PlayerData.job or {}).name == TJOB end
-local function isTrafficBoss(P)
-    local j = P and P.PlayerData.job or {}
-    return j.name == TJOB and (j.isboss == true or (j.grade and j.grade.isboss == true))
+------------------------------------------------------------------ 직업 MDT 공통 (교통정비공사 · 경찰청 · EMS · 방송국)
+--   org: traffic · police · ems · press  →  직업 이름 · 서비스 호출 이름
+local ORGS = {
+    traffic = { job = 'traffic', service = 'traffic' },
+    police  = { job = function() return PA().Job end, service = 'police' },
+    ems     = { job = 'ambulance', service = 'ems' },
+    press   = { job = 'reporter', service = 'press' },
+}
+local function orgJob(org) local o = ORGS[org] if not o then return nil end return type(o.job) == 'function' and o.job() or o.job end
+local function inOrg(P, org) local j = orgJob(org) return j and P and (P.PlayerData.job or {}).name == j end
+local function orgBoss(P, org)
+    if not inOrg(P, org) then return false end
+    if org == 'police' then return isChief(P) end
+    local j = P.PlayerData.job or {}
+    return j.isboss == true or (j.grade and j.grade.isboss == true)
 end
-local function tstats(P)
-    local m = (P.PlayerData.metadata or {}).bnd_traffic
+local TJOB = 'traffic'
+local function isTraffic(P) return inOrg(P, 'traffic') end
+local function isTrafficBoss(P) return orgBoss(P, 'traffic') end
+local function ostats(P, org)
+    local m = (P.PlayerData.metadata or {})[org == 'traffic' and 'bnd_traffic' or ('bnd_org_' .. org)]
     return type(m) == 'table' and m or {}
 end
--- 업무 기록 (수리 · 운행 · 타이어 · 수익): bnd_mechanic · bnd_taxi 가 불러요
-local function addTrafficStat(src, field, n)
+-- 업무 기록: exports.bnd_phone:OrgStat(src, org, 항목, 수) · (예전) TrafficStat(src, 항목, 수)
+local function addOrgStat(src, org, field, n)
     local P = QBCore.Functions.GetPlayer(tonumber(src) or -1)
-    if not isTraffic(P) then return end
+    if not inOrg(P, org) then return end
     local m = {}
-    for k, v in pairs(tstats(P)) do m[k] = v end
+    for k, v in pairs(ostats(P, org)) do m[k] = v end
     m[field] = (tonumber(m[field]) or 0) + (tonumber(n) or 1)
     if not m.joined then m.joined = now() end
-    P.Functions.SetMetaData('bnd_traffic', m)
+    P.Functions.SetMetaData(org == 'traffic' and 'bnd_traffic' or ('bnd_org_' .. org), m)
 end
-exports('TrafficStat', addTrafficStat)
+exports('OrgStat', addOrgStat)
+orgOnDone = function(r)
+    for org, o in pairs(ORGS) do if o.service == r.service then addOrgStat(r.worker, org, 'calls', 1) end end
+end
+exports('TrafficStat', function(src, field, n) return addOrgStat(src, 'traffic', field, n) end)
 local function skillOf(n)
     if n >= 150 then return '장인' elseif n >= 50 then return '베테랑' elseif n >= 10 then return '숙련' end
     return '견습'
@@ -1521,55 +1544,93 @@ local function zoneOf(c)
     if GetResourceState('bnd_zones') == 'started' then pcall(function() z = exports['bnd_zones']:GetZoneName(c.x, c.y) or '' end) end
     return z
 end
+local function noticeKey(org) return org == 'traffic' and 'traffic_notice' or ('org_notice_' .. org) end
 
-H['traffic.dash'] = function(src, P)
-    if not isTraffic(P) then return fail('교통정비공사 직원만 쓸 수 있어요.') end
-    local m = tstats(P)
+H['org.dash'] = function(src, P, d)
+    local org = tostring(d.org or 'traffic')
+    if not ORGS[org] or not inOrg(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
+    local m = ostats(P, org)
     if not m.joined then
         local nm = {} for k, v in pairs(m) do nm[k] = v end
-        nm.joined = now() P.Functions.SetMetaData('bnd_traffic', nm) m = nm
+        nm.joined = now()
+        P.Functions.SetMetaData(org == 'traffic' and 'bnd_traffic' or ('bnd_org_' .. org), nm) m = nm
     end
     local j = P.PlayerData.job or {}
-    local works = (tonumber(m.repair) or 0) + (tonumber(m.rides) or 0)
-    local me = { name = charName(P), grade = j.grade and j.grade.name or '', onduty = j.onduty == true, skill = skillOf(works), joined = m.joined,
+    local stats = {}
+    for k, v in pairs(m) do stats[k] = v end
+    local works = (tonumber(m.repair) or 0) + (tonumber(m.rides) or 0) + (tonumber(m.revives) or 0) + (tonumber(m.calls) or 0)
+    local me = { name = charName(P), grade = j.grade and j.grade.name or '', onduty = j.onduty == true, skill = skillOf(works), joined = m.joined, stats = stats,
+        callsign = tostring((P.PlayerData.metadata or {}).callsign or ''),
         repair = tonumber(m.repair) or 0, rides = tonumber(m.rides) or 0, tires = tonumber(m.tires) or 0, income = tonumber(m.income) or 0 }
-    -- 호출: 진행 (대기 · 배정) · 종료
+    -- 서비스 호출: 진행 · 종료
+    local svc = ORGS[org].service
     local active = {}
     for _, r in pairs(Requests) do
-        if r.service == 'traffic' and (r.status == 'pending' or r.status == 'assigned') then
-            active[#active + 1] = { id = r.id, reason = r.reason, reasonLabel = r.reasonLabel, status = r.status, worker = workerNameOf(r), at = r.at, mine = r.worker == src }
+        if r.service == svc and (r.status == 'pending' or r.status == 'assigned') then
+            active[#active + 1] = { id = r.id, reason = r.reason, reasonLabel = r.reasonLabel, status = r.status, worker = workerNameOf(r), at = r.at, mine = r.worker == src, icon = r.icon }
         end
     end
     table.sort(active, function(a, b) return a.at > b.at end)
     -- 인원
-    local roster, on, off, onlineCid = {}, 0, 0, {}
+    local job = orgJob(org)
+    local roster, on, off = {}, 0, 0
     for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
-        if isTraffic(OP) then
+        if inOrg(OP, org) then
             local oj = OP.PlayerData.job or {}
             local duty = oj.onduty == true
             if duty then on = on + 1 else off = off + 1 end
-            onlineCid[OP.PlayerData.citizenid] = true
+            local task
+            for _, r in pairs(Requests) do if r.status == 'assigned' and r.worker == osrc then task = r.reasonLabel end end
+            if org == 'police' then task = polApi('OfficerIncident', osrc) or task end
+            local omd = OP.PlayerData.metadata or {}
             roster[#roster + 1] = { name = charName(OP), grade = oj.grade and oj.grade.name or '', level = tonumber(oj.grade and oj.grade.level) or 0,
-                onduty = duty, zone = zoneOf(GetEntityCoords(GetPlayerPed(osrc))), number = myPhone(OP) }
+                onduty = duty, zone = zoneOf(GetEntityCoords(GetPlayerPed(osrc))), number = myPhone(OP), task = task,
+                callsign = tostring(omd.callsign or ''), down = (omd.isdead or omd.inlaststand) and true or false }
         end
     end
     table.sort(roster, function(a, b) if a.onduty ~= b.onduty then return a.onduty end if a.level ~= b.level then return a.level > b.level end return a.name < b.name end)
-    local okT, total = pcall(MySQL.scalar.await, "SELECT COUNT(*) FROM players WHERE JSON_VALID(job) AND JSON_UNQUOTE(JSON_EXTRACT(job, '$.name')) = ?", { TJOB })
+    local okT, total = pcall(MySQL.scalar.await, "SELECT COUNT(*) FROM players WHERE JSON_VALID(job) AND JSON_UNQUOTE(JSON_EXTRACT(job, '$.name')) = ?", { job })
     if not okT then total = on + off end
     total = math.max(tonumber(total) or 0, on + off)
-    local bl = MySQL.query.await('SELECT id, name, phone, reason, by_name, created FROM bnd_traffic_blacklist ORDER BY id DESC LIMIT 20') or {}
-    return { ok = true, boss = isTrafficBoss(P), me = me, notice = GetResourceKvpString('traffic_notice') or '', noticeAt = tonumber(GetResourceKvpString('traffic_notice_at') or '') or 0,
-        calls = { active = active, done = TrafficDone }, roster = roster, counts = { on = on, off = off, offline = math.max(0, total - on - off), total = total },
+    local bl
+    if org == 'traffic' then bl = MySQL.query.await('SELECT id, name, phone, reason, by_name, created FROM bnd_traffic_blacklist ORDER BY id DESC LIMIT 20') or {} end
+    return { ok = true, org = org, boss = orgBoss(P, org), me = me, notice = GetResourceKvpString(noticeKey(org)) or '', noticeAt = tonumber(GetResourceKvpString(noticeKey(org) .. '_at') or '') or 0,
+        calls = { active = active, done = ServiceDone[svc] or {} }, roster = roster, counts = { on = on, off = off, offline = math.max(0, total - on - off), total = total },
         blacklist = bl }
 end
+H['traffic.dash'] = function(src, P, d) return H['org.dash'](src, P, { org = 'traffic' }) end
 
-H['traffic.notice'] = function(src, P, d)
-    if not isTrafficBoss(P) then return fail('사장(보스)만 공지를 바꿀 수 있어요.') end
+H['org.notice'] = function(src, P, d)
+    local org = tostring(d.org or 'traffic')
+    if not ORGS[org] or not orgBoss(P, org) then return fail(org == 'police' and '청장만 공지를 바꿀 수 있어요.' or '사장(보스)만 공지를 바꿀 수 있어요.') end
     local body = tostring(d.text or ''):sub(1, 600)
-    SetResourceKvp('traffic_notice', body)
-    SetResourceKvp('traffic_notice_at', tostring(now()))
+    SetResourceKvp(noticeKey(org), body)
+    SetResourceKvp(noticeKey(org) .. '_at', tostring(now()))
     return { ok = true }
 end
+H['traffic.notice'] = function(src, P, d) return H['org.notice'](src, P, { org = 'traffic', text = d.text }) end
+
+-- 통신 (조직 단체 대화)
+H['org.comms'] = function(src, P, d)
+    local org = tostring(d.org or 'traffic')
+    if not ORGS[org] or not inOrg(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
+    local rows = MySQL.query.await('SELECT id, name, grade, body, created FROM bnd_org_msgs WHERE org = ? ORDER BY id DESC LIMIT 60', { org }) or {}
+    return { ok = true, list = rows, me = charName(P) }
+end
+H['org.say'] = function(src, P, d)
+    local org = tostring(d.org or 'traffic')
+    if not ORGS[org] or not inOrg(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
+    local body = text(d.text, 280)
+    if not body then return fail('내용을 적어 주세요.') end
+    local j = P.PlayerData.job or {}
+    MySQL.insert.await('INSERT INTO bnd_org_msgs (org, name, grade, body, created) VALUES (?, ?, ?, ?, ?)', { org, charName(P), j.grade and j.grade.name or '', body, now() })
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if osrc ~= src and inOrg(OP, org) then push(osrc, 'trafficMsg', { org = org, name = charName(P), text = body }) end
+    end
+    return { ok = true }
+end
+H['traffic.comms'] = function(src, P) return H['org.comms'](src, P, { org = 'traffic' }) end
+H['traffic.say'] = function(src, P, d) return H['org.say'](src, P, { org = 'traffic', text = d.text }) end
 
 -- 블랙리스트: 직원 누구나 올리고 · 사장만 지워요
 H['traffic.blSearch'] = function(src, P, d)
@@ -1600,24 +1661,6 @@ end
 H['traffic.blRemove'] = function(src, P, d)
     if not isTrafficBoss(P) then return fail('사장(보스)만 블랙리스트에서 지울 수 있어요.') end
     MySQL.update.await('DELETE FROM bnd_traffic_blacklist WHERE id = ?', { tonumber(d.id) or 0 })
-    return { ok = true }
-end
-
--- 통신 (회사 단체 대화)
-H['traffic.comms'] = function(src, P)
-    if not isTraffic(P) then return fail('교통정비공사 직원만 쓸 수 있어요.') end
-    local rows = MySQL.query.await('SELECT id, name, grade, body, created FROM bnd_traffic_msgs ORDER BY id DESC LIMIT 60') or {}
-    return { ok = true, list = rows, me = charName(P) }
-end
-H['traffic.say'] = function(src, P, d)
-    if not isTraffic(P) then return fail('교통정비공사 직원만 쓸 수 있어요.') end
-    local body = text(d.text, 280)
-    if not body then return fail('내용을 적어 주세요.') end
-    local j = P.PlayerData.job or {}
-    MySQL.insert.await('INSERT INTO bnd_traffic_msgs (name, grade, body, created) VALUES (?, ?, ?, ?)', { charName(P), j.grade and j.grade.name or '', body, now() })
-    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
-        if osrc ~= src and isTraffic(OP) then push(osrc, 'trafficMsg', { name = charName(P), text = body }) end
-    end
     return { ok = true }
 end
 
