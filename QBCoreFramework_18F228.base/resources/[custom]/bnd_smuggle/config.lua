@@ -42,9 +42,11 @@ Config.Ship = {
     scanRadius = 110.0,     -- 갑판 자리를 찾을 범위 (m)
     arriveRadius = 160.0,   -- 이만큼 가까이 오면 경비 · 상자가 나타나요
 }
-Config.SearchSpots = 7          -- 수색할 화물 상자 수
-Config.DrugsNeeded = 3          -- 그중 마약이 든 상자 수 (다 찾으면 2단계)
-Config.SearchSeconds = 6        -- 상자 하나 뒤지는 시간 (초)
+Config.SearchSpots = 14         -- 수색할 화물 상자 수 (DrugsNeeded 보다 많아야 해요)
+Config.DrugsNeeded = 10         -- 그중 마약이 든 상자 수 = 챙길 마약 수 (10개 다 찾으면 2단계)
+                                --   상자에서 찾은 마약은 찾은 사람 가방에 바로 들어가요 (찾은 사람이 가져요)
+                                --   운반 차량이 부서지거나 작전이 실패하면 이번에 찾은 마약은 사라져요
+Config.SearchSeconds = 5        -- 상자 하나 뒤지는 시간 (초)
 Config.CrateModel = 'prop_box_wood02a'
 
 -- 경비 (갑판 위)
@@ -103,11 +105,13 @@ Config.Dropoffs = {
 -- 보상 (추격전을 버틴 크루가 나눠요)
 --------------------------------------------------------------------------------
 Config.Reward = {
-    Cash = 4000000,             -- 돈 400만 원 (10분을 버틴 크루가 똑같이 나눠요)
+    Cash = 4000000,             -- 돈 400만 원 (크루 인원수로 똑같이 나눠요 · 추격전에서 잡히거나 쓰러진 사람 몫은 사라져요)
     CashType = 'cash',          -- 'cash' 현금 · 'dirty' 검은돈 (bnd_dirtymoney)
     DrugItem = 'smuggled_drug', -- 마약 아이템 (설명: 수상한 하얀 가루다...) · 언더그라운드 장물 팔기에서 1개 100만 원
-    DrugCount = 10,             -- 마약 10개 (밴을 반납할 때 크루가 나눠 받아요 · 남는 건 앞사람부터 1개씩)
-    PerMember = false,          -- true 면 나누지 않고 한 사람마다 위 보상을 다 줘요
+                                --   화물선 상자에서 찾은 사람이 그대로 가져요 (Config.DrugsNeeded 개)
+    PerMember = false,          -- true 면 나누지 않고 한 사람마다 400만 원을 다 줘요
 }
+-- 운반 성공 · 작전 완료 때 GTA 습격 완료처럼 초록 화면을 띄워요
+Config.Celebrate = { Enabled = true, Seconds = 9 }
 Config.RepLoss = 25             -- 성공하면 평판이 떨어져요 (악명이 높아져요)
 Config.FailRepLoss = 5          -- 실패하면

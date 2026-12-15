@@ -168,10 +168,51 @@ local function deleteNet(net)
     if e and e ~= 0 and DoesEntityExist(e) then DeleteEntity(e) end
 end
 
+local function nameOf(s)
+    local P = QBCore.Functions.GetPlayer(s)
+    local c = P and P.PlayerData.charinfo
+    if c and (c.lastname or c.firstname) then return (c.lastname or '') .. (c.firstname or '') end
+    return GetPlayerName(s) or '크루'
+end
+
+local function giveDrug(s, n)
+    local item = Config.Reward.DrugItem
+    local ok, r = pcall(function() return exports['qb-inventory']:AddItem(s, item, n, false, nil, 'bnd_smuggle:found') end)
+    local info = QBCore.Shared and QBCore.Shared.Items and QBCore.Shared.Items[item]
+    if ok and r ~= false and info then TriggerClientEvent('qb-inventory:client:ItemBox', s, info, 'add', n) end
+    return ok and r ~= false
+end
+
+-- 실패하면 이번 작전에서 찾은 마약을 거둬 가요 (가방에 남은 만큼만)
+local function takeBackDrugs(run)
+    local item = Config.Reward.DrugItem
+    for s, n in pairs(run.picked or {}) do
+        if n > 0 and GetPlayerName(s) then
+            local have = 0
+            pcall(function() have = exports['qb-inventory']:GetItemCount(s, item) or 0 end)
+            local take = math.min(n, have)
+            if take > 0 then
+                pcall(function() exports['qb-inventory']:RemoveItem(s, item, take, false, 'bnd_smuggle:lost') end)
+                local info = QBCore.Shared and QBCore.Shared.Items and QBCore.Shared.Items[item]
+                if info then TriggerClientEvent('qb-inventory:client:ItemBox', s, info, 'remove', take) end
+            end
+        end
+    end
+end
+
+-- GTA 습격 완료 화면 (초록)
+local function celebrate(s, data)
+    if Config.Celebrate and Config.Celebrate.Enabled == false then return end
+    data.seconds = (Config.Celebrate and Config.Celebrate.Seconds) or 9
+    TriggerClientEvent('bnd_smuggle:client:celebrate', s, data)
+end
+local function mmss(sec) sec = math.max(0, math.floor(sec or 0)) return ('%02d:%02d'):format(sec // 60, sec % 60) end
+
 local function endRun(reason, ok)
     local run = Run
     if not run then return end
     Run = nil
+    if not ok and (run.stage or 0) <= 2 then takeBackDrugs(run) end
     for _, n in ipairs(run.nets) do deleteNet(n) end
     releaseAll(run)
     if run.vanNet then
@@ -225,7 +266,7 @@ local function assign(src)
     NextId = NextId + 1
     local di = math.random(1, #Drops)
     Run = {
-        id = NextId, crew = crew, cids = cids, stage = 0, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {},
+        id = NextId, crew = crew, cids = cids, stage = 0, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {}, picked = {},
         setupBy = nil, nets = {}, vanNet = nil, drop = { i = di, name = Drops[di].name, x = Drops[di].x, y = Drops[di].y, z = Drops[di].z },
         startedAt = now, endsAt = now + Config.TimeLimit, leader = src, cars = {},
         bucket = (I.Enabled ~= false) and ((I.BucketBase or 7000) + NextId) or nil,
@@ -346,8 +387,12 @@ RegisterNetEvent('bnd_smuggle:server:finishSearch', function(i, ok)
     if os.time() - b.at < Config.SearchSeconds - 1 or not near(src, run.spots[i], 3.5) then return end
     run.searched[i] = true
     if run.drugAt[i] then
+        -- 찾은 사람이 가져요
+        giveDrug(src, 1)
         run.found = run.found + 1
-        crewSay(run, ('마약을 찾았어요! (%d/%d)'):format(run.found, Config.DrugsNeeded), 'success')
+        run.picked[src] = (run.picked[src] or 0) + 1
+        notify(src, ('마약을 찾아서 챙겼어요! (내가 챙긴 것 %d개)'):format(run.picked[src]), 'success')
+        crewSay(run, ('%s 님이 마약을 찾았어요! (%d/%d)'):format(nameOf(src), run.found, Config.DrugsNeeded), 'primary')
     else
         notify(src, '빈 상자예요. 다른 상자를 뒤져 보세요.', 'primary')
     end
@@ -409,21 +454,22 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
     run.pursuitEnds = now + Config.PursuitSeconds
     run.endsAt = run.pursuitEnds
     run.carBy = src
-    -- 마약은 지금 나눠 받아요 (경찰에게 잡히면 압수될 수 있어요)
+    -- 운반 성공 화면 (마약은 화물선에서 찾은 사람이 이미 갖고 있어요)
     local R = Config.Reward
     local list = crewList(run)
-    local base = R.PerMember and R.DrugCount or math.floor(R.DrugCount / math.max(1, #list))
-    local extra = R.PerMember and 0 or (R.DrugCount - base * #list)
-    run.drugsGiven = {}
-    for i, s in ipairs(list) do
-        local n = base + ((i <= extra) and 1 or 0)
-        if n > 0 and GetPlayerName(s) then
-            local ok = pcall(function() return exports['qb-inventory']:AddItem(s, R.DrugItem, n, false, nil, 'bnd_smuggle:drugs') end)
-            local info = QBCore.Shared and QBCore.Shared.Items and QBCore.Shared.Items[R.DrugItem]
-            if ok and info then TriggerClientEvent('qb-inventory:client:ItemBox', s, info, 'add', n) end
-            run.drugsGiven[s] = n
-            notify(s, ('마약 %d개를 챙겼어요. 경찰에게 잡히면 압수당해요!'):format(n), 'primary', 8000)
-        end
+    local share = R.PerMember and R.Cash or math.floor(R.Cash / math.max(1, #list))
+    for _, s in ipairs(list) do
+        celebrate(s, {
+            title = '운반 성공', mission = '화물선 마약 밀수',
+            rows = {
+                { '내가 챙긴 마약', ((run.picked[s] or 0) .. '개') },
+                { '크루가 챙긴 마약', (run.found .. '개') },
+                { '걸린 시간', mmss(now - (run.startedAt or now)) },
+                { '크루 인원', (#list .. '명') },
+            },
+            cashLabel = '추격전을 버티면 받을 몫', cash = share,
+            foot = ('경찰이 쫓아와요! %d분 동안 잡히지 마세요'):format(math.floor(Config.PursuitSeconds / 60)),
+        })
     end
     -- 도주 차량: 크루가 처음에 타고 온 차를 목표 지점 앞으로 (없으면 새 차)
     TriggerClientEvent('bnd_smuggle:client:getawaySpot', src, run.id, run.drop)
@@ -485,8 +531,8 @@ finishPursuit = function(run)
     if #winners == 0 then
         return endRun('크루 모두 잡히거나 쓰러졌어요. 작전 실패.', false)
     end
-    local n = #winners
-    local cash = R.PerMember and R.Cash or math.floor(R.Cash / n)
+    local n = #crewList(run)    -- 크루 인원수로 똑같이 나눠요 (잡힌 사람 몫은 사라져요)
+    local cash = R.PerMember and R.Cash or math.floor(R.Cash / math.max(1, n))
     for _, s in ipairs(winners) do
         local MP = QBCore.Functions.GetPlayer(s)
         local paid = false
@@ -497,6 +543,16 @@ finishPursuit = function(run)
         if not paid and MP then MP.Functions.AddMoney('cash', cash, 'bnd_smuggle:reward') end
         addRep(s, -Config.RepLoss)
         notify(s, ('밀수 작전 성공! 경찰을 따돌렸어요. 돈 %s 을(를) 받았어요. 마약은 언더그라운드 장물 팔기에서 팔 수 있어요.'):format(won(cash)), 'success', 12000)
+        celebrate(s, {
+            title = '작전 완료', mission = '화물선 마약 밀수',
+            rows = {
+                { '내가 챙긴 마약', ((run.picked[s] or 0) .. '개') },
+                { '도주 성공', (#winners .. ' / ' .. n .. '명') },
+                { '걸린 시간', mmss(os.time() - (run.startedAt or os.time())) },
+            },
+            cashLabel = '받은 돈', cash = cash,
+            foot = '마약은 언더그라운드 장물 팔기에서 팔 수 있어요',
+        })
     end
     for _, s in ipairs(crewList(run)) do
         local got = false

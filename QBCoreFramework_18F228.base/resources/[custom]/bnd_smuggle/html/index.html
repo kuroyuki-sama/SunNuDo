@@ -21,17 +21,68 @@
   .ft b { color: #ffd34d; font-weight: 700; }
   .ft b.late { color: #ff6b6b; }
   .row .sub { color: #ffd34d; font-weight: 700; margin-left: 4px; }
+  /* GTA 습격 완료 화면 */
+  #cel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none;
+         background: radial-gradient(ellipse at center, rgba(22,120,62,.78) 0%, rgba(8,70,34,.9) 60%, rgba(3,30,14,.95) 100%);
+         font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: #fff; }
+  #cel.on { display: flex; animation: celIn .45s ease-out; }
+  #cel.out { animation: celOut .6s ease-in forwards; }
+  @keyframes celIn { from { opacity: 0 } to { opacity: 1 } }
+  @keyframes celOut { to { opacity: 0 } }
+  .cw { width: min(760px, 80vw); text-align: center; }
+  .cm { font-size: 22px; letter-spacing: .32em; color: #c9f5d6; font-weight: 700; opacity: 0; animation: up .5s .25s forwards; }
+  .ct { font-size: 92px; font-weight: 900; letter-spacing: .04em; line-height: 1.05; margin: 8px 0 4px; text-shadow: 0 6px 30px rgba(0,0,0,.35);
+        opacity: 0; transform: scale(1.35); animation: pop .55s .45s cubic-bezier(.2,1.4,.4,1) forwards; }
+  .cline { height: 3px; background: linear-gradient(90deg, transparent, #fff, transparent); margin: 18px auto 22px; width: 0; animation: grow .6s .9s forwards; }
+  .crows { display: grid; gap: 4px; }
+  .cr { display: flex; justify-content: space-between; font-size: 22px; padding: 8px 26px; background: rgba(0,0,0,.28); opacity: 0; transform: translateY(14px); }
+  .cr span:first-child { color: #bfe9cb; } .cr span:last-child { font-weight: 800; }
+  .cc { margin-top: 18px; padding: 14px 26px; background: rgba(0,0,0,.42); display: flex; justify-content: space-between; align-items: center; opacity: 0; transform: translateY(14px); }
+  .cc .l { font-size: 20px; color: #bfe9cb; } .cc .v { font-size: 44px; font-weight: 900; color: #8dff9e; }
+  .cf { margin-top: 16px; font-size: 18px; color: #e6ffe9; opacity: 0; animation: up .5s forwards; }
+  .show { animation: up .4s forwards; }
+  @keyframes up { to { opacity: 1; transform: none } }
+  @keyframes pop { to { opacity: 1; transform: scale(1) } }
+  @keyframes grow { to { width: 100% } }
 </style></head>
 <body>
 <!-- 봉누도식 진행표 (트럭 운송과 같은 모양): 미니맵 바로 위 -->
 <div id="p"><div class="hd"><span class="t" id="t">화물선 마약 밀수</span><span class="pg" id="pg"></span></div><div id="list"></div>
 <div class="ft"><span id="lv"></span><span>남은 작전 시간 <b id="tm">--:--</b></span></div></div>
+<div id="cel"><div class="cw"><div class="cm" id="cm"></div><div class="ct" id="ct"></div><div class="cline"></div>
+<div class="crows" id="crows"></div><div class="cc" id="cc"><span class="l" id="cl"></span><span class="v" id="cv"></span></div><div class="cf" id="cf"></div></div></div>
 <script>
 let deadline = 0;
+const wonFmt = n => Math.floor(n).toLocaleString('ko-KR') + '원';
+let celTimers = [];
+function celebrate(d) {
+  celTimers.forEach(clearTimeout); celTimers = [];
+  const c = document.getElementById('cel');
+  c.className = ''; void c.offsetWidth;
+  $('cm').textContent = d.mission || '';
+  $('ct').textContent = d.title || '작전 성공';
+  $('crows').innerHTML = (d.rows || []).map(r => `<div class="cr"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('');
+  $('cl').textContent = d.cashLabel || '';
+  $('cv').textContent = wonFmt(0);
+  $('cc').style.display = d.cash ? 'flex' : 'none';
+  $('cc').classList.remove('show');
+  $('cf').textContent = d.foot || ''; $('cf').style.animationDelay = (1.6 + (d.rows || []).length * .22 + .9) + 's';
+  c.className = 'on';
+  [...document.querySelectorAll('.cr')].forEach((el, i) => celTimers.push(setTimeout(() => el.classList.add('show'), 1300 + i * 220)));
+  const at = 1300 + (d.rows || []).length * 220 + 200;
+  if (d.cash) celTimers.push(setTimeout(() => {
+    $('cc').classList.add('show');
+    const t0 = performance.now(), dur = 1400;
+    const step = now => { const k = Math.min(1, (now - t0) / dur); $('cv').textContent = wonFmt(d.cash * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }, at));
+}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 window.addEventListener('message', e => {
   const d = e.data;
+  if (d.action === 'celebrate') { celebrate(d.data || {}); return; }
+  if (d.action === 'celebrateEnd') { const c = $('cel'); if (c.className === 'on') { c.className = 'on out'; celTimers.push(setTimeout(() => { c.className = ''; }, 650)); } return; }
   if (d.action === 'hide') { $('p').style.display = 'none'; deadline = 0; return; }
   if (d.action !== 'show') return;
   $('p').style.display = 'block';

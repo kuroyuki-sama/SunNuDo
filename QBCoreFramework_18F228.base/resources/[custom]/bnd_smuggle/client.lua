@@ -98,6 +98,24 @@ end)
 
 RegisterNetEvent('bnd_smuggle:client:ended', function() cleanup() end)
 
+-- GTA 습격 완료처럼 초록 화면 + 효과음
+local CelebUntil = 0
+RegisterNetEvent('bnd_smuggle:client:celebrate', function(d)
+    if type(d) ~= 'table' then return end
+    local secs = tonumber(d.seconds) or 9
+    CelebUntil = GetGameTimer() + secs * 1000
+    local myUntil = CelebUntil
+    AnimpostfxPlay('HeistCelebPass', 0, true)
+    PlaySoundFrontend(-1, 'Mission_Pass_Notify', 'DLC_HEISTS_GENERAL_FRONTEND_SOUNDS', true)
+    SendNUIMessage({ action = 'celebrate', data = d })
+    SetTimeout(secs * 1000, function()
+        if CelebUntil ~= myUntil then return end
+        AnimpostfxStop('HeistCelebPass')
+        SendNUIMessage({ action = 'celebrateEnd' })
+    end)
+end)
+AddEventHandler('onResourceStop', function(r) if r == GetCurrentResourceName() then AnimpostfxStop('HeistCelebPass') end end)
+
 --------------------------------------------------------------------------------
 -- 1단계 준비 (한 명만): 갑판 자리 찾기 → 상자 · 경비 자리
 --   화물선 위를 촘촘히 훑어서, 부두보다 높고 머리 위가 트인 가장 흔한 높이(= 갑판)를 골라요
