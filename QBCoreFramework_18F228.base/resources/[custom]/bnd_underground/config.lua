@@ -62,6 +62,7 @@ end
 -- 아래 좌표는 처음 설치했을 때 쓰는 기본 위치예요. ⚠️ 클럽하우스 안 추정값 (예전 데이비스 뒷골목 -189.0, -1705.0)
 --------------------------------------------------------------------------------
 Config.Broker = {
+    enabled = false,       -- 브로커 NPC 없앴어요: 습격 의뢰는 강실장, 장물은 장씨, 갱단은 한실장 (bnd_hideout 언더그라운드) · true 면 다시 나와요
     coords = vector4(1107.0, -3162.0, -36.5, 0.0),
     model = 'g_m_m_chiboss_01',
     showBlip = false,      -- true 로 하면 모두에게 지도에 표시돼요 (선누도처럼 숨기려면 false)
@@ -82,8 +83,8 @@ Config.Washer = {
     Heading = 0.0,
     InteractDistance = 1.6,
     -- 브로커와 상관없이 정한 자리에 두기 (관리자: 세탁기를 놓을 곳을 바라보고 /ugsetwasher → 앞 1m, 다시 브로커 옆으로 /ugsetwasher off)
-    UseCoords = false,
-    Coords = vector4(-190.6, -1704.1, 31.8, 140.0),
+    UseCoords = true,      -- 브로커가 없어서 세탁기는 언더그라운드 안 따로 둔 자리에 (/ugsetwasher)
+    Coords = vector4(1102.5, -3163.0, -36.5, 90.0),   -- ⚠️ 클럽하우스 안 추정값
 }
 
 -- 브로커 자리 { x, y, z, h } → 세탁기 자리 vector4 (UseCoords 면 Coords 그대로)

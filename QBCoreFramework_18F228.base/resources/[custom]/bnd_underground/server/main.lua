@@ -314,21 +314,16 @@ exports('GetWasher', function()
     return Config.WasherPos(Broker)
 end)
 
-function BND.NearBroker(src)
+-- 언더그라운드 일 하는 자리 근처인지: 브로커(켜져 있을 때) 또는 언더그라운드 NPC (keys: 'gang' 한실장 · 'pve' 강실장 · 'market' 장씨, 비우면 셋 다)
+function BND.NearBroker(src, keys)
     local c = BND.PlayerCoords(src)
     if not c then return false end
-    local brokerNear = BND.Dist2D(c, Broker) <= Config.Broker.interactDistance + 5.0
-    if brokerNear then return true end
-
-    -- 언더그라운드 한실장 자리에서도 동일한 갱 창설 신청을 허용해요.
-    if GetResourceState('bnd_hideout') == 'started' then
-        local ok, point = pcall(function()
-            return exports['bnd_hideout']:GetGangPoint()
-        end)
-        if ok and point and point.x and point.y then
-            local d = #(vector2(c.x, c.y) - vector2(point.x, point.y))
-            if d <= 7.0 then return true end
-        end
+    if Config.Broker.enabled ~= false and BND.Dist2D(c, Broker) <= Config.Broker.interactDistance + 5.0 then return true end
+    if GetResourceState('bnd_hideout') ~= 'started' then return false end
+    for _, k in ipairs(keys or { 'gang', 'pve', 'market' }) do
+        local ok, point = pcall(function() return exports['bnd_hideout']:GetPoint(k) end)
+        if ok and point and point.x and point.y and math.abs((c.z or 0) - (point.z or 0)) < 5.0
+            and #(vector2(c.x, c.y) - vector2(point.x, point.y)) <= 7.0 then return true end
     end
     return false
 end
@@ -682,7 +677,7 @@ end
 local function applyGang(src, label)
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return false end
-    if not BND.NearBroker(src) then return false end
+    if not BND.NearBroker(src, { 'gang' }) then return false end
     expireApplications()
 
     if type(label) ~= 'string' then return end

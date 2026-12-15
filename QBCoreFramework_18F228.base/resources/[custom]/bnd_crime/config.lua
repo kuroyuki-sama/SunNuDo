@@ -80,12 +80,12 @@ Config.Atm = {
     Tools = { 'drill' },  -- 드릴이 있어야 해요 (한 번 털 때마다 내구도 1)
     HoldDrill = true,     -- 드릴을 손에 들고 있어야 해요 (가방에서 드릴 사용 → 손에 들기 · 한 번 더 → 넣기)
     DrillProp = 'hei_prop_heist_drill',
-    UseHack = false,      -- false: 해킹 없이 드릴로 뚫어요 · true: 예전 화살표 해킹
+    UseHack = true,       -- true: 드릴로 다 뚫은 뒤 화살표 해킹 → 성공하면 돈 · false: 드릴만
     DrillSeconds = 25,    -- 드릴로 뚫고 현금 빼는 시간
     HackLength = 6,       -- 해킹 화살표 개수
     HackSeconds = 10,     -- 입력 시간 (초)
     ShowSeconds = 0.75,   -- 화살표 하나 보여 주는 시간 (초)
-    LootSeconds = 20,     -- 현금 빼는 시간
+    LootSeconds = 20,     -- (안 써요: 해킹 성공하면 바로 돈)
     Dirty = { 65, 77 },   -- ATM 을 털면 검은돈 65~77개 (1개 = 1만 원 · bnd_dirtymoney · 없으면 현금)
     DirtyBundle = 10000,
     Rep = -20,

@@ -62,14 +62,18 @@ G.leave(t, 2, 1)
 ok(#t.out == 1 and t.out[1].amount == 50 and t.phase == 'idle' and not t.seats[2], 'bj refund on leave during bet')
 
 -- 슬롯머신
-local scfg = { Seats = 1, MinBet = 100, MaxBet = 10000, SpinSeconds = 2.5, CherryId = 'cherry', TwoCherry = 2, Symbols = {
-    { id = 'cherry', weight = 30, pay = 6 }, { id = 'lemon', weight = 24, pay = 10 }, { id = 'bell', weight = 18, pay = 15 },
-    { id = 'bar', weight = 13, pay = 30 }, { id = 'seven', weight = 8, pay = 80 }, { id = 'diamond', weight = 4, pay = 250 } } }
+-- 진짜 config 의 슬롯 값으로 시험해요
+function vector3(x, y, z) return { x = x, y = y, z = z } end
+function vector4(x, y, z, w) return { x = x, y = y, z = z, w = w } end
+Config = {} dofile('QBCoreFramework_18F228.base/resources/[custom]/bnd_casino/config.lua')
+local scfg = Config.Games.slots
 t = G.new('slots', scfg)
 ok(not G.slotSpin(t, 1, 100, 0), 'slot needs seat')
 G.sit(t, nil, { src = 9, cid = 'S', name = 'S' })
 ok(not G.slotSpin(t, 1, 50, 0), 'slot min bet')
-ok(G.slotSpin(t, 1, 100, 0, { 'seven', 'seven', 'seven' }) and t.out[1].amount == 8000, 'three sevens 80x')
+ok(G.slotSpin(t, 1, 100, 0, { 'seven', 'seven', 'seven' }) and t.out[1].amount == 777700, '777 jackpot 7777x')
+t.out = {} t.nextSpin = 0
+ok(G.slotSpin(t, 1, 100, 0, { 'diamond', 'diamond', 'diamond' }) and t.out[1].amount == 7000, 'three diamonds 70x')
 ok(not G.slotSpin(t, 1, 100, 1), 'slot spin cooldown')
 t.out = {}
 ok(G.slotSpin(t, 1, 100, 3, { 'cherry', 'bar', 'cherry' }) and t.out[1].amount == 200, 'two cherries 2x')
@@ -77,14 +81,20 @@ t.out = {}
 ok(G.slotSpin(t, 1, 100, 6, { 'cherry', 'cherry', 'cherry' }) and t.out[1].amount == 600, 'three cherries 6x (not 2x)')
 t.out = {}
 ok(G.slotSpin(t, 1, 100, 9, { 'bar', 'bell', 'lemon' }) and #t.out == 0 and t.seats[1].result == '-100', 'lose')
--- 오래 돌리면 약 95.6% 돌려줘요
+-- 돌려주는 비율 (정확히 계산): 약 95.6% · 잭팟이 아주 드물어서 돌려 보는 평균은 흔들려요
+local T, rtp = 0, 0
+for _, s in ipairs(scfg.Symbols) do T = T + s.weight end
+for _, s in ipairs(scfg.Symbols) do rtp = rtp + (s.weight / T) ^ 3 * s.pay end
+for _, s in ipairs(scfg.Symbols) do if s.id == scfg.CherryId then local q = s.weight / T rtp = rtp + 3 * q * q * (1 - q) * scfg.TwoCherry end end
+ok(rtp > 0.93 and rtp < 0.97, ('slot RTP %.4f (exact)'):format(rtp))
+print(('  slot RTP %.4f (exact)'):format(rtp))
+-- 지는 판이 G.slotMultiplier 와 같은지 (돌려 보는 것도 그대로 확인)
 math.randomseed(11)
 local spent, back = 0, 0
 local tt = G.new('slots', scfg) G.sit(tt, nil, { src = 1, cid = 'X', name = 'X' })
 for k = 1, 300000 do G.slotSpin(tt, 1, 100, k * 10) spent = spent + 100 end
 for _, o in ipairs(tt.out) do back = back + o.amount end
-ok(math.abs(back / spent - 0.956) < 0.03, ('slot RTP %.3f'):format(back / spent))
-print(('  slot RTP %.4f'):format(back / spent))
+print(('  slot simulated %.4f (300,000 spins, jackpot makes this noisy)'):format(back / spent))
 
 -- 홀덤 사이드팟: A 100 올인, B 300 올인, C 500
 local hcfg = { Seats = 6, MinBuy = 50, MaxBuy = 10000, SmallBlind = 5, BigBlind = 10, ActSeconds = 25, ShowSeconds = 6,

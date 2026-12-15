@@ -45,6 +45,13 @@ local PlayerReady = {}   -- [citizenid] = 다시 할 수 있는 시각
 
 local function crewList(run) local l = {} for s in pairs(run.crew) do l[#l + 1] = s end table.sort(l) return l end
 local function toCrew(run, ev, ...) for _, s in ipairs(crewList(run)) do TriggerClientEvent(ev, s, ...) end end
+-- 크루 모두에게 차 열쇠 (서버가 바로 줘요 · 차에서 멀리 있어도 받아요)
+local function crewKeys(run, plate)
+    for _, s in ipairs(crewList(run)) do
+        local ok = GetResourceState('qb-vehiclekeys') == 'started' and pcall(function() exports['qb-vehiclekeys']:GiveKeys(s, plate) end)
+        if not ok then TriggerClientEvent('bnd_smuggle:client:keys', s, plate) end
+    end
+end
 local function crewSay(run, msg, kind, ms) for _, s in ipairs(crewList(run)) do notify(s, msg, kind, ms) end end
 
 local function countPolice()
@@ -452,7 +459,7 @@ RegisterNetEvent('bnd_smuggle:server:van', function(runId, net)
     if not run or run.id ~= runId or run.vanBy ~= src or run.vanNet or not tonumber(net) then return end
     run.vanNet = tonumber(net)
     run.departAt = os.time()
-    toCrew(run, 'bnd_smuggle:client:keys', Config.VanPlate)
+    crewKeys(run, Config.VanPlate)
     pushState(run)
 end)
 
@@ -591,7 +598,7 @@ RegisterNetEvent('bnd_smuggle:server:getaway', function(runId, net)
     local run = Run
     if not run or run.id ~= runId or run.carBy ~= src or run.carNet or not tonumber(net) then return end
     run.carNet = tonumber(net)
-    toCrew(run, 'bnd_smuggle:client:keys', Config.GetawayPlate)
+    crewKeys(run, Config.GetawayPlate)
     pushState(run)
 end)
 
@@ -667,6 +674,19 @@ local function tick()
             end
         elseif os.time() >= run.endsAt then
             endRun('제한 시간이 지나서 작전에 실패했어요.', false)
+        end
+        -- 2단계 추격조: 누가 운전하든 운전석에 사람이 앉고 Ambush.delay 초 뒤, 운전자 화면에서 만들어요
+        if Run == run and run.stage == 2 and run.vanNet and not run.ambushed and Config.Ambush.enabled then
+            local van = NetworkGetEntityFromNetworkId(run.vanNet)
+            local driver = (van and van ~= 0 and DoesEntityExist(van)) and GetPedInVehicleSeat(van, -1) or 0
+            if driver ~= 0 and IsPedAPlayer(driver) then
+                run.driveAt = run.driveAt or os.time()
+                local who = NetworkGetEntityOwner(driver)
+                if os.time() - run.driveAt >= Config.Ambush.delay and run.crew[who] then
+                    run.ambushed = true
+                    TriggerClientEvent('bnd_smuggle:client:ambush', who, run.id, run.vanNet)
+                end
+            end
         end
         -- 상자를 뒤지다 멈춘 사람 풀어 주기
         if Run == run then

@@ -427,20 +427,16 @@ RegisterNetEvent('bnd_smuggle:client:spawnVan', function(runId, c)
         local net = NetworkGetNetworkIdFromEntity(v)
         SetNetworkIdCanMigrate(net, true)
         TriggerServerEvent('bnd_smuggle:server:van', runId, net)
-        -- 추격조: 출발하고 잠시 뒤
-        CreateThread(function()
-            local waitUntil = nil
-            while S and S.id == runId and DoesEntityExist(v) do
-                if not waitUntil and GetPedInVehicleSeat(v, -1) ~= 0 then waitUntil = GetGameTimer() + Config.Ambush.delay * 1000 end
-                if waitUntil and GetGameTimer() >= waitUntil and not Ambushed then
-                    Ambushed = true
-                    spawnAmbush(runId, v)
-                    break
-                end
-                Wait(1000)
-            end
-        end)
     end)
+end)
+
+-- 추격조: 서버가 지금 밴 운전자에게 보내요 (출발하고 Ambush.delay 초 뒤)
+RegisterNetEvent('bnd_smuggle:client:ambush', function(runId, net)
+    if Ambushed or not S or S.id ~= runId or not NetworkDoesNetworkIdExist(net) then return end
+    local v = NetToVeh(net)
+    if v == 0 or not DoesEntityExist(v) then return end
+    Ambushed = true
+    CreateThread(function() spawnAmbush(runId, v) end)
 end)
 
 -- 3단계: 크루 도주 차량 (밴을 반납한 사람 화면에서 · 원래 세계)
