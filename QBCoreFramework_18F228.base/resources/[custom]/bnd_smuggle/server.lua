@@ -1,0 +1,363 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local function notify(src, msg, kind, ms) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'primary', ms or 6000) end
+local function won(n) local s = tostring(math.floor(n or 0)) local r repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
+local function isAdmin(src) return QBCore.Functions.HasPermission(src, 'admin') or QBCore.Functions.HasPermission(src, 'god') or IsPlayerAceAllowed(src, 'command') end
+local function v3(p) return vector3(p.x + 0.0, p.y + 0.0, p.z + 0.0) end
+local function dist2(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+local function near(src, p, r)
+    if not p then return false end
+    local ped = GetPlayerPed(src)
+    if not ped or ped == 0 then return false end
+    return #(GetEntityCoords(ped) - v3(p)) <= (r or 3.0)
+end
+
+--------------------------------------------------------------------------------
+-- 목표 지점 (points.json → 없으면 config)
+--------------------------------------------------------------------------------
+local Drops = {}
+local function loadPoints()
+    local raw = LoadResourceFile(GetCurrentResourceName(), 'points.json')
+    local saved = raw and json.decode(raw) or {}
+    Drops = {}
+    for i, d in ipairs(Config.Dropoffs) do Drops[i] = { name = d.name, x = d.x, y = d.y, z = d.z } end
+    for k, v in pairs(saved.drops or {}) do
+        local i = tonumber(k)
+        if i and type(v) == 'table' then Drops[i] = { name = v.name or (Drops[i] and Drops[i].name) or ('목표 지점 ' .. i), x = v.x, y = v.y, z = v.z } end
+    end
+end
+local function savePoints()
+    SaveResourceFile(GetCurrentResourceName(), 'points.json', json.encode({ drops = Drops }, { indent = true }), -1)
+end
+loadPoints()
+
+--------------------------------------------------------------------------------
+-- 작전 상태 (한 번에 한 크루)
+--------------------------------------------------------------------------------
+local Run = nil
+local NextId = 0
+local ReadyAt = 0
+local PlayerReady = {}   -- [citizenid] = 다시 할 수 있는 시각
+
+local function crewList(run) local l = {} for s in pairs(run.crew) do l[#l + 1] = s end table.sort(l) return l end
+local function toCrew(run, ev, ...) for _, s in ipairs(crewList(run)) do TriggerClientEvent(ev, s, ...) end end
+local function crewSay(run, msg, kind, ms) for _, s in ipairs(crewList(run)) do notify(s, msg, kind, ms) end end
+
+local function countPolice()
+    local n, set = 0, {}
+    for _, j in ipairs(Config.PoliceJobs) do set[j] = true end
+    for _, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        local j = P.PlayerData.job or {}
+        if j.onduty and (set[j.name] or j.type == 'leo') then n = n + 1 end
+    end
+    return n
+end
+
+local function publicState(run)
+    local searched = {}
+    for i in pairs(run.searched) do searched[#searched + 1] = i end
+    return {
+        id = run.id, stage = run.stage, found = run.found, need = Config.DrugsNeeded,
+        spots = run.spots, searched = searched, setupBy = run.setupBy,
+        van = run.vanNet, drop = run.drop, left = math.max(0, run.endsAt - os.time()),
+    }
+end
+local function pushState(run) toCrew(run, 'bnd_smuggle:client:state', publicState(run)) end
+
+local function addRep(src, delta)
+    if GetResourceState('bnd_underground') == 'started' then pcall(function() exports['bnd_underground']:AddRep(src, delta) end) end
+end
+local function stopTrack(src)
+    if GetResourceState('bnd_police') == 'started' then pcall(function() exports['bnd_police']:StopTrack(src) end) end
+end
+
+local function deleteNet(net)
+    local e = net and NetworkGetEntityFromNetworkId(net)
+    if e and e ~= 0 and DoesEntityExist(e) then DeleteEntity(e) end
+end
+
+local function endRun(reason, ok)
+    local run = Run
+    if not run then return end
+    Run = nil
+    for _, n in ipairs(run.nets) do deleteNet(n) end
+    if run.vanNet then
+        local net = run.vanNet
+        SetTimeout(ok and 15000 or 1000, function() deleteNet(net) end)
+    end
+    toCrew(run, 'bnd_smuggle:client:ended', ok == true)
+    if reason then crewSay(run, reason, ok and 'success' or 'error', 9000) end
+    if not ok then for s in pairs(run.crew) do addRep(s, -Config.FailRepLoss) end end
+    for s in pairs(run.crew) do stopTrack(s) end
+    ReadyAt = os.time() + Config.Cooldown
+    print(('[bnd_smuggle] 작전 #%d 끝 (%s)'):format(run.id, ok and '성공' or tostring(reason)))
+end
+
+--------------------------------------------------------------------------------
+-- 시작: 거점 작전관(강실장)이 계약을 넘겨줘요  exports.bnd_smuggle:AssignHeistContract(src)
+--------------------------------------------------------------------------------
+local function assign(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return false, '플레이어 정보를 찾을 수 없어요.' end
+    if Run then return false, '지금 다른 크루가 밀수 작전 중이에요.' end
+    local now = os.time()
+    if now < ReadyAt then return false, ('항구 경계가 삼엄해요. %d분 뒤에 다시 열려요.'):format(math.ceil((ReadyAt - now) / 60)) end
+    if countPolice() < Config.MinPolice then return false, ('출근한 경찰이 %d명 이상 있어야 해요.'):format(Config.MinPolice) end
+    if #Drops == 0 then return false, '목표 지점이 없어요. (관리자 /smugpoint drop 1)' end
+
+    local members = { src }
+    if GetResourceState('bnd_party') == 'started' then
+        local ok, list = pcall(function() return exports.bnd_party:GetPartyMembers(src) end)
+        if ok and type(list) == 'table' and #list > 0 then members = list end
+    end
+    if #members > Config.MaxCrew then return false, ('크루는 최대 %d명이에요. (지금 파티 %d명)'):format(Config.MaxCrew, #members) end
+    local crew, cids = {}, {}
+    for _, m in ipairs(members) do
+        m = tonumber(m)
+        local MP = m and QBCore.Functions.GetPlayer(m)
+        if MP then
+            local cid = MP.PlayerData.citizenid
+            if (PlayerReady[cid] or 0) > now then
+                return false, ('%s 님은 %d분 뒤에 다시 할 수 있어요.'):format(GetPlayerName(m) or m, math.ceil((PlayerReady[cid] - now) / 60))
+            end
+            crew[m] = true
+            cids[m] = cid
+        end
+    end
+
+    NextId = NextId + 1
+    local di = math.random(1, #Drops)
+    Run = {
+        id = NextId, crew = crew, cids = cids, stage = 1, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {},
+        setupBy = nil, nets = {}, vanNet = nil, drop = { i = di, name = Drops[di].name, x = Drops[di].x, y = Drops[di].y, z = Drops[di].z },
+        startedAt = now, endsAt = now + Config.TimeLimit, leader = src,
+    }
+    for m in pairs(crew) do
+        PlayerReady[cids[m]] = now + Config.PlayerCooldown
+        TriggerClientEvent('bnd_smuggle:client:brief', m, Config.Ship.center, Config.Name)
+        notify(m, ('[%s] 1단계: 남부 항구 화물선에 숨겨진 마약 %d개를 찾으세요. GPS 를 따라가세요. (크루 %d명)'):format(Config.Name, Config.DrugsNeeded, #crewList(Run)), 'success', 10000)
+    end
+    pushState(Run)
+    print(('[bnd_smuggle] 작전 #%d 시작 · 크루 %d명 · 목표 %s'):format(Run.id, #crewList(Run), Run.drop.name))
+    return true
+end
+exports('AssignHeistContract', function(src) return assign(src) end)
+
+--------------------------------------------------------------------------------
+-- 1단계: 화물선 도착 → 한 명이 갑판 자리를 찾아 보내요 (상자 · 경비 자리)
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_smuggle:server:arrived', function()
+    local src = source
+    local run = Run
+    if not run or not run.crew[src] or run.stage ~= 1 or run.setupBy then return end
+    if not near(src, Config.Ship.center, Config.Ship.arriveRadius + 20.0) then return end
+    run.setupBy = src
+    TriggerClientEvent('bnd_smuggle:client:setup', src, run.id)
+end)
+
+RegisterNetEvent('bnd_smuggle:server:spots', function(runId, spots, guardNets)
+    local src = source
+    local run = Run
+    if not run or run.id ~= runId or run.setupBy ~= src or run.spots then return end
+    if type(spots) ~= 'table' then return end
+    local list = {}
+    for _, p in ipairs(spots) do
+        local x, y, z = tonumber(p.x), tonumber(p.y), tonumber(p.z)
+        -- 화물선 범위 안 자리만 받아요
+        if x and y and z and dist2({ x = x, y = y }, Config.Ship.center) <= Config.Ship.scanRadius + 5.0 and z > -5 and z < 80 then
+            list[#list + 1] = { x = x, y = y, z = z }
+        end
+        if #list >= Config.SearchSpots then break end
+    end
+    if #list < Config.DrugsNeeded then
+        run.setupBy = nil
+        return notify(src, '갑판 자리를 찾지 못했어요. 화물선에 조금 더 가까이 가 보세요.', 'error')
+    end
+    run.spots = list
+    -- 어느 상자에 마약이 있는지는 서버만 알아요
+    local idx = {}
+    for i = 1, #list do idx[i] = i end
+    for i = #idx, 2, -1 do local j = math.random(1, i) idx[i], idx[j] = idx[j], idx[i] end
+    for k = 1, math.min(Config.DrugsNeeded, #idx) do run.drugAt[idx[k]] = true end
+    for _, n in ipairs(type(guardNets) == 'table' and guardNets or {}) do
+        if tonumber(n) then run.nets[#run.nets + 1] = tonumber(n) end
+    end
+    crewSay(run, ('화물선 갑판에 화물 상자 %d개가 있어요. 경비를 조심하면서 [E] 로 뒤져 보세요.'):format(#list), 'primary', 8000)
+    pushState(run)
+end)
+
+RegisterNetEvent('bnd_smuggle:server:startSearch', function(i)
+    local src = source
+    local run = Run
+    i = tonumber(i)
+    if not run or not run.crew[src] or run.stage ~= 1 or not run.spots or not i or not run.spots[i] then return end
+    if run.searched[i] or run.busy[i] then return notify(src, '이미 뒤진 상자예요.', 'error') end
+    if not near(src, run.spots[i], 3.0) then return end
+    run.busy[i] = { src = src, at = os.time() }
+    TriggerClientEvent('bnd_smuggle:client:search', src, i)
+end)
+
+RegisterNetEvent('bnd_smuggle:server:finishSearch', function(i, ok)
+    local src = source
+    local run = Run
+    i = tonumber(i)
+    if not run or not i or not run.busy[i] or run.busy[i].src ~= src then return end
+    local b = run.busy[i]
+    run.busy[i] = nil
+    if not ok then return end
+    if os.time() - b.at < Config.SearchSeconds - 1 or not near(src, run.spots[i], 3.5) then return end
+    run.searched[i] = true
+    if run.drugAt[i] then
+        run.found = run.found + 1
+        crewSay(run, ('마약을 찾았어요! (%d/%d)'):format(run.found, Config.DrugsNeeded), 'success')
+    else
+        notify(src, '빈 상자예요. 다른 상자를 뒤져 보세요.', 'primary')
+    end
+    if run.found >= Config.DrugsNeeded and run.stage == 1 then
+        run.stage = 2
+        run.vanBy = src
+        TriggerClientEvent('bnd_smuggle:client:spawnVan', src, run.id, Config.Ship.center)
+        crewSay(run, ('2단계: 마약을 다 챙겼어요! 부두에 나온 운반 차량(%s)을 타고 목표 지점 [%s] 으로 옮기세요.'):format(Config.VanPlate, run.drop.name), 'success', 12000)
+    end
+    pushState(run)
+end)
+
+--------------------------------------------------------------------------------
+-- 2단계: 운반 차량
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_smuggle:server:van', function(runId, net)
+    local src = source
+    local run = Run
+    if not run or run.id ~= runId or run.vanBy ~= src or run.vanNet or not tonumber(net) then return end
+    run.vanNet = tonumber(net)
+    run.departAt = os.time()
+    toCrew(run, 'bnd_smuggle:client:keys', Config.VanPlate)
+    -- 경찰 신고 + 실시간 추적 (운반 차량을 받은 사람)
+    if GetResourceState('bnd_police') == 'started' then
+        pcall(function()
+            exports['bnd_police']:TrackSuspect(src, '항구 마약 밀수', ('남부 항구 화물선에서 마약을 실은 밴(%s)이 빠져나가고 있어요'):format(Config.VanPlate), Config.PursuitSeconds)
+        end)
+    end
+    pushState(run)
+end)
+
+-- 추격조 · 경비 정리용 번호
+RegisterNetEvent('bnd_smuggle:server:nets', function(runId, nets)
+    local src = source
+    local run = Run
+    if not run or run.id ~= runId or not run.crew[src] or type(nets) ~= 'table' then return end
+    for _, n in ipairs(nets) do if tonumber(n) and #run.nets < 40 then run.nets[#run.nets + 1] = tonumber(n) end end
+end)
+
+-- 차량이 부서지면 실패
+RegisterNetEvent('bnd_smuggle:server:vanLost', function(runId)
+    local src = source
+    local run = Run
+    if not run or run.id ~= runId or not run.crew[src] or run.stage ~= 2 then return end
+    endRun('운반 차량이 부서져서 마약을 잃었어요. 작전 실패.', false)
+end)
+
+RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
+    local src = source
+    local run = Run
+    if not run or run.id ~= runId or not run.crew[src] or run.stage ~= 2 or not run.vanNet then return end
+    local van = NetworkGetEntityFromNetworkId(run.vanNet)
+    if not van or van == 0 or not DoesEntityExist(van) then return end
+    local ped = GetPlayerPed(src)
+    if GetVehiclePedIsIn(ped, false) ~= van then return notify(src, '운반 차량에 탄 채로 넘겨야 해요.', 'error') end
+    if #(GetEntityCoords(van) - v3(run.drop)) > Config.DeliverRadius + 4.0 then return end
+
+    -- 보상: 크루 전원에게 똑같이 나눠요 (검은돈)
+    local list = crewList(run)
+    local total = math.random(Config.CashMin, Config.CashMax)
+    local each = math.floor(total / math.max(1, #list))
+    for _, s in ipairs(list) do
+        if GetPlayerName(s) then
+            local paid = false
+            if GetResourceState('bnd_dirtymoney') == 'started' then
+                local ok, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(s, each, 'bnd_smuggle:reward') end)
+                paid = ok and r
+            end
+            if not paid then
+                local MP = QBCore.Functions.GetPlayer(s)
+                if MP then MP.Functions.AddMoney('cash', each, 'bnd_smuggle:reward') end
+            end
+            addRep(s, -Config.RepLoss)
+            notify(s, ('밀수 성공! 검은돈 %s 을(를) 받았어요. (크루 %d명이 나눠요)'):format(won(each), #list), 'success', 10000)
+        end
+    end
+    endRun(nil, true)
+end)
+
+--------------------------------------------------------------------------------
+-- 시간 · 크루 확인
+--------------------------------------------------------------------------------
+CreateThread(function()
+    while true do
+        Wait(3000)
+        local run = Run
+        if run then
+            local alive = 0
+            for s in pairs(run.crew) do if GetPlayerName(s) then alive = alive + 1 end end
+            if alive == 0 then
+                endRun(nil, false)
+            elseif os.time() >= run.endsAt then
+                endRun('제한 시간이 지나서 작전에 실패했어요.', false)
+            end
+            -- 상자를 뒤지다 멈춘 사람 풀어 주기
+            if Run == run then
+                for i, b in pairs(run.busy) do if os.time() - b.at > Config.SearchSeconds + 10 then run.busy[i] = nil end end
+            end
+        end
+    end
+end)
+
+AddEventHandler('playerDropped', function()
+    local src = source
+    local run = Run
+    if run and run.crew[src] then
+        run.crew[src] = nil
+        if not next(run.crew) then endRun(nil, false) else pushState(run) end
+    end
+end)
+
+RegisterNetEvent('bnd_smuggle:server:sync', function()
+    local src = source
+    if Run and Run.crew[src] then TriggerClientEvent('bnd_smuggle:client:state', src, publicState(Run)) end
+end)
+
+AddEventHandler('onResourceStop', function(r)
+    if r ~= GetCurrentResourceName() or not Run then return end
+    for _, n in ipairs(Run.nets) do deleteNet(n) end
+    deleteNet(Run.vanNet)
+end)
+
+--------------------------------------------------------------------------------
+-- 관리자
+--------------------------------------------------------------------------------
+QBCore.Commands.Add('smugpoint', '밀수 목표 지점을 내 자리로 (관리자)', { { name = 'drop', help = 'drop' }, { name = '번호', help = '목표 지점 번호' } }, true, function(src, args)
+    if not isAdmin(src) then return end
+    if args[1] ~= 'drop' then return notify(src, '/smugpoint drop <번호>', 'error') end
+    local i = tonumber(args[2])
+    if not i or i < 1 or i > #Drops + 1 then return notify(src, ('번호는 1~%d 예요.'):format(#Drops + 1), 'error') end
+    local c = GetEntityCoords(GetPlayerPed(src))
+    Drops[i] = { name = (Drops[i] and Drops[i].name) or ('목표 지점 ' .. i), x = c.x, y = c.y, z = c.z }
+    savePoints()
+    notify(src, ('밀수 목표 지점 %d 을(를) 여기로 저장했어요.'):format(i), 'success')
+end, 'admin')
+
+QBCore.Commands.Add('smugstop', '진행 중인 밀수 작전 끝내기 (관리자)', {}, false, function(src)
+    if not isAdmin(src) then return end
+    if not Run then return notify(src, '진행 중인 작전이 없어요.', 'error') end
+    endRun('관리자가 작전을 멈췄어요.', false)
+    ReadyAt = 0
+end, 'admin')
+
+QBCore.Commands.Add('smugstart', '밀수 작전 바로 시작 (관리자 · 테스트)', {}, false, function(src)
+    if not isAdmin(src) then return end
+    ReadyAt = 0
+    local P = QBCore.Functions.GetPlayer(src)
+    if P then PlayerReady[P.PlayerData.citizenid] = nil end
+    local ok, err = assign(src)
+    if not ok then notify(src, err, 'error') end
+end, 'admin')

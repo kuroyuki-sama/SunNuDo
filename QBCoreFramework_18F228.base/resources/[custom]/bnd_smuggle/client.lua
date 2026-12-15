@@ -1,0 +1,437 @@
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local S = nil            -- 서버가 보내 준 작전 상태
+local LeftAt = 0         -- 남은 시간 계산용
+local Blips = {}
+local Crates = {}        -- [번호] = 물건 (내 화면에만)
+local Mine = {}          -- 내가 만든 경비 · 추격조 (끝나면 지워요)
+local Searching = false
+local Arrived = false
+local Ambushed = false
+local VanReported = false
+
+local function notify(msg, kind, ms) QBCore.Functions.Notify(msg, kind or 'primary', ms or 5000) end
+
+local function loadModel(m)
+    local h = type(m) == 'number' and m or GetHashKey(m)
+    if not IsModelInCdimage(h) then return nil end
+    RequestModel(h)
+    local t = GetGameTimer() + 5000
+    while not HasModelLoaded(h) and GetGameTimer() < t do Wait(10) end
+    return HasModelLoaded(h) and h or nil
+end
+
+local function clearBlip(k) if Blips[k] then RemoveBlip(Blips[k]) Blips[k] = nil end end
+local function clearCrates() for i, o in pairs(Crates) do if DoesEntityExist(o) then DeleteEntity(o) end Crates[i] = nil end end
+
+local function cleanup()
+    for k in pairs(Blips) do clearBlip(k) end
+    clearCrates()
+    for _, e in ipairs(Mine) do if DoesEntityExist(e) then DeleteEntity(e) end end
+    Mine = {}
+    S, Searching, Arrived, Ambushed, VanReported = nil, false, false, false, false
+end
+
+local function hostileGroup()
+    local _, g = AddRelationshipGroup('BND_SMUGGLE_CARTEL')
+    SetRelationshipBetweenGroups(5, g, GetHashKey('PLAYER'))
+    SetRelationshipBetweenGroups(5, GetHashKey('PLAYER'), g)
+    SetRelationshipBetweenGroups(0, g, g)
+    return g
+end
+
+local function armPed(ped, group, weapon)
+    SetEntityAsMissionEntity(ped, true, true)
+    SetPedRelationshipGroupHash(ped, group)
+    SetPedMaxHealth(ped, Config.GuardHealth) SetEntityHealth(ped, Config.GuardHealth)
+    SetPedArmour(ped, Config.GuardArmor)
+    SetPedAccuracy(ped, Config.GuardAccuracy)
+    SetPedCombatAttributes(ped, 46, true)
+    SetPedCombatAttributes(ped, 5, true)
+    SetPedFleeAttributes(ped, 0, false)
+    SetPedDropsWeaponsWhenDead(ped, false)
+    SetPedSeeingRange(ped, 45.0)
+    SetPedHearingRange(ped, 45.0)
+    GiveWeaponToPed(ped, GetHashKey(weapon), 250, false, true)
+    SetCurrentPedWeapon(ped, GetHashKey(weapon), true)
+end
+
+--------------------------------------------------------------------------------
+-- 브리핑: 화물선으로 GPS
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_smuggle:client:brief', function(c, name)
+    cleanup()
+    local b = AddBlipForCoord(c.x, c.y, c.z)
+    SetBlipSprite(b, 410)          -- 배
+    SetBlipColour(b, 1)
+    SetBlipScale(b, 1.0)
+    SetBlipRoute(b, true)
+    SetBlipRouteColour(b, 1)
+    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(name .. ' · 화물선') EndTextCommandSetBlipName(b)
+    Blips.ship = b
+    TriggerServerEvent('bnd_smuggle:server:sync')
+end)
+
+RegisterNetEvent('bnd_smuggle:client:ended', function() cleanup() end)
+
+--------------------------------------------------------------------------------
+-- 1단계 준비 (한 명만): 갑판 자리 찾기 → 상자 · 경비 자리
+--   화물선 위를 촘촘히 훑어서, 부두보다 높고 머리 위가 트인 가장 흔한 높이(= 갑판)를 골라요
+--------------------------------------------------------------------------------
+local function groundAt(x, y, fromZ)
+    local ok, z = GetGroundZFor_3dCoord(x + 0.0, y + 0.0, fromZ + 0.0, false)
+    if ok then return z end
+    return nil
+end
+
+local function scanDeck()
+    local c = Config.Ship.center
+    local R = Config.Ship.scanRadius
+    local cands = {}
+    for dx = -R, R, 4.0 do
+        for dy = -R, R, 4.0 do
+            if dx * dx + dy * dy <= R * R then
+                local x, y = c.x + dx, c.y + dy
+                -- 아래에서부터 올라가며 처음 만나는 높은 바닥 (부두 · 물보다 높은 곳)
+                local deck = nil
+                for fz = 9.0, 44.0, 2.5 do
+                    local g = groundAt(x, y, fz)
+                    if g and g > 8.0 and g < fz then deck = g break end
+                end
+                if deck then
+                    local over = groundAt(x, y, deck + 2.6)   -- 머리 위가 트였는지 (컨테이너 아래가 아닌지)
+                    if over and math.abs(over - deck) < 0.4 then cands[#cands + 1] = { x = x, y = y, z = deck } end
+                end
+            end
+        end
+        Wait(0)
+    end
+    if #cands == 0 then return {} end
+    -- 가장 흔한 높이 = 갑판
+    local bins = {}
+    for _, p in ipairs(cands) do local k = math.floor(p.z + 0.5) bins[k] = (bins[k] or 0) + 1 end
+    local best, bestN = nil, -1
+    for k, n in pairs(bins) do if n > bestN then best, bestN = k, n end end
+    local deck = {}
+    for _, p in ipairs(cands) do if math.abs(p.z - best) <= 1.2 then deck[#deck + 1] = p end end
+    return deck
+end
+
+-- 서로 멀리 떨어진 자리 n개 고르기
+local function spread(points, n, avoid)
+    local out, used = {}, {}
+    if #points == 0 then return out end
+    local first = math.random(1, #points)
+    out[1] = points[first] used[first] = true
+    while #out < n do
+        local bi, bd = nil, -1
+        for i, p in ipairs(points) do
+            if not used[i] then
+                local d = math.huge
+                for _, q in ipairs(out) do d = math.min(d, (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2) end
+                for _, q in ipairs(avoid or {}) do d = math.min(d, (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + 9.0) end
+                if d > bd then bi, bd = i, d end
+            end
+        end
+        if not bi then break end
+        used[bi] = true
+        out[#out + 1] = points[bi]
+    end
+    return out
+end
+
+RegisterNetEvent('bnd_smuggle:client:setup', function(runId)
+    CreateThread(function()
+        local c = Config.Ship.center
+        local deadline = GetGameTimer() + 15000
+        while GetGameTimer() < deadline do
+            RequestCollisionAtCoord(c.x, c.y, c.z)
+            if HasCollisionLoadedAroundEntity(PlayerPedId()) then break end
+            Wait(300)
+        end
+        Wait(500)
+        local deck = scanDeck()
+        local spots = spread(deck, Config.SearchSpots)
+        -- 경비: 상자 근처를 지키도록 갑판 곳곳에
+        local guardSpots = spread(deck, Config.GuardCount, spots)
+        local g = hostileGroup()
+        local nets = {}
+        for i, p in ipairs(guardSpots) do
+            local h = loadModel(Config.GuardModels[((i - 1) % #Config.GuardModels) + 1])
+            if h then
+                local ped = CreatePed(4, h, p.x, p.y, p.z, math.random(0, 359) + 0.0, true, true)
+                armPed(ped, g, Config.GuardWeapons[((i - 1) % #Config.GuardWeapons) + 1])
+                TaskGuardCurrentPosition(ped, 10.0, 10.0, true)
+                SetModelAsNoLongerNeeded(h)
+                Mine[#Mine + 1] = ped
+                nets[#nets + 1] = NetworkGetNetworkIdFromEntity(ped)
+            end
+        end
+        TriggerServerEvent('bnd_smuggle:server:spots', runId, spots, nets)
+    end)
+end)
+
+--------------------------------------------------------------------------------
+-- 상태: 상자 · 차량 · 목표 지점 표시
+--------------------------------------------------------------------------------
+local function placeCrates()
+    if not S or not S.spots or S.stage ~= 1 then clearCrates() return end
+    local done = {}
+    for _, i in ipairs(S.searched or {}) do done[i] = true end
+    local h = loadModel(Config.CrateModel)
+    for i, p in ipairs(S.spots) do
+        if done[i] then
+            if Crates[i] and DoesEntityExist(Crates[i]) then DeleteEntity(Crates[i]) end
+            Crates[i] = nil
+        elseif not Crates[i] and h then
+            local o = CreateObject(h, p.x, p.y, p.z, false, false, false)
+            PlaceObjectOnGroundProperly(o)
+            FreezeEntityPosition(o, true)
+            Crates[i] = o
+        end
+    end
+end
+
+RegisterNetEvent('bnd_smuggle:client:state', function(st)
+    local first = S == nil
+    S = st
+    LeftAt = GetGameTimer() + (st.left or 0) * 1000
+    placeCrates()
+    if st.stage == 2 then
+        clearBlip('ship')
+        if not Blips.drop and st.drop then
+            local b = AddBlipForCoord(st.drop.x, st.drop.y, st.drop.z)
+            SetBlipSprite(b, 501)       -- 소포
+            SetBlipColour(b, 5)
+            SetBlipRoute(b, true)
+            SetBlipRouteColour(b, 5)
+            BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('밀수 목표: ' .. st.drop.name) EndTextCommandSetBlipName(b)
+            Blips.drop = b
+        end
+        if st.van and not Blips.van and NetworkDoesNetworkIdExist(st.van) then
+            local v = NetToVeh(st.van)
+            if v ~= 0 then
+                local b = AddBlipForEntity(v)
+                SetBlipSprite(b, 67)        -- 밴
+                SetBlipColour(b, 2)
+                BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('운반 차량') EndTextCommandSetBlipName(b)
+                Blips.van = b
+            end
+        end
+    end
+    if first and st.stage == 1 and not Blips.ship then
+        TriggerEvent('bnd_smuggle:client:brief', Config.Ship.center, Config.Name)
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 상자 뒤지기
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_smuggle:client:search', function(i)
+    if Searching then return end
+    Searching = true
+    local ped = PlayerPedId()
+    TaskStartScenarioInPlace(ped, 'PROP_HUMAN_BUM_BIN', 0, true)
+    QBCore.Functions.Progressbar('bnd_smuggle_search', '화물 상자 뒤지는 중...', Config.SearchSeconds * 1000, false, true,
+        { disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true }, {}, {}, {},
+        function()
+            ClearPedTasks(PlayerPedId())
+            Searching = false
+            TriggerServerEvent('bnd_smuggle:server:finishSearch', i, true)
+        end,
+        function()
+            ClearPedTasks(PlayerPedId())
+            Searching = false
+            TriggerServerEvent('bnd_smuggle:server:finishSearch', i, false)
+        end)
+end)
+
+--------------------------------------------------------------------------------
+-- 2단계: 운반 차량 (마약을 마지막으로 찾은 사람 화면에서 만들어요)
+--------------------------------------------------------------------------------
+local function spawnAmbush(runId, van)
+    local A = Config.Ambush
+    if not A.enabled then return end
+    local g = hostileGroup()
+    local nets = {}
+    local vh = loadModel(A.model)
+    if not vh then return end
+    for k = 1, A.cars do
+        local back = GetOffsetFromEntityInWorldCoords(van, (k - 1) * 6.0, -110.0 - k * 15.0, 0.0)
+        local ok, node, head = GetClosestVehicleNodeWithHeading(back.x, back.y, back.z, 1, 3.0, 0)
+        if ok then
+            local car = CreateVehicle(vh, node.x, node.y, node.z, head, true, true)
+            SetEntityAsMissionEntity(car, true, true)
+            Mine[#Mine + 1] = car
+            nets[#nets + 1] = NetworkGetNetworkIdFromEntity(car)
+            for seat = -1, 0 do
+                local ph = loadModel(A.pedModels[((seat + 1) % #A.pedModels) + 1])
+                if ph then
+                    local p = CreatePedInsideVehicle(car, 4, ph, seat, true, true)
+                    armPed(p, g, A.weapon)
+                    if seat == -1 then
+                        TaskVehicleChase(p, PlayerPedId())
+                        SetTaskVehicleChaseBehaviorFlag(p, 1, true)
+                        SetTaskVehicleChaseIdealPursuitDistance(p, 15.0)
+                    else
+                        TaskCombatPed(p, PlayerPedId(), 0, 16)
+                    end
+                    Mine[#Mine + 1] = p
+                    nets[#nets + 1] = NetworkGetNetworkIdFromEntity(p)
+                    SetModelAsNoLongerNeeded(ph)
+                end
+            end
+        end
+    end
+    SetModelAsNoLongerNeeded(vh)
+    if #nets > 0 then
+        TriggerServerEvent('bnd_smuggle:server:nets', runId, nets)
+        notify('뒤에 카르텔 추격조가 따라붙었어요! 조심하세요.', 'error', 7000)
+    end
+end
+
+RegisterNetEvent('bnd_smuggle:client:spawnVan', function(runId, c)
+    CreateThread(function()
+        local h = loadModel(Config.VanModel)
+        if not h then return end
+        local ok, node, head = GetClosestVehicleNodeWithHeading(c.x, c.y, c.z, 1, 3.0, 0)
+        if not ok then local me = GetEntityCoords(PlayerPedId()) node, head = me, 0.0 end
+        local v = CreateVehicle(h, node.x, node.y, node.z + 0.5, head, true, true)
+        SetEntityAsMissionEntity(v, true, true)
+        SetVehicleNumberPlateText(v, Config.VanPlate)
+        SetVehicleOnGroundProperly(v)
+        SetVehicleEngineOn(v, false, true, false)
+        SetModelAsNoLongerNeeded(h)
+        local net = NetworkGetNetworkIdFromEntity(v)
+        SetNetworkIdCanMigrate(net, true)
+        TriggerServerEvent('bnd_smuggle:server:van', runId, net)
+        -- 추격조: 출발하고 잠시 뒤
+        CreateThread(function()
+            local waitUntil = nil
+            while S and S.id == runId and DoesEntityExist(v) do
+                if not waitUntil and GetPedInVehicleSeat(v, -1) ~= 0 then waitUntil = GetGameTimer() + Config.Ambush.delay * 1000 end
+                if waitUntil and GetGameTimer() >= waitUntil and not Ambushed then
+                    Ambushed = true
+                    spawnAmbush(runId, v)
+                    break
+                end
+                Wait(1000)
+            end
+        end)
+    end)
+end)
+
+RegisterNetEvent('bnd_smuggle:client:keys', function(plate)
+    TriggerEvent('vehiclekeys:client:SetOwner', plate)
+end)
+
+--------------------------------------------------------------------------------
+-- 화면 · 상호작용
+--------------------------------------------------------------------------------
+local function draw3D(x, y, z, text)
+    SetTextScale(0.35, 0.35)
+    SetTextFont(4)
+    SetTextProportional(true)
+    SetTextColour(255, 255, 255, 230)
+    SetTextOutline()
+    SetTextCentre(true)
+    SetDrawOrigin(x, y, z, 0)
+    BeginTextCommandDisplayText('STRING')
+    AddTextComponentSubstringPlayerName(text)
+    EndTextCommandDisplayText(0.0, 0.0)
+    ClearDrawOrigin()
+end
+
+local function hud(text)
+    SetTextFont(4)
+    SetTextScale(0.42, 0.42)
+    SetTextColour(255, 255, 255, 235)
+    SetTextOutline()
+    SetTextRightJustify(true)
+    SetTextWrap(0.0, 0.985)
+    BeginTextCommandDisplayText('STRING')
+    AddTextComponentSubstringPlayerName(text)
+    EndTextCommandDisplayText(0.985, 0.30)
+end
+
+CreateThread(function()
+    while true do
+        local sleep = 1000
+        if S then
+            sleep = 0
+            local ped = PlayerPedId()
+            local pos = GetEntityCoords(ped)
+            local left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000))
+            local tm = ('%02d:%02d'):format(left // 60, left % 60)
+
+            if S.stage == 1 then
+                hud(('~r~%s~s~  1단계 화물선 수색~n~마약 %d / %d · 남은 시간 %s'):format(Config.Name, S.found or 0, S.need or Config.DrugsNeeded, tm))
+                -- 도착 알리기 (갑판 준비)
+                local c = Config.Ship.center
+                if not S.spots and not Arrived and #(pos - vector3(c.x, c.y, c.z)) < Config.Ship.arriveRadius then
+                    Arrived = true
+                    TriggerServerEvent('bnd_smuggle:server:arrived')
+                    SetTimeout(20000, function() if S and not S.spots then Arrived = false end end)   -- 준비가 안 되면 다시
+                end
+                -- 가장 가까운 상자
+                if S.spots and not Searching then
+                    local done = {}
+                    for _, i in ipairs(S.searched or {}) do done[i] = true end
+                    for i, p in ipairs(S.spots) do
+                        if not done[i] then
+                            local d = #(pos - vector3(p.x, p.y, p.z))
+                            if d < 25.0 then
+                                DrawMarker(2, p.x, p.y, p.z + 1.4, 0, 0, 0, 180.0, 0, 0, 0.25, 0.25, 0.25, 255, 200, 60, 180, true, true, 2, false, nil, nil, false)
+                            end
+                            if d < 2.0 then
+                                draw3D(p.x, p.y, p.z + 1.0, '[E] 화물 상자 뒤지기')
+                                if IsControlJustReleased(0, 38) and not IsPedInAnyVehicle(ped, false) then
+                                    TriggerServerEvent('bnd_smuggle:server:startSearch', i)
+                                end
+                            end
+                        end
+                    end
+                end
+            elseif S.stage == 2 then
+                hud(('~r~%s~s~  2단계 운반~n~%s 까지 · 남은 시간 %s'):format(Config.Name, S.drop and S.drop.name or '', tm))
+                local van = (S.van and NetworkDoesNetworkIdExist(S.van)) and NetToVeh(S.van) or 0
+                if van ~= 0 and DoesEntityExist(van) then
+                    if (IsEntityDead(van) or GetVehicleEngineHealth(van) <= -3900.0) and not VanReported then
+                        VanReported = true
+                        TriggerServerEvent('bnd_smuggle:server:vanLost', S.id)
+                    end
+                    if S.van and not Blips.van then
+                        local b = AddBlipForEntity(van)
+                        SetBlipSprite(b, 67) SetBlipColour(b, 2)
+                        BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('운반 차량') EndTextCommandSetBlipName(b)
+                        Blips.van = b
+                    end
+                end
+                local dp = S.drop
+                if dp then
+                    local d = #(pos - vector3(dp.x, dp.y, dp.z))
+                    if d < 60.0 then
+                        DrawMarker(1, dp.x, dp.y, dp.z - 1.0, 0, 0, 0, 0, 0, 0, Config.DeliverRadius * 2, Config.DeliverRadius * 2, 1.0, 255, 60, 60, 90, false, false, 2, false, nil, nil, false)
+                    end
+                    if d < Config.DeliverRadius and van ~= 0 and GetVehiclePedIsIn(ped, false) == van then
+                        draw3D(dp.x, dp.y, dp.z + 1.0, '[E] 마약 넘기기')
+                        if IsControlJustReleased(0, 38) then
+                            TriggerServerEvent('bnd_smuggle:server:deliver', S.id)
+                            Wait(1500)
+                        end
+                    end
+                end
+            end
+        end
+        Wait(sleep)
+    end
+end)
+
+AddEventHandler('onResourceStop', function(r)
+    if r == GetCurrentResourceName() then cleanup() end
+end)
+
+CreateThread(function()
+    Wait(2000)
+    TriggerServerEvent('bnd_smuggle:server:sync')
+end)

@@ -165,6 +165,15 @@ Config.PveOperations = {
         rewardText = '장물(시계 · 다이아 · 금괴 · 기밀 노트북) → 거점에서 검은돈',
         description = '록포드 힐스 에이전시 본부에 크루(1~4명)만 들어가는 공간으로 잠입해 경비를 뚫고 사무실 · 지하 금고를 털어요. 나오면 경찰이 쫓아와요. 거점에 장물을 넘기면 평판이 떨어져요.',
         resource = 'bnd_raid', -- bnd_pve 대신 이 모드가 맡아요
+    },
+    {
+        id = 'op_cargo_smuggle',
+        title = '화물선 마약 밀수',
+        difficulty = '보통',
+        minMembers = 1,
+        rewardText = '검은돈 600,000 ~ 900,000원 (크루가 나눠요)',
+        description = '1단계: 남부 항구에 정박한 큰 화물선에 올라 카르텔 경비를 뚫고 화물 상자 속 마약 3개를 찾아요. 2단계: 부두에 나온 운반 밴을 타고 목표 지점까지 옮겨요. 출발하면 경찰이 쫓고 카르텔 추격조가 따라붙어요.',
+        resource = 'bnd_smuggle',
     }
 }
 -- siteId 는 bnd_pve/config.lua 의 Config.Sites 번호예요. minMembers 는 파티 인원(bnd_party, 파티가 없으면 1명) 기준으로 서버가 확인해요.
