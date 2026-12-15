@@ -508,6 +508,11 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
             title = '운반 성공', top = '운반', big = '성공', ranks = ranks(run),
         })
     end
+    -- 운반 성공: 평판 대폭 하락 (악명 ↑)
+    for _, s in ipairs(list) do
+        addRep(s, -(Config.DeliverRepLoss or 200))
+        notify(s, ('마약 운반 성공! 뒷세계에 이름이 퍼졌어요. 평판 -%d'):format(Config.DeliverRepLoss or 200), 'error', 8000)
+    end
     -- 도주 차량: 크루가 처음에 타고 온 차를 목표 지점 앞으로 (없으면 새 차)
     TriggerClientEvent('bnd_smuggle:client:getawaySpot', src, run.id, run.drop)
     for s in pairs(run.crew) do

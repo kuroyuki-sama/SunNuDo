@@ -120,5 +120,6 @@ Config.Celebrate = { Enabled = true, Seconds = 11 }
 --   다 쓴 뒤 누가 또 쓰러지면 게임 오버 (작전 실패 · 쓰러진 사람은 일으켜 세워 원래 세계로)
 --   3단계 경찰 추격전은 해당 없어요 (쓰러지면 그 사람은 돈을 못 받아요)
 Config.Lives = { Count = 2, ReviveDelay = 3 }
-Config.RepLoss = 25             -- 성공하면 평판이 떨어져요 (악명이 높아져요)
+Config.DeliverRepLoss = 200     -- 밴 운반에 성공하면 크루 모두 평판이 크게 떨어져요 (악명 ↑ · 습격 3~4단계 수준)
+Config.RepLoss = 25             -- 추격전까지 버티면 한 번 더 떨어져요
 Config.FailRepLoss = 5          -- 실패하면
