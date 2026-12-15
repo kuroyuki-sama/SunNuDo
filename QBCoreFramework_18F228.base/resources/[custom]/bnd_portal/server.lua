@@ -35,7 +35,11 @@ RegisterNetEvent('bnd_portal:server:use', function(i, side)
         local okA, allowed, why = false, false, nil
         if GetResourceState(a.resource) == 'started' then
             local res = exports[a.resource]
-            okA, allowed, why = pcall(function() return res[a.export](res, src) end)   -- 다른 모드 export 는 첫 칸(res)을 버려요 · res:Fn(src) 과 같아요
+            if a.passPlayer then
+                okA, allowed, why = pcall(function() return res[a.export](res, src) end)   -- res:Fn(src): export 는 첫 칸(res)을 버려서 이래야 플레이어 번호가 가요
+            else
+                okA, allowed, why = pcall(function() return res[a.export](src) end)        -- 예전 방식 그대로 (카지노 펜트하우스 문: 지금 설정 유지)
+            end
         end
         if not (okA and allowed) then return deny((okA and type(why) == 'string' and why) or a.deny or '들어갈 수 없어요.') end
     end

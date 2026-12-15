@@ -9,7 +9,8 @@ Config.Cooldown = 2        -- 이동한 뒤 다시 쓸 수 있을 때까지 (초
 --   arrive : 반대쪽에서 넘어왔을 때 서는 자리와 바라보는 방향
 --   name   : 그 자리의 이름. 반대쪽에 선 사람에게 "[E] 이름으로" 로 보여요 ("[E] 펜트하우스로") — '들어가기' 같은 행동 말고 장소 이름
 --   blip   : (선택) 지도 표시 { side = 'a'|'b', sprite = 번호, color = 번호, name = '이름' }
---   access : (선택) { from = 'a'|'b', resource = '모드', export = '함수', deny = '안내' } — from 쪽에서 들어갈 때 그 모드가 허락해야 해요
+--   access : (선택) { from = 'a'|'b', resource = '모드', export = '함수', deny = '안내', passPlayer = true } — from 쪽에서 들어갈 때 그 모드가 허락해야 해요
+--            passPlayer = true 면 그 함수에 플레이어 번호를 넘겨요 (언더그라운드). 없으면 예전 방식 그대로 (카지노 펜트하우스)
 -- 관리자는 게임 안에서 /portalset 번호 a|b 로 지금 자리를 저장할 수 있어요.
 Config.Portals = {
     {
@@ -50,7 +51,7 @@ Config.Portals = {
         label = '언더그라운드',
         a = { name = '라 메사 밖', at = vector3(971.21, -1826.69, 31.18), arrive = vector4(971.10, -1828.30, 31.18, 176.0) },
         b = { name = '언더그라운드',  at = vector3(1107.00, -3155.80, -36.50), arrive = vector4(1107.04, -3157.40, -36.50, 180.0) },
-        access = { from = 'a', resource = 'bnd_hideout', export = 'CanEnter', deny = '출입 거부: 3등급 시민이나 조직원만 들어갈 수 있어요.' },
+        access = { from = 'a', resource = 'bnd_hideout', export = 'CanEnter', passPlayer = true, deny = '출입 거부: 3등급 시민이나 조직원만 들어갈 수 있어요.' },
     },
     {
         -- 샌디 해안 병원 (스틸트 하우스처럼 현관 [E] → 실내): 샌디 병원 정문 ↔ 검시소 실내 (바닐라 · bob74 Coroner_Int_on, 맵 파일 없음)
