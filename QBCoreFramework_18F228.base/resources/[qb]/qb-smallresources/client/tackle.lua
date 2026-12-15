@@ -16,10 +16,19 @@ local function tackleAnim()
     end
 end
 
+local function canTackle()
+    local T = Config.Tackle or {}
+    if T.Enabled == false then return false end
+    if T.PoliceOnly == false then return true end
+    local job = (QBCore.Functions.GetPlayerData() or {}).job or {}
+    return job.type == 'leo' and job.onduty == true
+end
+
 RegisterCommand('tackle', function()
+    if not canTackle() then return end
     local closestPlayer, distance = QBCore.Functions.GetClosestPlayer()
     local ped = PlayerPedId()
-    if distance ~= -1 and distance < 2 and GetEntitySpeed(ped) > 2.5 and not IsPedInAnyVehicle(ped, false) and not QBCore.Functions.GetPlayerData().metadata.ishandcuffed and not IsPedRagdoll(ped) then
+    if distance ~= -1 and distance < ((Config.Tackle or {}).Distance or 2.0) and GetEntitySpeed(ped) > 2.5 and not IsPedInAnyVehicle(ped, false) and not QBCore.Functions.GetPlayerData().metadata.ishandcuffed and not IsPedRagdoll(ped) then
         TriggerServerEvent('tackle:server:TacklePlayer', GetPlayerServerId(closestPlayer))
         tackleAnim()
     end
