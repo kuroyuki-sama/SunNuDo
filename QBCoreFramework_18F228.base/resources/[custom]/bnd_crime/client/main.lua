@@ -328,8 +328,84 @@ CreateThread(function()
     end
 end)
 
+--------------------------------------------------------------------------------
+-- 뒷골목 장물아비 (지도에 안 나와요 · 대화 화면으로 드릴 · 쇠지렛대 팔기)
+--------------------------------------------------------------------------------
+local Alley, AlleyPed, AlleyPrompt = nil, nil, false
+local function deleteAlleyPed() if AlleyPed and DoesEntityExist(AlleyPed) then DeleteEntity(AlleyPed) end AlleyPed = nil end
+RegisterNetEvent('bnd_crime:client:alley', function(a) deleteAlleyPed() Alley = a end)
+
+local function wonText(n) return (tostring(n):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')) .. '원' end
+local function talkAlley()
+    local A = Config.Alley
+    local cur = A.currency == 'dirty' and '검은돈' or '현금'
+    local function opts()
+        local o = {}
+        for i, t in ipairs(A.Items or {}) do o[#o + 1] = { id = 'it' .. i, label = ('%s · %s %s'):format(t.label, cur, wonText(t.price)), icon = 'cart' } end
+        o[#o + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+        return o
+    end
+    if GetResourceState('bnd_npc') ~= 'started' then
+        local menu = { { header = A.name or '수상한 남자', isMenuHeader = true } }
+        for i, t in ipairs(A.Items or {}) do menu[#menu + 1] = { header = t.label, txt = cur .. ' ' .. wonText(t.price), params = { isServer = true, event = 'bnd_crime:server:buyAlley', args = i } } end
+        return exports['qb-menu']:openMenu(menu)
+    end
+    exports.bnd_npc:Talk({ ped = AlleyPed, name = A.name or '수상한 남자', text = A.greeting or '뭘 찾아?', speech = false, options = opts() }, function(id)
+        local i = tonumber(tostring(id or ''):match('^it(%d+)$'))
+        if i then
+            TriggerServerEvent('bnd_crime:server:buyAlley', i)
+            exports.bnd_npc:Say('...조용히 가져가. 어디서 샀는지는 잊어버리고.', opts())
+            return true
+        end
+    end)
+end
+
+CreateThread(function()
+    if (Config.Alley or {}).Enabled == false then return end
+    Wait(2000)
+    QBCore.Functions.TriggerCallback('bnd_crime:server:getAlley', function(a) Alley = a end)
+    while true do
+        local sleep = 1000
+        if Alley then
+            local pos = GetEntityCoords(PlayerPedId())
+            local d = #(pos - vector3(Alley.x, Alley.y, Alley.z))
+            if d < 60.0 and not AlleyPed then
+                local model = joaat(Config.Alley.model)
+                RequestModel(model)
+                local timeout = GetGameTimer() + 5000
+                while not HasModelLoaded(model) and GetGameTimer() < timeout do Wait(10) end
+                if HasModelLoaded(model) then
+                    AlleyPed = CreatePed(4, model, Alley.x, Alley.y, Alley.z - 1.0, Alley.h or 0.0, false, true)
+                    SetModelAsNoLongerNeeded(model)
+                    FreezeEntityPosition(AlleyPed, true)
+                    SetEntityInvincible(AlleyPed, true)
+                    SetBlockingOfNonTemporaryEvents(AlleyPed, true)
+                    TaskStartScenarioInPlace(AlleyPed, 'WORLD_HUMAN_LEANING', 0, true)
+                end
+            elseif d > 80.0 and AlleyPed then
+                deleteAlleyPed()
+            end
+            if d < 2.2 and not (GetResourceState('bnd_npc') == 'started' and exports.bnd_npc:IsTalking()) then
+                sleep = 0
+                if not AlleyPrompt then exports['qb-core']:DrawText('[E] 수상한 남자에게 말 걸기', 'left') AlleyPrompt = true end
+                if IsControlJustReleased(0, 38) then
+                    exports['qb-core']:HideText() AlleyPrompt = false
+                    talkAlley()
+                end
+            elseif AlleyPrompt then
+                exports['qb-core']:HideText() AlleyPrompt = false
+            elseif d < 10.0 then
+                sleep = 200
+            end
+        end
+        Wait(sleep)
+    end
+end)
+
 AddEventHandler('onResourceStop', function(resourceName)
     if resourceName ~= GetCurrentResourceName() then return end
+    deleteAlleyPed()
+    if AlleyPrompt then exports['qb-core']:HideText() end
     deleteShopPed()
     setPrompt(nil)
     if Hacking then SetNuiFocus(false, false) end

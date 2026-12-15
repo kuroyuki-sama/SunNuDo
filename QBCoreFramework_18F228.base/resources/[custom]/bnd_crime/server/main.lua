@@ -117,6 +117,56 @@ QBCore.Commands.Add('crimesetshop', '지금 자리로 장물아비(폐차장)를
 end, 'admin')
 
 --------------------------------------------------------------------------------
+-- 뒷골목 장물아비 (드릴 · 쇠지렛대)
+--------------------------------------------------------------------------------
+local Alley = nil
+do
+    local A = Config.Alley or {}
+    local raw = GetResourceKvpString('alley')
+    local ok, data = pcall(json.decode, raw or '')
+    if ok and validCoords(data) then Alley = data
+    elseif A.coords then Alley = { x = A.coords.x, y = A.coords.y, z = A.coords.z, h = A.coords.w } end
+end
+QBCore.Functions.CreateCallback('bnd_crime:server:getAlley', function(_, cb) cb((Config.Alley or {}).Enabled ~= false and Alley or nil) end)
+
+QBCore.Commands.Add('crimesetalley', '지금 자리로 뒷골목 장물아비를 옮겨요 (관리자)', {}, false, function(source)
+    local ped = GetPlayerPed(source)
+    local c = GetEntityCoords(ped)
+    Alley = { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(ped) }
+    SetResourceKvp('alley', json.encode(Alley))
+    TriggerClientEvent('bnd_crime:client:alley', -1, Alley)
+    notify(source, '뒷골목 장물아비를 여기로 옮겼어요.', 'success')
+end, 'admin')
+
+RegisterNetEvent('bnd_crime:server:buyAlley', function(i)
+    local src = source
+    local A = Config.Alley or {}
+    local P = QBCore.Functions.GetPlayer(src)
+    local t = (A.Items or {})[tonumber(i) or 0]
+    if not P or not t or not Alley or A.Enabled == false or not near(src, Alley, 4.0) then return end
+    local paid = false
+    if A.currency == 'dirty' and GetResourceState('bnd_dirtymoney') == 'started' then
+        local okR, r = pcall(function() return exports['bnd_dirtymoney']:RemoveDirtyMoney(src, t.price, 'bnd-crime-alley') end)
+        paid = okR and r
+        if not paid then return notify(src, ('검은돈 %d원이 필요해요.'):format(t.price), 'error') end
+    else
+        paid = P.Functions.RemoveMoney('cash', t.price, 'bnd-crime-alley')
+        if not paid then return notify(src, ('현금 %d원이 필요해요.'):format(t.price), 'error') end
+    end
+    local ok = exports['qb-inventory']:AddItem(src, t.item, 1, false, false, 'bnd-crime-alley')
+    if not ok then
+        if A.currency == 'dirty' and GetResourceState('bnd_dirtymoney') == 'started' then
+            pcall(function() exports['bnd_dirtymoney']:AddDirtyMoney(src, t.price, 'bnd-crime-alley-refund') end)
+        else
+            P.Functions.AddMoney('cash', t.price, 'bnd-crime-alley-refund')
+        end
+        return notify(src, '가방이 꽉 찼어요.', 'error')
+    end
+    TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[t.item], 'add')
+    notify(src, t.label .. ' 를 샀어요.', 'success')
+end)
+
+--------------------------------------------------------------------------------
 -- 우편함 털기
 --------------------------------------------------------------------------------
 -- 도구 확인: 목록 중 하나라도 가방에 있으면 OK

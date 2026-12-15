@@ -61,6 +61,21 @@ Config.Atm = {
     PlayerCooldown = 15,  -- 한 사람이 다음 ATM 을 털 수 있을 때까지 (분)
 }
 
+-- 뒷골목 장물아비: 지도에 안 나오는 골목에 숨어 있어요 (대화 → 물건 사기)
+--   관리자는 그 자리에 서서 /crimesetalley 로 옮길 수 있어요
+Config.Alley = {
+    Enabled = true,
+    coords = vector4(147.3, -1309.6, 29.2, 210.0),   -- 바닐라 유니콘 뒤 골목 (추정값 → /crimesetalley)
+    model = 'g_m_y_strpunk_01',
+    name = '수상한 남자',
+    greeting = '...뭘 봐? 살 거 아니면 꺼져. 필요한 건 다 있으니까.',
+    Items = {
+        { item = 'drill', label = '드릴', price = 300000 },
+        { item = 'weapon_crowbar', label = '쇠지렛대', price = 150000 },
+    },
+    currency = 'cash',      -- 'cash' 현금 · 'dirty' 검은돈 (bnd_dirtymoney)
+}
+
 -- 장물아비 겸 폐차장 (관리자는 /crimesetshop 으로 지금 자리로 옮길 수 있어요)
 Config.Shop = {
     coords = vector4(-468.0, -1718.0, 18.7, 280.0),
