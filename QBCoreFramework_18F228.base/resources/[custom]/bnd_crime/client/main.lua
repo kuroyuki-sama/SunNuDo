@@ -142,6 +142,40 @@ local function progress(name, label, seconds, animation, onDone, onCancel)
 end
 
 --------------------------------------------------------------------------------
+-- 스킬 체크 미니게임 (html/hack.html #skill): 바늘이 파란 칸에 있을 때 W 또는 S
+--------------------------------------------------------------------------------
+local SkillCb = nil
+function skillCheck(cfg, cb)
+    if SkillCb then return end
+    SkillCb = cb
+    Busy = true
+    local ped = PlayerPedId()
+    TaskStartScenarioInPlace(ped, 'PROP_HUMAN_BUM_BIN', 0, true)
+    SetNuiFocus(true, false)   -- 키보드만 (커서 없음)
+    SendNUIMessage({ action = 'skill', rounds = cfg.Rounds or 3, speed = cfg.Speed or 1.15, zone = cfg.Zone or 42 })
+    -- 혹시 화면이 답을 안 보내면 15초 뒤 실패로 풀어요 (화면 멈춤 방지)
+    local mine = cb
+    SetTimeout(15000, function()
+        if SkillCb == mine then
+            SkillCb = nil Busy = false
+            SetNuiFocus(false, false)
+            SendNUIMessage({ action = 'skillClose' })
+            ClearPedTasks(PlayerPedId())
+            mine(false)
+        end
+    end)
+end
+RegisterNUICallback('skillResult', function(data, cb)
+    cb('ok')
+    local f = SkillCb
+    SkillCb = nil
+    Busy = false
+    SetNuiFocus(false, false)
+    ClearPedTasks(PlayerPedId())
+    if f then f(type(data) == 'table' and data.ok == true) end
+end)
+
+--------------------------------------------------------------------------------
 -- 행동
 --------------------------------------------------------------------------------
 local function doAction(a)
@@ -157,8 +191,15 @@ local function doAction(a)
     elseif a.kind == 'mailbox' then
         if not hasTool(Config.Mailbox.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Mailbox.Tools) .. ' 가 있어야 우편함을 딸 수 있어요. (장물아비에게서 살 수 있어요)', 'error') end
         local where = coordsOf(a.obj)
-        progress('bnd_crime_mail', '우편함 뒤지는 중...', Config.Mailbox.Seconds, { task = 'PROP_HUMAN_BUM_BIN' }, function()
-            TriggerServerEvent('bnd_crime:server:mailbox', where)
+        local function rummage()
+            progress('bnd_crime_mail', '우편함 뒤지는 중...', Config.Mailbox.Seconds, { task = 'PROP_HUMAN_BUM_BIN' }, function()
+                TriggerServerEvent('bnd_crime:server:mailbox', where)
+            end)
+        end
+        if not Config.Mailbox.Skill then return rummage() end
+        skillCheck(Config.Mailbox.Skill, function(ok)
+            TriggerServerEvent('bnd_crime:server:mailSkill', ok)
+            if ok then rummage() else QBCore.Functions.Notify('자물쇠 따기에 실패했어요. 다시 해 보세요.', 'error') end
         end)
     elseif a.kind == 'atm' then
         if Config.Atm.Tools and not hasTool(Config.Atm.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Atm.Tools) .. ' 이 있어야 ATM 을 뚫을 수 있어요. (뒷골목 장물아비에게서 살 수 있어요)', 'error') end
@@ -447,5 +488,5 @@ AddEventHandler('onResourceStop', function(resourceName)
     if AlleyPrompt then exports['qb-core']:HideText() end
     deleteShopPed()
     setPrompt(nil)
-    if Hacking then SetNuiFocus(false, false) end
+    if Hacking or SkillCb then SetNuiFocus(false, false) end
 end)

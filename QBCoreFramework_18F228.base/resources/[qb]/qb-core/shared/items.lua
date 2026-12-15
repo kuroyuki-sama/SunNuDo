@@ -246,6 +246,8 @@ QBCore.Shared.Items = {
 
     -- Drugs
     joint                        = { name = 'joint', label = 'Joint', weight = 0, type = 'item', image = 'joint.png', unique = false, useable = true, shouldClose = true, description = 'Sidney would be very proud at you' },
+    underground_note             = { name = 'underground_note', label = '언더그라운드 쪽지', weight = 10, type = 'item', image = 'stickynote.png', unique = false, useable = true, shouldClose = true, description = '우편함에서 나온 수상한 쪽지. 읽으면 언더그라운드로 가는 길을 알 수 있다.' },
+    junk                         = { name = 'junk', label = '쓰레기', weight = 200, type = 'item', image = 'weapon_garbagebag.png', unique = false, useable = false, shouldClose = true, description = '우편함에서 나온 잡동사니. 쓸모없다.' },
     fence_note                   = { name = 'fence_note', label = '장물아비의 쪽지', weight = 10, type = 'item', image = 'stickynote.png', unique = false, useable = true, shouldClose = true, description = '구겨진 쪽지. "필요한 연장은 뒷골목에서..." 읽으면 장물아비 위치를 알 수 있다.' },
     classified_usb               = { name = 'classified_usb', label = '기밀 USB', weight = 100, type = 'item', image = 'usb_device.png', unique = false, useable = false, shouldClose = true, description = '에이전시 기밀 자료가 담긴 USB. 에이전트에게 넘겨야 한다.' },
     smuggled_drug                = { name = 'smuggled_drug', label = '마약', weight = 100, type = 'item', image = 'cocaine_baggy.png', unique = false, useable = false, shouldClose = true, description = '수상한 하얀 가루다...' },

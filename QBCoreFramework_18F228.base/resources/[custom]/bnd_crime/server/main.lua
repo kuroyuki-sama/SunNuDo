@@ -184,6 +184,17 @@ QBCore.Commands.Add('crimesetalley', '지금 자리로 뒷골목 장물아비를
     notify(source, '뒷골목 장물아비를 여기로 옮겼어요.', 'success')
 end, 'admin')
 
+-- 언더그라운드 쪽지 읽기: 언더그라운드 위치를 알게 돼요 (지도에 계속 · 길 안내)
+CreateThread(function()
+    local item = (Config.Mailbox or {}).NoteItem
+    if not item or item == '' then return end
+    QBCore.Functions.CreateUseableItem(item, function(source)
+        if GetResourceState('bnd_underground') ~= 'started' then return end
+        pcall(function() exports['bnd_underground']:RevealLocation(source, true) end)
+        notify(source, '쪽지를 읽었어요: 언더그라운드로 가는 길에 길 안내를 찍었어요.', 'success', 8000)
+    end)
+end)
+
 -- 장물아비의 쪽지 읽기: 위치를 알게 돼요 (지도에 계속 · 길 안내) · 쪽지는 남아요 (다른 사람에게 줄 수 있어요)
 CreateThread(function()
     local item = (Config.Trash or {}).NoteItem
@@ -299,11 +310,23 @@ RegisterNetEvent('bnd_crime:server:buyTool', function(i)
     notify(src, t.label .. ' 를 샀어요.', 'success')
 end)
 
+-- 우편함 미니게임 시작 · 결과 (성공해야 뒤질 수 있어요)
+local MailSkill = {}   -- [src] = { at, ok }
+RegisterNetEvent('bnd_crime:server:mailSkill', function(ok)
+    local src = source
+    MailSkill[src] = { at = os.time(), ok = ok == true }
+end)
+
 RegisterNetEvent('bnd_crime:server:mailbox', function(coords)
     local src = source
     local cfg = Config.Mailbox
     local P = QBCore.Functions.GetPlayer(src)
     if not cfg.Enabled or not P or not near(src, coords, 3.0) then return end
+    if cfg.Skill then
+        local m = MailSkill[src]
+        MailSkill[src] = nil
+        if not m or not m.ok or os.time() - m.at > (cfg.Seconds or 4) + 15 then return end
+    end
     if not hasTool(P, cfg.Tools) then return notify(src, toolName(cfg.Tools) .. ' 가 있어야 우편함을 딸 수 있어요.', 'error') end
     local left = cdLeft(src, 'mailbox')
     if left > 0 then return notify(src, ('연달아 털면 눈에 띄어요. %d초 뒤에 하세요.'):format(left), 'error') end
@@ -314,12 +337,29 @@ RegisterNetEvent('bnd_crime:server:mailbox', function(coords)
     setCd(src, 'mailbox', cfg.PlayerCooldown)
     useTool(src, P, cfg.Tools)
     addRep(src, cfg.Rep)
-    if chance(cfg.EmptyChance) then
-        notify(src, '우편함이 비어 있어요.', 'primary')
+    -- 검은돈 30% · 쓰레기 20% · 나머지 꽝
+    local roll = math.random(100)
+    if roll <= (cfg.DirtyChance or 30) and GetResourceState('bnd_dirtymoney') == 'started' then
+        local n = math.random(cfg.Dirty[1], cfg.Dirty[2])
+        pcall(function() exports['bnd_dirtymoney']:AddDirtyMoney(src, n * (cfg.DirtyBundle or 100000), 'bnd-crime-mailbox') end)
+        notify(src, ('우편함에서 검은돈 %d다발을 찾았어요!'):format(n), 'success')
+    elseif roll <= (cfg.DirtyChance or 30) + (cfg.JunkChance or 20) and cfg.JunkItem and ((QBCore.Shared or {}).Items or {})[cfg.JunkItem] then
+        if exports['qb-inventory']:AddItem(src, cfg.JunkItem, 1, false, false, 'bnd-crime-mailbox') then
+            TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[cfg.JunkItem], 'add')
+        end
+        notify(src, '우편함에서 쓰레기만 나왔어요.', 'primary')
     else
-        local cash = math.random(cfg.Cash[1], cfg.Cash[2])
-        P.Functions.AddMoney('cash', cash, 'bnd-crime-mailbox')
-        notify(src, ('우편함에서 현금 %d원을 찾았어요.'):format(cash), 'success')
+        notify(src, '우편함이 비어 있어요.', 'primary')
+    end
+    -- 따로 10%: 언더그라운드 쪽지 (아직 위치를 모르는 사람에게만)
+    local known = false
+    if GetResourceState('bnd_underground') == 'started' then pcall(function() known = exports['bnd_underground']:KnowsLocation(src) end) end
+    if not known and cfg.NoteItem and ((QBCore.Shared or {}).Items or {})[cfg.NoteItem] and chance(cfg.NoteChance or 10) then
+        if exports['qb-inventory']:AddItem(src, cfg.NoteItem, 1, false, false, 'bnd-crime-note') then
+            TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[cfg.NoteItem], 'add')
+        end
+        if GetResourceState('bnd_underground') == 'started' then pcall(function() exports['bnd_underground']:RevealLocation(src, false) end) end
+        notify(src, '편지 사이에 수상한 쪽지가 끼어 있어요: 언더그라운드 위치가 지도에 찍혔어요.', 'success', 10000)
     end
     if chance(cfg.AlertChance) then
         alertPolice('우편함 절도 신고', '누군가 남의 우편함을 뒤지고 있다는 신고가 들어왔습니다.', coords, src, true)
