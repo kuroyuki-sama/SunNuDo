@@ -168,7 +168,6 @@ RegisterNetEvent('bnd_business:server:quitBusiness', function()
 
     local biz = Businesses[bizId]
     if not biz then
-        -- 데이터 불일치: 메타데이터에는 있지만 Businesses 테이블에 없는 경우
         setPlayerBusiness(src, nil)
         TriggerClientEvent('QBCore:Notify', src, '사업체 정보가 이상해요. 소속을 해제했습니다.', 'error', 5000)
         return
@@ -202,7 +201,6 @@ RegisterNetEvent('bnd_business:server:quitBusiness', function()
     end
 
     if not found then
-        -- biz.members에는 없는데 메타데이터에만 남아있는 경우 (데이터 불일치)
         setPlayerBusiness(src, nil)
         TriggerClientEvent('QBCore:Notify', src, '사업체 소속이 아니에요.', 'error', 5000)
         return
