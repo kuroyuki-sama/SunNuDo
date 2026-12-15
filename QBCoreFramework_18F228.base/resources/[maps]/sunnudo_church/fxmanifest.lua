@@ -1,6 +1,6 @@
--- 록포드 힐스 성당 내부 (교회 의자 · 제단 · 촛불 등 물건 배치)
--- 원작: "Classic and Wedding Church [Menyoo / FiveM]" 1.1 by Patatichette (gta5-mods.com · 자유 사용 허용)
--- 결혼식 꽃 장식은 [off]/sunnudo_church_wedding (필요할 때 ensure sunnudo_church_wedding)
+-- 선누도 성당 (교회 내부 MLO · 걸어서 들어가는 건물)
+-- 원작: "[MLO] Church Interior [Add-On SP / FiveM]" 1.0 by Bobo Boss (gta5-mods.com/maps/church-interior)
+-- 위치: 시너 스트리트 370.6, -926.0, 28.4 (다운타운 dt1_16 건물 겉모습도 이 모드가 바꿔요)
 fx_version 'cerulean'
 game 'gta5'
 this_is_a_map 'yes'
