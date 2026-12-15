@@ -28,3 +28,13 @@ Config.MoneyType = 'bank'              -- 은행에서 결제 (모자라면 현�
 Config.PedModel = 's_m_m_autoshop_01'
 Config.Blip = { sprite = 326, color = 2, scale = 0.75 }
 Config.TalkDistance = 2.6
+
+-- 차 팔기 (딜러 대화창)
+--   내 차 팔기: 딜러 근처에 가져온 내 차를 차 값(qb-core 차량 목록)의 SellRate 만큼 받고 팔아요 (튜닝 값은 안 쳐 줘요)
+--   다른 사람에게 팔기: 근처 사람에게 값을 정해 제안 → 받는 사람이 수락하면 돈 · 명의 · 열쇠가 넘어가요
+Config.SellRate = 0.5                  -- 딜러가 사 주는 값 = 차 값 × 이 비율
+Config.SellRound = 10000               -- 이 단위로 내림
+Config.SellRange = 15.0                -- 딜러에서 이 거리(m) 안에 있는 차만 팔 수 있어요
+Config.TradeRange = 5.0                -- 다른 사람에게 팔 때 사는 사람이 이 거리(m) 안에 있어야 해요
+Config.OfferSeconds = 60               -- 제안을 기다리는 시간 (초)
+Config.MaxTradePrice = 10000000000     -- 사람끼리 거래 최고 값
