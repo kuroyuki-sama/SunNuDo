@@ -100,7 +100,7 @@ QBCore.Functions.CreateCallback('bnd_mechanic:server:repair', function(src, cb, 
     end
 
     -- 엔진 · 차체 체력은 서버가 직접 읽어서 계산해요 (타이어 수만 클라이언트가 알려줘요)
-    local cost = BndMechanicCost(GetVehicleEngineHealth(ent), GetVehicleBodyHealth(ent), tires)
+    local cost = BndMechanicCost(GetVehicleEngineHealth(ent), GetVehicleBodyHealth(ent), tires, GetEntityModel(ent))
     if cost <= 0 then return cb(false, '고칠 곳이 없는 차예요.') end
 
     local payer, call = findPayer(src, ent)
