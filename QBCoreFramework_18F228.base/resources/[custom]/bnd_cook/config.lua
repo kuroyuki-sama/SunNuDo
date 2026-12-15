@@ -36,6 +36,18 @@ Config.Restaurants = {
             vector4(-562.0, 289.4, 82.18, 265.0),    -- 바 카운터 안쪽 2
         },
     },
+    {
+        -- [maps]/vw_upna 실내 맵 (Up-n-Atom 버거 바인우드). ⚠️ 주방 · 카운터 자리는 추정값이에요.
+        --   주방 그릴 앞에서 /cookpoint 3 1 · /cookpoint 3 2, 손님 쪽 카운터 앞에서 /cookcounter 3
+        label = '업앤아톰 버거 (바인우드)',
+        blip = { pos = vector3(80.76, 273.01, 110.21), sprite = 106, colour = 1 },
+        price = 200000000,
+        counter = vector4(81.5, 279.5, 110.21, 340.0),     -- ⚠️ 추정값 · /cookcounter 3
+        stations = {
+            vector4(85.0, 284.0, 110.21, 160.0),     -- 주방 그릴 1 (추정)
+            vector4(83.0, 285.0, 110.21, 160.0),     -- 주방 그릴 2 (추정)
+        },
+    },
 }
 
 -- 식당 사기 (price 가 있는 식당)
