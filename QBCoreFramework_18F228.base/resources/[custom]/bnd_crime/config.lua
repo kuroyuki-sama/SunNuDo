@@ -31,6 +31,7 @@ Config.Trash = {
                'prop_bin_01a', 'prop_bin_05a', 'prop_bin_07a', 'prop_bin_07b', 'prop_bin_08a', 'prop_cs_bin_01' },
     Seconds = 5,
     ClueChance = 15,       -- 장물아비 쪽지가 나올 확률 (%) · 한 번 찾으면 그 캐릭터 지도에 장물아비가 계속 표시돼요
+    NoteItem = 'fence_note', -- 쪽지 아이템 '장물아비의 쪽지' (가방에서 읽으면 위치가 지도에 · 다른 사람에게 줘도 돼요)
     CashChance = 35,       -- 잔돈이 나올 확률 (%)
     Cash = { 500, 5000 },
     BinCooldown = 20,      -- 같은 쓰레기통을 다시 뒤질 수 있을 때까지 (분)

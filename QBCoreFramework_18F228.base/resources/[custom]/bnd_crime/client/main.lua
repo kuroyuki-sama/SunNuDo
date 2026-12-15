@@ -360,7 +360,10 @@ local function refreshAlleyBlip()
     BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(B.name or '뒷골목 장물아비') EndTextCommandSetBlipName(AlleyBlip)
 end
 RegisterNetEvent('bnd_crime:client:alley', function(a) deleteAlleyPed() Alley = a refreshAlleyBlip() end)
-RegisterNetEvent('bnd_crime:client:alleyClue', function(a) Alley = a Known = true refreshAlleyBlip() end)
+RegisterNetEvent('bnd_crime:client:alleyClue', function(a, route)
+    Alley = a Known = true refreshAlleyBlip()
+    if route then SetNewWaypoint(a.x + 0.0, a.y + 0.0) end
+end)
 local function fetchAlley()
     QBCore.Functions.TriggerCallback('bnd_crime:server:getAlley', function(a, known) Alley = a Known = known == true refreshAlleyBlip() end)
 end

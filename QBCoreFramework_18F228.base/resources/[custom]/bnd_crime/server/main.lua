@@ -184,6 +184,19 @@ QBCore.Commands.Add('crimesetalley', '지금 자리로 뒷골목 장물아비를
     notify(source, '뒷골목 장물아비를 여기로 옮겼어요.', 'success')
 end, 'admin')
 
+-- 장물아비의 쪽지 읽기: 위치를 알게 돼요 (지도에 계속 · 길 안내) · 쪽지는 남아요 (다른 사람에게 줄 수 있어요)
+CreateThread(function()
+    local item = (Config.Trash or {}).NoteItem
+    if not item or item == '' then return end
+    QBCore.Functions.CreateUseableItem(item, function(source)
+        local P = QBCore.Functions.GetPlayer(source)
+        if not P or not Alley or (Config.Alley or {}).Enabled == false then return end
+        P.Functions.SetMetaData('bnd_alley_known', true)
+        TriggerClientEvent('bnd_crime:client:alleyClue', source, Alley, true)
+        notify(source, '쪽지를 읽었어요: "필요한 연장은 뒷골목에서..." 장물아비 위치에 길 안내를 찍었어요.', 'success', 8000)
+    end)
+end)
+
 RegisterNetEvent('bnd_crime:server:buyAlley', function(i)
     local src = source
     local A = Config.Alley or {}
@@ -229,7 +242,13 @@ RegisterNetEvent('bnd_crime:server:trash', function(coords)
     if Alley and (Config.Alley or {}).Enabled ~= false and not knowsAlley(P) and chance(cfg.ClueChance or 15) then
         P.Functions.SetMetaData('bnd_alley_known', true)
         TriggerClientEvent('bnd_crime:client:alleyClue', src, Alley)
-        return notify(src, '구겨진 쪽지를 찾았어요: "필요한 연장은 뒷골목에서..." 장물아비 위치가 지도에 찍혔어요.', 'success', 10000)
+        local item = cfg.NoteItem
+        if item and item ~= '' and QBCore.Shared.Items[item] then
+            if exports['qb-inventory']:AddItem(src, item, 1, false, false, 'bnd-crime-note') then
+                TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[item], 'add')
+            end
+        end
+        return notify(src, '장물아비의 쪽지를 찾았어요: "필요한 연장은 뒷골목에서..." 장물아비 위치가 지도에 찍혔어요.', 'success', 10000)
     end
     if chance(cfg.CashChance or 35) then
         local cash = math.random(cfg.Cash[1], cfg.Cash[2])
