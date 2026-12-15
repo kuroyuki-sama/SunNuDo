@@ -302,7 +302,7 @@ QBCore.Shared.Items = {
     thermite                     = { name = 'thermite', label = 'Thermite', weight = 1000, type = 'item', image = 'thermite.png', unique = false, useable = true, shouldClose = true, description = 'Sometimes you\'d wish for everything to burn' },
     trojan_usb                   = { name = 'trojan_usb', label = 'Trojan USB', weight = 0, type = 'item', image = 'usb_device.png', unique = false, useable = false, shouldClose = true, description = 'Handy software to shut down some systems' },
     screwdriverset               = { name = 'screwdriverset', label = 'Toolkit', weight = 1000, type = 'item', image = 'screwdriverset.png', unique = false, useable = false, shouldClose = false, description = 'Very useful to screw... screws...' },
-    drill                        = { name = 'drill', label = '드릴', weight = 8000, type = 'item', image = 'drill.png', unique = true, useable = false, shouldClose = false, description = 'ATM 을 뚫을 때 쓰는 드릴. 쓸수록 닳아요.' },
+    drill                        = { name = 'drill', label = '드릴', weight = 8000, type = 'item', image = 'drill.png', unique = true, useable = true, shouldClose = true, description = 'ATM 을 뚫을 때 쓰는 드릴. 가방에서 사용하면 손에 들어요 (한 번 더 쓰면 넣어요). 쓸수록 닳아요.' },
 
     -- Vehicle Tools
     nitrous                      = { name = 'nitrous', label = 'Nitrous', weight = 1000, type = 'item', image = 'nitrous.png', unique = false, useable = true, shouldClose = true, description = 'Speed up, gas pedal! :D' },

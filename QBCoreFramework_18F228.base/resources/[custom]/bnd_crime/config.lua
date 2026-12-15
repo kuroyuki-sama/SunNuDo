@@ -21,6 +21,7 @@ Config.Mailbox = {
     BoxCooldown = 30,     -- 같은 우편함을 다시 털 수 있을 때까지 (분)
     PlayerCooldown = 20,  -- 한 사람이 다음 우편함을 털 수 있을 때까지 (초)
     Tools = { 'weapon_crowbar' },   -- 이 중 하나가 가방에 있어야 해요 (쇠지렛대 · 한 번 털 때마다 내구도 1)
+    HoldWeapon = 'weapon_crowbar',  -- 이 무기를 손에 들고 있어야 해요 ('' 면 안 들어도 돼요)
 }
 
 -- 도구 내구도: 쓸 때마다 1씩 줄고 0이 되면 부서져서 없어져요 (가방에서 '내구도: 7/10' 처럼 보여요)
@@ -77,6 +78,8 @@ Config.Atm = {
     Models = { 'prop_atm_01', 'prop_atm_02', 'prop_atm_03', 'prop_fleeca_atm' },
     MinPolice = 1,        -- 근무 중인 경찰이 이만큼 있어야 가능
     Tools = { 'drill' },  -- 드릴이 있어야 해요 (한 번 털 때마다 내구도 1)
+    HoldDrill = true,     -- 드릴을 손에 들고 있어야 해요 (가방에서 드릴 사용 → 손에 들기 · 한 번 더 → 넣기)
+    DrillProp = 'hei_prop_heist_drill',
     UseHack = false,      -- false: 해킹 없이 드릴로 뚫어요 · true: 예전 화살표 해킹
     DrillSeconds = 25,    -- 드릴로 뚫고 현금 빼는 시간
     HackLength = 6,       -- 해킹 화살표 개수
