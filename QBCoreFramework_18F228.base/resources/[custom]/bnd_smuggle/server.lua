@@ -63,7 +63,7 @@ local function publicState(run)
     return {
         id = run.id, stage = run.stage, found = run.found, need = Config.DrugsNeeded, crew = #crewList(run), area = run.area,
         spots = run.spots, searched = searched, setupBy = run.setupBy,
-        van = run.vanNet, drop = run.drop, left = math.max(0, run.endsAt - os.time()),
+        van = run.vanNet, drop = run.drop, left = math.max(0, run.endsAt - os.time()), car = run.carNet,
     }
 end
 local function pushState(run) toCrew(run, 'bnd_smuggle:client:state', publicState(run)) end
@@ -75,12 +75,12 @@ local function stopTrack(src)
     if GetResourceState('bnd_police') == 'started' then pcall(function() exports['bnd_police']:StopTrack(src) end) end
 end
 
-local setSpots
+local setSpots, freeNow, finishPursuit
 --------------------------------------------------------------------------------
 -- 따로 세션 (라우팅 버킷)
 --------------------------------------------------------------------------------
 local I = Config.Instance or {}
-local function instOn(run) return I.Enabled ~= false and run and run.bucket and (run.stage < 2 or I.Mode == 'all') end
+local function instOn(run) return I.Enabled ~= false and run and run.bucket and run.stage < 3 end
 
 local function moveVehicle(veh, bucket)
     if veh and veh ~= 0 and DoesEntityExist(veh) then SetEntityRoutingBucket(veh, bucket) end
@@ -168,7 +168,11 @@ local function endRun(reason, ok)
     releaseAll(run)
     if run.vanNet then
         local net = run.vanNet
-        SetTimeout(ok and 15000 or 1000, function() deleteNet(net) end)
+        SetTimeout(1000, function() deleteNet(net) end)
+    end
+    if run.carNet then
+        local net = run.carNet
+        SetTimeout(ok and 120000 or 30000, function() deleteNet(net) end)   -- 도주 차량은 잠시 뒤 정리
     end
     toCrew(run, 'bnd_smuggle:client:ended', ok == true)
     if reason then crewSay(run, reason, ok and 'success' or 'error', 9000) end
@@ -357,19 +361,7 @@ RegisterNetEvent('bnd_smuggle:server:van', function(runId, net)
     if not run or run.id ~= runId or run.vanBy ~= src or run.vanNet or not tonumber(net) then return end
     run.vanNet = tonumber(net)
     run.departAt = os.time()
-    if run.bucket and I.Mode ~= 'all' then
-        -- 운반은 원래 세계에서 (경찰이 쫓을 수 있게)
-        moveVehicle(NetworkGetEntityFromNetworkId(run.vanNet), 0)
-        releaseAll(run)
-        crewSay(run, '따로 세션이 끝났어요. 이제부터는 원래 세계예요 — 경찰과 다른 플레이어를 조심하세요!', 'error', 8000)
-    end
     toCrew(run, 'bnd_smuggle:client:keys', Config.VanPlate)
-    -- 경찰 신고 + 실시간 추적 (운반 차량을 받은 사람) · 전부 따로 세션이면 경찰이 볼 수 없어서 안 해요
-    if GetResourceState('bnd_police') == 'started' and not (run.bucket and I.Mode == 'all') then
-        pcall(function()
-            exports['bnd_police']:TrackSuspect(src, '항구 마약 밀수', ('남부 항구 화물선에서 마약을 실은 밴(%s)이 빠져나가고 있어요'):format(Config.VanPlate), Config.PursuitSeconds)
-        end)
-    end
     pushState(run)
 end)
 
@@ -399,48 +391,116 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
     if GetVehiclePedIsIn(ped, false) ~= van then return notify(src, '운반 차량에 탄 채로 넘겨야 해요.', 'error') end
     if #(GetEntityCoords(van) - v3(run.drop)) > Config.DeliverRadius + 4.0 then return end
 
-    -- 보상: 크루 전원에게 똑같이 나눠요 (검은돈)
-    local list = crewList(run)
-    local total = math.random(Config.CashMin, Config.CashMax)
-    local each = math.floor(total / math.max(1, #list))
-    for _, s in ipairs(list) do
-        if GetPlayerName(s) then
-            local paid = false
-            if GetResourceState('bnd_dirtymoney') == 'started' then
-                local ok, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(s, each, 'bnd_smuggle:reward') end)
-                paid = ok and r
-            end
-            if not paid then
-                local MP = QBCore.Functions.GetPlayer(s)
-                if MP then MP.Functions.AddMoney('cash', each, 'bnd_smuggle:reward') end
-            end
-            addRep(s, -Config.RepLoss)
-            notify(s, ('밀수 성공! 검은돈 %s 을(를) 받았어요. (크루 %d명이 나눠요)'):format(won(each), #list), 'success', 10000)
+    -- 밴 반납 → 원래 세계로 → 3단계 경찰 추격전
+    run.stage = 3
+    local vanNet = run.vanNet
+    run.vanNet = nil
+    deleteNet(vanNet)
+    releaseAll(run)
+    local now = os.time()
+    run.pursuitEnds = now + Config.PursuitSeconds
+    run.endsAt = run.pursuitEnds
+    run.carBy = src
+    TriggerClientEvent('bnd_smuggle:client:spawnGetaway', src, run.id, run.drop)
+    for s in pairs(run.crew) do
+        if GetResourceState('bnd_police') == 'started' then
+            pcall(function()
+                exports['bnd_police']:TrackSuspect(s, '항구 마약 밀수 일당', ('%s 에서 마약을 넘긴 밀수 일당이 도주 중이에요'):format(run.drop.name), Config.PursuitSeconds)
+            end)
         end
     end
-    endRun(nil, true)
+    crewSay(run, ('밴을 반납했어요! 3단계: 원래 세계로 돌아왔어요. 크루 도주 차량(%s)을 타고 %d분 동안 경찰을 따돌리세요!'):format(Config.GetawayPlate, math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
+    pushState(run)
 end)
+
+RegisterNetEvent('bnd_smuggle:server:getaway', function(runId, net)
+    local src = source
+    local run = Run
+    if not run or run.id ~= runId or run.carBy ~= src or run.carNet or not tonumber(net) then return end
+    run.carNet = tonumber(net)
+    toCrew(run, 'bnd_smuggle:client:keys', Config.GetawayPlate)
+    pushState(run)
+end)
+
+-- 추격전 끝: 잡히거나 쓰러지지 않은 사람에게 보상
+freeNow = function(s)
+    local MP = GetPlayerName(s) and QBCore.Functions.GetPlayer(s)
+    if not MP then return false end
+    local m = MP.PlayerData.metadata or {}
+    return not (m.isdead or m.inlaststand or m.ishandcuffed)
+end
+
+finishPursuit = function(run)
+    local R = Config.Reward
+    local winners = {}
+    for _, s in ipairs(crewList(run)) do if freeNow(s) then winners[#winners + 1] = s end end
+    if #winners == 0 then
+        return endRun('크루 모두 잡히거나 쓰러졌어요. 작전 실패.', false)
+    end
+    local n = #winners
+    local cash = R.PerMember and R.Cash or math.floor(R.Cash / n)
+    local baseDrug = R.PerMember and R.DrugCount or math.floor(R.DrugCount / n)
+    local extra = R.PerMember and 0 or (R.DrugCount - baseDrug * n)
+    for i, s in ipairs(winners) do
+        local MP = QBCore.Functions.GetPlayer(s)
+        local paid = false
+        if R.CashType == 'dirty' and GetResourceState('bnd_dirtymoney') == 'started' then
+            local ok, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(s, cash, 'bnd_smuggle:reward') end)
+            paid = ok and r
+        end
+        if not paid and MP then MP.Functions.AddMoney('cash', cash, 'bnd_smuggle:reward') end
+        local drugs = baseDrug + ((i <= extra) and 1 or 0)
+        if drugs > 0 and R.DrugItem and R.DrugItem ~= '' then
+            local ok = pcall(function() return exports['qb-inventory']:AddItem(s, R.DrugItem, drugs, false, nil, 'bnd_smuggle:reward') end)
+            local info = QBCore.Shared and QBCore.Shared.Items and QBCore.Shared.Items[R.DrugItem]
+            if ok and info then TriggerClientEvent('qb-inventory:client:ItemBox', s, info, 'add', drugs) end
+        end
+        addRep(s, -Config.RepLoss)
+        notify(s, ('밀수 작전 성공! 경찰을 따돌렸어요. 돈 %s · 마약 %d개를 받았어요.'):format(won(cash), drugs), 'success', 12000)
+    end
+    for _, s in ipairs(crewList(run)) do
+        local got = false
+        for _, w in ipairs(winners) do if w == s then got = true end end
+        if not got then notify(s, '추격전에서 잡히거나 쓰러져서 보상을 못 받았어요.', 'error', 9000) end
+    end
+    endRun(nil, true)
+end
 
 --------------------------------------------------------------------------------
 -- 시간 · 크루 확인
 --------------------------------------------------------------------------------
+local function tick()
+    local run = Run
+    if run then
+        local alive = 0
+        for s in pairs(run.crew) do if GetPlayerName(s) then alive = alive + 1 end end
+        if alive == 0 then
+            endRun(nil, false)
+        elseif run.stage == 3 then
+            if os.time() >= run.pursuitEnds then
+                finishPursuit(run)
+            else
+                -- 모두 잡히거나 쓰러지면 바로 실패
+                local any = false
+                for s in pairs(run.crew) do if freeNow(s) then any = true break end end
+                if not any then endRun('크루 모두 잡히거나 쓰러졌어요. 작전 실패.', false) end
+            end
+        elseif os.time() >= run.endsAt then
+            endRun('제한 시간이 지나서 작전에 실패했어요.', false)
+        end
+        -- 상자를 뒤지다 멈춘 사람 풀어 주기
+        if Run == run then
+            for i, b in pairs(run.busy) do if os.time() - b.at > Config.SearchSeconds + 10 then run.busy[i] = nil end end
+        end
+    end
+
+end
+AddEventHandler('bnd_smuggle:tick', tick)   -- 서버 안에서만 (시험용)
+
 CreateThread(function()
     while true do
         Wait(3000)
-        local run = Run
-        if run then
-            local alive = 0
-            for s in pairs(run.crew) do if GetPlayerName(s) then alive = alive + 1 end end
-            if alive == 0 then
-                endRun(nil, false)
-            elseif os.time() >= run.endsAt then
-                endRun('제한 시간이 지나서 작전에 실패했어요.', false)
-            end
-            -- 상자를 뒤지다 멈춘 사람 풀어 주기
-            if Run == run then
-                for i, b in pairs(run.busy) do if os.time() - b.at > Config.SearchSeconds + 10 then run.busy[i] = nil end end
-            end
-        end
+        tick()
     end
 end)
 

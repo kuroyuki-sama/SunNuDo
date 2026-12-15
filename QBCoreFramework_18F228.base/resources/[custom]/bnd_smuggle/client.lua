@@ -249,6 +249,18 @@ RegisterNetEvent('bnd_smuggle:client:state', function(st)
             end
         end
     end
+    if st.stage == 3 then
+        clearBlip('drop') clearBlip('van') clearBlip('ship')
+        if st.car and not Blips.car and NetworkDoesNetworkIdExist(st.car) then
+            local v = NetToVeh(st.car)
+            if v ~= 0 then
+                local b = AddBlipForEntity(v)
+                SetBlipSprite(b, 225) SetBlipColour(b, 3)
+                BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('크루 도주 차량') EndTextCommandSetBlipName(b)
+                Blips.car = b
+            end
+        end
+    end
     if first then
         if st.stage == 0 and not Blips.areaC and st.area then
             TriggerEvent('bnd_smuggle:client:brief', st.area, Config.Name)
@@ -355,6 +367,26 @@ RegisterNetEvent('bnd_smuggle:client:spawnVan', function(runId, c)
     end)
 end)
 
+-- 3단계: 크루 도주 차량 (밴을 반납한 사람 화면에서 · 원래 세계)
+RegisterNetEvent('bnd_smuggle:client:spawnGetaway', function(runId, d)
+    CreateThread(function()
+        Wait(1500)   -- 원래 세계로 옮겨진 뒤에 만들어요
+        clearBlip('drop') clearBlip('van')
+        local h = loadModel(Config.GetawayModel)
+        if not h then return end
+        local ok, node, head = GetClosestVehicleNodeWithHeading(d.x + 0.0, d.y + 0.0, d.z + 0.0, 1, 3.0, 0)
+        if not ok then local me = GetEntityCoords(PlayerPedId()) node, head = me, GetEntityHeading(PlayerPedId()) end
+        local v = CreateVehicle(h, node.x, node.y, node.z + 0.5, head, true, true)
+        SetEntityAsMissionEntity(v, true, true)
+        SetVehicleNumberPlateText(v, Config.GetawayPlate)
+        SetVehicleOnGroundProperly(v)
+        SetModelAsNoLongerNeeded(h)
+        local net = NetworkGetNetworkIdFromEntity(v)
+        SetNetworkIdCanMigrate(net, true)
+        TriggerServerEvent('bnd_smuggle:server:getaway', runId, net)
+    end)
+end)
+
 RegisterNetEvent('bnd_smuggle:client:keys', function(plate)
     TriggerEvent('vehiclekeys:client:SetOwner', plate)
 end)
@@ -389,10 +421,11 @@ local function panel()
         { label = '화물선에서 마약 찾기', sub = (st >= 1) and ('(' .. (S.found or 0) .. '/' .. (S.need or Config.DrugsNeeded) .. ')') or nil },
         { label = '운반 차량 타기' },
         { label = '목표 지점으로 운반', sub = (st == 2 and S.drop) and S.drop.name or nil },
-        { label = '마약 넘기기' },
+        { label = '밴 반납하고 마약 넘기기' },
+        { label = ('%d분 동안 경찰 따돌리기'):format(math.floor(Config.PursuitSeconds / 60)) },
     }
     local now = 1
-    if st == 1 then now = 2 elseif st == 2 then now = (not InVan) and 3 or (NearDrop and 5 or 4) end
+    if st == 1 then now = 2 elseif st == 2 then now = (not InVan) and 3 or (NearDrop and 5 or 4) elseif st == 3 then now = 6 end
     for i, s in ipairs(steps) do s.done = i < now s.now = i == now end
     local msg = { action = 'show', title = Config.Name, progress = ('%d/%d'):format(now - 1, #steps), steps = steps,
         left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000)), footer = ('크루 %d명'):format(S.crew or 1) }
@@ -505,7 +538,7 @@ CreateThread(function()
                         DrawMarker(1, dp.x, dp.y, dp.z - 1.0, 0, 0, 0, 0, 0, 0, Config.DeliverRadius * 2, Config.DeliverRadius * 2, 1.0, 255, 60, 60, 90, false, false, 2, false, nil, nil, false)
                     end
                     if d < Config.DeliverRadius and van ~= 0 and GetVehiclePedIsIn(ped, false) == van then
-                        draw3D(dp.x, dp.y, dp.z + 1.0, '[E] 마약 넘기기')
+                        draw3D(dp.x, dp.y, dp.z + 1.0, '[E] 밴 반납하고 마약 넘기기')
                         if IsControlJustReleased(0, 38) then
                             TriggerServerEvent('bnd_smuggle:server:deliver', S.id)
                             Wait(1500)
