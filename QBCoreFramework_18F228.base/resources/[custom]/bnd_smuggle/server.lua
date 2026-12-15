@@ -444,6 +444,14 @@ RegisterNetEvent('bnd_smuggle:server:vanLost', function(runId)
     endRun('운반 차량이 부서져서 마약을 잃었어요. 작전 실패.', false)
 end)
 
+-- F5 작전 포기 (크루 누구나 · 크루 전체 실패)
+RegisterNetEvent('bnd_smuggle:server:quit', function()
+    local src = source
+    local run = Run
+    if not run or not run.crew[src] then return end
+    endRun(('%s 님이 작전을 포기했어요. 작전 실패.'):format(nameOf(src)), false)
+end)
+
 RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
     local src = source
     local run = Run

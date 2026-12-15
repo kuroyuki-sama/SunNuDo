@@ -97,6 +97,7 @@ RegisterNetEvent('bnd_smuggle:client:found', function(c)
 end)
 
 RegisterNetEvent('bnd_smuggle:client:ended', function() cleanup() end)
+exports('Active', function() return S ~= nil end)   -- F5 업무 종료 (bnd_quickslot)
 
 -- GTA 습격 완료처럼 초록 화면 + 효과음
 local CelebUntil = 0
@@ -457,7 +458,7 @@ local function panel()
     if st == 1 then now = 2 elseif st == 2 then now = (not InVan) and 3 or (NearDrop and 5 or 4) elseif st == 3 then now = 6 end
     for i, s in ipairs(steps) do s.done = i < now s.now = i == now end
     local msg = { action = 'show', title = Config.Name, progress = ('%d/%d'):format(now - 1, #steps), steps = steps,
-        left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000)), footer = ('크루 %d명'):format(S.crew or 1) }
+        left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000)), footer = ('크루 %d명 · F5 작전 포기'):format(S.crew or 1) }
     local key = json.encode(steps) .. msg.footer
     if key ~= lastPanel or GetGameTimer() - panelAt > 10000 then
         lastPanel, panelAt = key, GetGameTimer()
