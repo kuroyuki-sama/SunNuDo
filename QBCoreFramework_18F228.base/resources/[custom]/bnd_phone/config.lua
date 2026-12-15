@@ -150,6 +150,24 @@ Config.PoliceApp = {
     ChiefGrade = 4,          -- 이 계급(grade) 이상이거나 boss 면 청장 화면 (qb 기본 police: 4 = Chief)
     ShowOffDutyToAll = false, -- true 면 일반 경찰도 퇴근한 동료까지 봐요
     WantedMinutes = { 10, 30, 60, 120 },   -- 수배 요청 때 고를 수 있는 시간 (bnd_police Config.Wanted.Minutes 와 같게)
+
+    -- 벌금 (경찰청 MDT › 벌금): 가까이 있는 사람에게 사유와 금액을 정해 물려요
+    --   계좌에서 바로 빠져요 (잔고가 모자라면 계좌가 마이너스가 돼요)
+    Fine = {
+        Max = 5000000,          -- 한 번에 물릴 수 있는 최대 금액 (원)
+        Range = 15.0,           -- 이 거리(m) 안에 있는 사람에게만
+        OfficerCut = 10,        -- 벌금의 몇 %를 물린 경찰에게 줄지 (계좌)
+        Presets = {             -- 빠른 선택 (사유 · 금액)
+            { reason = '신호 위반', amount = 100000 },
+            { reason = '과속', amount = 200000 },
+            { reason = '난폭 운전', amount = 300000 },
+            { reason = '음주 운전', amount = 1000000 },
+            { reason = '무면허 운전', amount = 500000 },
+            { reason = '공무 집행 방해', amount = 1000000 },
+            { reason = '폭행', amount = 1500000 },
+            { reason = '불법 무기 소지', amount = 2000000 },
+        },
+    },
 }
 
 -- 뉴스 라이브: 방송국 사람이 뉴스 앱에서 라이브를 켜면, 시청자는 뉴스 앱에서 [시청하기] 로 기자 카메라 화면과 목소리를 실시간으로 봐요

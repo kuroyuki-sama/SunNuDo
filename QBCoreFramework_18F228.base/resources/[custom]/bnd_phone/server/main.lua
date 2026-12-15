@@ -104,6 +104,11 @@ end
 -- 저장 공간 만들기
 --------------------------------------------------------------------------------
 local TABLES = {
+    [[CREATE TABLE IF NOT EXISTS `bnd_police_fines` (
+        `id` INT NOT NULL AUTO_INCREMENT, `citizenid` VARCHAR(64) NOT NULL, `name` VARCHAR(60) NOT NULL DEFAULT '',
+        `officer_cid` VARCHAR(64) NOT NULL DEFAULT '', `officer` VARCHAR(60) NOT NULL DEFAULT '',
+        `amount` INT NOT NULL DEFAULT 0, `reason` VARCHAR(120) NOT NULL DEFAULT '', `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), KEY `cid` (`citizenid`)) DEFAULT CHARSET=utf8mb4]],
     [[CREATE TABLE IF NOT EXISTS `bnd_phone_contacts` (
         `id` INT NOT NULL AUTO_INCREMENT, `owner` VARCHAR(64) NOT NULL,
         `name` VARCHAR(50) NOT NULL, `number` VARCHAR(20) NOT NULL,
@@ -1374,6 +1379,55 @@ H['police.players'] = function(src, P)
     table.sort(list, function(a, b) return a.id < b.id end)
     return { ok = true, list = list }
 end
+-- 벌금: 가까이 있는 사람 · 빠른 선택 · 최근 기록
+local function fineCfg() return (Config.PoliceApp and Config.PoliceApp.Fine) or { Max = 5000000, Range = 15.0, OfficerCut = 10, Presets = {} } end
+local function wonStr(n) return (tostring(math.floor(n)):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')) end
+
+H['police.fines'] = function(src, P)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
+    local F = fineCfg()
+    local my = GetEntityCoords(GetPlayerPed(src))
+    local near = {}
+    for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        if osrc ~= src then
+            local d = #(my - GetEntityCoords(GetPlayerPed(osrc)))
+            if d <= F.Range then near[#near + 1] = { id = osrc, name = charName(OP), dist = math.floor(d + 0.5) } end
+        end
+    end
+    table.sort(near, function(a, b) return a.dist < b.dist end)
+    local recent = MySQL.query.await('SELECT name, officer, amount, reason, created FROM bnd_police_fines ORDER BY id DESC LIMIT 30') or {}
+    return { ok = true, near = near, presets = F.Presets or {}, max = F.Max, range = F.Range, cut = F.OfficerCut or 0, recent = recent }
+end
+
+H['police.fine'] = function(src, P, d)
+    if not isPolice(P) then return fail('경찰만 벌금을 물릴 수 있어요.') end
+    if (P.PlayerData.job or {}).onduty == false then return fail('출근한 뒤에 벌금을 물릴 수 있어요.') end
+    local F = fineCfg()
+    local target = tonumber(d.target)
+    local amount = math.floor(tonumber(d.amount) or 0)
+    local reason = text(d.reason, 60)
+    if not target or target == src then return fail('벌금을 물릴 사람을 골라 주세요.') end
+    if not reason then return fail('사유를 적어 주세요.') end
+    if amount < 1000 or amount > F.Max then return fail(('금액은 1,000원 ~ %s원이에요.'):format(wonStr(F.Max))) end
+    local T = QBCore.Functions.GetPlayer(target)
+    if not T then return fail('대상을 찾을 수 없어요.') end
+    if #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(GetPlayerPed(target))) > F.Range + 2.0 then
+        return fail('대상이 너무 멀리 있어요. 가까이 가서 물려 주세요.')
+    end
+    -- 계좌에서 빠져요 (마이너스 가능)
+    T.Functions.RemoveMoney('bank', amount, 'police-fine')
+    local cut = math.floor(amount * (F.OfficerCut or 0) / 100)
+    if cut > 0 then P.Functions.AddMoney('bank', cut, 'police-fine-cut') end
+    MySQL.insert.await('INSERT INTO bnd_police_fines (citizenid, name, officer_cid, officer, amount, reason, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        { T.PlayerData.citizenid, charName(T), P.PlayerData.citizenid, charName(P), amount, reason, now() })
+    local tnum = myPhone(T)
+    if tnum and tnum ~= '' then
+        deliverSms('선누도 경찰청', tnum, ('[벌금 고지] %s\n금액 %s원 · 계좌에서 빠졌어요.\n담당 %s'):format(reason, wonStr(amount), charName(P)))
+    end
+    TriggerClientEvent('QBCore:Notify', target, ('경찰에게 벌금 %s원을 받았어요. (%s)'):format(wonStr(amount), reason), 'error', 9000)
+    return { ok = true, message = ('%s 님에게 벌금 %s원을 물렸어요.%s'):format(charName(T), wonStr(amount), cut > 0 and (' (수당 ' .. wonStr(cut) .. '원)') or '') }
+end
+
 H['police.wantedRequest'] = function(src, P, d)
     if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
     local ok, why = polApi('WantedRequest', src, tonumber(d.target), tostring(d.reason or ''), tonumber(d.minutes))
