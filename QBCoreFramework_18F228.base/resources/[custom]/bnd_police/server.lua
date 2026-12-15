@@ -359,6 +359,20 @@ local function trackSuspect(src, title, msg, seconds)
     return found
 end
 exports('TrackSuspect', trackSuspect)
+
+-- 장소 신고 (사람은 추적 안 해요): 경찰청 앱 출동 목록에만 올리고 폰 알림
+--   exports.bnd_police:ReportPlace(제목, 내용, {x,y,z}) → 출동 번호
+exports('ReportPlace', function(title, msg, c)
+    if type(c) ~= 'table' or not c.x then return false end
+    NextTrack = NextTrack + 1
+    local id = NextTrack
+    title = tostring(title or '신고')
+    Incidents[id] = { id = id, title = title, msg = tostring(msg or ''), x = c.x + 0.0, y = c.y + 0.0, z = (c.z or 0) + 0.0, at = os.time(), status = 'open', responders = {} }
+    for _, cop in ipairs(dutyCops()) do
+        TriggerClientEvent('bnd_phone:client:push', cop, 'policeNew', { id = id, title = title, msg = tostring(msg or '') })
+    end
+    return id
+end)
 exports('StopTrack', function(src)
     for id, t in pairs(Tracks) do if t.src == tonumber(src) then Tracks[id] = nil end end
 end)
