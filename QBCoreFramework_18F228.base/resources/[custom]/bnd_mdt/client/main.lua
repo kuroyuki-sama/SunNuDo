@@ -97,6 +97,10 @@ RegisterNetEvent('bnd_mdt:client:serviceCall', function(data)
     PlaySoundFrontend(-1, 'Text_Arrive_Tone', 'Phone_SoundSet_Default', true)
 end)
 
+RegisterNetEvent('bnd_mdt:client:trafficMsg', function(data)
+    if isOpen then SendNUIMessage({ action = 'trafficMsg', data = data }) end
+end)
+
 RegisterNetEvent('bnd_mdt:client:serviceUpdate', function(data)
     local r = myRole()
     if not r then return end

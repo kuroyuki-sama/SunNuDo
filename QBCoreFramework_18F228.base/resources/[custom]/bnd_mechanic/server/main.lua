@@ -118,6 +118,14 @@ QBCore.Functions.CreateCallback('bnd_mechanic:server:repair', function(src, cb, 
 
     local pay = math.floor(cost * Config.MechanicShare)
     if pay > 0 then P.Functions.AddMoney('cash', pay, 'bnd_mechanic-repair') end
+    -- 교통정비공사 MDT 업무 기록 (수리 · 타이어 · 수익)
+    if GetResourceState('bnd_phone') == 'started' then
+        pcall(function()
+            exports.bnd_phone:TrafficStat(src, 'repair', 1)
+            if (tonumber(tires) or 0) > 0 then exports.bnd_phone:TrafficStat(src, 'tires', math.min(4, math.floor(tonumber(tires)))) end
+            if pay > 0 then exports.bnd_phone:TrafficStat(src, 'income', pay) end
+        end)
+    end
     -- 서비스 호출로 온 수리면 호출을 완료로
     if call and GetResourceState('bnd_phone') == 'started' then
         pcall(function() exports.bnd_phone:FinishRequest(call.id, '차량 수리가 끝났어요. 이용해 주셔서 고마워요.') end)
