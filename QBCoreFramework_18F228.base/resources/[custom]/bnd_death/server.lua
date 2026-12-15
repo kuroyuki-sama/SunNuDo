@@ -132,6 +132,13 @@ RegisterNetEvent('bnd_death:server:revive', function(target)
     if #(a - b) > 4.0 then return notify(src, '너무 멀어요.', 'error') end
     revive(target, { by = nameOf(P) })
     if Config.ReviveReward > 0 then P.Functions.AddMoney('bank', Config.ReviveReward, 'bnd-revive') end
+    -- EMS MDT 업무 기록 (소생 · 수익)
+    if GetResourceState('bnd_phone') == 'started' then
+        pcall(function()
+            exports.bnd_phone:OrgStat(src, 'ems', 'revives', 1)
+            if Config.ReviveReward > 0 then exports.bnd_phone:OrgStat(src, 'ems', 'income', Config.ReviveReward) end
+        end)
+    end
     notify(src, ('소생 성공! +%s원'):format(commas(Config.ReviveReward)), 'success')
 end)
 

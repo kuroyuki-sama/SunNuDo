@@ -17,6 +17,7 @@ files {
     'html/style.css',
     'html/app.js',
     'html/group.js',
+    'html/traffic.js',
 }
 
 dependencies {

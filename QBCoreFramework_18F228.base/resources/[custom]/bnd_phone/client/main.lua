@@ -339,7 +339,8 @@ RegisterNetEvent('bnd_phone:client:push', function(kind, data)
         if kind == 'svcNew' then TriggerEvent('bnd_mdt:client:serviceCall', data)
         elseif kind == 'svcUpdate' and data and data.worker then TriggerEvent('bnd_mdt:client:serviceUpdate', data)
         elseif kind == 'policeNew' then TriggerEvent('bnd_mdt:client:serviceCall', { service = 'police', reasonLabel = data and (data.title or '새 출동') or '새 출동', body = data and data.msg or '', icon = '🚨' })
-        elseif kind == 'policeInfo' then TriggerEvent('bnd_mdt:client:policeInfo', data) end
+        elseif kind == 'policeInfo' then TriggerEvent('bnd_mdt:client:policeInfo', data)
+        elseif kind == 'trafficMsg' then TriggerEvent('bnd_mdt:client:trafficMsg', data) end
     end
     if kind == 'incoming' then
         callState = 'ringing'

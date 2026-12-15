@@ -13,10 +13,10 @@ const roleConfig = {
   group:{ label:'그룹', sub:'구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color:'#8a4fd6', icon:'👥' },
 };
 const navs = {
-  police:[['home','대시보드','⌂'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금','🧾'],['crew','인원','👥'],['chief','청장','▣']],
-  press:[['home','대시보드','⌂'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['desk','편집국 데스크','▣']],
-  traffic:[['home','대시보드','⌂'],['calls','호출 관리','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
-  ems:[['home','대시보드','⌂'],['calls','구조 요청','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
+  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['chief','청장','▣']],
+  press:[['home','대시보드','▦'],['_g','보도'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['_g','조직'],['comms','통신','💬'],['desk','편집국 데스크','▣']],
+  traffic:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['comms','통신','💬'],['_g','조회'],['blacklist','블랙리스트 조회','⊕']],
+  ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
   group:[['home','내 정보','⌂'],['members','구성원','👥'],['notice','공지 사항','📢'],['chat','전체 채팅방','💬'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
@@ -88,14 +88,18 @@ function setContext(ctx){
   $('#meName').textContent=ctx.name||'선누도';
   $('#meGrade').textContent=propertyMode?'부동산 관리':`${ctx.grade||'직원'}${ctx.onduty?' · 근무 중':' · 퇴근 상태'}`;
   $('#roleLabel').textContent=app.label;
+  const ob=(typeof ORG_BRAND!=='undefined')&&ORG_BRAND[state.role];
+  $('#sideBrand').innerHTML=ob?`<div class="sb-ic">${ob[0]}</div><div><b>${esc(ob[1])}</b><span>${esc(ob[2])}</span></div>`:'';
+  document.body.classList.toggle('themed',!!ob);
   $('#dutyPill').textContent=propertyMode?'매물 관리':(ctx.onduty?'근무 중':'퇴근 상태');
   $('#dutyPill').className='pill '+((propertyMode||ctx.onduty)?'good':'');
 }
 function renderNav(){
-  nav.innerHTML=(navs[state.role]||navs.police).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}</button>`).join('');
+  nav.innerHTML=(navs[state.role]||navs.police).map(x=>x).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>x[0]==='_g'?`<div class="nav-group">${esc(x[1])}</div>`:`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}${(typeof orgThemed==='function'&&orgThemed())?'<span class="nchev">›</span>':''}</button>`).join('');
   $$('.nav button').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});
 }
 function header(title,sub,actions=''){
+  if(typeof orgThemed==='function'&&orgThemed())return trafHeader(title,actions);
   const app=roleConfig[state.role]||roleConfig.police;
   appHeader.innerHTML=`<div><div class="eyebrow">${esc(app.label)} · MOBILE DATA TERMINAL</div><div class="app-title">${esc(title)}</div><div class="app-sub">${esc(sub||app.sub)}</div></div><div class="head-actions">${actions}</div>`;
 }
@@ -103,7 +107,7 @@ function action(label,fn,cls='btn'){const b=document.createElement('button');b.c
 function btns(items){return items.map(x=>`<button class="${x.cls||'mini'}" data-act="${x.id}">${x.label}</button>`).join('');}
 function clearUiState(){
   state.role=null; state.ctx=null; state.tab='home'; state.cache={}; state.gallery=[];
-  document.body.dataset.role='';
+  document.body.dataset.role=''; document.body.classList.remove('themed');
   nav.innerHTML=''; content.innerHTML=''; rail.innerHTML=''; appHeader.innerHTML='';
 }
 function hideMdt(){
@@ -124,10 +128,10 @@ function render(){
     const viewTab=state.tab;
     renderNav();
     const fn=({
-      police:{home:polHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,chief:polChief},
-      press:{home:pressHome,live:pressLive,write:pressWrite,mine:pressMine,desk:pressDesk},
-      traffic:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
-      ems:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
+      police:{home:orgPolHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,comms:trafComms,chief:polChief},
+      press:{home:orgPressHome,live:pressLive,write:pressWrite,mine:pressMine,comms:trafComms,desk:pressDesk},
+      traffic:{home:trafHome,calls:trafDispatch,comms:trafComms,blacklist:trafBlacklist},
+      ems:{home:orgEmsHome,calls:trafDispatch,tasks:jobTasks,comms:trafComms},
       cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       property:{home:propertyHome,my:propertyMy,detail:propertyDetail},
       group:{home:grpHome,members:grpMembers,notice:grpNotice,chat:grpChat,account:grpAccount,hr:grpHr,admin:grpAdmin},
@@ -171,6 +175,7 @@ window.addEventListener('message',e=>{
   if(m.action==='close'){state.bootSeq++; hideMdt();}
   if(m.action==='incoming'){showIncoming(m.data);if(state.open){state.cache.serviceManage=null;render();}}
   if(m.action==='serviceUpdate'){state.cache.calls=null;if(state.open)render();}
+  if(m.action==='trafficMsg'&&state.open&&state.tab==='comms'&&(!m.data||!m.data.org||m.data.org===state.role)){render();}
   if(m.action==='refresh'){state.cache={};if(state.open)render();}
   if(m.action==='jobUpdate'){if(state.open)boot();}
   if(m.action==='groupUpdate'&&state.open&&state.role==='group'&&typeof grpOnUpdate==='function'){grpOnUpdate(m.kind,m.data);}
