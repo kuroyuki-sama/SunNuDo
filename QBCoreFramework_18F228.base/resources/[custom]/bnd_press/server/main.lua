@@ -836,9 +836,42 @@ RegisterNetEvent('bnd_press:server:returnWorkCar', function()
     end
 end)
 
+-- 근무 장비: 출근 중이면 없는 것만 주고, 아니면 (받은 적 있을 때만) 걷어가요
+local function itemCount(src, name)
+    local ok, n = pcall(function() return exports['qb-inventory']:GetItemCount(src, name) end)
+    return ok and tonumber(n) or 0
+end
+local function pressKit(src, P)
+    if GetResourceState('qb-inventory') ~= 'started' then return end
+    local items = Work.DutyItems or {}
+    if #items == 0 then return end
+    local meta = P.PlayerData.metadata or {}
+    if isPress(P, true) then
+        local given = {}
+        for _, it in ipairs(items) do
+            local need = (it.amount or 1) - itemCount(src, it.name)
+            local def = QBCore.Shared.Items[it.name]
+            if need > 0 and def and exports['qb-inventory']:AddItem(src, it.name, need, false, nil, 'bnd_press:duty') then
+                given[#given + 1] = def.label
+                TriggerClientEvent('qb-inventory:client:ItemBox', src, def, 'add', need)
+            end
+        end
+        if not meta.bnd_press_kit then P.Functions.SetMetaData('bnd_press_kit', true) end
+        if #given > 0 then pressNotify(src, '취재 장비를 받았어요: ' .. table.concat(given, ', '), 'success') end
+    elseif meta.bnd_press_kit then
+        for _, it in ipairs(items) do
+            local n = itemCount(src, it.name)
+            if n > 0 then exports['qb-inventory']:RemoveItem(src, it.name, n, false, 'bnd_press:offduty') end
+        end
+        P.Functions.SetMetaData('bnd_press_kit', false)
+        pressNotify(src, '취재 장비를 반납했어요.', 'primary')
+    end
+end
+
 local function pressCheck(src)
     local P = pressPlayer(src)
     if not P then return end
+    pcall(pressKit, src, P)
     local cid = P.PlayerData.citizenid
     if PressCars[cid] and not isPress(P, Work.VehicleNeedDuty ~= false) then
         removePressCar(cid, '근무가 끝나서 취재 차량을 방송국에 반납했어요.')
@@ -850,6 +883,10 @@ AddEventHandler('QBCore:Server:SetDuty', function(src)
 end)
 AddEventHandler('QBCore:Server:OnJobUpdate', function(src)
     SetTimeout(300, function() pressCheck(src) end)
+end)
+AddEventHandler('QBCore:Server:PlayerLoaded', function(P)
+    local src = P and P.PlayerData and P.PlayerData.source
+    if src then SetTimeout(5000, function() pressCheck(src) end) end   -- 기자는 접속하면 바로 근무 중이라
 end)
 AddEventHandler('QBCore:Server:OnPlayerUnload', function(src)
     local cid = cidOfPress(src)
