@@ -54,7 +54,7 @@ local function burstTires(veh)
 end
 
 local function costOf(veh)
-    return BndMechanicCost(GetVehicleEngineHealth(veh), GetVehicleBodyHealth(veh), burstTires(veh))
+    return BndMechanicCost(GetVehicleEngineHealth(veh), GetVehicleBodyHealth(veh), burstTires(veh), GetEntityModel(veh))
 end
 
 local function fixVehicle(veh)

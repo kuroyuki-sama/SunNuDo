@@ -7,9 +7,10 @@ Config.Cooldown = 2        -- 이동한 뒤 다시 쓸 수 있을 때까지 (초
 -- 포탈 목록: a 에서 [E] → b 의 arrive 로, b 에서 [E] → a 의 arrive 로
 --   at     : [E] 를 누르는 자리
 --   arrive : 반대쪽에서 넘어왔을 때 서는 자리와 바라보는 방향
---   name   : 안내 문구에 나오는 이름 ("[E] 펜트하우스로")
+--   name   : 그 자리의 이름. 반대쪽에 선 사람에게 "[E] 이름으로" 로 보여요 ("[E] 펜트하우스로") — '들어가기' 같은 행동 말고 장소 이름
 --   blip   : (선택) 지도 표시 { side = 'a'|'b', sprite = 번호, color = 번호, name = '이름' }
---   access : (선택) { from = 'a'|'b', resource = '모드', export = '함수', deny = '안내' } — from 쪽에서 들어갈 때 그 모드가 허락해야 해요
+--   access : (선택) { from = 'a'|'b', resource = '모드', export = '함수', deny = '안내', passPlayer = true } — from 쪽에서 들어갈 때 그 모드가 허락해야 해요
+--            passPlayer = true 면 그 함수에 플레이어 번호를 넘겨요 (언더그라운드). 없으면 예전 방식 그대로 (카지노 펜트하우스)
 -- 관리자는 게임 안에서 /portalset 번호 a|b 로 지금 자리를 저장할 수 있어요.
 Config.Portals = {
     {
@@ -42,5 +43,22 @@ Config.Portals = {
         b = { name = '펜트하우스 안', at = vector3(968.0, 66.0, 112.55), arrive = vector4(968.5, 67.0, 112.55, 330.0) },
         -- 테라스(b)에서 들어올 때도 카지노 주인 조직만 (헬기로 옥상에 내려서 들어오는 것 막기)
         access = { from = 'b', resource = 'bnd_casino', export = 'CanEnterPenthouse', deny = '카지노 주인 조직만 들어갈 수 있어요.' },
+    },
+    {
+        -- 언더그라운드 (예전 범죄자 소굴 + 브로커): 라 메사 폐공장 옛 게이트 자리 ↔ 바이커 클럽하우스 실내 (bob74_ipl Clubhouse 1)
+        -- 밖(a)에서 들어갈 때 bnd_hideout 이 확인 (3등급 시민 · 조직원 · 관리자). 지도 표시는 bnd_hideout 이 조직원에게만 해요
+        -- ⚠️ 안쪽(b) 자리는 추정값이에요. 클럽하우스 문 앞에서 /portalset 5 b
+        label = '언더그라운드',
+        a = { name = '라 메사 밖', at = vector3(971.21, -1826.69, 31.18), arrive = vector4(971.10, -1828.30, 31.18, 176.0) },
+        b = { name = '언더그라운드',  at = vector3(1107.00, -3155.80, -36.50), arrive = vector4(1107.04, -3157.40, -36.50, 180.0) },
+        access = { from = 'a', resource = 'bnd_hideout', export = 'CanEnter', passPlayer = true, deny = '출입 거부: 3등급 시민이나 조직원만 들어갈 수 있어요.' },
+    },
+    {
+        -- 샌디 해안 병원 (스틸트 하우스처럼 현관 [E] → 실내): 샌디 병원 정문 ↔ 검시소 실내 (바닐라 · bob74 Coroner_Int_on, 맵 파일 없음)
+        -- 실내는 다운타운 데이비스 검시소 지하라 창밖은 로스산토스예요. 누구나 (환자도) 들어갈 수 있어요
+        -- ⚠️ 정문(a) 자리는 추정값이에요. 샌디 병원 문 앞에서 /portalset 6 a · 실내 문 앞에서 /portalset 6 b
+        label = '샌디 해안 병원',
+        a = { name = '샌디 병원 앞', at = vector3(1839.4, 3672.6, 34.28), arrive = vector4(1838.2, 3670.9, 34.28, 210.0) },
+        b = { name = '샌디 병원 안', at = vector3(254.38, -1372.43, 24.54), arrive = vector4(253.6, -1371.4, 24.54, 50.0) },
     },
 }

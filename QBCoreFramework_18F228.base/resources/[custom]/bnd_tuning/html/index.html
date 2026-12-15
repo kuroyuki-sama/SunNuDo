@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; }
+  #box { display: none; position: fixed; left: 32px; top: 50%; transform: translateY(-50%); width: 400px; max-height: 86vh; flex-direction: column;
+         background: rgba(20,23,24,.93); box-shadow: 0 24px 70px rgba(0,0,0,.55); clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); }
+  .top { padding: 18px 22px 12px; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .top h1 { margin: 0; font-size: 20px; font-weight: 800; }
+  .top .sub { color: #9aa3a7; font-size: 12px; margin-top: 3px; }
+  #list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 22px 12px; }
+  #list::-webkit-scrollbar { width: 6px; } #list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); }
+  .part { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+  .part h2 { margin: 0 0 7px; font-size: 14px; font-weight: 800; display: flex; }
+  .part h2 span { margin-left: auto; color: #3ddc84; font-size: 12px; font-weight: 700; }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .o { border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: #dfe4e6; font-family: inherit; font-size: 12px;
+       padding: 6px 9px; cursor: pointer; line-height: 1.3; text-align: left; }
+  .o small { display: block; color: #8b9498; font-size: 11px; }
+  .o:hover { border-color: rgba(61,220,132,.45); }
+  .o.now { border-style: dashed; }
+  .o.on { background: rgba(61,220,132,.16); border-color: #3ddc84; color: #fff; }
+  .sw { width: 30px; height: 30px; padding: 0; border: 2px solid rgba(255,255,255,.12); cursor: pointer; }
+  .sw.on { border-color: #3ddc84; box-shadow: 0 0 0 2px rgba(61,220,132,.35); }
+  .sw.now { border-style: dashed; }
+  .foot { padding: 14px 22px 18px; border-top: 1px solid rgba(255,255,255,.07); }
+  .sum { display: flex; font-size: 13px; color: #9aa3a7; margin-bottom: 10px; }
+  .sum b { margin-left: auto; color: #3ddc84; font-size: 17px; }
+  .btns { display: flex; gap: 10px; }
+  .btn { flex: 1; height: 42px; border: 0; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .btn.go { background: #3ddc84; color: #0d1a12; } .btn.go:hover { filter: brightness(1.08); }
+  .btn.no { background: rgba(255,255,255,.07); color: #dfe4e6; } .btn.no:hover { background: rgba(255,255,255,.12); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  #msg { min-height: 16px; margin-top: 8px; font-size: 12px; color: #ff8a80; }
+</style>
+</head>
+<body>
+<div id="box">
+  <div class="top">
+    <h1>튜닝샵</h1>
+    <div class="sub" id="money"></div>
+  </div>
+  <div id="list"></div>
+  <div class="foot">
+    <div class="sum">합계 <b id="total">0원</b></div>
+    <div class="btns">
+      <button class="btn no" id="cancel">원래대로 · 닫기</button>
+      <button class="btn go" id="pay">결제하기</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const won = (n) => Math.floor(n || 0).toLocaleString('ko-KR') + '원';
+  const post = (name, data) => fetch(`https://${GetParentResourceName()}/${name}`, { method: 'POST', body: JSON.stringify(data || {}) }).then(r => r.json()).catch(() => null);
+  let parts = [], pick = {}, busy = false;
+
+  // 장바구니 = 지금 차와 다른 것만
+  function cart() {
+    const c = {};
+    for (const p of parts) if (pick[p.key] !== p.now) c[p.key] = pick[p.key];
+    return c;
+  }
+  function total() {
+    let t = 0;
+    for (const p of parts) if (pick[p.key] !== p.now) t += (p.opts.find(o => o.v === pick[p.key]) || {}).cost || 0;
+    return t;
+  }
+  function render() {
+    const list = $('list');
+    list.innerHTML = '';
+    for (const p of parts) {
+      const div = document.createElement('div');
+      div.className = 'part';
+      const sel = p.opts.find(o => o.v === pick[p.key]);
+      const changed = pick[p.key] !== p.now;
+      div.innerHTML = `<h2>${p.label}<span>${changed && sel ? won(sel.cost) : ''}</span></h2><div class="opts"></div>`;
+      const box = div.querySelector('.opts');
+      for (const o of p.opts) {
+        const b = document.createElement('button');
+        const cls = (o.v === pick[p.key] ? ' on' : '') + (o.v === p.now ? ' now' : '');
+        if (p.kind === 'color') {
+          b.className = 'sw' + cls; b.style.background = o.hex; b.title = `${o.label} · ${won(o.cost)}${o.v === p.now ? ' (지금)' : ''}`;
+        } else {
+          b.className = 'o' + cls;
+          b.innerHTML = `${o.label}<small>${o.v === p.now ? '지금' : (o.cost ? won(o.cost) : '무료')}</small>`;
+        }
+        b.onclick = () => { pick[p.key] = o.v; post('preview', { key: p.key, v: o.v }); render(); };
+        box.appendChild(b);
+      }
+      list.appendChild(div);
+    }
+    $('total').textContent = won(total());
+    $('pay').disabled = busy || Object.keys(cart()).length === 0;
+  }
+  function hide() { $('box').style.display = 'none'; }
+
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.action === 'open') {
+      parts = d.parts || []; pick = {}; busy = false; $('msg').textContent = '';
+      for (const p of parts) pick[p.key] = p.now;
+      $('money').textContent = `은행 ${won(d.bank)} · 현금 ${won(d.cash)} · 고르면 차에 바로 보여요`;
+      $('box').style.display = 'flex';
+      render();
+    } else if (d.action === 'close') hide();
+  });
+  $('cancel').onclick = () => { hide(); post('close'); };
+  $('pay').onclick = async () => {
+    busy = true; render(); $('msg').textContent = '';
+    const r = await post('pay', { cart: cart() });
+    busy = false;
+    if (!r || !r.ok) { $('msg').textContent = (r && r.error) || '결제하지 못했어요.'; render(); }
+  };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('box').style.display === 'flex') { hide(); post('close'); } });
+</script>
+</body>
+</html>

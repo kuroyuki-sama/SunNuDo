@@ -119,7 +119,34 @@ local function BuildHideoutPayload(Player, src)
         },
         gangCost = Config.GangCreation.Cost,
         launderConfig = Config.Launder,
-        operations = Config.PveOperations,
+        operations = (function()
+            -- 파티 인원 + 작전마다 조건 (작전 모드가 ContractStatus 를 알려 주면 같이)
+            local party = 1
+            if GetResourceState('bnd_party') == 'started' then
+                local okP, members = pcall(function() return exports.bnd_party:GetPartyMembers(src) end)
+                if okP and type(members) == 'table' and #members > 0 then party = #members end
+            end
+            local list = {}
+            for _, op in ipairs(Config.PveOperations) do
+                if not op.hidden then
+                    local o = {}
+                    for k, v in pairs(op) do o[k] = v end
+                    local need = tonumber(op.minMembers) or 1
+                    local rows = { { label = ('파티 %d명 이상'):format(need), ok = party >= need, text = ('지금 %d명'):format(party) } }
+                    if op.resource then
+                        if GetResourceState(op.resource) ~= 'started' then
+                            rows[#rows + 1] = { label = '작전 준비', ok = false, text = '지금은 못 해요' }
+                        else
+                            local okS, extra = pcall(function() return exports[op.resource]:ContractStatus(src) end)
+                            if okS and type(extra) == 'table' then for _, r in ipairs(extra) do rows[#rows + 1] = r end end
+                        end
+                    end
+                    o.rows = rows
+                    list[#list + 1] = o
+                end
+            end
+            return list
+        end)(),
         marketItems = Config.BlackMarketItems
     }
 end
@@ -127,6 +154,12 @@ end
 -- 좌표 조회 콜백
 QBCore.Functions.CreateCallback('bnd_hideout:server:GetPoints', function(_, cb)
     cb(savedPoints)
+end)
+
+-- 소굴 문 (bnd_portal 5번 access): 3등급 시민 · 조직원 · 관리자만 들어가요
+exports('CanEnter', function(src)
+    local ok = HasHideoutAccess(QBCore.Functions.GetPlayer(src), src)
+    return ok == true
 end)
 
 -- 다른 언더그라운드 시스템이 공장지대 소굴의 한실장 위치를 사용할 수 있게 공개해요.
@@ -152,7 +185,7 @@ QBCore.Functions.CreateCallback('bnd_hideout:server:GetHideoutData', function(so
 end)
 
 -- 관리자 명령어: /hideoutpoint center | gang | pve | launder | market
-QBCore.Commands.Add('hideoutpoint', '범죄자 소굴 중심 및 NPC 위치 설정 (center | gang | pve | launder | market)', {
+QBCore.Commands.Add('hideoutpoint', '언더그라운드 중심 및 NPC 위치 설정 (center | gang | pve | launder | market)', {
     { name = 'target', help = 'center, gang(한실장), pve(강실장), launder(진사장), market(장씨)' }
 }, true, function(source, args)
     local target = tostring(args[1] or ''):lower()
@@ -192,11 +225,11 @@ RegisterNetEvent('bnd_hideout:server:CreateGang', function(data)
         return
     end
 
-    local gangCode = tostring(data.gangCode or ''):gsub('%s+', ''):lower()
+    -- 갱단 키는 bnd_underground 가 자동으로 만들어요 → 이름만 받아요
     local gangLabel = tostring(data.gangLabel or ''):gsub('^%s*(.-)%s*$', '%1')
 
-    if #gangCode < 2 or #gangLabel < 2 then
-        TriggerClientEvent('QBCore:Notify', src, '조직 코드와 조직명을 2글자 이상 입력해 주세요.', 'error')
+    if (utf8.len(gangLabel) or #gangLabel) < 2 then
+        TriggerClientEvent('QBCore:Notify', src, '갱단 이름을 2글자 이상 넣어 주세요.', 'error')
         return
     end
 
@@ -265,7 +298,7 @@ RegisterNetEvent('bnd_hideout:server:StartPveBriefing', function(data)
         end
     end
 
-    if not selectedOp then
+    if not selectedOp or selectedOp.hidden then
         TriggerClientEvent('QBCore:Notify', src, '유효하지 않은 작전입니다.', 'error')
         return
     end
@@ -386,7 +419,14 @@ RegisterNetEvent('bnd_hideout:server:BuyBlackMarketItem', function(data)
         return
     end
 
-    if selectedItem.currency == 'dirty_money' then
+    if selectedItem.currency == 'dirty_money' and GetResourceState('bnd_dirtymoney') == 'started' then
+        -- 검은돈 (검은돈 뭉치 · 거스름돈 포함, bnd_dirtymoney)
+        local okR, removed = pcall(function() return exports['bnd_dirtymoney']:RemoveDirtyMoney(src, selectedItem.price, 'bnd-hideout-blackmarket') end)
+        if not okR or not removed then
+            TriggerClientEvent('QBCore:Notify', src, '검은돈이 부족합니다.', 'error')
+            return
+        end
+    elseif selectedItem.currency == 'dirty_money' then
         if GetDirtyMoneyAmount(Player) < selectedItem.price then
             TriggerClientEvent('QBCore:Notify', src, '검은돈이 부족합니다.', 'error')
             return

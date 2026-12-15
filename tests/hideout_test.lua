@@ -14,7 +14,8 @@ local assigned, assignReply = nil, { true }
 local pveState, partyState = 'started', 'started'
 local QB = { Functions = { GetPlayer = function(s) return Ps[s] end, CreateCallback = function() end, HasPermission = function() return false end, GetPlayers = function() return {} end },
   Commands = { Add = function() end }, Shared = { Items = {} } }
-exports = setmetatable({}, { __call = function() end, __index = function(_, r)
+_G.__exports = {}
+exports = setmetatable({}, { __call = function(_, n, f) _G.__exports[n] = f end, __index = function(_, r)
   if r == 'qb-core' then return { GetCoreObject = function() return QB end } end
   if r == 'bnd_underground' then return { GetRep = function(_, s) return rep[s] end, ClassOf = function(_, v) if v <= -200 then return 3 elseif v >= 200 then return 1 end return 2 end } end
   if r == 'bnd_party' then return { GetPartyMembers = function(_, s) return party[s] or { s } end } end
@@ -77,6 +78,18 @@ run(2, 'op_port_smuggle')
 check(assigned == nil, '2등급(일반)은 브리핑 불가')
 run(1, 'nope')
 check(assigned == nil and last():find('유효하지'), '없는 작전')
+
+-- 언더그라운드 문 (bnd_portal 5 → CanEnter): 갱단 보스 · 조직원은 평판이 2등급이어도 들어가요
+Ps[3] = mk(3, { name = 'ug_test', label = '테스트파', isboss = true, grade = { name = '보스', level = 3 } })
+Ps[4] = mk(4, { name = 'ug_test', label = '테스트파', isboss = false, grade = { name = '조직원', level = 0 } })
+Ps[5] = mk(5)
+rep[3], rep[4], rep[5] = 0, 0, 0
+local canEnter = (_G.__exports or {}).CanEnter
+check(canEnter and canEnter(3) == true, '갱단 보스 (2등급) 들어감')
+check(canEnter and canEnter(4) == true, '갱단 조직원 (2등급) 들어감')
+check(canEnter and canEnter(5) == false, '갱단 없는 2등급 시민은 못 들어감')
+rep[5] = -500
+check(canEnter and canEnter(5) == true, '3등급 시민은 들어감')
 
 print(('hideout: %d/%d 통과'):format(pass, pass + fail))
 os.exit(fail == 0 and 0 or 1)

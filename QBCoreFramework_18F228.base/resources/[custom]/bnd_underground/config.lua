@@ -57,16 +57,17 @@ function Config.ClassOf(rep, jobName)
 end
 
 --------------------------------------------------------------------------------
--- 언더그라운드 (뒷골목 브로커 NPC)
+-- 언더그라운드 브로커 NPC (bnd_hideout 언더그라운드 = 바이커 클럽하우스 실내, 다른 NPC 4명과 같이 있어요)
 -- 게임 안에서 관리자가 원하는 곳에 서서 /ugsetbroker 를 치면 그 자리로 옮겨져요.
--- 아래 좌표는 처음 설치했을 때 쓰는 기본 위치예요.
+-- 아래 좌표는 처음 설치했을 때 쓰는 기본 위치예요. ⚠️ 클럽하우스 안 추정값 (예전 데이비스 뒷골목 -189.0, -1705.0)
 --------------------------------------------------------------------------------
 Config.Broker = {
-    coords = vector4(-189.0, -1705.0, 31.8, 140.0),
+    coords = vector4(1107.0, -3162.0, -36.5, 0.0),
     model = 'g_m_m_chiboss_01',
     showBlip = false,      -- true 로 하면 모두에게 지도에 표시돼요 (선누도처럼 숨기려면 false)
     blipMaxRep = -400,     -- 평판이 이 값 이하인 사람에게만 지도에 표시돼요 (끄려면 nil)
     blipLabel = '언더그라운드',
+    blipAt = vector3(971.21, -1826.69, 31.18),   -- 지도 표시는 실내가 아니라 들어가는 문 (bnd_portal 5번 라 메사)
     interactDistance = 2.5,
 }
 
@@ -107,6 +108,17 @@ Config.Loot = {
     image = 'goldbar.png', -- qb-inventory 에 원래 있는 그림을 빌려 써요
     description = '출처를 밝힐 수 없는 물건. 언더그라운드에서만 팔 수 있다.',
     price = 1500000,          -- 1개당 판매 가격
+}
+
+-- 장물 팔기에서 같이 사는 물건 (1개당 가격)
+Config.Fence = {
+    { item = 'smuggled_drug', label = '마약', price = 1000000 },   -- 화물선 마약 밀수 (bnd_smuggle)
+    -- 에이전시 본부 털기 장물 (bnd_raid Config.Sell 과 같은 값)
+    { item = 'rolex', label = '금시계', price = 35000 },
+    { item = 'goldchain', label = '금목걸이', price = 25000 },
+    { item = 'diamond_ring', label = '다이아 반지', price = 60000 },
+    { item = 'goldbar', label = '금괴', price = 150000 },
+    { item = 'diamond', label = '다이아몬드', price = 120000 },
 }
 
 --------------------------------------------------------------------------------

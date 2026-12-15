@@ -16,6 +16,41 @@ local function DrawText3D(x, y, z, text)
     exports.bnd_label:Text3D(vector3(x, y, z), t, 0.35)
 end
 
+--------------------------------------------------------------------------------
+-- 지도 표시: 갱단 조직원에게만 보여요 (갱단이 없으면 지도에 안 나와요)
+--------------------------------------------------------------------------------
+local hideoutBlip = nil
+local function myGang()
+    local pd = QBCore.Functions.GetPlayerData() or {}
+    local g = pd.gang or {}
+    return g.name
+end
+local function RefreshGangBlip(gangName)
+    gangName = gangName or myGang()
+    local B = Config.GangBlip or {}
+    local show = B.Enabled ~= false and gangName and gangName ~= 'none' and activePoints and activePoints.center
+    if not show then
+        if hideoutBlip and DoesBlipExist(hideoutBlip) then RemoveBlip(hideoutBlip) end
+        hideoutBlip = nil
+        return
+    end
+    local c = activePoints.center
+    if hideoutBlip and DoesBlipExist(hideoutBlip) then
+        SetBlipCoords(hideoutBlip, c.x, c.y, c.z)
+        return
+    end
+    hideoutBlip = AddBlipForCoord(c.x, c.y, c.z)
+    SetBlipSprite(hideoutBlip, B.Sprite or 84)
+    SetBlipColour(hideoutBlip, B.Colour or 1)
+    SetBlipScale(hideoutBlip, B.Scale or 0.85)
+    SetBlipAsShortRange(hideoutBlip, false)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentSubstringPlayerName(B.Name or '언더그라운드')
+    EndTextCommandSetBlipName(hideoutBlip)
+end
+RegisterNetEvent('QBCore:Client:OnGangUpdate', function(gang) RefreshGangBlip(gang and gang.name or 'none') end)
+RegisterNetEvent('QBCore:Client:OnPlayerUnload', function() RefreshGangBlip('none') end)
+
 local function LoadModelSync(modelName)
     local hash = type(modelName) == 'number' and modelName or joaat(modelName)
     if not IsModelInCdimage(hash) then return nil end
@@ -75,6 +110,8 @@ local function BuildHideoutWorld()
     local center = activePoints.center
     local baseHeading = center.w or 0.0
 
+    -- 1~3 은 예전 밖 공장 소굴 (Config.OutdoorBuild = true 일 때만). 지금은 클럽하우스 실내라 NPC 만 깔아요
+    if Config.OutdoorBuild then
     -- 1. 외곽 철망 펜스 스폰 (prop_fnclink_03e)
     local fenceHash = LoadModelSync(Config.GateSettings.FenceModel)
     if myToken ~= buildToken then return end
@@ -125,6 +162,8 @@ local function BuildHideoutWorld()
             SetModelAsNoLongerNeeded(pHash)
         end
     end
+
+    end -- Config.OutdoorBuild
 
     -- 4. 상주 NPC 4인 스폰 (한실장, 강실장, 진사장, 장씨)
     for _, npcCfg in ipairs(Config.HideoutNpcs) do
@@ -192,6 +231,7 @@ local function FetchAndBuildHideout()
     QBCore.Functions.TriggerCallback('bnd_hideout:server:GetPoints', function(points)
         activePoints = points or Config.DefaultPoints
         BuildHideoutWorld()
+        RefreshGangBlip()
     end)
 end
 
@@ -230,6 +270,7 @@ AddEventHandler('onResourceStop', function(resourceName)
     if GetCurrentResourceName() ~= resourceName then return end
     CloseHideoutUI()
     CleanupHideoutWorld()
+    if hideoutBlip and DoesBlipExist(hideoutBlip) then RemoveBlip(hideoutBlip) end
 end)
 
 RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function()
@@ -240,33 +281,108 @@ end)
 RegisterNetEvent('bnd_hideout:client:UpdatePoints', function(updatedPoints)
     activePoints = updatedPoints
     BuildHideoutWorld()
+    RefreshGangBlip()
 end)
+
+local function won(n)
+    local s = tostring(math.floor(tonumber(n) or 0))
+    local r = s:reverse():gsub('(%d%d%d)', '%1,'):reverse()
+    if r:sub(1, 1) == ',' then r = r:sub(2) end
+    return r .. '원'
+end
+
+-- 강실장: 인사 → [습격 작전 보기] → 작전 설명 창 (조건 · 보상 · 설명)
+local function pveTalk(npcCfg, ped, data)
+    local ops = data.operations or {}
+    exports.bnd_npc:Talk({
+        ped = ped, name = npcCfg.name, speech = false,
+        text = #ops > 0 and (npcCfg.greeting or '오늘 들어온 작전이에요.') or '지금은 들어온 작전이 없어요.',
+        options = {
+            { id = 'ops', label = npcCfg.menuLabel or '습격 작전 보기', icon = 'job', disabled = #ops == 0 },
+            { id = 'exit', label = '나가기', icon = 'exit' },
+        },
+    }, function(id)
+        if id ~= 'ops' then return end
+        SetTimeout(300, function()
+            local items = {}
+            for _, op in ipairs(ops) do
+                items[#items + 1] = {
+                    id = op.id, title = op.title,
+                    meta = ('%s · %d명 이상'):format(op.difficulty or '보통', tonumber(op.minMembers) or 1),
+                    desc = op.description, reward = op.rewardText, rows = op.rows or {},
+                    section = '작전 시작 조건',
+                }
+            end
+            exports.bnd_npc:Panel({
+                title = '습격 작전', icon = 'job',
+                desc = '크루(파티)와 함께 할 작전을 고르세요. 파티장이 수락하면 파티원 모두 같이 들어가요.',
+                items = items,
+                info = '조건이 모두 충족돼야 수락할 수 있어요.',
+                buttons = { { id = 'accept', label = '작전 수락', primary = true }, { id = 'cancel', label = '취소' } },
+            }, function(b, d)
+                if b == 'accept' and d.item then TriggerServerEvent('bnd_hideout:server:StartPveBriefing', { opId = d.item }) end
+            end)
+        end)
+    end)
+end
+
+-- 장씨: 암시장 (다른 NPC 와 같은 대화 화면)
+local function marketTalk(npcCfg, ped, data)
+    local items = data.marketItems or {}
+    local function cur(it) return it.currency == 'dirty_money' and '검은돈' or '현금' end
+    local function mainOpts()
+        local o = {}
+        for i, it in ipairs(items) do
+            o[#o + 1] = { id = 'it' .. i, label = ('%s · %s %s'):format(it.name, cur(it), won(it.price)), icon = 'cart' }
+        end
+        o[#o + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+        return o
+    end
+    local mainText = npcCfg.greeting or '찾는 물건이 있으면 조용히 말하세요.'
+    local sel = nil
+    exports.bnd_npc:Talk({ ped = ped, name = npcCfg.name, text = mainText, speech = false, options = mainOpts() }, function(id)
+        if sel then
+            if id == 'buy' then TriggerServerEvent('bnd_hideout:server:BuyBlackMarketItem', { itemId = sel.id }) end
+            sel = nil
+            exports.bnd_npc:Say(id == 'buy' and '또 필요한 거 있어요?' or mainText, mainOpts())
+            return true
+        end
+        local i = tonumber(tostring(id or ''):match('^it(%d+)$'))
+        if i and items[i] then
+            sel = items[i]
+            exports.bnd_npc:Say(('%s\n%s · %s'):format(sel.description or sel.name, cur(sel), won(sel.price)), {
+                { id = 'buy', label = ('%s 사기'):format(won(sel.price)), icon = 'money' },
+                { id = 'back', label = '뒤로', icon = 'back' },
+            })
+            return true
+        end
+    end)
+end
 
 local function TalkToHideoutNpc(npcCfg, ped)
     if GetResourceState('bnd_npc') ~= 'started' or not ped or not DoesEntityExist(ped) then
         OpenHideoutUI(npcCfg.tab)
         return
     end
-
-    exports.bnd_npc:Talk({
-        ped = ped,
-        name = npcCfg.name,
-        text = npcCfg.greeting or (npcCfg.name .. '이(가) 당신을 바라봅니다.'),
-        speech = false,
-        options = {
-            { id = 'work', label = npcCfg.menuLabel or '업무 보기', icon = npcCfg.icon or 'info' },
-            { id = 'exit', label = '나가기', icon = 'exit' },
-        },
-    }, function(id)
-        if id == 'work' then
-            SetTimeout(250, function()
-                if npcCfg.key == 'gang' and GetResourceState('bnd_underground') == 'started' then
-                    TriggerEvent('bnd_ug:client:openMenu')
-                else
-                    OpenHideoutUI(npcCfg.tab)
-                end
-            end)
+    -- 한실장: 언더그라운드 브로커 메뉴 (같은 대화 화면)
+    if npcCfg.key == 'gang' and GetResourceState('bnd_underground') == 'started' then
+        TriggerEvent('bnd_ug:client:openMenu')
+        return
+    end
+    QBCore.Functions.TriggerCallback('bnd_hideout:server:GetHideoutData', function(data)
+        if not data or not data.authorized then
+            QBCore.Functions.Notify('보안 등급 미달: 3등급 시민 이상만 이용할 수 있습니다.', 'error')
+            return
         end
+        if npcCfg.key == 'pve' then return pveTalk(npcCfg, ped, data) end
+        if npcCfg.key == 'market' then return marketTalk(npcCfg, ped, data) end
+        exports.bnd_npc:Talk({
+            ped = ped, name = npcCfg.name, speech = false,
+            text = npcCfg.greeting or (npcCfg.name .. '이(가) 당신을 바라봅니다.'),
+            options = { { id = 'work', label = npcCfg.menuLabel or '업무 보기', icon = npcCfg.icon or 'info' }, { id = 'exit', label = '나가기', icon = 'exit' } },
+        }, function(id)
+            if id == 'work' then SetTimeout(250, function() OpenHideoutUI(npcCfg.tab) end) end
+        end)
     end)
 end
 
@@ -278,7 +394,8 @@ CreateThread(function()
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
 
-            -- 1. 보안 게이트 상호작용
+            -- 1. 보안 게이트 상호작용 (예전 밖 소굴일 때만. 지금은 bnd_portal 문이 출입을 확인해요)
+            if Config.OutdoorBuild then
             local gateCoords = gateEntity and DoesEntityExist(gateEntity) and GetEntityCoords(gateEntity) or GetOffsetWorldCoords(activePoints.center, Config.PerimeterLayout.gate.offset)
             local distGate = #(pos - gateCoords)
             if distGate < Config.GateSettings.DrawDist then
@@ -298,6 +415,8 @@ CreateThread(function()
                     end
                 end
             end
+
+            end -- Config.OutdoorBuild
 
             -- 2. 상주 NPC 4인 상호작용
             if not isUiOpen then

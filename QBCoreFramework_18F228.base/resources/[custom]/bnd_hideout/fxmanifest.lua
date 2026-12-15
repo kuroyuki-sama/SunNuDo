@@ -3,7 +3,7 @@ game 'gta5'
 lua54 'yes'
 
 author 'SunNuDo Dev'
-description '범죄자 소굴 (라 메사 폐공장 지상 아지트 - 철망 펜스, 3등급 시민 자동 보안 게이트, 프롭, 4인 NPC, /hideoutpoint)'
+description '언더그라운드 (예전 범죄자 소굴 · 라 메사 폐공장 지상 아지트 - 철망 펜스, 3등급 시민 자동 보안 게이트, 프롭, 4인 NPC, /hideoutpoint)'
 version '2.2.0'
 
 ui_page 'html/index.html'

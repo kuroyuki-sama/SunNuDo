@@ -61,26 +61,30 @@ end
 --------------------------------------------------------------------------------
 local function ensureDirtyItemRegistered()
     if not Config.AutoRegisterItem then return end
-    local itemName = Config.ItemName or 'black_money'
-    if not getItemInfo(itemName) then
-        local def = {
-            name = itemName,
-            label = Config.ItemLabel or '검은돈',
-            weight = 0,
-            type = 'item',
-            image = 'markedbills.png',
-            unique = false,
-            useable = false,
-            shouldClose = false,
-            combinable = nil,
-            description = '출처를 알 수 없는 불법 자금이에요. 은행에 입금할 수 없으며 자금 세탁이 필요해요.',
-        }
-        if QBCore and QBCore.Shared and QBCore.Shared.Items then
-            QBCore.Shared.Items[itemName] = def
+    for _, cfg in ipairs(Config.DirtyItems or {}) do
+        local itemName = cfg.name
+        if itemName and not getItemInfo(itemName) then
+            local isMain = itemName == Config.ItemName
+            local def = {
+                name = itemName,
+                label = isMain and (Config.ItemLabel or '검은돈') or (cfg.label or itemName),
+                weight = 0,
+                type = 'item',
+                image = isMain and 'black_cash.png' or 'black_money.png',
+                unique = false,
+                useable = false,
+                shouldClose = false,
+                combinable = nil,
+                description = isMain and ('출처를 알 수 없는 돈다발이에요. 1개 = %s원 · 언더그라운드 세탁기에서 세탁해야 써요.'):format(commas(Config.BundleValue or 100000))
+                    or '출처를 알 수 없는 불법 자금이에요. 언더그라운드 세탁기에서 세탁해야 써요.',
+            }
+            if QBCore and QBCore.Shared and QBCore.Shared.Items then
+                QBCore.Shared.Items[itemName] = def
+            end
+            pcall(function()
+                exports['qb-core']:AddItem(itemName, def)
+            end)
         end
-        pcall(function()
-            exports['qb-core']:AddItem(itemName, def)
-        end)
     end
 end
 
@@ -186,22 +190,34 @@ function AddDirtyMoney(src, amount, reason)
     local P = QBCore.Functions.GetPlayer(src)
     if not P then return false end
 
-    local itemName = Config.ItemName or 'black_money'
+    local itemName = Config.ItemName or 'black_cash'
     local info = getItemInfo(itemName)
     if not info or GetResourceState('qb-inventory') ~= 'started' then
         return false
     end
 
-    local ok, added = pcall(function()
-        return exports['qb-inventory']:AddItem(src, itemName, amt, false, nil, reason or 'bnd_dirtymoney:add')
-    end)
-    if not ok or added == false then
-        return false
-    end
+    -- 10만 원 다발로 줘요. 끝돈은 캐릭터에 쌓아 뒀다가 10만 원이 되면 다발로
+    local V = math.max(1, math.floor(Config.BundleValue or 100000))
+    local change = math.max(0, math.floor(tonumber(P.PlayerData.metadata and P.PlayerData.metadata.bnd_dirty_change) or 0))
+    local sum = amt + change
+    local bundles = math.floor(sum / V)
+    local left = sum - bundles * V
 
-    pcall(function()
-        TriggerClientEvent('qb-inventory:client:ItemBox', src, info, 'add', amt)
-    end)
+    if bundles > 0 then
+        local ok, added = pcall(function()
+            return exports['qb-inventory']:AddItem(src, itemName, bundles, false, nil, reason or 'bnd_dirtymoney:add')
+        end)
+        if not ok or added == false then
+            return false
+        end
+        pcall(function()
+            TriggerClientEvent('qb-inventory:client:ItemBox', src, info, 'add', bundles)
+        end)
+    end
+    P.Functions.SetMetaData('bnd_dirty_change', left)
+    if bundles == 0 then
+        notify(src, ('검은돈 끝돈 %s원이 쌓였어요. (모두 %s원 · %s원이 되면 검은돈 1다발)'):format(commas(amt), commas(left), commas(V)), 'primary')
+    end
     pushBalance(src)
     return true
 end
@@ -209,7 +225,8 @@ end
 function RemoveDirtyMoney(src, amount, reason)
     ensureDirtyItemRegistered()
     local remaining = math.floor(tonumber(amount) or 0)
-    if remaining <= 0 then return true end
+    if remaining <= 0 then return true, 0 end
+    local removedValue = 0
     if GetDirtyMoney(src) < remaining then return false end
     if GetResourceState('qb-inventory') ~= 'started' then return false end
 
@@ -232,6 +249,7 @@ function RemoveDirtyMoney(src, amount, reason)
                             local removed = exports['qb-inventory']:RemoveItem(src, cfg.name, needUnits, slotItem.slot, reason or 'bnd_dirtymoney:remove')
                             if removed then
                                 remaining = remaining - (needUnits * worth)
+                                removedValue = removedValue + needUnits * worth
                                 pcall(function()
                                     TriggerClientEvent('qb-inventory:client:ItemBox', src, info, 'remove', needUnits)
                                 end)
@@ -248,6 +266,7 @@ function RemoveDirtyMoney(src, amount, reason)
                         local removed = exports['qb-inventory']:RemoveItem(src, cfg.name, needUnits, false, reason or 'bnd_dirtymoney:remove')
                         if removed then
                             remaining = remaining - (needUnits * unitVal)
+                            removedValue = removedValue + needUnits * unitVal
                             pcall(function()
                                 TriggerClientEvent('qb-inventory:client:ItemBox', src, info, 'remove', needUnits)
                             end)
@@ -259,7 +278,7 @@ function RemoveDirtyMoney(src, amount, reason)
     end
 
     pushBalance(src)
-    return remaining <= 0
+    return remaining <= 0, removedValue   -- 두 번째 값: 실제로 빠진 값 (다발이라 요청보다 많을 수 있어요)
 end
 
 function SetDirtyMoney(src, amount, reason)
@@ -367,7 +386,9 @@ RegisterNetEvent('bnd_dirtymoney:server:transferDirty', function(targetSrc, amou
         return notify(src, '보유한 검은돈이 부족해요.', 'error')
     end
 
-    if not RemoveDirtyMoney(src, amt, 'bnd_dirtymoney:transfer_out') then
+    local okRm, moved = RemoveDirtyMoney(src, amt, 'bnd_dirtymoney:transfer_out')
+    if okRm and moved and moved > amt then amt = moved end   -- 다발이라 조금 더 빠졌으면 그만큼 건네요
+    if not okRm then
         return notify(src, '검은돈 차감에 실패했어요.', 'error')
     end
 
@@ -396,17 +417,35 @@ local function spotOf(idx)
     return Config.LaunderSpots and Config.LaunderSpots[tonumber(idx) or 0]
 end
 
+-- 언더그라운드 평판 (낮을수록 악명이 높아요)
+local function repOf(P)
+    if not P then return 0, '일반' end
+    local rep = tonumber(P.PlayerData.metadata and P.PlayerData.metadata.bnd_rep) or 0
+    local name = rep <= -1000 and '극악' or rep <= -500 and '흉악' or rep <= -200 and '악명' or rep >= 600 and '존경' or rep >= 200 and '호평' or '일반'
+    return rep, name
+end
+
 QBCore.Functions.CreateCallback('bnd_dirtymoney:server:getWasherInfo', function(src, cb)
     local total, breakdown = GetDirtyBreakdown(src)
     local now = os.time()
     local cdLeft = math.max(0, (PlayerWashCooldown[src] or 0) - now)
+    local P = QBCore.Functions.GetPlayer(src)
+    local rep, rankName = repOf(P)
+    local modes = {}
+    for k, m in pairs(Config.WashModes or {}) do
+        modes[k] = { label = m.label, durationSec = m.durationSec, alertChance = m.alertChance, feePercent = Config.FeeFor(rep, m.feeExtra) }
+    end
     cb({
         total = total,
         breakdown = breakdown,
-        minAmount = Config.LaunderMinAmount or 10000,
+        minAmount = Config.LaunderMinAmount or 100000,
+        bundle = Config.BundleValue or 100000,
+        change = P and math.floor(tonumber(P.PlayerData.metadata.bnd_dirty_change) or 0) or 0,
         alertThreshold = Config.AlertThreshold or 300000,
         cooldownLeft = cdLeft,
-        modes = Config.WashModes,
+        modes = modes,
+        rep = rep, rank = rankName,
+        baseFee = Config.LaunderFee.Base, minFee = Config.LaunderFee.Min,
     })
 end)
 
@@ -482,11 +521,13 @@ RegisterNetEvent('bnd_dirtymoney:server:finishWash', function(cancelled)
     end
 
     local amt = lock.amount
-    if not RemoveDirtyMoney(src, amt, 'bnd_dirtymoney:wash') then
+    local okRm, removed = RemoveDirtyMoney(src, amt, 'bnd_dirtymoney:wash')
+    if not okRm then
         return notify(src, '보유한 검은돈이 부족해 세탁에 실패했어요.', 'error')
     end
+    amt = math.max(amt, tonumber(removed) or amt)   -- 다발 단위로 빠진 실제 값으로 계산해요
 
-    local feePct = tonumber(mode.feePercent) or 15
+    local feePct = Config.FeeFor((repOf(P)), mode.feeExtra)
     local cleanCash = math.floor(amt * (100 - feePct) / 100)
     P.Functions.AddMoney('cash', cleanCash, 'bnd_dirtymoney:wash_payout')
     PlayerWashCooldown[src] = os.time() + (Config.LaunderCooldown or 30)

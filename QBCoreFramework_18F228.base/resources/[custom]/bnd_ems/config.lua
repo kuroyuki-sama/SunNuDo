@@ -52,7 +52,7 @@ Config.Hospitals = {
     },
     {
         name = '샌디 해안 병원',
-        desk = vector4(1837.6, 3675.9, 34.28, 210.0),
+        desk = vector4(250.9, -1368.6, 24.54, 230.0),       -- 병원 안 (bnd_portal 6 → 검시소 실내) ⚠️ 추정값 · /emspoint 2 desk
         garage = vector3(1827.4, 3691.6, 34.22),
         spawn = vector4(1823.1, 3694.6, 34.22, 210.0),
     },

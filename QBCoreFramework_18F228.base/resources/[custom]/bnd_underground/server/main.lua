@@ -285,7 +285,8 @@ end
 --------------------------------------------------------------------------------
 -- 브로커 위치
 --------------------------------------------------------------------------------
-local Broker = loadJson('broker', nil) or {
+-- 'broker_ug': 언더그라운드(클럽하우스)로 옮기면서 새 이름 · 예전 'broker' (데이비스 뒷골목에 저장된 자리)는 안 써요
+local Broker = loadJson('broker_ug', nil) or {
     x = Config.Broker.coords.x,
     y = Config.Broker.coords.y,
     z = Config.Broker.coords.z,
@@ -308,7 +309,7 @@ function BND.NearBroker(src)
     local brokerNear = BND.Dist2D(c, Broker) <= Config.Broker.interactDistance + 5.0
     if brokerNear then return true end
 
-    -- 공장지대 범죄자 소굴의 한실장 자리에서도 동일한 갱 창설 신청을 허용해요.
+    -- 언더그라운드 한실장 자리에서도 동일한 갱 창설 신청을 허용해요.
     if GetResourceState('bnd_hideout') == 'started' then
         local ok, point = pcall(function()
             return exports['bnd_hideout']:GetGangPoint()
@@ -337,7 +338,7 @@ QBCore.Commands.Add('ugsetbroker', '지금 서 있는 곳으로 언더그라운�
     local ped = GetPlayerPed(src)
     local c = GetEntityCoords(ped)
     Broker = { x = c.x, y = c.y, z = c.z - 1.0, h = GetEntityHeading(ped) }
-    saveJson('broker', Broker)
+    saveJson('broker_ug', Broker)
     TriggerClientEvent('bnd_ug:client:setBroker', -1, Broker)
     BND.Notify(src, '언더그라운드 브로커를 이 자리로 옮겼어요.', 'success')
 end, 'admin')
@@ -475,10 +476,19 @@ QBCore.Functions.CreateCallback('bnd_ug:server:getMenuData', function(source, cb
             cooldown = BND.CooldownLeft and BND.CooldownLeft(i) or 0,
         }
     end
+    -- 장물 가방 + 장물 팔기에서 같이 사는 물건 (마약 등)
+    local lootCount = BND.CountItem(source, Config.Loot.name)
+    local lootValue = lootCount * Config.Loot.price
+    for _, f in ipairs(Config.Fence or {}) do
+        local n = BND.CountItem(source, f.item)
+        lootCount = lootCount + n
+        lootValue = lootValue + n * f.price
+    end
     cb({
         rep = rep,
         tiers = tiers,
-        loot = BND.CountItem(source, Config.Loot.name),
+        loot = lootCount,
+        lootValue = lootValue,
         price = Config.Loot.price,
         inChase = BND.InChase and BND.InChase(source) or false,
         heistActive = BND.HeistActive and BND.HeistActive() or false,
@@ -501,18 +511,24 @@ RegisterNetEvent('bnd_ug:server:sellLoot', function()
         BND.Notify(src, '경찰 추격이 끝난 뒤에 팔 수 있어요.', 'error')
         return
     end
-    local count = BND.CountItem(src, Config.Loot.name)
-    if count <= 0 then
+    -- 장물 가방 + 같이 사는 물건 (마약 등) 을 한 번에
+    local kinds = { { item = Config.Loot.name, label = Config.Loot.label or '장물', price = Config.Loot.price } }
+    for _, f in ipairs(Config.Fence or {}) do kinds[#kinds + 1] = f end
+    local total, parts = 0, {}
+    for _, k in ipairs(kinds) do
+        local n = BND.CountItem(src, k.item)
+        if n > 0 and BND.RemoveItem(src, k.item, n) then
+            total = total + n * k.price
+            parts[#parts + 1] = ('%s %d개'):format(k.label, n)
+        end
+    end
+    if total <= 0 then
         BND.Notify(src, '팔 장물이 없어요.', 'error')
         return
     end
-    if not BND.RemoveItem(src, Config.Loot.name, count) then
-        BND.Notify(src, '장물을 꺼내지 못했어요. 다시 시도해 주세요.', 'error')
-        return
-    end
-    local total = count * Config.Loot.price
     Player.Functions.AddMoney('cash', total, 'bnd-underground-fence')
-    BND.Notify(src, ('장물 %d개를 %s원에 넘겼어요.'):format(count, total), 'success', 7000)
+    local won = tostring(total):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')
+    BND.Notify(src, ('%s 를 %s원에 넘겼어요.'):format(table.concat(parts, ', '), won), 'success', 8000)
 end)
 
 --------------------------------------------------------------------------------
@@ -724,6 +740,40 @@ end
 
 RegisterNetEvent('bnd_ug:server:applyGang', function(label) applyGang(source, label) end)
 exports('ApplyGang', function(src, label) return applyGang(src, label) end)
+
+-- 갱단 창설 창에 보여 줄 조건
+QBCore.Functions.CreateCallback('bnd_ug:server:gangPanel', function(source, cb)
+    local Player = QBCore.Functions.GetPlayer(source)
+    if not Player then return cb(nil) end
+    expireApplications()
+    local rep = BND.GetRep(Player)
+    local gang = Player.PlayerData.gang
+    local inGang = gang and gang.name and gang.name ~= 'none'
+    local cash = Player.PlayerData.money.cash or 0
+    local pending = nil
+    for _, app in pairs(Applications) do
+        if app.citizenid == Player.PlayerData.citizenid then pending = { id = app.id, label = app.label, left = math.max(0, app.expires - os.time()) } end
+    end
+    local rows = {
+        { label = ('창설자 평판 %d 이하'):format(Config.Gang.MaxRep), ok = rep <= Config.Gang.MaxRep, text = rep > Config.Gang.MaxRep and ('지금 %d'):format(rep) or nil },
+        { label = '소속된 조직 없음', ok = not inGang, text = inGang and (gang.label or gang.name) or nil },
+    }
+    if Config.Gang.Cost > 0 then
+        rows[#rows + 1] = { label = ('창설 비용 현금 %s원'):format(tostring(Config.Gang.Cost):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')), ok = cash >= Config.Gang.Cost, text = cash < Config.Gang.Cost and '현금 부족' or nil }
+    end
+    if Config.Gang.RequireArticle then
+        rows[#rows + 1] = { label = '갱단 설립 기사', ok = nil, text = pending and '기사 기다리는 중' or '신청 후 기자가 작성' }
+    end
+    rows[#rows + 1] = { label = '이미 낸 신청 없음', ok = pending == nil, text = pending and ('#%d %s'):format(pending.id, pending.label) or nil }
+    cb({
+        rows = rows,
+        requireArticle = Config.Gang.RequireArticle,
+        minutes = Config.Gang.ApplicationMinutes,
+        nameMin = Config.Gang.NameMin, nameMax = Config.Gang.NameMax,
+        maxMembers = Config.Gang.MaxMembers,
+        pending = pending,
+    })
+end)
 
 QBCore.Commands.Add('gangapps', '기다리는 갱단 창설 신청 보기 (기자)', {}, false, function(source)
     local src = source
