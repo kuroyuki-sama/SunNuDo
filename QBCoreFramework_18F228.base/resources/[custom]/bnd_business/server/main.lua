@@ -157,11 +157,25 @@ RegisterNetEvent('bnd_business:server:quitBusiness', function(businessId)
     if not biz or not P then return end
 
     local citizenId = P.PlayerData.citizenid
+
     if citizenId == biz.owner then
-        TriggerClientEvent('QBCore:Notify', src, '사장은 퇴사할 수 없습니다.', 'error', 5000)
+        -- 사장 퇴사: 사업체 해산
+        for _, memberCid in ipairs(biz.members) do
+            local memberP = QBCore.Functions.GetPlayerByCitizenId(memberCid)
+            if memberP then
+                setPlayerBusiness(memberP.source, nil)
+                TriggerClientEvent('QBCore:Notify', memberP.source, '사업체가 해산되었습니다.', 'error', 5000)
+            end
+        end
+        biz.owner = nil
+        biz.members = {}
+        saveBusiness(businessId)
+        setPlayerBusiness(src, nil)
+        TriggerClientEvent('QBCore:Notify', src, '사업체를 퇴사(해산)했습니다.', 'info', 5000)
         return
     end
 
+    -- 일반 멤버 퇴사
     for i, id in ipairs(biz.members) do
         if id == citizenId then
             table.remove(biz.members, i)
@@ -170,6 +184,86 @@ RegisterNetEvent('bnd_business:server:quitBusiness', function(businessId)
     end
     saveBusiness(businessId)
     setPlayerBusiness(src, nil)
-
     TriggerClientEvent('QBCore:Notify', src, '사업체를 퇴사했습니다.', 'info', 5000)
+end)
+
+-- 사업체 상세 정보 조회 (멤버 목록 등)
+QBCore.Functions.CreateCallback('bnd_business:server:getBusinessInfo', function(_, cb, bizId)
+    local biz = Businesses[bizId]
+    if biz then
+        cb(biz)
+    else
+        cb(nil)
+    end
+end)
+
+-- 초대 요청 대기 목록
+local PendingInvites = {}
+
+-- 멤버 초대 (사장 → 서버)
+RegisterNetEvent('bnd_business:server:inviteMember', function(businessId, targetServerId)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    local biz = Businesses[businessId]
+    if not biz or biz.owner ~= P.PlayerData.citizenid then return end
+
+    local targetP = QBCore.Functions.GetPlayer(targetServerId)
+    if not targetP then
+        TriggerClientEvent('QBCore:Notify', src, '플레이어를 찾을 수 없습니다.', 'error', 5000)
+        return
+    end
+
+    local targetMeta = targetP.PlayerData.metadata
+    if targetMeta and targetMeta.business then
+        TriggerClientEvent('QBCore:Notify', src, '이미 다른 사업체 소속입니다.', 'error', 5000)
+        return
+    end
+
+    -- 거리 확인: 대상과 사업체 허브 사이 5m 이내
+    local targetPos = GetEntityCoords(GetPlayerPed(targetServerId))
+    local hubPos = vector3(biz.hub.x, biz.hub.y, biz.hub.z)
+    local dist = #(targetPos - hubPos)
+    if dist > 5.0 then
+        TriggerClientEvent('QBCore:Notify', src, '상대가 사업체 근처에 있지 않습니다.', 'error', 5000)
+        return
+    end
+
+    PendingInvites[targetServerId] = { businessId = businessId, inviter = src }
+    TriggerClientEvent('bnd_business:client:inviteOffer', targetServerId, businessId, P.PlayerData.name, biz.label)
+    TriggerClientEvent('QBCore:Notify', src, '초대를 보냈습니다.', 'primary', 5000)
+end)
+
+-- 초대 응답 (수락/거절)
+RegisterNetEvent('bnd_business:server:respondInvite', function(businessId, accept)
+    local src = source
+    local invite = PendingInvites[src]
+    if not invite or invite.businessId ~= businessId then return end
+
+    if accept then
+        local P = QBCore.Functions.GetPlayer(src)
+        local biz = Businesses[businessId]
+        if not biz then return end
+        if #biz.members >= Config.MaxMembers then
+            TriggerClientEvent('QBCore:Notify', src, '인원이 가득 찼습니다.', 'error', 5000)
+            PendingInvites[src] = nil
+            return
+        end
+
+        table.insert(biz.members, P.PlayerData.citizenid)
+        saveBusiness(businessId)
+        setPlayerBusiness(src, businessId)
+
+        TriggerClientEvent('QBCore:Notify', src, ('%s 사업체에 입사했습니다.'):format(biz.label), 'success', 5000)
+
+        local inviterP = QBCore.Functions.GetPlayer(invite.inviter)
+        if inviterP then
+            TriggerClientEvent('QBCore:Notify', inviterP, ('%s 님이 입사했습니다.'):format(P.PlayerData.name), 'success', 5000)
+        end
+    else
+        local inviterP = QBCore.Functions.GetPlayer(invite.inviter)
+        if inviterP then
+            TriggerClientEvent('QBCore:Notify', inviterP, '초대가 거절되었습니다.', 'error', 5000)
+        end
+    end
+    PendingInvites[src] = nil
 end)
