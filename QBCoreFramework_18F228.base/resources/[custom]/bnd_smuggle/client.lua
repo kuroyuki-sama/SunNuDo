@@ -314,11 +314,48 @@ end)
 --------------------------------------------------------------------------------
 -- 2단계: 운반 차량 (마약을 마지막으로 찾은 사람 화면에서 만들어요)
 --------------------------------------------------------------------------------
+-- 마약을 가진 크루 중 가장 가까운 사람 (없으면 nil)
+local function nearestHolder(from)
+    local best, bd = nil, math.huge
+    for _, sid in ipairs((S and S.holders) or {}) do
+        local pl = GetPlayerFromServerId(sid)
+        if pl and pl ~= -1 then
+            local ped = GetPlayerPed(pl)
+            if ped ~= 0 and DoesEntityExist(ped) and not IsPedDeadOrDying(ped, true) then
+                local d = #(GetEntityCoords(ped) - from)
+                if d < bd then best, bd = ped, d end
+            end
+        end
+    end
+    return best, bd
+end
+
+local function chase(driver, gunner, target)
+    if driver and DoesEntityExist(driver) and not IsPedDeadOrDying(driver, true) then
+        TaskVehicleChase(driver, target)
+        SetTaskVehicleChaseBehaviorFlag(driver, 1, true)
+        SetTaskVehicleChaseIdealPursuitDistance(driver, 15.0)
+    end
+    if gunner and DoesEntityExist(gunner) and not IsPedDeadOrDying(gunner, true) then
+        TaskCombatPed(gunner, target, 0, 16)
+    end
+end
+
+local function removeCar(c)
+    for _, e in ipairs({ c.driver, c.gunner, c.car }) do
+        if e and DoesEntityExist(e) then
+            NetworkRequestControlOfEntity(e)
+            SetEntityAsMissionEntity(e, true, true)
+            DeleteEntity(e)
+        end
+    end
+end
+
 local function spawnAmbush(runId, van)
     local A = Config.Ambush
     if not A.enabled then return end
     local g = hostileGroup()
-    local nets = {}
+    local nets, cars = {}, {}
     local vh = loadModel(A.model)
     if not vh then return end
     for k = 1, A.cars do
@@ -329,30 +366,50 @@ local function spawnAmbush(runId, van)
             SetEntityAsMissionEntity(car, true, true)
             Mine[#Mine + 1] = car
             nets[#nets + 1] = NetworkGetNetworkIdFromEntity(car)
+            local c = { car = car }
             for seat = -1, 0 do
                 local ph = loadModel(A.pedModels[((seat + 1) % #A.pedModels) + 1])
                 if ph then
                     local p = CreatePedInsideVehicle(car, 4, ph, seat, true, true)
                     armPed(p, g, A.weapon)
-                    if seat == -1 then
-                        TaskVehicleChase(p, PlayerPedId())
-                        SetTaskVehicleChaseBehaviorFlag(p, 1, true)
-                        SetTaskVehicleChaseIdealPursuitDistance(p, 15.0)
-                    else
-                        TaskCombatPed(p, PlayerPedId(), 0, 16)
-                    end
+                    if seat == -1 then c.driver = p else c.gunner = p end
                     Mine[#Mine + 1] = p
                     nets[#nets + 1] = NetworkGetNetworkIdFromEntity(p)
                     SetModelAsNoLongerNeeded(ph)
                 end
             end
+            local t = nearestHolder(GetEntityCoords(car)) or PlayerPedId()
+            c.target = t
+            chase(c.driver, c.gunner, t)
+            cars[#cars + 1] = c
         end
     end
     SetModelAsNoLongerNeeded(vh)
     if #nets > 0 then
         TriggerServerEvent('bnd_smuggle:server:nets', runId, nets)
-        notify('뒤에 카르텔 추격조가 따라붙었어요! 조심하세요.', 'error', 7000)
+        notify('뒤에 카르텔 추격조가 따라붙었어요! 마약을 가진 사람을 노려요.', 'error', 7000)
     end
+    -- 마약을 가진 크루 모두를 쫓아요: 차마다 가장 가까운 사람 · 너무 멀어지면 없애요
+    CreateThread(function()
+        while S and S.id == runId and (S.stage or 0) == 2 and #cars > 0 do
+            Wait((A.retarget or 2) * 1000)
+            for i = #cars, 1, -1 do
+                local c = cars[i]
+                if not DoesEntityExist(c.car) then
+                    table.remove(cars, i)
+                else
+                    local t, d = nearestHolder(GetEntityCoords(c.car))
+                    if not t or d > (A.despawn or 300.0) then
+                        removeCar(c)
+                        table.remove(cars, i)
+                    elseif t ~= c.target then
+                        c.target = t
+                        chase(c.driver, c.gunner, t)
+                    end
+                end
+            end
+        end
+    end)
 end
 
 RegisterNetEvent('bnd_smuggle:client:spawnVan', function(runId, c)
@@ -458,7 +515,7 @@ local function panel()
     if st == 1 then now = 2 elseif st == 2 then now = (not InVan) and 3 or (NearDrop and 5 or 4) elseif st == 3 then now = 6 end
     for i, s in ipairs(steps) do s.done = i < now s.now = i == now end
     local msg = { action = 'show', title = Config.Name, progress = ('%d/%d'):format(now - 1, #steps), steps = steps,
-        left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000)), footer = ('크루 %d명 · F5 작전 포기'):format(S.crew or 1) }
+        left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000)), footer = ((S.stage or 0) < 3 and S.lives) and ('크루 %d명 · 목숨 %s · F5 포기'):format(S.crew or 1, S.lives > 0 and string.rep('♥', S.lives) or '없음') or ('크루 %d명 · F5 작전 포기'):format(S.crew or 1) }
     local key = json.encode(steps) .. msg.footer
     if key ~= lastPanel or GetGameTimer() - panelAt > 10000 then
         lastPanel, panelAt = key, GetGameTimer()

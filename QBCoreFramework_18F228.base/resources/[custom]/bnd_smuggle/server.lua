@@ -60,9 +60,11 @@ end
 local function publicState(run)
     local searched = {}
     for i in pairs(run.searched) do searched[#searched + 1] = i end
+    local holders = {}   -- 마약을 가진 크루 (추격조가 쫓아요)
+    for s, n in pairs(run.picked or {}) do if n > 0 and run.crew[s] then holders[#holders + 1] = s end end
     return {
         id = run.id, stage = run.stage, found = run.found, need = Config.DrugsNeeded, crew = #crewList(run), area = run.area,
-        spots = run.spots, searched = searched, setupBy = run.setupBy,
+        spots = run.spots, searched = searched, setupBy = run.setupBy, holders = holders, lives = run.lives,
         van = run.vanNet, drop = run.drop, left = math.max(0, run.endsAt - os.time()), car = run.carNet,
     }
 end
@@ -75,7 +77,7 @@ local function stopTrack(src)
     if GetResourceState('bnd_police') == 'started' then pcall(function() exports['bnd_police']:StopTrack(src) end) end
 end
 
-local setSpots, freeNow, finishPursuit
+local setSpots, freeNow, finishPursuit, autoSeize
 --------------------------------------------------------------------------------
 -- 따로 세션 (라우팅 버킷)
 --------------------------------------------------------------------------------
@@ -276,7 +278,7 @@ local function assign(src)
     NextId = NextId + 1
     local di = math.random(1, #Drops)
     Run = {
-        id = NextId, crew = crew, cids = cids, stage = 0, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {}, picked = {},
+        id = NextId, crew = crew, cids = cids, stage = 0, found = 0, spots = nil, drugAt = {}, searched = {}, busy = {}, picked = {}, lives = (Config.Lives and Config.Lives.Count) or 2,
         setupBy = nil, nets = {}, vanNet = nil, drop = { i = di, name = Drops[di].name, x = Drops[di].x, y = Drops[di].y, z = Drops[di].z },
         startedAt = now, endsAt = now + Config.TimeLimit, leader = src, cars = {},
         bucket = (I.Enabled ~= false) and ((I.BucketBase or 7000) + NextId) or nil,
@@ -300,6 +302,32 @@ local function assign(src)
     return true
 end
 exports('AssignHeistContract', function(src) return assign(src) end)
+
+-- 강실장 작전 창에 보여 줄 조건 (bnd_hideout): { { label, ok, text }, ... }
+exports('ContractStatus', function(src)
+    local now = os.time()
+    local rows = {}
+    local members = { src }
+    if GetResourceState('bnd_party') == 'started' then
+        local ok, list = pcall(function() return exports.bnd_party:GetPartyMembers(src) end)
+        if ok and type(list) == 'table' and #list > 0 then members = list end
+    end
+    rows[#rows + 1] = { label = '다른 크루가 작전 중이 아님', ok = Run == nil, text = Run and '진행 중' or nil }
+    rows[#rows + 1] = { label = '작전 대기 시간', ok = now >= ReadyAt, text = now < ReadyAt and (math.ceil((ReadyAt - now) / 60) .. '분 뒤') or nil }
+    local cops = countPolice()
+    if (Config.MinPolice or 0) > 0 then
+        rows[#rows + 1] = { label = ('출근한 경찰 %d명 이상'):format(Config.MinPolice), ok = cops >= Config.MinPolice, text = cops < Config.MinPolice and ('지금 %d명'):format(cops) or nil }
+    end
+    rows[#rows + 1] = { label = ('크루(파티) %d명 이하'):format(Config.MaxCrew), ok = #members <= Config.MaxCrew, text = ('지금 %d명'):format(#members) }
+    local wait = 0
+    for _, m in ipairs(members) do
+        local MP = QBCore.Functions.GetPlayer(tonumber(m) or -1)
+        if MP then wait = math.max(wait, (PlayerReady[MP.PlayerData.citizenid] or 0) - now) end
+    end
+    rows[#rows + 1] = { label = '크루 개인 대기 시간', ok = wait <= 0, text = wait > 0 and (math.ceil(wait / 60) .. '분 뒤') or nil }
+    return rows
+end)
+
 
 --------------------------------------------------------------------------------
 -- 밑작업: 목표 화물선 확인 (크루 한 명이 배를 찾아 바라보면)
@@ -444,6 +472,31 @@ RegisterNetEvent('bnd_smuggle:server:vanLost', function(runId)
     endRun('운반 차량이 부서져서 마약을 잃었어요. 작전 실패.', false)
 end)
 
+-- 공용 목숨: 크루가 쓰러지면 (bnd_death 가 알려줘요)
+local function reviveHere(s, msg)
+    if GetResourceState('bnd_death') ~= 'started' then return end
+    pcall(function() exports['bnd_death']:Revive(s, { msg = msg }) end)
+end
+
+AddEventHandler('bnd_death:server:downed', function(s)
+    local run = Run
+    s = tonumber(s)
+    if not run or not s or not run.crew[s] or (run.stage or 0) >= 3 then return end
+    local runId = run.id
+    if (run.lives or 0) > 0 then
+        run.lives = run.lives - 1
+        local left = run.lives
+        crewSay(run, ('%s 님이 쓰러졌어요! 공용 목숨을 1개 써서 다시 일어나요. (남은 목숨 %d개)'):format(nameOf(s), left), left > 0 and 'primary' or 'error', 8000)
+        pushState(run)
+        SetTimeout(((Config.Lives and Config.Lives.ReviveDelay) or 3) * 1000, function()
+            if Run and Run.id == runId then reviveHere(s, ('공용 목숨으로 다시 일어났어요. (남은 목숨 %d개)'):format(left)) end
+        end)
+    else
+        endRun(('%s 님이 쓰러졌어요. 공용 목숨을 다 써서 게임 오버! 작전 실패.'):format(nameOf(s)), false)
+        SetTimeout(3000, function() reviveHere(s, '작전 실패. 원래 세계로 돌아왔어요.') end)
+    end
+end)
+
 -- F5 작전 포기 (크루 누구나 · 크루 전체 실패)
 RegisterNetEvent('bnd_smuggle:server:quit', function()
     local src = source
@@ -480,6 +533,11 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
         celebrate(s, {
             title = '운반 성공', top = '운반', big = '성공', ranks = ranks(run),
         })
+    end
+    -- 운반 성공: 평판 대폭 하락 (악명 ↑)
+    for _, s in ipairs(list) do
+        addRep(s, -(Config.DeliverRepLoss or 200))
+        notify(s, ('마약 운반 성공! 뒷세계에 이름이 퍼졌어요. 평판 -%d'):format(Config.DeliverRepLoss or 200), 'error', 8000)
     end
     -- 도주 차량: 크루가 처음에 타고 온 차를 목표 지점 앞으로 (없으면 새 차)
     TriggerClientEvent('bnd_smuggle:client:getawaySpot', src, run.id, run.drop)
@@ -531,13 +589,13 @@ freeNow = function(s)
     local MP = GetPlayerName(s) and QBCore.Functions.GetPlayer(s)
     if not MP then return false end
     local m = MP.PlayerData.metadata or {}
-    return not (m.isdead or m.inlaststand or m.ishandcuffed)
+    return not (m.isdead or m.inlaststand or m.ishandcuffed or (tonumber(m.bnd_jail) or 0) > 0)
 end
 
 finishPursuit = function(run)
     local R = Config.Reward
     local winners = {}
-    for _, s in ipairs(crewList(run)) do if freeNow(s) then winners[#winners + 1] = s end end
+    for _, s in ipairs(crewList(run)) do if freeNow(s) and not (run.caught or {})[s] then winners[#winners + 1] = s end end
     if #winners == 0 then
         return endRun('크루 모두 잡히거나 쓰러졌어요. 작전 실패.', false)
     end
@@ -580,10 +638,21 @@ local function tick()
             if os.time() >= run.pursuitEnds then
                 finishPursuit(run)
             else
-                -- 모두 잡히거나 쓰러지면 바로 실패
-                local any = false
-                for s in pairs(run.crew) do if freeNow(s) then any = true break end end
-                if not any then endRun('크루 모두 잡히거나 쓰러졌어요. 작전 실패.', false) end
+                -- 한 번 잡히거나 쓰러지면 그 사람은 '잡힘' (수갑을 풀거나 유치장에 가도 그대로)
+                --   잡히는 순간 가진 마약은 경찰이 압수 → 근처 경찰에게 1개당 포상금
+                run.caught = run.caught or {}
+                local free = 0
+                for s in pairs(run.crew) do
+                    if GetPlayerName(s) then
+                        if not run.caught[s] and not freeNow(s) then
+                            run.caught[s] = true
+                            crewSay(run, ('%s 님이 경찰에게 잡혔어요!'):format(nameOf(s)), 'error', 8000)
+                            autoSeize(s)
+                        end
+                        if not run.caught[s] then free = free + 1 end
+                    end
+                end
+                if free == 0 then endRun('크루 모두 경찰에게 잡히거나 쓰러졌어요. 작전 실패.', false) end
             end
         elseif os.time() >= run.endsAt then
             endRun('제한 시간이 지나서 작전에 실패했어요.', false)
@@ -717,6 +786,63 @@ local function seizeDrugs(copSrc, targetSrc)
     return true
 end
 exports('SeizeDrugs', seizeDrugs)
+
+-- 경찰 포상금 나누기 (근처 출근 경찰 · 없으면 출근한 경찰 모두)
+local function payPolice(nearSrc, n, why)
+    local pay = n * (Config.Seize.PerDrug or 0)
+    if n <= 0 then return end
+    local cops, near = {}, {}
+    local c = nearSrc and GetEntityCoords(GetPlayerPed(nearSrc))
+    for o, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        if isPoliceP(P) and P.PlayerData.job.onduty ~= false then
+            cops[#cops + 1] = P
+            if c and #(GetEntityCoords(GetPlayerPed(o)) - c) <= (Config.Seize.ShareRadius or 80.0) then near[#near + 1] = P end
+        end
+    end
+    local list = (#near > 0) and near or cops
+    if #list == 0 or pay <= 0 then return end
+    local each = math.floor(pay / #list)
+    for _, P in ipairs(list) do
+        P.Functions.AddMoney('bank', each, 'bnd_smuggle:seize')
+        notify(P.PlayerData.source, ('%s 마약 %d개 압수 포상금 %s 을(를) 계좌로 받았어요.%s'):format(why or '', n, won(each), #list > 1 and (' (' .. #list .. '명이 나눔)') or ''), 'success', 9000)
+    end
+end
+
+-- 잡힌 밀수범의 마약을 바로 압수해요
+autoSeize = function(s)
+    local item = Config.Seize.Item
+    local okC, n = pcall(function() return exports['qb-inventory']:GetItemCount(s, item) end)
+    n = okC and tonumber(n) or 0
+    if n <= 0 then return 0 end
+    local okR, removed = pcall(function() return exports['qb-inventory']:RemoveItem(s, item, n, false, 'bnd_smuggle:caught') end)
+    if not okR or not removed then return 0 end
+    local info = QBCore.Shared and QBCore.Shared.Items and QBCore.Shared.Items[item]
+    if info then TriggerClientEvent('qb-inventory:client:ItemBox', s, info, 'remove', n) end
+    notify(s, ('경찰에게 잡혀서 마약 %d개를 압수당했어요.'):format(n), 'error', 9000)
+    payPolice(s, n, '밀수범 검거!')
+    return n
+end
+
+-- 경찰이 수색(인벤토리)으로 빼앗은 마약은 갖고 있지 않고 바로 포상금으로 바뀌어요
+local function convertPoliceDrugs()
+    local item = Config.Seize.Item
+    for o, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        if isPoliceP(P) and P.PlayerData.job.onduty ~= false then
+            local okC, n = pcall(function() return exports['qb-inventory']:GetItemCount(o, item) end)
+            n = okC and tonumber(n) or 0
+            if n > 0 then
+                local okR, removed = pcall(function() return exports['qb-inventory']:RemoveItem(o, item, n, false, 'bnd_smuggle:police') end)
+                if okR and removed then
+                    local pay = n * (Config.Seize.PerDrug or 0)
+                    if pay > 0 then P.Functions.AddMoney('bank', pay, 'bnd_smuggle:seize') end
+                    notify(o, ('압수한 마약 %d개를 증거물로 넘기고 포상금 %s 을(를) 계좌로 받았어요.'):format(n, won(pay)), 'success', 9000)
+                end
+            end
+        end
+    end
+end
+AddEventHandler('bnd_smuggle:policeTick', convertPoliceDrugs)   -- 시험용
+CreateThread(function() while true do Wait(5000) convertPoliceDrugs() end end)
 
 QBCore.Commands.Add('마약압수', '제압된 사람의 마약 압수 (경찰)', { { name = '번호', help = '대상 서버 번호 (비우면 가장 가까운 사람)' } }, false, function(src, args)
     local target = tonumber(args[1])

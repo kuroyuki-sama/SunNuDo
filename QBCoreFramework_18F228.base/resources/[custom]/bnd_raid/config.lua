@@ -11,27 +11,44 @@ Config.BucketBase = 6000           -- 크루 전용 인스턴스(라우팅 버�
 
 -- 털기 시간 (초)
 Config.LootSeconds = 7
-Config.VaultSeconds = 30           -- 지하 금고 드릴
-Config.VaultItem = 'drill'         -- 금고를 열 때 필요한 아이템 ('' 면 없이) · 쓰면 1개 없어져요
+Config.VaultSeconds = 20           -- 지하 금고 문 여는 시간 (다이얼 돌리기)
+Config.VaultItem = ''              -- 금고를 열 때 필요한 아이템 ('' 면 없이 · 'drill' 처럼 넣으면 그 아이템이 있어야 하고 1개 없어져요)
+Config.VaultModels = { 'p_v_43_safe_s', 'prop_ld_int_safe_01', 'h4_prop_h4_safe_01a' }   -- 금고 자리에 놓을 금고 (앞에서부터 있는 걸로)
 Config.ConsumeVaultItem = true
 
--- 경찰: 장물을 들고 건물 밖으로 나오면 출근 경찰에게 신고 + 실시간 위치 추적
+-- 흐름: 잠입 → 노트북 해킹(기밀 USB) · 장물 털기(찾은 사람이 가져요) → 건물 밖 → 에이전트에게 USB 전달
+--       → 미션 완료 화면 → 경찰과 10분 추격전 (버티면 돈) · 장물은 언더그라운드 브로커 [장물 팔기] 에서 팔아요
 Config.PursuitSeconds = 10 * 60
+Config.DeliverSeconds = 20 * 60    -- USB 를 들고 나온 뒤 에이전트에게 전달할 때까지 (초)
 
--- 거점에 장물을 넘기면: 검은돈 + 평판이 떨어져요 (더 악명 높아짐)
-Config.RepLoss = 20
-Config.DirtyMoneyItem = 'black_money'   -- 없으면 현금으로
+-- 기밀 노트북 해킹 (화살표 순서 외우기)
+Config.Hack = { Length = 7, ShowSeconds = 0.7, InputSeconds = 12, RetryDelay = 15 }
+Config.Usb = { item = 'classified_usb', label = '기밀 USB' }
 
--- 털 수 있는 물건 · 장물 값 (거점에서 쳐 주는 값, 1개당)
-Config.Sell = {
-    rolex = 35000, goldchain = 25000, diamond_ring = 60000, laptop = 90000, goldbar = 150000, diamond = 120000,
+-- 에이전트 (USB 받는 사람): 작전마다 아래 중 한 곳 · /raidpoint agent [이름] 으로 더 넣을 수 있어요
+Config.AgentModel = 'a_m_y_business_03'
+Config.Agents = {
+    { name = '레기온 광장', x = 195.17, y = -933.77, z = 30.69, w = 144.0 },
+    { name = '델 페로 부두', x = -1604.8, y = -1063.6, z = 13.02, w = 50.0 },
+    { name = '미러 파크', x = 1093.6, y = -640.5, z = 56.8, w = 200.0 },
 }
+
+-- 보상: 추격전을 10분 버티면 크루 인원수로 똑같이 나눠요 (잡히거나 쓰러진 사람 몫은 사라져요)
+Config.Reward = { Cash = 3000000, CashType = 'cash' }   -- 'dirty' 면 검은돈 (bnd_dirtymoney)
+Config.RepLoss = 120               -- USB 를 전달하면 크루 모두 평판이 떨어져요 (악명 ↑)
+
+-- 장물 값 (1개당): 언더그라운드 브로커 [장물 팔기] 에서 이 값으로 사요 (bnd_underground Config.Fence 와 맞춰 두세요)
+--   추격전에서 잡히면 가진 장물을 경찰이 압수 → 근처 출근 경찰이 이 값만큼 포상금을 나눠 받아요
+Config.Sell = {
+    rolex = 35000, goldchain = 25000, diamond_ring = 60000, goldbar = 150000, diamond = 120000,
+}
+Config.SeizeShareRadius = 80.0
 Config.LootTable = {          -- 곳곳 (서랍 · 금고 · 책상)
     { item = 'rolex', min = 1, max = 3 },
     { item = 'goldchain', min = 1, max = 3 },
     { item = 'diamond_ring', min = 1, max = 2 },
 }
-Config.QuestItem = { item = 'laptop', count = 1, label = '에이전시 기밀 노트북' }   -- '기밀' 표시가 붙은 자리에서만 나와요
+-- '기밀' 표시(/raidpoint loot quest)가 붙은 자리 = 노트북 (뒤지지 않고 해킹해요). 없으면 사무실 첫 자리가 노트북이에요
 Config.VaultTable = {         -- 지하 금고
     { item = 'goldbar', min = 2, max = 4 },
     { item = 'diamond', min = 2, max = 4 },
@@ -48,7 +65,7 @@ Config.GuardAccuracy = 30
 --   street  : 건물 앞 길 (잠입 · 나오는 곳)            inside : 사무실 층 도착 자리 (나가는 문)
 --   down    : 사무실에서 지하로 내려가는 곳              garage : 지하 주차장 도착 자리
 --   up      : 지하에서 사무실로 올라가는 곳              vault  : 지하 금고
---   handin  : 거점 장물 넘기는 곳
+--   agents  : 에이전트 자리 목록 (/raidpoint agent [이름])
 -- 에이전시 본부(록포드 힐스) 사무실 층 -1021.86, -427.75, 68.96 · 지하 주차장 -1071.83, -77.96, -95.0 (bob74_ipl)
 Config.DefaultPoints = {
     street = { x = -1032.6, y = -435.1, z = 39.6, w = 115.0 },
@@ -57,7 +74,6 @@ Config.DefaultPoints = {
     garage = { x = -1071.83, y = -77.96, z = -94.0, w = 0.0 },
     up     = { x = -1069.5, y = -80.5, z = -94.0, w = 0.0 },
     vault  = { x = -1076.0, y = -72.0, z = -94.0, w = 0.0 },
-    handin = { x = 1110.0, y = -3156.6, z = -36.5, w = 90.0 },  -- 언더그라운드 (클럽하우스 안) 강실장 옆 · 추정값 → /raidpoint handin
     loot = {},     -- { x, y, z, zone = 'office'|'garage', quest = true|nil }
     guards = {},   -- { x, y, z, w, zone = 'office'|'garage' }
 }

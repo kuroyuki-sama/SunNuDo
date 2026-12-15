@@ -82,6 +82,8 @@ Config.Seize = {
     Item = 'smuggled_drug',
     PerDrug = 1000000,
     Distance = 4.0,
+    ShareRadius = 80.0,         -- 추격전에서 잡히면 마약을 바로 압수 → 이 거리 안 출근 경찰이 나눠 받아요 (없으면 출근 경찰 모두)
+                                -- 경찰이 수색(인벤토리)으로 빼앗은 마약도 몇 초 안에 1개당 포상금으로 바뀌어요
     PoliceJobs = { 'police' },
 }
 
@@ -92,6 +94,9 @@ Config.Ambush = {
     model = 'cavalcade2',
     pedModels = { 'g_m_y_mexgoon_01', 'g_m_y_mexgoon_02' },
     weapon = 'weapon_microsmg',
+    -- 마약을 가진 크루 모두를 쫓아요 (차마다 가장 가까운 사람을 골라 몇 초마다 다시 골라요)
+    retarget = 2,               -- 몇 초마다 목표를 다시 고를지
+    despawn = 300.0,            -- 마약을 가진 크루 누구와도 이만큼(m) 멀어지면 추격조 차를 없애요
 }
 
 -- 목표 지점 (작전마다 하나를 골라요) · 관리자 /smugpoint drop <번호> 로 내 자리 저장
@@ -113,5 +118,10 @@ Config.Reward = {
 }
 -- 운반 성공 · 작전 완료 때 GTA 습격 완료처럼 초록 화면을 띄워요
 Config.Celebrate = { Enabled = true, Seconds = 11 }
-Config.RepLoss = 25             -- 성공하면 평판이 떨어져요 (악명이 높아져요)
+-- 공용 목숨: 작전 중(밑작업 ~ 밴 반납까지) 크루 누가 쓰러져도 이 횟수만큼은 그 자리에서 다시 일어나요
+--   다 쓴 뒤 누가 또 쓰러지면 게임 오버 (작전 실패 · 쓰러진 사람은 일으켜 세워 원래 세계로)
+--   3단계 경찰 추격전은 해당 없어요 (쓰러지면 그 사람은 돈을 못 받아요)
+Config.Lives = { Count = 2, ReviveDelay = 3 }
+Config.DeliverRepLoss = 200     -- 밴 운반에 성공하면 크루 모두 평판이 크게 떨어져요 (악명 ↑ · 습격 3~4단계 수준)
+Config.RepLoss = 25             -- 추격전까지 버티면 한 번 더 떨어져요
 Config.FailRepLoss = 5          -- 실패하면

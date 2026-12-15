@@ -741,6 +741,40 @@ end
 RegisterNetEvent('bnd_ug:server:applyGang', function(label) applyGang(source, label) end)
 exports('ApplyGang', function(src, label) return applyGang(src, label) end)
 
+-- 갱단 창설 창에 보여 줄 조건
+QBCore.Functions.CreateCallback('bnd_ug:server:gangPanel', function(source, cb)
+    local Player = QBCore.Functions.GetPlayer(source)
+    if not Player then return cb(nil) end
+    expireApplications()
+    local rep = BND.GetRep(Player)
+    local gang = Player.PlayerData.gang
+    local inGang = gang and gang.name and gang.name ~= 'none'
+    local cash = Player.PlayerData.money.cash or 0
+    local pending = nil
+    for _, app in pairs(Applications) do
+        if app.citizenid == Player.PlayerData.citizenid then pending = { id = app.id, label = app.label, left = math.max(0, app.expires - os.time()) } end
+    end
+    local rows = {
+        { label = ('창설자 평판 %d 이하'):format(Config.Gang.MaxRep), ok = rep <= Config.Gang.MaxRep, text = rep > Config.Gang.MaxRep and ('지금 %d'):format(rep) or nil },
+        { label = '소속된 조직 없음', ok = not inGang, text = inGang and (gang.label or gang.name) or nil },
+    }
+    if Config.Gang.Cost > 0 then
+        rows[#rows + 1] = { label = ('창설 비용 현금 %s원'):format(tostring(Config.Gang.Cost):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')), ok = cash >= Config.Gang.Cost, text = cash < Config.Gang.Cost and '현금 부족' or nil }
+    end
+    if Config.Gang.RequireArticle then
+        rows[#rows + 1] = { label = '갱단 설립 기사', ok = nil, text = pending and '기사 기다리는 중' or '신청 후 기자가 작성' }
+    end
+    rows[#rows + 1] = { label = '이미 낸 신청 없음', ok = pending == nil, text = pending and ('#%d %s'):format(pending.id, pending.label) or nil }
+    cb({
+        rows = rows,
+        requireArticle = Config.Gang.RequireArticle,
+        minutes = Config.Gang.ApplicationMinutes,
+        nameMin = Config.Gang.NameMin, nameMax = Config.Gang.NameMax,
+        maxMembers = Config.Gang.MaxMembers,
+        pending = pending,
+    })
+end)
+
 QBCore.Commands.Add('gangapps', '기다리는 갱단 창설 신청 보기 (기자)', {}, false, function(source)
     local src = source
     local Player = QBCore.Functions.GetPlayer(src)

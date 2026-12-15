@@ -119,7 +119,34 @@ local function BuildHideoutPayload(Player, src)
         },
         gangCost = Config.GangCreation.Cost,
         launderConfig = Config.Launder,
-        operations = Config.PveOperations,
+        operations = (function()
+            -- 파티 인원 + 작전마다 조건 (작전 모드가 ContractStatus 를 알려 주면 같이)
+            local party = 1
+            if GetResourceState('bnd_party') == 'started' then
+                local okP, members = pcall(function() return exports.bnd_party:GetPartyMembers(src) end)
+                if okP and type(members) == 'table' and #members > 0 then party = #members end
+            end
+            local list = {}
+            for _, op in ipairs(Config.PveOperations) do
+                if not op.hidden then
+                    local o = {}
+                    for k, v in pairs(op) do o[k] = v end
+                    local need = tonumber(op.minMembers) or 1
+                    local rows = { { label = ('파티 %d명 이상'):format(need), ok = party >= need, text = ('지금 %d명'):format(party) } }
+                    if op.resource then
+                        if GetResourceState(op.resource) ~= 'started' then
+                            rows[#rows + 1] = { label = '작전 준비', ok = false, text = '지금은 못 해요' }
+                        else
+                            local okS, extra = pcall(function() return exports[op.resource]:ContractStatus(src) end)
+                            if okS and type(extra) == 'table' then for _, r in ipairs(extra) do rows[#rows + 1] = r end end
+                        end
+                    end
+                    o.rows = rows
+                    list[#list + 1] = o
+                end
+            end
+            return list
+        end)(),
         marketItems = Config.BlackMarketItems
     }
 end
@@ -271,7 +298,7 @@ RegisterNetEvent('bnd_hideout:server:StartPveBriefing', function(data)
         end
     end
 
-    if not selectedOp then
+    if not selectedOp or selectedOp.hidden then
         TriggerClientEvent('QBCore:Notify', src, '유효하지 않은 작전입니다.', 'error')
         return
     end
@@ -392,7 +419,14 @@ RegisterNetEvent('bnd_hideout:server:BuyBlackMarketItem', function(data)
         return
     end
 
-    if selectedItem.currency == 'dirty_money' then
+    if selectedItem.currency == 'dirty_money' and GetResourceState('bnd_dirtymoney') == 'started' then
+        -- 검은돈 (검은돈 뭉치 · 거스름돈 포함, bnd_dirtymoney)
+        local okR, removed = pcall(function() return exports['bnd_dirtymoney']:RemoveDirtyMoney(src, selectedItem.price, 'bnd-hideout-blackmarket') end)
+        if not okR or not removed then
+            TriggerClientEvent('QBCore:Notify', src, '검은돈이 부족합니다.', 'error')
+            return
+        end
+    elseif selectedItem.currency == 'dirty_money' then
         if GetDirtyMoneyAmount(Player) < selectedItem.price then
             TriggerClientEvent('QBCore:Notify', src, '검은돈이 부족합니다.', 'error')
             return
