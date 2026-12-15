@@ -346,25 +346,26 @@ end)
 --------------------------------------------------------------------------------
 local Alley, AlleyPed, AlleyPrompt = nil, nil, false
 local function deleteAlleyPed() if AlleyPed and DoesEntityExist(AlleyPed) then DeleteEntity(AlleyPed) end AlleyPed = nil end
-RegisterNetEvent('bnd_crime:client:alley', function(a) deleteAlleyPed() Alley = a end)
 
--- 쓰레기통 쪽지: 장물아비 근처를 잠깐 지도에 (동그라미 · 정확한 자리는 직접 찾아요)
-local ClueBlips = {}
-RegisterNetEvent('bnd_crime:client:alleyClue', function(a, minutes, radius)
-    for _, b in ipairs(ClueBlips) do if DoesBlipExist(b) then RemoveBlip(b) end end
-    ClueBlips = {}
-    local ox, oy = (math.random() - 0.5) * radius, (math.random() - 0.5) * radius   -- 동그라미 가운데를 살짝 비켜요
-    local area = AddBlipForRadius(a.x + ox, a.y + oy, a.z, radius + 0.0)
-    SetBlipColour(area, 1) SetBlipAlpha(area, 110)
-    local pin = AddBlipForCoord(a.x + ox, a.y + oy, a.z)
-    SetBlipSprite(pin, 66) SetBlipColour(pin, 1) SetBlipScale(pin, 0.8)
-    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('쪽지: 뒷골목 장물아비?') EndTextCommandSetBlipName(pin)
-    ClueBlips = { area, pin }
-    SetTimeout(minutes * 60 * 1000, function()
-        for _, b in ipairs(ClueBlips) do if DoesBlipExist(b) then RemoveBlip(b) end end
-        ClueBlips = {}
-    end)
-end)
+-- 쓰레기통 쪽지를 찾은 캐릭터: 장물아비 위치가 지도에 계속 찍혀요
+local Known, AlleyBlip = false, nil
+local function refreshAlleyBlip()
+    if AlleyBlip and DoesBlipExist(AlleyBlip) then RemoveBlip(AlleyBlip) end
+    AlleyBlip = nil
+    if not Known or not Alley then return end
+    local B = (Config.Alley or {}).blip or {}
+    AlleyBlip = AddBlipForCoord(Alley.x, Alley.y, Alley.z)
+    SetBlipSprite(AlleyBlip, B.sprite or 66) SetBlipColour(AlleyBlip, B.colour or 1) SetBlipScale(AlleyBlip, B.scale or 0.8)
+    SetBlipAsShortRange(AlleyBlip, true)
+    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(B.name or '뒷골목 장물아비') EndTextCommandSetBlipName(AlleyBlip)
+end
+RegisterNetEvent('bnd_crime:client:alley', function(a) deleteAlleyPed() Alley = a refreshAlleyBlip() end)
+RegisterNetEvent('bnd_crime:client:alleyClue', function(a) Alley = a Known = true refreshAlleyBlip() end)
+local function fetchAlley()
+    QBCore.Functions.TriggerCallback('bnd_crime:server:getAlley', function(a, known) Alley = a Known = known == true refreshAlleyBlip() end)
+end
+RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() Wait(1500) fetchAlley() end)
+RegisterNetEvent('QBCore:Client:OnPlayerUnload', function() Known = false refreshAlleyBlip() end)
 
 local function wonText(n) return (tostring(n):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')) .. '원' end
 local function talkAlley()
@@ -394,7 +395,7 @@ end
 CreateThread(function()
     if (Config.Alley or {}).Enabled == false then return end
     Wait(2000)
-    QBCore.Functions.TriggerCallback('bnd_crime:server:getAlley', function(a) Alley = a end)
+    fetchAlley()
     while true do
         local sleep = 1000
         if Alley then
@@ -439,6 +440,7 @@ end)
 AddEventHandler('onResourceStop', function(resourceName)
     if resourceName ~= GetCurrentResourceName() then return end
     deleteAlleyPed()
+    if AlleyBlip and DoesBlipExist(AlleyBlip) then RemoveBlip(AlleyBlip) end
     if AlleyPrompt then exports['qb-core']:HideText() end
     deleteShopPed()
     setPrompt(nil)

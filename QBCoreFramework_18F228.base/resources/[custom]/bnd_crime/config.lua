@@ -30,9 +30,7 @@ Config.Trash = {
     Models = { 'prop_dumpster_01a', 'prop_dumpster_02a', 'prop_dumpster_02b', 'prop_dumpster_3a', 'prop_dumpster_4a', 'prop_dumpster_4b',
                'prop_bin_01a', 'prop_bin_05a', 'prop_bin_07a', 'prop_bin_07b', 'prop_bin_08a', 'prop_cs_bin_01' },
     Seconds = 5,
-    ClueChance = 15,       -- 장물아비 쪽지가 나올 확률 (%)
-    ClueMinutes = 5,       -- 쪽지를 찾으면 지도에 이 시간 동안 장물아비 근처가 표시돼요
-    ClueRadius = 60.0,     -- 정확한 자리 말고 이 반경(m)의 동그라미로 보여 줘요 (찾아다녀야 해요)
+    ClueChance = 15,       -- 장물아비 쪽지가 나올 확률 (%) · 한 번 찾으면 그 캐릭터 지도에 장물아비가 계속 표시돼요
     CashChance = 35,       -- 잔돈이 나올 확률 (%)
     Cash = { 500, 5000 },
     BinCooldown = 20,      -- 같은 쓰레기통을 다시 뒤질 수 있을 때까지 (분)
@@ -85,17 +83,13 @@ Config.Atm = {
     PlayerCooldown = 15,  -- 한 사람이 다음 ATM 을 털 수 있을 때까지 (분)
 }
 
--- 뒷골목 장물아비: 지도에 안 나오고, 아래 골목들 중 한 곳에 숨어 있다가 MoveMinutes 마다 자리를 옮겨요
---   쓰레기통을 뒤지다 쪽지를 찾으면 지금 있는 골목 근처가 잠깐 지도에 떠요
---   관리자: 골목에 서서 /crimesetalley (자리 추가) · /crimesetalley clear (기본 자리로) · /crimesetalley list
+-- 뒷골목 장물아비: 한 자리에 고정 · 처음엔 지도에 안 나와요
+--   쓰레기통을 뒤지다 쪽지를 찾으면 그 캐릭터 지도에 장물아비 위치가 계속 찍혀요
+--   관리자: 골목에 서서 /crimesetalley 로 옮겨요
 Config.Alley = {
     Enabled = true,
-    MoveMinutes = 60,
-    Spots = {   -- 추정값이에요 → 게임 안에서 /crimesetalley 로 맞는 골목을 넣어 주세요
-        vector4(147.3, -1309.6, 29.2, 210.0),    -- 바닐라 유니콘 뒤 골목
-        vector4(-1270.7, -1199.5, 5.0, 90.0),    -- 베스푸치 운하 뒷골목
-        vector4(497.6, -1491.0, 29.3, 0.0),      -- 스트로베리 창고 뒷골목
-    },
+    coords = vector4(147.3, -1309.6, 29.2, 210.0),   -- 바닐라 유니콘 뒤 골목 (추정값 → /crimesetalley)
+    blip = { sprite = 66, colour = 1, scale = 0.8, name = '뒷골목 장물아비' },
     model = 'g_m_y_strpunk_01',
     name = '수상한 남자',
     greeting = '...뭘 봐? 살 거 아니면 꺼져. 필요한 건 다 있으니까.',

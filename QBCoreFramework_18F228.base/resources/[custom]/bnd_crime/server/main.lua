@@ -151,60 +151,28 @@ local function useTool(src, P, tools)
 end
 
 --------------------------------------------------------------------------------
--- 뒷골목 장물아비 (드릴 · 쇠지렛대) · 골목을 옮겨 다녀요
+-- 뒷골목 장물아비 (드릴 · 쇠지렛대) · 한 자리에 고정
 --------------------------------------------------------------------------------
-local Alley, AlleySpots, AlleyMoveAt = nil, nil, 0
-local function defaultSpots()
-    local l = {}
-    for i, c in ipairs((Config.Alley or {}).Spots or {}) do l[i] = { x = c.x, y = c.y, z = c.z, h = c.w } end
-    return l
+local Alley = nil
+do
+    local A = Config.Alley or {}
+    local ok, data = pcall(json.decode, GetResourceKvpString('alley') or '')
+    if ok and validCoords(data) then Alley = data
+    elseif A.coords then Alley = { x = A.coords.x, y = A.coords.y, z = A.coords.z, h = A.coords.w } end
 end
-local function loadSpots()
-    local ok, data = pcall(json.decode, GetResourceKvpString('alleyspots') or '')
-    AlleySpots = (ok and type(data) == 'table' and #data > 0) and data or defaultSpots()
-end
-local function moveAlley(announce)
-    if not AlleySpots or #AlleySpots == 0 then Alley = nil return end
-    local pick = AlleySpots[math.random(#AlleySpots)]
-    if #AlleySpots > 1 and Alley then
-        for _ = 1, 5 do if pick.x ~= Alley.x or pick.y ~= Alley.y then break end pick = AlleySpots[math.random(#AlleySpots)] end
-    end
-    Alley = { x = pick.x, y = pick.y, z = pick.z, h = pick.h }
-    AlleyMoveAt = os.time() + ((Config.Alley or {}).MoveMinutes or 60) * 60
-    if announce then TriggerClientEvent('bnd_crime:client:alley', -1, Alley) end
-end
-loadSpots()
-moveAlley(false)
-CreateThread(function()
-    while true do
-        Wait(60000)
-        if (Config.Alley or {}).Enabled ~= false and os.time() >= AlleyMoveAt then moveAlley(true) end
-    end
+local function knowsAlley(P) return P and P.PlayerData.metadata and P.PlayerData.metadata.bnd_alley_known == true end
+QBCore.Functions.CreateCallback('bnd_crime:server:getAlley', function(source, cb)
+    if (Config.Alley or {}).Enabled == false then return cb(nil, false) end
+    cb(Alley, knowsAlley(QBCore.Functions.GetPlayer(source)))
 end)
-QBCore.Functions.CreateCallback('bnd_crime:server:getAlley', function(_, cb) cb((Config.Alley or {}).Enabled ~= false and Alley or nil) end)
 
-QBCore.Commands.Add('crimesetalley', '뒷골목 장물아비 자리 추가 (관리자): 그 자리에 서서 · clear (기본 자리로) · list', { { name = '옵션', help = '비우면 지금 자리 추가 · clear · list' } }, false, function(source, args)
-    local opt = tostring(args[1] or '')
-    if opt == 'list' then
-        return notify(source, ('뒷골목 장물아비 자리 %d곳 · 지금 %.0f, %.0f · 다음 이동 %d분 뒤'):format(#AlleySpots, Alley and Alley.x or 0, Alley and Alley.y or 0, math.max(0, math.ceil((AlleyMoveAt - os.time()) / 60))), 'primary', 9000)
-    elseif opt == 'clear' then
-        SetResourceKvp('alleyspots', '')
-        loadSpots()
-        moveAlley(true)
-        return notify(source, '뒷골목 장물아비 자리를 기본 자리로 돌렸어요.', 'success')
-    end
+QBCore.Commands.Add('crimesetalley', '지금 자리로 뒷골목 장물아비를 옮겨요 (관리자)', {}, false, function(source)
     local ped = GetPlayerPed(source)
     local c = GetEntityCoords(ped)
-    local custom = {}
-    local ok, data = pcall(json.decode, GetResourceKvpString('alleyspots') or '')
-    if ok and type(data) == 'table' then custom = data end
-    custom[#custom + 1] = { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(ped) }
-    SetResourceKvp('alleyspots', json.encode(custom))
-    AlleySpots = custom
-    Alley = custom[#custom]
-    AlleyMoveAt = os.time() + ((Config.Alley or {}).MoveMinutes or 60) * 60
+    Alley = { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(ped) }
+    SetResourceKvp('alley', json.encode(Alley))
     TriggerClientEvent('bnd_crime:client:alley', -1, Alley)
-    notify(source, ('뒷골목 장물아비 자리를 추가했어요. (지금 %d곳 · 지금은 여기에 있어요)'):format(#custom), 'success')
+    notify(source, '뒷골목 장물아비를 여기로 옮겼어요.', 'success')
 end, 'admin')
 
 RegisterNetEvent('bnd_crime:server:buyAlley', function(i)
@@ -249,9 +217,10 @@ RegisterNetEvent('bnd_crime:server:trash', function(coords)
     if (ObjectCd[key] or 0) > os.time() then return notify(src, '이미 누가 다 뒤진 쓰레기통이에요.', 'error') end
     ObjectCd[key] = os.time() + (cfg.BinCooldown or 20) * 60
     setCd(src, 'trash', cfg.PlayerCooldown or 15)
-    if Alley and (Config.Alley or {}).Enabled ~= false and chance(cfg.ClueChance or 15) then
-        TriggerClientEvent('bnd_crime:client:alleyClue', src, Alley, cfg.ClueMinutes or 5, cfg.ClueRadius or 60.0)
-        return notify(src, '구겨진 쪽지를 찾았어요: "필요한 연장은 뒷골목에서..." 지도에 표시됐어요.', 'success', 9000)
+    if Alley and (Config.Alley or {}).Enabled ~= false and not knowsAlley(P) and chance(cfg.ClueChance or 15) then
+        P.Functions.SetMetaData('bnd_alley_known', true)
+        TriggerClientEvent('bnd_crime:client:alleyClue', src, Alley)
+        return notify(src, '구겨진 쪽지를 찾았어요: "필요한 연장은 뒷골목에서..." 장물아비 위치가 지도에 찍혔어요.', 'success', 10000)
     end
     if chance(cfg.CashChance or 35) then
         local cash = math.random(cfg.Cash[1], cfg.Cash[2])
