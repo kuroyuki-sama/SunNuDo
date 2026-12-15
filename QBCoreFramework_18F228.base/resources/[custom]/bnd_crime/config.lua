@@ -11,8 +11,8 @@ Config.Mailbox = {
     Seconds = 4,          -- 미니게임을 깨고 뒤지는 시간
     -- 미니게임: 원 위를 도는 바늘이 파란 칸에 들어왔을 때 가운데 글자(W/S)를 눌러요
     Skill = { Rounds = 3, Speed = 1.15, Zone = 42 },   -- 몇 번 성공해야 하는지 · 한 바퀴 도는 시간(초) · 파란 칸 크기(도)
-    -- 나오는 것 (한 번에 하나): 검은돈 30% (1~3다발) · 쓰레기 20% · 나머지 꽝
-    DirtyChance = 30, Dirty = { 1, 3 }, DirtyBundle = 100000,
+    -- 나오는 것 (한 번에 하나): 검은돈 30% (4~10개) · 쓰레기 20% · 나머지 꽝
+    DirtyChance = 30, Dirty = { 4, 10 }, DirtyBundle = 10000,   -- 검은돈 4~10개 (1개 = 1만 원)
     JunkChance = 20, JunkItem = 'junk',
     -- 따로: 10% 로 '언더그라운드 쪽지' (읽으면 언더그라운드 위치가 지도에 계속 · 아직 모르는 사람에게만)
     NoteChance = 10, NoteItem = 'underground_note',
@@ -21,6 +21,7 @@ Config.Mailbox = {
     BoxCooldown = 30,     -- 같은 우편함을 다시 털 수 있을 때까지 (분)
     PlayerCooldown = 20,  -- 한 사람이 다음 우편함을 털 수 있을 때까지 (초)
     Tools = { 'weapon_crowbar' },   -- 이 중 하나가 가방에 있어야 해요 (쇠지렛대 · 한 번 털 때마다 내구도 1)
+    HoldWeapon = 'weapon_crowbar',  -- 이 무기를 손에 들고 있어야 해요 ('' 면 안 들어도 돼요)
 }
 
 -- 도구 내구도: 쓸 때마다 1씩 줄고 0이 되면 부서져서 없어져요 (가방에서 '내구도: 7/10' 처럼 보여요)
@@ -77,13 +78,16 @@ Config.Atm = {
     Models = { 'prop_atm_01', 'prop_atm_02', 'prop_atm_03', 'prop_fleeca_atm' },
     MinPolice = 1,        -- 근무 중인 경찰이 이만큼 있어야 가능
     Tools = { 'drill' },  -- 드릴이 있어야 해요 (한 번 털 때마다 내구도 1)
+    HoldDrill = true,     -- 드릴을 손에 들고 있어야 해요 (가방에서 드릴 사용 → 손에 들기 · 한 번 더 → 넣기)
+    DrillProp = 'hei_prop_heist_drill',
     UseHack = false,      -- false: 해킹 없이 드릴로 뚫어요 · true: 예전 화살표 해킹
     DrillSeconds = 25,    -- 드릴로 뚫고 현금 빼는 시간
     HackLength = 6,       -- 해킹 화살표 개수
     HackSeconds = 10,     -- 입력 시간 (초)
     ShowSeconds = 0.75,   -- 화살표 하나 보여 주는 시간 (초)
     LootSeconds = 20,     -- 현금 빼는 시간
-    Cash = { 1500000, 3000000 },
+    Dirty = { 65, 77 },   -- ATM 을 털면 검은돈 65~77개 (1개 = 1만 원 · bnd_dirtymoney · 없으면 현금)
+    DirtyBundle = 10000,
     Rep = -20,
     AtmCooldown = 60,     -- 같은 ATM 을 다시 털 수 있을 때까지 (분)
     PlayerCooldown = 15,  -- 한 사람이 다음 ATM 을 털 수 있을 때까지 (분)

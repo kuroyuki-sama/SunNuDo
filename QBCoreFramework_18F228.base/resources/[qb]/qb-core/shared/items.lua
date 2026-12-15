@@ -302,7 +302,7 @@ QBCore.Shared.Items = {
     thermite                     = { name = 'thermite', label = 'Thermite', weight = 1000, type = 'item', image = 'thermite.png', unique = false, useable = true, shouldClose = true, description = 'Sometimes you\'d wish for everything to burn' },
     trojan_usb                   = { name = 'trojan_usb', label = 'Trojan USB', weight = 0, type = 'item', image = 'usb_device.png', unique = false, useable = false, shouldClose = true, description = 'Handy software to shut down some systems' },
     screwdriverset               = { name = 'screwdriverset', label = 'Toolkit', weight = 1000, type = 'item', image = 'screwdriverset.png', unique = false, useable = false, shouldClose = false, description = 'Very useful to screw... screws...' },
-    drill                        = { name = 'drill', label = '드릴', weight = 8000, type = 'item', image = 'drill.png', unique = true, useable = false, shouldClose = false, description = 'ATM 을 뚫을 때 쓰는 드릴. 쓸수록 닳아요.' },
+    drill                        = { name = 'drill', label = '드릴', weight = 8000, type = 'item', image = 'drill.png', unique = true, useable = true, shouldClose = true, description = 'ATM 을 뚫을 때 쓰는 드릴. 가방에서 사용하면 손에 들어요 (한 번 더 쓰면 넣어요). 쓸수록 닳아요.' },
 
     -- Vehicle Tools
     nitrous                      = { name = 'nitrous', label = 'Nitrous', weight = 1000, type = 'item', image = 'nitrous.png', unique = false, useable = true, shouldClose = true, description = 'Speed up, gas pedal! :D' },
@@ -390,7 +390,7 @@ QBCore.Shared.Items = {
     fishingrod                   = { name = 'fishingrod', label = '낚싯대', weight = 1500, type = 'item', image = 'fishingrod.png', unique = false, useable = false, shouldClose = true, description = '낚시터에서 낚시할 때 필요해요 · 수산 시장에서 팔아요' },
     fish                         = { name = 'fish', label = '물고기', weight = 800, type = 'item', image = 'fish.png', unique = false, useable = false, shouldClose = true, description = '싱싱한 물고기예요. 수산 시장에서 팔 수 있어요.' },
     certificate                  = { name = 'certificate', label = 'Certificate', weight = 0, type = 'item', image = 'certificate.png', unique = false, useable = false, shouldClose = true, description = 'Certificate that proves you own certain stuff' },
-    black_cash                   = { name = 'black_cash', label = '검은돈', weight = 0, type = 'item', image = 'black_cash.png', unique = false, useable = false, shouldClose = false, description = '출처를 알 수 없는 돈다발이에요. 1개 = 100,000원 · 언더그라운드 세탁기에서 세탁해야 써요.' },
+    black_cash                   = { name = 'black_cash', label = '검은돈', weight = 0, type = 'item', image = 'black_cash.png', unique = false, useable = false, shouldClose = false, description = '출처를 알 수 없는 돈다발이에요. 1개 = 10,000원 · 언더그라운드 세탁기에서 세탁해야 써요.' },
     black_money                  = { name = 'black_money', label = '검은돈 (예전 낱장)', weight = 0, type = 'item', image = 'black_money.png', unique = false, useable = false, shouldClose = false, description = '예전 검은돈이에요. 1개 = 1원 · 언더그라운드 세탁기에서 세탁해요.' },
     markedbills                  = { name = 'markedbills', label = 'Marked Money', weight = 1000, type = 'item', image = 'markedbills.png', unique = true, useable = false, shouldClose = true, description = 'Money?' },
     labkey                       = { name = 'labkey', label = 'Key', weight = 500, type = 'item', image = 'labkey.png', unique = true, useable = true, shouldClose = true, description = 'Key for a lock...?' },

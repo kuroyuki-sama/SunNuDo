@@ -310,6 +310,18 @@ RegisterNetEvent('bnd_crime:server:buyTool', function(i)
     notify(src, t.label .. ' 를 샀어요.', 'success')
 end)
 
+-- 손에 든 것 확인
+local HoldingDrill = {}   -- [src] = true
+RegisterNetEvent('bnd_crime:server:holdDrill', function(on) HoldingDrill[source] = on == true or nil end)
+local function holdingWeapon(src, weapon)
+    if not weapon or weapon == '' then return true end
+    local ok, w = pcall(GetSelectedPedWeapon, GetPlayerPed(src))
+    return ok and w == joaat(weapon)
+end
+CreateThread(function()
+    QBCore.Functions.CreateUseableItem('drill', function(source) TriggerClientEvent('bnd_crime:client:toggleDrill', source) end)
+end)
+
 -- 우편함 미니게임 시작 · 결과 (성공해야 뒤질 수 있어요)
 local MailSkill = {}   -- [src] = { at, ok }
 RegisterNetEvent('bnd_crime:server:mailSkill', function(ok)
@@ -328,6 +340,7 @@ RegisterNetEvent('bnd_crime:server:mailbox', function(coords)
         if not m or not m.ok or os.time() - m.at > (cfg.Seconds or 4) + 15 then return end
     end
     if not hasTool(P, cfg.Tools) then return notify(src, toolName(cfg.Tools) .. ' 가 있어야 우편함을 딸 수 있어요.', 'error') end
+    if not holdingWeapon(src, cfg.HoldWeapon) then return notify(src, '쇠지렛대를 손에 들고 있어야 우편함을 딸 수 있어요.', 'error') end
     local left = cdLeft(src, 'mailbox')
     if left > 0 then return notify(src, ('연달아 털면 눈에 띄어요. %d초 뒤에 하세요.'):format(left), 'error') end
     local key = 'mail:' .. keyOf(coords)
@@ -342,7 +355,7 @@ RegisterNetEvent('bnd_crime:server:mailbox', function(coords)
     if roll <= (cfg.DirtyChance or 30) and GetResourceState('bnd_dirtymoney') == 'started' then
         local n = math.random(cfg.Dirty[1], cfg.Dirty[2])
         pcall(function() exports['bnd_dirtymoney']:AddDirtyMoney(src, n * (cfg.DirtyBundle or 100000), 'bnd-crime-mailbox') end)
-        notify(src, ('우편함에서 검은돈 %d다발을 찾았어요!'):format(n), 'success')
+        notify(src, ('우편함에서 검은돈 %d개(%d원)를 찾았어요!'):format(n, n * (cfg.DirtyBundle or 10000)), 'success')
     elseif roll <= (cfg.DirtyChance or 30) + (cfg.JunkChance or 20) and cfg.JunkItem and ((QBCore.Shared or {}).Items or {})[cfg.JunkItem] then
         if exports['qb-inventory']:AddItem(src, cfg.JunkItem, 1, false, false, 'bnd-crime-mailbox') then
             TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[cfg.JunkItem], 'add')
@@ -461,6 +474,7 @@ RegisterNetEvent('bnd_crime:server:atmStart', function(coords)
         return notify(src, ('근무 중인 경찰이 %d명 이상일 때만 할 수 있어요.'):format(cfg.MinPolice), 'error')
     end
     if cfg.Tools and not hasTool(P, cfg.Tools) then return notify(src, toolName(cfg.Tools) .. ' 이 있어야 ATM 을 뚫을 수 있어요.', 'error') end
+    if cfg.HoldDrill and not HoldingDrill[src] then return notify(src, '드릴을 손에 들고 있어야 ATM 을 뚫을 수 있어요. (가방에서 드릴 사용)', 'error') end
     local left = cdLeft(src, 'atm')
     if left > 0 then return notify(src, ('%d분 뒤에 다시 할 수 있어요.'):format(math.ceil(left / 60)), 'error') end
     local key = 'atm:' .. keyOf(coords)
@@ -517,9 +531,16 @@ RegisterNetEvent('bnd_crime:server:atmLoot', function()
     local P = QBCore.Functions.GetPlayer(src)
     if not P or os.time() - s.lootAt < (s.need or Config.Atm.LootSeconds) - 3 then return end
     if not near(src, s.coords, 3.5) then return notify(src, 'ATM 에서 너무 멀어져서 돈을 못 챙겼어요.', 'error') end
-    local cash = math.random(Config.Atm.Cash[1], Config.Atm.Cash[2])
-    P.Functions.AddMoney('cash', cash, 'bnd-crime-atm')
-    notify(src, ('ATM 에서 현금 %d원을 빼냈어요! 빨리 자리를 뜨세요.'):format(cash), 'success', 8000)
+    local A = Config.Atm
+    local n = math.random(A.Dirty[1], A.Dirty[2])
+    local won = n * (A.DirtyBundle or 10000)
+    local paid = false
+    if GetResourceState('bnd_dirtymoney') == 'started' then
+        local okD, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(src, won, 'bnd-crime-atm') end)
+        paid = okD and r ~= false
+    end
+    if not paid then P.Functions.AddMoney('cash', won, 'bnd-crime-atm') end
+    notify(src, ('ATM 에서 검은돈 %d개(%d원)를 빼냈어요! 빨리 자리를 뜨세요.'):format(n, won), 'success', 8000)
 end)
 
 RegisterNetEvent('bnd_crime:server:atmCancel', function()
@@ -534,4 +555,5 @@ AddEventHandler('playerDropped', function()
     local src = source
     if not src then return end
     AtmSessions[src] = nil
+    HoldingDrill[src] = nil
 end)

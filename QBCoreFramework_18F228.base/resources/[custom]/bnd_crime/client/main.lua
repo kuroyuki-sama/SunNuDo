@@ -142,6 +142,45 @@ local function progress(name, label, seconds, animation, onDone, onCancel)
 end
 
 --------------------------------------------------------------------------------
+-- 드릴 손에 들기 (가방에서 드릴 사용 → 들기 · 한 번 더 → 넣기)
+--------------------------------------------------------------------------------
+local DrillObj = nil
+local function holdingDrill() return DrillObj ~= nil and DoesEntityExist(DrillObj) end
+local function dropDrill(silent)
+    if DrillObj and DoesEntityExist(DrillObj) then DeleteEntity(DrillObj) end
+    if DrillObj and not silent then QBCore.Functions.Notify('드릴을 가방에 넣었어요.', 'primary') end
+    DrillObj = nil
+    TriggerServerEvent('bnd_crime:server:holdDrill', false)
+end
+RegisterNetEvent('bnd_crime:client:toggleDrill', function()
+    if holdingDrill() then return dropDrill() end
+    local ped = PlayerPedId()
+    if IsPedInAnyVehicle(ped, false) then return QBCore.Functions.Notify('차 안에서는 못 들어요.', 'error') end
+    local h = joaat(Config.Atm.DrillProp or 'hei_prop_heist_drill')
+    RequestModel(h)
+    local t = GetGameTimer() + 4000
+    while not HasModelLoaded(h) and GetGameTimer() < t do Wait(10) end
+    if not HasModelLoaded(h) then return end
+    SetCurrentPedWeapon(ped, joaat('WEAPON_UNARMED'), true)
+    local c = GetEntityCoords(ped)
+    DrillObj = CreateObject(h, c.x, c.y, c.z, true, true, false)
+    AttachEntityToEntity(DrillObj, ped, GetPedBoneIndex(ped, 57005), 0.14, 0.0, -0.01, 90.0, -90.0, 180.0, true, true, false, true, 1, true)
+    SetModelAsNoLongerNeeded(h)
+    TriggerServerEvent('bnd_crime:server:holdDrill', true)
+    QBCore.Functions.Notify('드릴을 손에 들었어요. ATM 앞에서 [E] · 다시 사용하면 넣어요.', 'success')
+end)
+-- 드릴이 가방에서 없어지거나 차를 타면 내려놔요
+CreateThread(function()
+    while true do
+        Wait(1000)
+        if holdingDrill() then
+            local ped = PlayerPedId()
+            if IsPedInAnyVehicle(ped, false) or IsEntityDead(ped) or not hasTool({ 'drill' }) then dropDrill(true) end
+        end
+    end
+end)
+
+--------------------------------------------------------------------------------
 -- 스킬 체크 미니게임 (html/hack.html #skill): 바늘이 파란 칸에 있을 때 W 또는 S
 --------------------------------------------------------------------------------
 local SkillCb = nil
@@ -190,6 +229,8 @@ local function doAction(a)
         exports['qb-menu']:openMenu(menu)
     elseif a.kind == 'mailbox' then
         if not hasTool(Config.Mailbox.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Mailbox.Tools) .. ' 가 있어야 우편함을 딸 수 있어요. (장물아비에게서 살 수 있어요)', 'error') end
+        local hw = Config.Mailbox.HoldWeapon
+        if hw and hw ~= '' and GetSelectedPedWeapon(PlayerPedId()) ~= joaat(hw) then return QBCore.Functions.Notify('쇠지렛대를 손에 들고 있어야 우편함을 딸 수 있어요.', 'error') end
         local where = coordsOf(a.obj)
         local function rummage()
             progress('bnd_crime_mail', '우편함 뒤지는 중...', Config.Mailbox.Seconds, { task = 'PROP_HUMAN_BUM_BIN' }, function()
@@ -203,6 +244,7 @@ local function doAction(a)
         end)
     elseif a.kind == 'atm' then
         if Config.Atm.Tools and not hasTool(Config.Atm.Tools) then return QBCore.Functions.Notify(toolLabel(Config.Atm.Tools) .. ' 이 있어야 ATM 을 뚫을 수 있어요. (뒷골목 장물아비에게서 살 수 있어요)', 'error') end
+        if Config.Atm.HoldDrill and not holdingDrill() then return QBCore.Functions.Notify('드릴을 손에 들고 있어야 ATM 을 뚫을 수 있어요. (가방에서 드릴 사용)', 'error') end
         TriggerServerEvent('bnd_crime:server:atmStart', coordsOf(a.obj))
     elseif a.kind == 'trash' then
         local where = coordsOf(a.obj)
@@ -489,4 +531,5 @@ AddEventHandler('onResourceStop', function(resourceName)
     deleteShopPed()
     setPrompt(nil)
     if Hacking or SkillCb then SetNuiFocus(false, false) end
+    if DrillObj and DoesEntityExist(DrillObj) then DeleteEntity(DrillObj) end
 end)
