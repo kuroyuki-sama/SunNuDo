@@ -326,7 +326,11 @@ RegisterNetEvent('bnd_raid:server:handin', function()
     if total <= 0 then return notify(src, '넘길 장물이 없어요.', 'error') end
     local paid = false
     local info = Config.DirtyMoneyItem ~= '' and QBCore.Shared.Items[Config.DirtyMoneyItem]
-    if info then paid = exports['qb-inventory']:AddItem(src, Config.DirtyMoneyItem, total, false, nil, 'bnd_raid:handin') end
+    if info and GetResourceState('bnd_dirtymoney') == 'started' then
+        -- 검은돈은 10만 원 다발로 받아요 (bnd_dirtymoney)
+        local ok, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(src, total, 'bnd_raid:handin') end)
+        paid = ok and r
+    elseif info then paid = exports['qb-inventory']:AddItem(src, Config.DirtyMoneyItem, total, false, nil, 'bnd_raid:handin') end
     if not paid then local P = QBCore.Functions.GetPlayer(src) if P then P.Functions.AddMoney('cash', total, 'bnd_raid:handin') end end
     if GetResourceState('bnd_underground') == 'started' then pcall(function() exports['bnd_underground']:AddRep(src, -Config.RepLoss) end) end
     stopTrack(src)

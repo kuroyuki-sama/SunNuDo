@@ -3,15 +3,18 @@ Config = {}
 --------------------------------------------------------------------------------
 -- 1. 기본 검은돈 아이템 설정 (F9 › ⚙ 설정에서 바로 수정 가능)
 --------------------------------------------------------------------------------
-Config.ItemName = 'black_money'          -- 기본 검은돈 아이템 코드 (1개 = 1원 단위)
+Config.ItemName = 'black_cash'           -- 검은돈 아이템 (1개 = 10만 원 다발)
 Config.ItemLabel = '검은돈'              -- 인벤토리에 표시될 이름
+Config.BundleValue = 100000              -- 검은돈 1개(다발)의 값 (원). 10만 원이 안 되는 끝돈은 쌓아 뒀다가 10만 원이 되면 다발로 줘요
 Config.AutoRegisterItem = true           -- true 면 서버 시작 시 items.lua 에 없어도 자동으로 등록해요
 
 -- 검은돈으로 취급할 전체 아이템 목록 (소지액 합산 · 세탁 · 경찰 압수 시 모두 포함)
+--   세탁 · 전달할 때 값이 작은 것부터 써요. black_money 는 예전 검은돈(1개 = 1원)이에요. 가진 사람이 있을 수 있어서 계속 셈에 넣어요
 Config.DirtyItems = {
-    { name = 'black_money', label = '검은돈',        unitValue = 1,     useWorth = false },
-    { name = 'dirty_money', label = '미세탁 지폐',    unitValue = 1,     useWorth = false },
-    { name = 'markedbills', label = '표식 지폐 다발', unitValue = 50000, useWorth = true },
+    { name = 'black_money', label = '검은돈 (예전 낱장)', unitValue = 1,      useWorth = false },
+    { name = 'dirty_money', label = '미세탁 지폐',        unitValue = 1,      useWorth = false },
+    { name = 'markedbills', label = '표식 지폐 다발',     unitValue = 50000,  useWorth = true },
+    { name = 'black_cash',  label = '검은돈',             unitValue = 100000, useWorth = false },
 }
 
 --------------------------------------------------------------------------------
@@ -19,7 +22,7 @@ Config.DirtyItems = {
 --------------------------------------------------------------------------------
 Config.ShowHud = true                    -- 검은돈을 1원 이상 소지 중일 때 화면 우측 상단에 잔액 표시
 Config.TransferMaxDistance = 4.0         -- /검은돈전달 명령어로 건네줄 수 있는 최대 거리 (m)
-Config.TransferMinAmount = 1000          -- 한 번에 전달할 수 있는 최소 검은돈 (원)
+Config.TransferMinAmount = 100000        -- 한 번에 전달할 수 있는 최소 검은돈 (원) · 1다발
 Config.TransferMaxAmount = 100000000     -- 한 번에 전달할 수 있는 최대 검은돈 (원)
 
 --------------------------------------------------------------------------------
@@ -34,20 +37,38 @@ Config.SeizeOfficerBonusPercent = 10     -- 압수 금액 중 담당 경찰에�
 -- 4. 비밀 자금 세탁소 설정 (/dirtypoint launder <번호> 로 위치 이동 가능)
 --------------------------------------------------------------------------------
 Config.AllowPoliceLaunder = false        -- false 면 경찰 직업군은 자금 세탁기를 이용할 수 없어요
-Config.LaunderMinAmount = 10000          -- 최소 세탁 가능 금액 (원)
+Config.LaunderMinAmount = 100000         -- 최소 세탁 가능 금액 (원) · 1다발
+
+-- 세탁 수수료: 기본 40%, 악명(언더그라운드 평판)이 높을수록 줄어요
+--   평판 0(일반) 이상 → 40% · 평판이 내려갈수록 조금씩 줄어서 평판 -1500(극악 끝) → 15%
+--   예) 악명 -200 → 약 37% · 흉악 -500 → 약 32% · 극악 -1000 → 약 23% · -1500 → 15%
+Config.LaunderFee = {
+    Base = 40,          -- 기본 수수료 (%)
+    Min = 15,           -- 가장 낮은 수수료 (%)
+    FullAt = -1500,     -- 이 평판이면 가장 낮은 수수료
+}
+
+-- 평판으로 수수료 구하기 (서버 · 게임 공용). extra = 세탁 방식별로 더하는 수수료
+function Config.FeeFor(rep, extra)
+    local F = Config.LaunderFee
+    local r = math.min(0, tonumber(rep) or 0)
+    local t = math.min(1, r / F.FullAt)
+    local fee = F.Base - (F.Base - F.Min) * t + (tonumber(extra) or 0)
+    return math.max(0, math.min(95, math.floor(fee + 0.5)))
+end
 Config.LaunderCooldown = 30              -- 개인별 세탁기 재사용 대기시간 (초)
 
 -- 세탁 방식 2가지 (수수료 · 작업 시간 · 경찰 신고 확률)
 Config.WashModes = {
     careful = {
         label = '저속 정밀 세탁',
-        feePercent = 12,                 -- 수수료 12% (88%를 깨끗한 현금으로 수령)
+        feeExtra = 0,                    -- 기본 수수료에 더하는 값 (%p)
         durationSec = 15,                -- 작업 시간 (초)
         alertChance = 15,                -- 기준 금액 초과 세탁 시 경찰 신고 확률 (%)
     },
     fast = {
         label = '고속 대량 세탁',
-        feePercent = 20,                 -- 수수료 20% (80%를 깨끗한 현금으로 수령)
+        feeExtra = 5,                    -- 빠른 대신 수수료 +5%p
         durationSec = 7,                 -- 작업 시간 (초)
         alertChance = 45,                -- 기준 금액 초과 세탁 시 경찰 신고 확률 (%)
     },
