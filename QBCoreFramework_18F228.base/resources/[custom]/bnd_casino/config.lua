@@ -14,7 +14,7 @@ Config.PayWith = 'cash'            -- 칩 살 때 / 팔 때 쓰는 돈 ('cash' �
 
 -- 갱단 카지노: 관리자가 /casinoowner 갱단이름 으로 주인을 정해요 (/casinoowner none 이면 주인 없음)
 Config.Owner = {
-    FeePercent = 5,          -- 칩 사고팔 때 수수료 % → 카지노 금고에 모여요 (주인 갱단이 칩 교환소에서 받아 가요)
+    FeePercent = 5,          -- 칩 살 때(현금 → 칩) 수수료 % · 팔 때는 없어요 → 카지노 금고에 모여요 (주인 갱단이 칩 교환소에서 받아 가요)
     ChipUnit = 10000,        -- 칩은 이 단위로만 사고팔아요 (1만, 2만 ...)
     CollectGrade = 3,        -- 금고 수익을 받을 수 있는 갱단 등급 (3 = 보스)
     PenthouseGrade = 0,      -- 카지노 펜트하우스에 들어갈 수 있는 등급 (0 = 조직원 모두, 3 = 보스만)
