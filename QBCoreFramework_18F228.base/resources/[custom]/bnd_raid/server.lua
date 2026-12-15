@@ -112,7 +112,7 @@ local function publicState(run)
     return {
         id = run.id, stage = run.stage, taken = taken, laptop = laptopIndex(), hacked = run.hacked, usbBy = run.usbBy,
         vaultOpen = run.vaultOpen, vaultTaken = run.vaultTaken, inside = inside, left = left,
-        agent = run.agent, crew = #crewList(run), lootTotal = #Points.loot - (laptopIndex() and 1 or 0),
+        agent = run.agent, crew = #crewList(run), lives = run.lives, lootTotal = #Points.loot - (laptopIndex() and 1 or 0),
         lootTaken = (function() local n = 0 for i in pairs(run.taken) do if i ~= laptopIndex() then n = n + 1 end end return n end)(),
     }
 end
@@ -192,7 +192,7 @@ local function assign(src)
     NextRun = NextRun + 1
     Run = { id = NextRun, bucket = Config.BucketBase + NextRun, crew = crew, cids = cids, stage = 1, inside = {}, taken = {}, begin = {},
         got = {}, spawned = {}, guardNets = {}, vaultOpen = false, vaultTaken = false, startedAt = now, endsAt = nil,
-        hacked = false, hacking = nil, hackRetryAt = 0, usbBy = nil, caught = {},
+        hacked = false, hacking = nil, hackRetryAt = 0, usbBy = nil, caught = {}, lives = (Config.Lives and Config.Lives.Count) or 2,
         agent = { name = a.name or '에이전트', x = a.x, y = a.y, z = a.z, w = a.w or 0.0 } }
     SetRoutingBucketPopulationEnabled(Run.bucket, false)
     SetRoutingBucketEntityLockdownMode(Run.bucket, 'inactive')   -- 'relaxed' 는 스크립트가 만든 경비 · 차량을 막아요 (자연 생성은 위에서 꺼요)
@@ -248,6 +248,30 @@ RegisterNetEvent('bnd_raid:server:quit', function()
     if not Run or not Run.crew[src] then return end
     if (Run.stage or 0) >= 4 then takeBack(Run) end
     endRun(('%s 님이 작전을 포기했어요. 작전 실패. 이번에 챙긴 장물은 사라져요.'):format(nameOf(src)), false, true)
+end)
+
+-- 공용 목숨 (bnd_death 가 쓰러진 걸 알려줘요)
+local function reviveHere(s, msg)
+    if GetResourceState('bnd_death') ~= 'started' then return end
+    pcall(function() exports['bnd_death']:Revive(s, { msg = msg }) end)
+end
+AddEventHandler('bnd_death:server:downed', function(s)
+    local run = Run
+    s = tonumber(s)
+    if not run or not s or not run.crew[s] or (run.stage or 0) >= 4 then return end
+    local runId = run.id
+    if (run.lives or 0) > 0 then
+        run.lives = run.lives - 1
+        local left = run.lives
+        crewSay(run, ('%s 님이 쓰러졌어요! 공용 목숨을 1개 써서 다시 일어나요. (남은 목숨 %d개)'):format(nameOf(s), left), left > 0 and 'primary' or 'error', 8000)
+        pushState(run)
+        SetTimeout(((Config.Lives and Config.Lives.ReviveDelay) or 3) * 1000, function()
+            if Run and Run.id == runId then reviveHere(s, ('공용 목숨으로 다시 일어났어요. (남은 목숨 %d개)'):format(left)) end
+        end)
+    else
+        endRun(('%s 님이 쓰러졌어요. 공용 목숨을 다 써서 게임 오버! 작전 실패.'):format(nameOf(s)), false)
+        SetTimeout(3000, function() reviveHere(s, '작전 실패. 원래 세계로 돌아왔어요.') end)
+    end
 end)
 
 local function member(src) return Run and Run.crew[src] end
@@ -584,7 +608,7 @@ local function tick()
             local m = P and P.PlayerData.metadata or {}
             if not (m.isdead or m.inlaststand) then allDown = false end
         end
-        if anyIn and allDown then return endRun('크루가 모두 쓰러졌어요. 작전 실패.', false) end
+        if anyIn and allDown and GetResourceState('bnd_death') ~= 'started' then return endRun('크루가 모두 쓰러졌어요. 작전 실패.', false) end
         -- 아무도 안에 없는데 USB 도 없으면 (다 나와 버림) → 다시 들어가면 돼요. 시간은 그대로 흘러요
         if run.endsAt and now > run.endsAt then return endRun('시간이 다 됐어요. 작전 실패.', false) end
     elseif run.stage == 1 then
@@ -672,6 +696,15 @@ QBCore.Commands.Add('raidpoint', '습격 자리 저장 (관리자): street · in
         return notify(src, ('털 자리 %d개 (노트북 %s) · 경비 %d명 · 에이전트 %d곳 · 금고 %s'):format(#Points.loot, laptopIndex() and ('#' .. laptopIndex()) or '없음', #Points.guards, #Points.agents, Points.vault and '있음' or '없음'), 'primary', 9000)
     end
     notify(src, '예: /raidpoint street · /raidpoint loot quest · /raidpoint guard · /raidpoint agent 레기온 광장 · /raidpoint undo agent', 'primary', 9000)
+end, 'admin')
+
+-- 잠입 위치 바꾸기: 건물 앞 원하는 자리에 서서 /raidentry (= /raidpoint street)
+QBCore.Commands.Add('raidentry', '에이전시 털기 잠입 위치를 지금 서 있는 곳으로 (관리자)', {}, false, function(src)
+    local ped = GetPlayerPed(src)
+    local c, h = GetEntityCoords(ped), GetEntityHeading(ped)
+    Points.street = { x = math.floor(c.x * 100) / 100, y = math.floor(c.y * 100) / 100, z = math.floor(c.z * 100) / 100, w = math.floor(h) }
+    savePoints()
+    notify(src, '잠입 위치를 여기로 바꿨어요. (다음 작전부터 · 초록 원이 여기 생겨요)', 'success')
 end, 'admin')
 
 QBCore.Commands.Add('raidshow', '습격 자리 표시 켜고 끄기 (관리자)', {}, false, function(src)

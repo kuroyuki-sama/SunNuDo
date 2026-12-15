@@ -4,7 +4,15 @@ Config.Name = '에이전시 본부 털기'
 Config.MaxCrew = 4                 -- 크루 최대 인원 (파티 기준, 파티가 없으면 혼자)
 Config.MinPolice = 0               -- 시작에 필요한 출근 경찰 수 (테스트 땐 0)
 Config.PoliceJobs = { 'police' }
-Config.TimeLimit = 30 * 60         -- 건물 안에 있을 수 있는 시간 (초). 넘으면 모두 밖으로 쫓겨나고 실패
+Config.TimeLimit = 20 * 60         -- 잠입하고 나서 USB 를 들고 나올 때까지 (초). 넘으면 모두 밖으로 쫓겨나고 실패
+
+-- 공용 목숨: 잠입부터 에이전트 전달까지 크루 누가 쓰러져도 이 횟수만큼은 그 자리에서 다시 일어나요
+--   다 쓴 뒤 누가 또 쓰러지면 게임 오버 (작전 실패) · 경찰 추격전은 해당 없어요
+Config.Lives = { Count = 2, ReviveDelay = 3 }
+
+-- 털 자리에 놓을 작은 상자 · 노트북 자리에 놓을 노트북 (앞에서부터 있는 걸로)
+Config.LootModels = { 'hei_prop_heist_box', 'prop_cs_cardbox_01', 'prop_box_wood05a' }
+Config.LaptopModels = { 'prop_laptop_01a', 'hei_prop_hst_laptop' }
 Config.Cooldown = 60 * 60          -- 한 번 털리면 다시 열릴 때까지 (초)
 Config.PlayerCooldown = 60 * 60    -- 같은 사람이 다시 할 수 있을 때까지 (초)
 Config.BucketBase = 6000           -- 크루 전용 인스턴스(라우팅 버킷) 번호 시작
