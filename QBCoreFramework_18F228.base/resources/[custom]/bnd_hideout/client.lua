@@ -284,31 +284,105 @@ RegisterNetEvent('bnd_hideout:client:UpdatePoints', function(updatedPoints)
     RefreshGangBlip()
 end)
 
+local function won(n)
+    local s = tostring(math.floor(tonumber(n) or 0))
+    local r = s:reverse():gsub('(%d%d%d)', '%1,'):reverse()
+    if r:sub(1, 1) == ',' then r = r:sub(2) end
+    return r .. '원'
+end
+
+-- 강실장: 습격 작전 (다른 NPC 와 같은 대화 화면)
+local function pveTalk(npcCfg, ped, data)
+    local ops = data.operations or {}
+    local function mainOpts()
+        local o = {}
+        for i, op in ipairs(ops) do
+            o[#o + 1] = { id = 'op' .. i, label = ('%s · %s · %d명 이상'):format(op.title, op.difficulty or '보통', tonumber(op.minMembers) or 1), icon = 'job' }
+        end
+        o[#o + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+        return o
+    end
+    local mainText = #ops > 0 and (npcCfg.greeting or '오늘 들어온 작전이에요.') or '지금은 들어온 작전이 없어요.'
+    local sel = nil
+    exports.bnd_npc:Talk({ ped = ped, name = npcCfg.name, text = mainText, speech = false, options = mainOpts() }, function(id)
+        if sel then
+            if id == 'accept' then
+                TriggerServerEvent('bnd_hideout:server:StartPveBriefing', { opId = sel.id })
+                return
+            end
+            sel = nil
+            exports.bnd_npc:Say(mainText, mainOpts())
+            return true
+        end
+        local i = tonumber(tostring(id or ''):match('^op(%d+)$'))
+        if i and ops[i] then
+            sel = ops[i]
+            exports.bnd_npc:Say(('%s\n\n보상: %s'):format(sel.description or sel.title, sel.rewardText or '-'), {
+                { id = 'accept', label = '작전 수락', icon = 'job' },
+                { id = 'back', label = '뒤로', icon = 'back' },
+            })
+            return true
+        end
+    end)
+end
+
+-- 장씨: 암시장 (다른 NPC 와 같은 대화 화면)
+local function marketTalk(npcCfg, ped, data)
+    local items = data.marketItems or {}
+    local function cur(it) return it.currency == 'dirty_money' and '검은돈' or '현금' end
+    local function mainOpts()
+        local o = {}
+        for i, it in ipairs(items) do
+            o[#o + 1] = { id = 'it' .. i, label = ('%s · %s %s'):format(it.name, cur(it), won(it.price)), icon = 'cart' }
+        end
+        o[#o + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+        return o
+    end
+    local mainText = npcCfg.greeting or '찾는 물건이 있으면 조용히 말하세요.'
+    local sel = nil
+    exports.bnd_npc:Talk({ ped = ped, name = npcCfg.name, text = mainText, speech = false, options = mainOpts() }, function(id)
+        if sel then
+            if id == 'buy' then TriggerServerEvent('bnd_hideout:server:BuyBlackMarketItem', { itemId = sel.id }) end
+            sel = nil
+            exports.bnd_npc:Say(id == 'buy' and '또 필요한 거 있어요?' or mainText, mainOpts())
+            return true
+        end
+        local i = tonumber(tostring(id or ''):match('^it(%d+)$'))
+        if i and items[i] then
+            sel = items[i]
+            exports.bnd_npc:Say(('%s\n%s · %s'):format(sel.description or sel.name, cur(sel), won(sel.price)), {
+                { id = 'buy', label = ('%s 사기'):format(won(sel.price)), icon = 'money' },
+                { id = 'back', label = '뒤로', icon = 'back' },
+            })
+            return true
+        end
+    end)
+end
+
 local function TalkToHideoutNpc(npcCfg, ped)
     if GetResourceState('bnd_npc') ~= 'started' or not ped or not DoesEntityExist(ped) then
         OpenHideoutUI(npcCfg.tab)
         return
     end
-
-    exports.bnd_npc:Talk({
-        ped = ped,
-        name = npcCfg.name,
-        text = npcCfg.greeting or (npcCfg.name .. '이(가) 당신을 바라봅니다.'),
-        speech = false,
-        options = {
-            { id = 'work', label = npcCfg.menuLabel or '업무 보기', icon = npcCfg.icon or 'info' },
-            { id = 'exit', label = '나가기', icon = 'exit' },
-        },
-    }, function(id)
-        if id == 'work' then
-            SetTimeout(250, function()
-                if npcCfg.key == 'gang' and GetResourceState('bnd_underground') == 'started' then
-                    TriggerEvent('bnd_ug:client:openMenu')
-                else
-                    OpenHideoutUI(npcCfg.tab)
-                end
-            end)
+    -- 한실장: 언더그라운드 브로커 메뉴 (같은 대화 화면)
+    if npcCfg.key == 'gang' and GetResourceState('bnd_underground') == 'started' then
+        TriggerEvent('bnd_ug:client:openMenu')
+        return
+    end
+    QBCore.Functions.TriggerCallback('bnd_hideout:server:GetHideoutData', function(data)
+        if not data or not data.authorized then
+            QBCore.Functions.Notify('보안 등급 미달: 3등급 시민 이상만 이용할 수 있습니다.', 'error')
+            return
         end
+        if npcCfg.key == 'pve' then return pveTalk(npcCfg, ped, data) end
+        if npcCfg.key == 'market' then return marketTalk(npcCfg, ped, data) end
+        exports.bnd_npc:Talk({
+            ped = ped, name = npcCfg.name, speech = false,
+            text = npcCfg.greeting or (npcCfg.name .. '이(가) 당신을 바라봅니다.'),
+            options = { { id = 'work', label = npcCfg.menuLabel or '업무 보기', icon = npcCfg.icon or 'info' }, { id = 'exit', label = '나가기', icon = 'exit' } },
+        }, function(id)
+            if id == 'work' then SetTimeout(250, function() OpenHideoutUI(npcCfg.tab) end) end
+        end)
     end)
 end
 
