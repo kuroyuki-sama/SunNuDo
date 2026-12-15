@@ -1,0 +1,46 @@
+Config = {}
+
+--------------------------------------------------------------------------------
+-- 튜닝샵: 내 이름으로 된 차를 운전해서 자리에 들어가면 [E] 튜닝하기
+--   고르면 차에 바로 보이고, 결제하면 그대로 남아요 (차고에 넣을 때도 저장돼요)
+--   안 사고 닫으면 원래대로 돌아가요
+--   자리는 게임 안에서 /tuningpoint 번호 로 지금 자리를 저장 (관리자)
+--------------------------------------------------------------------------------
+Config.Shops = {
+    { name = 'LS 커스텀 (번튼)',   pos = vector4(-337.38, -136.92, 38.57, 70.0) },
+    { name = 'LS 커스텀 (공항)',   pos = vector4(-1155.54, -2006.61, 12.73, 315.0) },
+    { name = 'LS 커스텀 (68번 도로)', pos = vector4(1174.76, 2640.24, 37.32, 0.0) },
+}
+Config.Range = 4.0                  -- 자리에서 이 거리(m) 안에서 [E]
+Config.Blip = { sprite = 72, color = 0, scale = 0.75 }
+
+-- 값: 차 값(qb-core 차량 목록) × 비율, 비율로 나온 값이 min 보다 작으면 min
+--   rate 는 단계마다 하나 (1단계, 2단계, ...) · 순정으로 되돌리는 건 무료
+Config.UnknownCarPrice = 10000000  -- 차량 목록에 없는 차는 이 값으로 계산
+Config.Round = 10000               -- 이 단위로 반올림
+Config.Parts = {
+    { key = 'engine',       label = '엔진',     kind = 'level',  mod = 11, rate = { 0.04, 0.08, 0.13, 0.20 }, min = 200000 },
+    { key = 'brakes',       label = '브레이크', kind = 'level',  mod = 12, rate = { 0.02, 0.04, 0.06 },       min = 100000 },
+    { key = 'transmission', label = '변속기',   kind = 'level',  mod = 13, rate = { 0.03, 0.06, 0.09 },       min = 150000 },
+    { key = 'suspension',   label = '서스펜션', kind = 'level',  mod = 15, rate = { 0.01, 0.02, 0.03, 0.04 }, min = 80000 },
+    { key = 'armor',        label = '방탄',     kind = 'level',  mod = 16, rate = { 0.03, 0.06, 0.09, 0.12, 0.15 }, min = 200000 },
+    { key = 'turbo',        label = '터보',     kind = 'toggle', mod = 18, rate = { 0.10 }, min = 500000 },
+    { key = 'xenon',        label = '제논 전조등', kind = 'toggle', mod = 22, rate = { 0 }, min = 300000 },
+    { key = 'tint',         label = '창문 틴트', kind = 'tint',  price = 200000 },
+    { key = 'color1',       label = '차 색 (주)', kind = 'color', price = 300000 },
+    { key = 'color2',       label = '차 색 (보조)', kind = 'color', price = 200000 },
+}
+
+-- 창문 틴트 (GTA 번호)
+Config.Tints = {
+    { id = 0, name = '없음' }, { id = 3, name = '연한 스모크' }, { id = 2, name = '진한 스모크' }, { id = 1, name = '완전 검정' }, { id = 5, name = '리무진' },
+}
+
+-- 고를 수 있는 색 (GTA 색 번호 · 화면에 보일 색)
+Config.Colors = {
+    { id = 0,   name = '검정',   hex = '#0d1116' }, { id = 4,   name = '은색',   hex = '#c2c4c6' }, { id = 111, name = '흰색',   hex = '#f0f0f0' },
+    { id = 27,  name = '빨강',   hex = '#c00e1a' }, { id = 38,  name = '주황',   hex = '#f78616' }, { id = 88,  name = '노랑',   hex = '#f5d72c' },
+    { id = 55,  name = '연두',   hex = '#66b81f' }, { id = 49,  name = '진초록', hex = '#163d2a' }, { id = 64,  name = '파랑',   hex = '#47578f' },
+    { id = 70,  name = '하늘',   hex = '#2354a1' }, { id = 145, name = '보라',   hex = '#621276' }, { id = 135, name = '분홍',   hex = '#f21f99' },
+    { id = 96,  name = '갈색',   hex = '#4a2f1d' }, { id = 158, name = '금색',   hex = '#c2a14e' },
+}
