@@ -1794,3 +1794,49 @@ exports('SendMessage', function(from, toNumber, body)
     deliverSms(from, toNumber, body)
     return true
 end)
+
+-- ============================================================
+-- 사업체 앱 (bnd_business 연동)
+-- ============================================================
+
+-- 사업체 정보 조회
+H['biz.info'] = function(src, P)
+    local cid = P.PlayerData.citizenid
+    local res = exports['bnd_business']:GetBizInfo(cid)
+    if not res.ok then
+        return { ok = false, error = res.error or '사업체 정보를 불러오지 못했어요.' }
+    end
+    return res
+end
+
+-- 멤버 초대 (사업체 앱에서 서버 ID 입력)
+H['biz.invite'] = function(src, P, data)
+    local targetServerId = tonumber(data.serverId)
+    local bizId = P.PlayerData.metadata and P.PlayerData.metadata.business
+    if not bizId then
+        return { ok = false, error = '사업체 소속이 아니에요.' }
+    end
+    local biz = Businesses[bizId]
+    if not biz or biz.owner ~= P.PlayerData.citizenid then
+        return { ok = false, error = '사장만 초대할 수 있어요.' }
+    end
+    local targetP = QBCore.Functions.GetPlayer(targetServerId)
+    if not targetP then
+        return { ok = false, error = '플레이어를 찾을 수 없어요.' }
+    end
+    return exports['bnd_business']:InviteMember(bizId, targetServerId)
+end
+
+-- 멤버 해고
+H['biz.kick'] = function(src, P, data)
+    local bizId = P.PlayerData.metadata and P.PlayerData.metadata.business
+    local citizenId = data.citizenid
+    if not bizId then
+        return { ok = false, error = '사업체 소속이 아니에요.' }
+    end
+    local biz = Businesses[bizId]
+    if not biz or biz.owner ~= P.PlayerData.citizenid then
+        return { ok = false, error = '사장만 해고할 수 있어요.' }
+    end
+    return exports['bnd_business']:KickMember(bizId, citizenId)
+end

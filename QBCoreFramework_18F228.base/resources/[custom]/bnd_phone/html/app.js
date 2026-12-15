@@ -138,8 +138,9 @@ const APPS = {
     sms:      { label: '문자', open: () => appSms() },
     camera:   { label: '카메라', open: () => openCamera() },
     gallery:  { label: '갤러리', open: () => appGallery() },
+    business: { label: '사업체', open: () => appBusiness() },
 };
-const HOME_APPS = ['insta', 'property', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'stats', 'unstuck', 'settings'];
+const HOME_APPS = ['insta', 'property', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'stats', 'unstuck', 'settings', 'business'];
 const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
 const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news', insta: 'insta', service: 'service', bank: 'bank', police: 'police' };
 const CLEAR_ON_OPEN = ['insta', 'service', 'bank', 'police'];   // 앱을 열면 빨간 숫자를 지워요
@@ -1372,6 +1373,69 @@ function recDetail(x, after) {
         const r = await rpc('rec.delete', { id: x.id });
         if (r.ok) after();
     });
+}
+// ========================== 사업체 =====================
+async function appBusiness() {
+    const v = view({ title: '사업체' });
+    const body = $('.body', v);
+
+    const draw = async () => {
+        const r = await rpc('biz.info', {}, true);
+        if (!r.ok) {
+            body.innerHTML = `<div class="empty">${esc(r.error || '사업체 정보를 불러오지 못했어요.')}</div>`;
+            return;
+        }
+
+        const biz = r.business;
+        const isOwner = r.isOwner;
+        const members = r.members || [];
+
+        let html = `<div class="section-title">${esc(biz.label || '사업체')}</div>`;
+        html += `<div class="card"><div class="row"><div class="main"><div class="t">소유자</div><div class="s">${esc(biz.ownerName || '모름')}</div></div></div>`;
+        html += `<div class="row"><div class="main"><div class="t">인원</div><div class="s">${members.length}명 / ${r.maxMembers || 8}명</div></div></div></div>`;
+
+        html += `<div class="section-title">멤버</div>`;
+        if (members.length) {
+            html += `<div class="card">${members.map(m => `
+                <div class="row" data-cid="${esc(m.citizenid)}">
+                    <div class="main"><div class="t">${esc(m.name)}</div><div class="s">${esc(m.citizenid || '').slice(0,6)}...</div></div>
+                    ${isOwner ? `<div class="r">해고</div>` : ''}
+                </div>`).join('')}</div>`;
+        } else {
+            html += `<div class="empty">멤버가 없어요.</div>`;
+        }
+
+        if (isOwner) {
+            html += `<div class="section-title">관리</div>`;
+            html += `<button class="big" id="biz-invite" style="background:#17a673">멤버 초대</button>`;
+        }
+
+        body.innerHTML = html;
+
+        $('#biz-invite', body).onclick = async () => {
+            const id = await sheet({ title: '멤버 초대', input: { placeholder: '서버 ID', max: 10 }, ok: '초대' });
+            if (!id) return;
+            const s = await rpc('biz.invite', { serverId: parseInt(id) }, true);
+            if (s.ok) draw(); else showError(s.error || '초대 실패');
+        };
+
+        $$('.row[data-cid]', body).forEach(row => {
+            row.onclick = async () => {
+                const cid = row.dataset.cid;
+                const act = await choose('멤버 관리', [
+                    { k: 'kick', label: '해고(추방)', red: true }
+                ]);
+                if (act === 'kick') {
+                    if (!await sheet({ title: '정말 해고할까요?', ok: '해고', red: true })) return;
+                    const s = await rpc('biz.kick', { citizenid: cid }, true);
+                    if (s.ok) draw(); else showError(s.error || '실패');
+                }
+            };
+        });
+    };
+
+    v.refresh = draw;
+    draw();
 }
 
 // ═════════════════════════════ 메모 ═════════════════════════════
