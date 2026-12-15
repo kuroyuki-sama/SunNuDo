@@ -81,9 +81,11 @@ function renderTransfer(data) {
 
 function renderWasher(spotIdx, spotName, data) {
   const total = Number(data.total) || 0;
-  const minAmt = Number(data.minAmount) || 10000;
-  const careful = data.modes?.careful || { label: '저속 정밀 세탁', feePercent: 12, durationSec: 15, alertChance: 15 };
-  const fast = data.modes?.fast || { label: '고속 대량 세탁', feePercent: 20, durationSec: 7, alertChance: 45 };
+  const minAmt = Number(data.minAmount) || 100000;
+  const B = Number(data.bundle) || 100000;
+  const careful = data.modes?.careful || { label: '저속 정밀 세탁', feePercent: 40, durationSec: 15, alertChance: 15 };
+  const fast = data.modes?.fast || { label: '고속 대량 세탁', feePercent: 45, durationSec: 7, alertChance: 45 };
+  const maxAmt = total;
 
   modalBadge.textContent = 'MONEY LAUNDERING · 비밀 자금 세탁기';
   modalTitle.textContent = spotName;
@@ -99,10 +101,18 @@ function renderWasher(spotIdx, spotName, data) {
       </div>
     </div>
 
+    <div class="card" style="padding:10px 14px;">
+      <div style="font-size:13px;color:#cfd8d4;line-height:1.6;">
+        내 악명: <strong style="color:#ff6b6b;">${esc(data.rank || '일반')}</strong> (평판 ${commas(data.rep || 0)}) ·
+        기본 수수료 ${data.baseFee ?? 40}% → 악명이 높을수록 최저 ${data.minFee ?? 15}%까지 내려가요<br/>
+        검은돈 1개 = ${commas(B)}원${data.change ? ` · 다발이 안 된 끝돈 ${commas(data.change)}원은 쌓여 있어요` : ''}
+      </div>
+    </div>
+
     <div class="card">
-      <div class="card-title"><span>세탁 투입 금액 (최소 ${commas(minAmt)}원)</span></div>
+      <div class="card-title"><span>세탁 투입 금액 (최소 ${commas(minAmt)}원 · ${commas(B)}원 단위)</span></div>
       <div style="display:flex;gap:8px;">
-        <input id="wash-amount" type="number" min="${minAmt}" max="${total}" value="${total}" />
+        <input id="wash-amount" type="number" min="${minAmt}" max="${total}" step="${B}" value="${maxAmt}" />
         <button id="btn-wash-half" class="btn btn-secondary" style="white-space:nowrap;">절반</button>
         <button id="btn-wash-max" class="btn btn-secondary" style="white-space:nowrap;">전액</button>
       </div>
@@ -142,7 +152,7 @@ function renderWasher(spotIdx, spotName, data) {
   `;
 
   const amtEl = document.getElementById('wash-amount');
-  document.getElementById('btn-wash-half').onclick = () => { amtEl.value = Math.floor(total / 2); };
+  document.getElementById('btn-wash-half').onclick = () => { amtEl.value = Math.max(minAmt, Math.floor(total / 2 / B) * B); };
   document.getElementById('btn-wash-max').onclick = () => { amtEl.value = total; };
   document.getElementById('btn-wash-careful').onclick = () => {
     post('startWash', { spotIdx, modeKey: 'careful', amount: Number(amtEl.value) });

@@ -53,6 +53,7 @@ RegisterNetEvent('bnd_death:server:down', function()
         Down[src] = { at = at }
         P.Functions.SetMetaData('isdead', true)
         P.Functions.SetMetaData('bnd_down_at', at)
+        TriggerEvent('bnd_death:server:downed', src)   -- 다른 모드가 기절을 알 수 있게 (예: 밀수 작전 공용 목숨)
     end
     push(src)
 end)
@@ -188,3 +189,10 @@ end)
 AddEventHandler('playerDropped', function() Down[source] = nil TriggerClientEvent('bnd_death:client:callClear', -1, source) end)
 
 exports('IsDown', function(src) return Down[src] ~= nil end)
+-- 다른 모드가 그 자리에서 살리기: exports.bnd_death:Revive(src, { msg = '...' })
+exports('Revive', function(src, how)
+    src = tonumber(src)
+    if not src or not Down[src] then return false end
+    revive(src, how or {})
+    return true
+end)

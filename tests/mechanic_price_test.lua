@@ -1,0 +1,12 @@
+-- 수리비가 차 값에 비례하는지 (실행: resources/[custom]/bnd_mechanic 에서 lua5.4 ../../../../tests/mechanic_price_test.lua)
+Config = {} dofile('config.lua')
+local H = { [111] = { price = 280000000 }, [222] = { price = 1000000 } }
+exports = setmetatable({}, { __index = function() return { GetCoreObject = function() return { Shared = { VehicleHashes = H } } end } end })
+dofile('price.lua')
+local adder, cheap, unk = BndMechanicCost(0, 0, 0, 111), BndMechanicCost(0, 0, 0, 222), BndMechanicCost(0, 0, 0, 999)
+print('adder', adder, 'cheap', cheap, 'unknown', unk)
+assert(adder == 5000 + 5600000 + 4200000)
+assert(cheap == unk and unk == 5000 + 40000 + 30000)
+assert(BndMechanicCost(1000, 1000, 0, 111) == 0)
+assert(BndMechanicCost(0, 1000, 0, 111 + 4294967296) == 5000 + 5600000)
+print('mechanic price: ok')

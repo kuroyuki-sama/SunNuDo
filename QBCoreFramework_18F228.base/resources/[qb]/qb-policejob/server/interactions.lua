@@ -1,21 +1,53 @@
 local sharedItems = exports['qb-core']:GetShared('Items')
 
-RegisterNetEvent('police:server:SearchPlayer', function()
-    local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
-    if not Player then return end
-    local PlayerData = Player.PlayerData
-    if PlayerData.job.type ~= 'leo' then return end
-    local player, distance = QBCore.Functions.GetClosestPlayer(src)
-    if player ~= -1 and distance < 2.5 then
-        local SearchedPlayer = exports['qb-core']:GetPlayer(tonumber(player))
-        if not SearchedPlayer then return end
-        exports['qb-inventory']:OpenInventoryById(src, tonumber(player))
-        TriggerClientEvent('QBCore:Notify', src, Lang:t('info.cash_found', { cash = SearchedPlayer.PlayerData.money['cash'] }))
-        TriggerClientEvent('QBCore:Notify', player, Lang:t('info.being_searched'))
-    else
-        TriggerClientEvent('QBCore:Notify', src, Lang:t('error.none_nearby'), 'error')
+-- 몸 수색: 수갑을 채웠거나 기절한 사람의 소지품을 열어요 (물건을 끌어서 압수할 수 있어요)
+local function isRestrained(P)
+    local m = P and P.PlayerData.metadata or {}
+    return m.ishandcuffed or m.isdead or m.inlaststand
+end
+
+local function closestPlayer(src, maxDist)
+    local my = GetEntityCoords(GetPlayerPed(src))
+    local best, bestD = nil, maxDist + 0.001
+    for _, id in ipairs(GetPlayers()) do
+        id = tonumber(id)
+        if id ~= src then
+            local d = #(my - GetEntityCoords(GetPlayerPed(id)))
+            if d < bestD then best, bestD = id, d end
+        end
     end
+    return best, bestD
+end
+
+local function frisk(src, targetId)
+    local Player = QBCore.Functions.GetPlayer(src)
+    if not Player then return end
+    local job = Player.PlayerData.job or {}
+    if job.type ~= 'leo' then return TriggerClientEvent('QBCore:Notify', src, '경찰만 몸 수색을 할 수 있어요.', 'error') end
+    if job.onduty == false then return TriggerClientEvent('QBCore:Notify', src, '출근한 뒤에 수색할 수 있어요.', 'error') end
+    local target = tonumber(targetId)
+    if target and (target == src or not GetPlayerName(target) or #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(GetPlayerPed(target))) > 2.5) then target = nil end
+    if not target then target = closestPlayer(src, 2.5) end
+    if not target then return TriggerClientEvent('QBCore:Notify', src, Lang:t('error.none_nearby'), 'error') end
+    local T = QBCore.Functions.GetPlayer(target)
+    if not T then return end
+    if not isRestrained(T) then
+        return TriggerClientEvent('QBCore:Notify', src, '수갑을 채웠거나 기절한 사람만 수색할 수 있어요.', 'error')
+    end
+    exports['qb-inventory']:OpenInventoryById(src, target)
+    local cash = math.floor(T.PlayerData.money['cash'] or 0)
+    local won = tostring(cash):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')
+    TriggerClientEvent('QBCore:Notify', src, ('소지품을 열었어요. 물건을 내 가방으로 끌어 오면 압수돼요. (현금 %s원)'):format(won), 'primary', 8000)
+    TriggerClientEvent('QBCore:Notify', target, Lang:t('info.being_searched'), 'error')
+end
+exports('Frisk', frisk)
+
+RegisterNetEvent('police:server:SearchPlayer', function(targetId)
+    frisk(source, targetId)
+end)
+
+QBCore.Commands.Add('수색', '수갑을 채웠거나 기절한 사람의 소지품 조회 · 압수 (경찰)', { { name = '번호', help = '대상 번호 (비우면 가장 가까운 사람)' } }, false, function(source, args)
+    frisk(source, args[1])
 end)
 
 RegisterNetEvent('police:server:CuffPlayer', function(playerId, isSoftcuff)

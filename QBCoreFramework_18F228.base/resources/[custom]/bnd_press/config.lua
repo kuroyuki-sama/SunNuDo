@@ -77,6 +77,12 @@ Config.Workplace = {
         garage = vector3(-562.711, -888.325, 24.266),
         spawn = vector4(-529.419, -899.066, 23.863, 60.0),
     },
+    -- 출근하면 주는 장비 (퇴근하거나 기자가 아니게 되면 다시 걷어가요 · 이미 있으면 더 안 줘요 · qb-newsjob 이 쓰게 해 줘요)
+    DutyItems = {
+        { name = 'newscam',  amount = 1 },   -- 방송 카메라
+        { name = 'newsmic',  amount = 1 },   -- 방송 마이크
+        { name = 'newsbmic', amount = 1 },   -- 붐 마이크
+    },
     VehicleModels = {
         -- newsvan은 취재용 뉴스 밴이고, 서버에 해당 모델이 없으면 rumpo로 자동 대체해요.
         { model = 'newsvan', fallback = 'rumpo', label = '뉴스 취재 밴', livery = 2 },

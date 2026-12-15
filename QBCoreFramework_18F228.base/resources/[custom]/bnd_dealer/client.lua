@@ -158,18 +158,103 @@ RegisterNetEvent('bnd_dealer:client:bought', function(net, plate)
 end)
 
 --------------------------------------------------------------------------------
--- 딜러와 대화 (경찰서 · 시청과 같은 대화창) → 판매 목록
+-- 차 팔기: 딜러 근처에 세워 둔 내 차 (서버가 내 차인지 · 아무도 안 탔는지 확인)
 --------------------------------------------------------------------------------
-local function talk(id)
+local function won(n) local s = tostring(math.floor(n or 0)) local r repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
+local talk
+
+local function nearNets(id)
+    local d = Config.Dealers[id]
+    local at, nets = vector3(d.pos.x, d.pos.y, d.pos.z), {}
+    for _, veh in ipairs(GetGamePool('CVehicle')) do
+        if NetworkGetEntityIsNetworked(veh) and #(GetEntityCoords(veh) - at) <= Config.SellRange then nets[#nets + 1] = VehToNet(veh) end
+    end
+    return nets
+end
+
+-- 차 고르기 → then(차)
+local function pickCar(id, title, priceText, thenDo)
+    QBCore.Functions.TriggerCallback('bnd_dealer:server:myCars', function(cars)
+        local d = Config.Dealers[id]
+        if not cars or #cars == 0 then
+            talking = true
+            return exports.bnd_npc:Talk({ ped = Peds[id], name = d.name .. ' · 딜러', text = ('제 근처 %dm 안에 손님 명의 차가 안 보여요. 차를 가져와서 내리신 다음 다시 말씀해 주세요.'):format(math.floor(Config.SellRange)),
+                options = { { id = 'back', label = '돌아가기', icon = 'back' } } }, function(p) talking = false if p == 'back' then talk(id) end end)
+        end
+        local opts = {}
+        for i, c in ipairs(cars) do opts[#opts + 1] = { id = 'c' .. i, label = priceText(c), icon = 'car' } end
+        opts[#opts + 1] = { id = 'back', label = '돌아가기', icon = 'back' }
+        talking = true
+        exports.bnd_npc:Talk({ ped = Peds[id], name = d.name .. ' · 딜러', text = title, options = opts }, function(p)
+            talking = false
+            if p == 'back' then return talk(id) end
+            local c = p and cars[tonumber(p:sub(2))]
+            if c then thenDo(c) end
+        end)
+    end, id, nearNets(id))
+end
+
+local function sellToDealer(id)
+    pickCar(id, ('어떤 차를 파시겠어요? 차 값의 %d%%를 드려요. (튜닝 값은 안 쳐 드려요)'):format(math.floor(Config.SellRate * 100 + 0.5)),
+        function(c) return ('%s · %s → %s'):format(c.name, c.plate, c.sell > 0 and won(c.sell) or '값 못 매김') end,
+        function(c)
+            talking = true
+            exports.bnd_npc:Talk({ ped = Peds[id], name = Config.Dealers[id].name .. ' · 딜러', text = ('%s(%s)을(를) %s에 파시겠어요? 팔면 되돌릴 수 없어요.'):format(c.name, c.plate, won(c.sell)), options = {
+                { id = 'yes', label = ('%s에 팔기'):format(won(c.sell)), icon = 'money' },
+                { id = 'back', label = '안 팔래요', icon = 'back' },
+            } }, function(p)
+                talking = false
+                if p == 'yes' then TriggerServerEvent('bnd_dealer:server:sell', id, c.net) elseif p == 'back' then talk(id) end
+            end)
+        end)
+end
+
+local function sellToPlayer(id)
+    pickCar(id, '어떤 차를 넘기시겠어요? 사실 분이 옆에 계셔야 해요.',
+        function(c) return ('%s · %s'):format(c.name, c.plate) end,
+        function(c)
+            QBCore.Functions.TriggerCallback('bnd_dealer:server:nearPlayers', function(list)
+                if not list or #list == 0 then return QBCore.Functions.Notify(('%dm 안에 사실 분이 없어요.'):format(math.floor(Config.TradeRange)), 'error') end
+                local who = {}
+                for _, p in ipairs(list) do who[#who + 1] = { value = tostring(p.id), text = ('%s (%d번)'):format(p.name, p.id) } end
+                local r = exports['qb-input']:ShowInput({
+                    header = ('%s · %s 팔기'):format(c.name, c.plate),
+                    submitText = '제안하기',
+                    inputs = {
+                        { text = '사는 사람', name = 'buyer', type = 'select', options = who, default = who[1].value },
+                        { text = '값 (원)', name = 'price', type = 'number', isRequired = true },
+                    },
+                })
+                if r and tonumber(r.buyer) and tonumber(r.price) then TriggerServerEvent('bnd_dealer:server:offer', id, c.net, tonumber(r.buyer), tonumber(r.price)) end
+            end)
+        end)
+end
+
+-- 사는 사람: 제안 받기
+RegisterNetEvent('bnd_dealer:client:offer', function(o)
+    exports.bnd_npc:Talk({ name = '차량 거래 제안', text = ('%s 님이 %s(%s)을(를) %s에 팔겠대요. 사시겠어요? (%d초 안에)'):format(o.seller, o.name, o.plate, won(o.price), o.seconds or 60), options = {
+        { id = 'yes', label = ('%s에 사기'):format(won(o.price)), icon = 'money' },
+        { id = 'no', label = '거절하기', icon = 'exit' },
+    } }, function(p) TriggerServerEvent('bnd_dealer:server:answer', p == 'yes') end)
+end)
+
+--------------------------------------------------------------------------------
+-- 딜러와 대화 (경찰서 · 시청과 같은 대화창) → 판매 목록 · 차 팔기
+--------------------------------------------------------------------------------
+talk = function(id)
     local d = Config.Dealers[id]
     if shown then exports['qb-core']:HideText() shown = false end
     talking = true
-    exports.bnd_npc:Talk({ ped = Peds[id], name = d.name .. ' · 딜러', text = '어서 오세요! 오늘 들어온 차들 보여 드릴까요? 사시면 바로 옆에 꺼내 드려요.', options = {
+    exports.bnd_npc:Talk({ ped = Peds[id], name = d.name .. ' · 딜러', text = '어서 오세요! 오늘 들어온 차들 보여 드릴까요? 사시면 바로 옆에 꺼내 드려요. 타시던 차를 파셔도 돼요.', options = {
         { id = 'browse', label = '오늘의 차 보기', icon = 'car' },
+        { id = 'sell', label = ('내 차 팔기 (차 값의 %d%%)'):format(math.floor(Config.SellRate * 100 + 0.5)), icon = 'money' },
+        { id = 'trade', label = '다른 사람에게 팔기', icon = 'donate' },
         { id = 'exit', label = '나가기', icon = 'exit' },
     } }, function(pick)
         talking = false
-        if pick == 'browse' then openCatalog(id) end
+        if pick == 'browse' then openCatalog(id)
+        elseif pick == 'sell' then sellToDealer(id)
+        elseif pick == 'trade' then sellToPlayer(id) end
     end)
 end
 

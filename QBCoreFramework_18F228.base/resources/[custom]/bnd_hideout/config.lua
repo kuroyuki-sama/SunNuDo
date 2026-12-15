@@ -6,15 +6,21 @@ Config.CitizenGradeMetaKey = 'citizen_grade' -- QBCore PlayerData.metadata 키�
 Config.AllowAnyGangMember = true           -- 이미 갱단 소속인 경우 출입 허용 여부
 Config.RequiredAccessItem = nil            -- 특정 출입 카드 아이템 사용 시 아이템명 지정 (미사용 시 nil)
 
--- 기본 거점 중심 좌표: 라 메사 폐공장 (공장지대 - 오차드빌 에비뉴)
--- 게임 내 /hideoutpoint center | gang | pve | launder | market 명령어로 실시간 위치 수정 및 저장 가능
+-- 언더그라운드 (예전 범죄자 소굴) = 바이커 클럽하우스 실내 (bob74_ipl Clubhouse 1, 맵 파일 없음)
+--   NPC: 여기 3명 (한실장 · 강실장 · 장씨) + 언더그라운드 브로커 · 검은돈 세탁기 (bnd_underground, /ugsetbroker) · 진사장은 없앴어요 (세탁은 브로커 옆 세탁기)
+--   들어가기: 라 메사 폐공장 옛 게이트 자리 [E] 언더그라운드로 들어가기 (bnd_portal 5번, 3등급 시민 · 조직원 · 관리자만)
+--   center 는 지도 표시 자리 (밖), NPC 3명(gang · pve · market)은 클럽하우스 안 (launder 자리는 안 써요)
+--   ⚠️ 안쪽 NPC 자리는 추정값이에요. 그 자리에서 바라볼 방향을 보고 /hideoutpoint gang | pve | launder | market
 Config.DefaultPoints = {
     center = vector4(971.50, -1822.50, 31.18, 176.0),
-    gang = vector4(968.40, -1827.20, 31.18, 350.0),
-    pve = vector4(974.60, -1827.10, 31.18, 15.0),
-    launder = vector4(968.20, -1832.40, 31.18, 270.0),
-    market = vector4(974.90, -1832.30, 31.18, 90.0)
+    gang = vector4(1110.00, -3160.00, -36.50, 90.0),
+    pve = vector4(1110.00, -3155.00, -36.50, 90.0),
+    launder = vector4(1104.00, -3160.00, -36.50, 270.0),
+    market = vector4(1104.00, -3155.00, -36.50, 270.0)
 }
+
+-- 예전 밖 공장 소굴 (철망 · 게이트 · 프롭). 클럽하우스로 옮기면서 꺼 뒀어요 (true 면 다시 깔려요)
+Config.OutdoorBuild = false
 
 -- 보안 게이트 & 외곽 철망 펜스 모델 설정
 Config.GateSettings = {
@@ -75,7 +81,7 @@ Config.HideoutNpcs = {
         name = '강실장',
         prompt = '[PVE 작전관] 강실장~n~[E] 대화하기',
         greeting = '오늘 들어온 작전들이 있습니다. 위험한 일도 준비되어 있어요.',
-        menuLabel = '습격 작전 브리핑',
+        menuLabel = '습격 작전 보기',
         icon = 'info',
         pedModel = 's_m_y_blackops_01',
         scenario = 'WORLD_HUMAN_GUARD_STAND'
@@ -105,15 +111,20 @@ Config.Launder = {
 }
 
 -- 갱단 창설 설정
+-- 지도 표시: 갱단 조직원에게만 소굴 위치가 보여요 (갱단이 없으면 안 보여요)
+Config.GangBlip = { Enabled = true, Sprite = 84, Colour = 1, Scale = 0.85, Name = '언더그라운드' }
+
 Config.GangCreation = {
     Cost = 500000,          -- 화면 표시용. 실제 창설 비용 · 조건은 bnd_underground/config.lua 의 Config.Gang (Cost · MaxRep) 이에요
     MaxMembers = 15
 }
 
--- PVE 작전 브리핑 목록 (bnd_pve 연동)
+-- PVE 작전 브리핑 목록 (강실장)
+--   지금은 에이전시 본부 털기 · 화물선 마약 밀수 2개만 보여요 (hidden = true 인 작전은 목록에 안 나오고 시작도 안 돼요)
 Config.PveOperations = {
     {
         id = 'op_supply_depot',
+        hidden = true,      -- 목록에 안 보여요 (다시 쓰려면 이 줄을 지우세요)
         title = '군수 보급창 기습 작전',
         difficulty = '보통',
         minMembers = 2,
@@ -123,6 +134,7 @@ Config.PveOperations = {
     },
     {
         id = 'op_secret_lab',
+        hidden = true,      -- 목록에 안 보여요 (다시 쓰려면 이 줄을 지우세요)
         title = '비밀 연구소 데이터 탈취',
         difficulty = '어려움',
         minMembers = 4,
@@ -132,6 +144,7 @@ Config.PveOperations = {
     },
     {
         id = 'op_port_smuggle',
+        hidden = true,      -- 목록에 안 보여요 (다시 쓰려면 이 줄을 지우세요)
         title = '부두 밀수 컨테이너 확보',
         difficulty = '쉬움',
         minMembers = 1,
@@ -141,6 +154,7 @@ Config.PveOperations = {
     },
     {
         id = 'op_scrapyard',
+        hidden = true,      -- 목록에 안 보여요 (다시 쓰려면 이 줄을 지우세요)
         title = '사막 폐차장 아지트 소탕',
         difficulty = '쉬움',
         minMembers = 1,
@@ -153,9 +167,18 @@ Config.PveOperations = {
         title = '에이전시 본부 털기',
         difficulty = '어려움',
         minMembers = 1,
-        rewardText = '장물(시계 · 다이아 · 금괴 · 기밀 노트북) → 거점에서 검은돈',
-        description = '록포드 힐스 에이전시 본부에 크루(1~4명)만 들어가는 공간으로 잠입해 경비를 뚫고 사무실 · 지하 금고를 털어요. 나오면 경찰이 쫓아와요. 거점에 장물을 넘기면 평판이 떨어져요.',
+        rewardText = '장물(찾은 사람이 가져요 · 언더그라운드 장물 팔기) + 경찰을 따돌리면 300만 원 (크루가 똑같이)',
+        description = '록포드 힐스 에이전시 본부에 크루(1~4명)만 잠입해요.\n기밀 노트북을 해킹해 기밀 USB 를 챙기고, 사무실 · 지하 금고의 장물도 털어요.\n빠져나와 지도에 찍힌 에이전트에게 USB 를 넘기면, 경찰과 10분 추격전이 시작돼요.',
         resource = 'bnd_raid', -- bnd_pve 대신 이 모드가 맡아요
+    },
+    {
+        id = 'op_cargo_smuggle',
+        title = '화물선 마약 밀수',
+        difficulty = '보통',
+        minMembers = 1,
+        rewardText = '마약 10개 (찾은 사람이 가져요 · 1개 100만 원) + 경찰을 따돌리면 400만 원 (크루가 똑같이)',
+        description = '항구에서 목표 화물선을 찾고, 크루만 있는 세션에서 경비를 뚫고 마약 10개를 찾아요.\n운반 밴으로 목표 지점까지 옮기면(카르텔 추격조 주의), 타고 온 차로 10분 동안 경찰을 따돌려요.\n공용 목숨 2개 · 잡히면 마약을 압수당해요.',
+        resource = 'bnd_smuggle',
     }
 }
 -- siteId 는 bnd_pve/config.lua 의 Config.Sites 번호예요. minMembers 는 파티 인원(bnd_party, 파티가 없으면 1명) 기준으로 서버가 확인해요.

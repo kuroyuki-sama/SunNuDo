@@ -413,6 +413,37 @@ end)
 -- Events --
 ---------------------------------------------------------------------------
 
+---------------------------------------------------------------------------
+-- 방송 장비 완전히 내려놓기 (선누도): 손에 붙어 남은 카메라 · 마이크 · 붐 마이크를 다 지우고 들고 있는 상태를 처음으로
+--   /newsreset (본인 · 관리자는 번호로 다른 사람) · 퇴근해서 장비를 반납할 때 자동 (bnd_press)
+---------------------------------------------------------------------------
+local NewsModels = { [GetHashKey(camModel)] = true, [GetHashKey(micModel)] = true, [GetHashKey(bmicModel)] = true }
+local function removeProp(o)
+	if not o or o == 0 or not DoesEntityExist(o) then return end
+	NetworkRequestControlOfEntity(o)
+	DetachEntity(o, true, true)
+	SetEntityAsMissionEntity(o, true, true)
+	DeleteEntity(o)
+end
+RegisterNetEvent('qb-newsjob:client:dropAll', function()
+	local ped = PlayerPedId()
+	for _, net in ipairs({ cam_net, mic_net, bmic_net }) do
+		if net and NetworkDoesNetworkIdExist(net) then removeProp(NetToObj(net)) end
+	end
+	-- 번호를 잃어버린 것도 (내 몸에 붙은 방송 장비 모양이면 다)
+	for _, o in ipairs(GetGamePool('CObject')) do
+		if NewsModels[GetEntityModel(o)] and IsEntityAttachedToEntity(o, ped) then removeProp(o) end
+	end
+	cam_net, mic_net, bmic_net = nil, nil, nil
+	holdingCam, holdingMic, holdingBmic = false, false, false
+	camera, movcamera, newscamera = false, false, false
+	ClearTimecycleModifier()
+	RenderScriptCams(false, false, 0, true, false)
+	SetNightvision(false)
+	ClearPedSecondaryTask(ped)
+	ClearPedTasks(ped)
+end)
+
 -- Activate camera
 RegisterNetEvent('camera:Activate', function()
 	camera = not camera

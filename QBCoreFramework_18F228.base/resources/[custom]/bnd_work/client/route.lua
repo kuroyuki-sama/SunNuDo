@@ -196,7 +196,7 @@ RegisterNetEvent('bnd_work:client:routeClear', clearRoute)
 BW.RouteHubAction = function(id, job)
     if not Route then
         return {
-            prompt = commas(('[E] %s 일 시작 (차 보증금 %d원)'):format(job.label, job.deposit)),
+            prompt = job.deposit > 0 and commas(('[E] %s 일 시작 (차 보증금 %d원)'):format(job.label, job.deposit)) or ('[E] %s 일 시작'):format(job.label),
             run = function() TriggerServerEvent('bnd_work:server:routeStart', id) end,
         }
     end
@@ -301,7 +301,7 @@ BW.DrawRoute = function(pos)
 
     if not vehicleOk() and not Route.warned then
         Route.warned = true
-        BW.Notify('일 차가 없어졌거나 망가졌어요. 회사로 돌아가 일을 끝내세요. (보증금은 못 돌려받아요)', 'error', 10000)
+        BW.Notify('일 차가 없어졌거나 망가졌어요. 회사로 돌아가 일을 끝내세요.' .. ((Config.Jobs[Route.job].deposit or 0) > 0 and ' (보증금은 못 돌려받아요)' or ''), 'error', 10000)
     end
 
     local s = Route.stop
