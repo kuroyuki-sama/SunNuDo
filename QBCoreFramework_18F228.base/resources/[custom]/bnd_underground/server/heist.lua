@@ -212,7 +212,7 @@ RegisterNetEvent('bnd_ug:server:startHeist', function(tierIndex)
     local QB = core()
     local Player = QB.Functions.GetPlayer(src)
     if not Player then return end
-    if not BND.NearBroker(src) then return end
+    if not BND.NearBroker(src, { 'pve' }) then return end
 
     tierIndex = tonumber(tierIndex)
     local tier = tierIndex and Config.Heist.Tiers[tierIndex]

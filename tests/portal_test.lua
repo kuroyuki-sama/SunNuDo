@@ -12,14 +12,15 @@ local P1 = { PlayerData = { metadata = md } }
 local QB = { Functions = { GetPlayer = function(s) return s == 1 and P1 or nil end }, Commands = { Add = function() end } }
 -- FiveM 처럼: 다른 모드 export 는 첫 칸(self)을 버려요 (res:Fn(x) 로 불러야 x 가 가요)
 local function proxy(fns) return setmetatable({}, { __index = function(_, k) local f = fns[k] return f and function(_, ...) return f(...) end end }) end
-local hideoutAllow = {}
+local hideoutAllow, casinoAllow = {}, {}
 exports = setmetatable({}, { __index = function(_, r)
   if r == 'qb-core' then return { GetCoreObject = function() return QB end } end
   if r == 'bnd_hideout' then return proxy({ CanEnter = function(src) return hideoutAllow[src] == true end }) end
+  if r == 'bnd_casino' then return proxy({ CanEnterPenthouse = function(src) if casinoAllow[src] then return true end return false, '카지노 주인 조직만 (테스트)' end }) end
 end })
 function RegisterNetEvent(n, f) EV[n] = f end
 function AddEventHandler() end
-function GetResourceState(r) return r == 'bnd_hideout' and 'started' or 'missing' end
+function GetResourceState(r) return (r == 'bnd_hideout' or r == 'bnd_casino') and 'started' or 'missing' end
 function TriggerClientEvent(n, s, a) sent[#sent + 1] = { n = n, s = s, a = a } end
 local pos, inCar = Config.Portals[1].a.at, 0
 function GetPlayerPed(s) return s end
@@ -38,7 +39,10 @@ check(last().n == 'bnd_portal:client:go' and last().a.x == 922.51 and last().a.w
 now = now + 1; use(1, 'a')
 check(last().n == 'bnd_portal:client:denied', '대기 시간 안에는 거절')
 now = now + 5; pos = Config.Portals[1].b.at; use(1, 'b')
-check(last().n == 'bnd_portal:client:denied', '카지노 앞(b) → 펜트하우스(a): 주인 갱단만 (bnd_casino 꺼져 있으면 거절)')
+check(last().n == 'bnd_portal:client:denied', '카지노 앞(b) → 펜트하우스(a): 주인 조직이 아니면 거절')
+casinoAllow[1] = true; now = now + 5; use(1, 'b')
+check(last().n == 'bnd_portal:client:go' and last().a.x == 980.83, '카지노 앞(b) → 펜트하우스(a): 주인 조직이면 들어감 (플레이어 번호가 감)')
+casinoAllow[1] = false
 now = now + 5; use(1, 'a')
 check(last().n == 'bnd_portal:client:denied', '포탈에서 멀면 거절 (b 에 서서 a 를 씀)')
 now = now + 5; md.ishandcuffed = true; use(1, 'b')

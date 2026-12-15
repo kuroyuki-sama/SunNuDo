@@ -166,6 +166,10 @@ end)
 exports('GetGangPoint', function()
     return savedPoints.gang
 end)
+-- NPC 자리 ('gang' 한실장 · 'pve' 강실장 · 'market' 장씨): bnd_underground 가 습격 · 장물 · 갱단 신청 거리 확인에 써요
+exports('GetPoint', function(key)
+    return savedPoints[key]
+end)
 
 -- 출입 권한 콜백
 QBCore.Functions.CreateCallback('bnd_hideout:server:CheckAccess', function(source, cb)

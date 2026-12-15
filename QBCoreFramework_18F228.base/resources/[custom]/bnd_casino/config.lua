@@ -14,7 +14,7 @@ Config.PayWith = 'cash'            -- 칩 살 때 / 팔 때 쓰는 돈 ('cash' �
 
 -- 갱단 카지노: 관리자가 /casinoowner 갱단이름 으로 주인을 정해요 (/casinoowner none 이면 주인 없음)
 Config.Owner = {
-    FeePercent = 5,          -- 칩 사고팔 때 수수료 % → 카지노 금고에 모여요 (주인 갱단이 칩 교환소에서 받아 가요)
+    FeePercent = 5,          -- 칩 살 때(현금 → 칩) 수수료 % · 팔 때는 없어요 → 카지노 금고에 모여요 (주인 갱단이 칩 교환소에서 받아 가요)
     ChipUnit = 10000,        -- 칩은 이 단위로만 사고팔아요 (1만, 2만 ...)
     CollectGrade = 3,        -- 금고 수익을 받을 수 있는 갱단 등급 (3 = 보스)
     PenthouseGrade = 0,      -- 카지노 펜트하우스에 들어갈 수 있는 등급 (0 = 조직원 모두, 3 = 보스만)
@@ -95,20 +95,22 @@ Config.Games = {
         MinBet = 100, MaxBet = 10000,
         SpinSeconds = 2.5,               -- 한 번 돌리고 다음까지 (릴 도는 시간)
         -- 같은 그림 3개 → pay 배, 체리 2개 → TwoCherry 배 (건 칩 포함). 기본값은 오래 돌리면 약 95.6% 를 돌려줘요
+        --   777 = 잭팟 ×7777 (약 9만 4천 번에 한 번) · 💎💎💎 ×70 (약 750 번에 한 번)
+        --   ⚠️ pay 나 weight 를 바꾸면 돌려주는 비율이 크게 바뀌어요. 7 의 weight 를 올리면 카지노가 크게 잃어요 (8 이면 약 436%)
         CherryId = 'cherry', TwoCherry = 2,
         Symbols = {
-            { id = 'cherry',  icon = '🍒', weight = 30, pay = 6 },
+            { id = 'cherry',  icon = '🍒', weight = 22, pay = 6 },
             { id = 'lemon',   icon = '🍋', weight = 24, pay = 10 },
-            { id = 'bell',    icon = '🔔', weight = 18, pay = 15 },
+            { id = 'bell',    icon = '🔔', weight = 20, pay = 15 },
             { id = 'bar',     icon = 'BAR', weight = 13, pay = 30 },
-            { id = 'seven',   icon = '7',  weight = 8,  pay = 80 },
-            { id = 'diamond', icon = '💎', weight = 4,  pay = 250 },
+            { id = 'seven',   icon = '7',  weight = 2,  pay = 7777, jackpot = true },
+            { id = 'diamond', icon = '💎', weight = 10, pay = 70 },
         },
     },
     holdem = {
         label = '텍사스 홀덤',
         Seats = 4,                       -- 테이블 의자가 4개예요
-        SmallBlind = 50, BigBlind = 100,
+        SmallBlind = 500, BigBlind = 1000,
         MinBuy = 2000, MaxBuy = 50000,   -- 테이블에 가지고 앉는 칩
         ActSeconds = 30,                 -- 내 차례 시간 (넘기면 체크, 못 하면 폴드)
         KickAfterTimeouts = 2,           -- 연속으로 시간을 넘기면 자리에서 일으켜요 (남은 칩은 돌려줘요)

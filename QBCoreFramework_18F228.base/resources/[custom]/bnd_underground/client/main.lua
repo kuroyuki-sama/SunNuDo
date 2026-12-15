@@ -140,7 +140,7 @@ end)
 local BrokerBlipAllowed = false   -- 서버가 알려줘요 (평판이 blipMaxRep 이하면 true)
 local function updateBrokerBlip()
     if BrokerBlip then RemoveBlip(BrokerBlip) BrokerBlip = nil end
-    if not (Config.Broker.showBlip or BrokerBlipAllowed) or not Broker then return end
+    if Config.Broker.enabled == false or not (Config.Broker.showBlip or BrokerBlipAllowed) or not Broker then return end
     local at = Config.Broker.blipAt or Broker
     BrokerBlip = AddBlipForCoord(at.x, at.y, at.z)
     SetBlipSprite(BrokerBlip, 84)
@@ -319,7 +319,7 @@ CreateThread(function()
         if Broker then
             local pos = GetEntityCoords(PlayerPedId())
             local dist = #(vector2(pos.x, pos.y) - vector2(Broker.x, Broker.y))
-            if dist < 80.0 and not BrokerPed then
+            if dist < 80.0 and not BrokerPed and Config.Broker.enabled ~= false then
                 spawnBroker()
             elseif dist > 120.0 and BrokerPed then
                 deleteBroker()

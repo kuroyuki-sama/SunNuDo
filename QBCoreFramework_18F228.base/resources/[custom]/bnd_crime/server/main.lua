@@ -483,22 +483,11 @@ RegisterNetEvent('bnd_crime:server:atmStart', function(coords)
     ObjectCd[key] = os.time() + cfg.AtmCooldown * 60
     setCd(src, 'atm', cfg.PlayerCooldown * 60)
     if cfg.Tools then useTool(src, P, cfg.Tools) end
-    if not cfg.UseHack then
-        -- 드릴로 뚫어요 (해킹 없이 진행 막대)
-        AtmSessions[src] = { startedAt = os.time(), coords = coords, phase = 'loot', lootAt = os.time(), need = cfg.DrillSeconds or 25 }
-        addRep(src, cfg.Rep)
-        alertPolice('ATM 경보', 'ATM 이 드릴로 뚫리고 있습니다.', coords, src, true)
-        return TriggerClientEvent('bnd_crime:client:atmLoot', src, cfg.DrillSeconds or 25, true)
-    end
-    local seq = {}
-    for i = 1, cfg.HackLength do seq[i] = math.random(1, 4) end
-    AtmSessions[src] = {
-        seq = seq, startedAt = os.time(), coords = coords, phase = 'hack',
-        limit = math.ceil(#seq * cfg.ShowSeconds) + cfg.HackSeconds + 6,
-    }
+    -- 드릴로 뚫어요 (진행 막대) → UseHack 이면 다 뚫은 뒤 화살표 해킹 → 성공하면 돈
+    AtmSessions[src] = { startedAt = os.time(), coords = coords, phase = cfg.UseHack and 'drill' or 'loot', lootAt = os.time(), need = cfg.DrillSeconds or 25 }
     addRep(src, cfg.Rep)
-    alertPolice('ATM 경보', 'ATM 보안 장치가 공격받고 있습니다.', coords, src, true)
-    TriggerClientEvent('bnd_crime:client:atmHack', src, seq, cfg.ShowSeconds, cfg.HackSeconds)
+    alertPolice('ATM 경보', 'ATM 이 드릴로 뚫리고 있습니다.', coords, src, true)
+    TriggerClientEvent('bnd_crime:client:atmLoot', src, cfg.DrillSeconds or 25, true)
 end)
 
 RegisterNetEvent('bnd_crime:server:atmHackResult', function(inputs)
@@ -518,18 +507,31 @@ RegisterNetEvent('bnd_crime:server:atmHackResult', function(inputs)
         AtmSessions[src] = nil
         return notify(src, 'ATM 해킹 실패! 보안이 잠겼어요.', 'error')
     end
-    s.phase = 'loot'
-    s.lootAt = os.time()
-    TriggerClientEvent('bnd_crime:client:atmLoot', src, Config.Atm.LootSeconds)
+    AtmSessions[src] = nil
+    payAtm(src, s)
 end)
 
 RegisterNetEvent('bnd_crime:server:atmLoot', function()
     local src = source
     local s = AtmSessions[src]
-    if not s or s.phase ~= 'loot' then return end
+    if not s or (s.phase ~= 'loot' and s.phase ~= 'drill') then return end
     AtmSessions[src] = nil
+    if os.time() - s.lootAt < (s.need or Config.Atm.LootSeconds) - 3 then return end
+    if s.phase == 'drill' then
+        if not near(src, s.coords, 3.5) then return notify(src, 'ATM 에서 너무 멀어졌어요.', 'error') end
+        -- 다 뚫었어요 → 화살표 해킹
+        local cfg = Config.Atm
+        local seq = {}
+        for i = 1, cfg.HackLength do seq[i] = math.random(1, 4) end
+        AtmSessions[src] = { seq = seq, startedAt = os.time(), coords = s.coords, phase = 'hack', limit = math.ceil(#seq * cfg.ShowSeconds) + cfg.HackSeconds + 6 }
+        return TriggerClientEvent('bnd_crime:client:atmHack', src, seq, cfg.ShowSeconds, cfg.HackSeconds)
+    end
+    payAtm(src, s)
+end)
+
+function payAtm(src, s)
     local P = QBCore.Functions.GetPlayer(src)
-    if not P or os.time() - s.lootAt < (s.need or Config.Atm.LootSeconds) - 3 then return end
+    if not P then return end
     if not near(src, s.coords, 3.5) then return notify(src, 'ATM 에서 너무 멀어져서 돈을 못 챙겼어요.', 'error') end
     local A = Config.Atm
     local n = math.random(A.Dirty[1], A.Dirty[2])
@@ -541,7 +543,7 @@ RegisterNetEvent('bnd_crime:server:atmLoot', function()
     end
     if not paid then P.Functions.AddMoney('cash', won, 'bnd-crime-atm') end
     notify(src, ('ATM 에서 검은돈 %d개(%d원)를 빼냈어요! 빨리 자리를 뜨세요.'):format(n, won), 'success', 8000)
-end)
+end
 
 RegisterNetEvent('bnd_crime:server:atmCancel', function()
     local src = source

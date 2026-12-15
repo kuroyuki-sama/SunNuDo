@@ -99,8 +99,11 @@
   .payline { position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: rgba(255,82,82,.55); pointer-events: none; }
   .win { min-height: 30px; font-size: 22px; font-weight: 900; color: #3ddc84; }
   .win.lose { color: #9aa3a7; font-size: 15px; font-weight: 700; }
-  .paytab { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 12px; color: #bcd3c6; max-width: 720px; }
+  .paytab { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 14px; font-size: 12px; color: #bcd3c6; max-width: 720px; }
   .paytab b { color: #fff; }
+  .paytab .big { font-size: 15px; font-weight: 700; }
+  .paytab .jack { font-size: 18px; font-weight: 800; color: #ffe7a0; }
+  .paytab .jack b { color: #ffd54a; }
 
   /* 교환소 */
   #cash { display: none; padding: 22px 26px 8px; }
@@ -456,7 +459,8 @@ function setReel(el, id) {
 function renderSlot(v) {
   const g = S.games.slots || {};
   if (!$('reels')) {
-    const pt = symbols().map((x) => `<span>${x.icon} 3개 <b>×${x.pay}</b></span>`).join('') +
+    // 잭팟(777)과 💎 는 크게 보여요
+    const pt = symbols().map((x) => `<span class="${x.jackpot ? 'jack' : x.id === 'diamond' ? 'big' : ''}">${x.icon} 3개 <b>×${x.pay}</b>${x.jackpot ? ' <b>잭팟</b>' : ''}</span>`).join('') +
       `<span>🍒 2개 <b>×${g.TwoCherry || 2}</b></span>`;
     $('felt').innerHTML = `<div class="slot"><div class="reels" id="reels"><div class="reel" id="r0"></div><div class="reel" id="r1"></div><div class="reel" id="r2"></div><div class="payline"></div></div>
       <div class="win" id="slotWin"></div><div class="paytab">${pt}</div></div>`;
@@ -525,13 +529,13 @@ function cashPreview() {
   if (!n) { $('cPrev').innerHTML = ''; return; }
   if (n % unit) { $('cPrev').innerHTML = `<span style="color:#ff8a80">칩은 ${fmt(unit)}개 단위로만 바꿀 수 있어요.</span>`; return; }
   const base = n * price, fee = Math.floor(base * f);
-  $('cPrev').innerHTML = `사기: <b>${fmt(base + fee)}원</b> 내고 칩 ${fmt(n)}개 · 팔기: 칩 ${fmt(n)}개 주고 <b>${fmt(base - fee)}원</b>` +
-    (fee ? ` <span class="hint">(수수료 ${fmt(fee)}원)</span>` : '');
+  $('cPrev').innerHTML = `사기: <b>${fmt(base + fee)}원</b> 내고 칩 ${fmt(n)}개` + (fee ? ` <span class="hint">(수수료 ${fmt(fee)}원)</span>` : '') +
+    ` · 팔기: 칩 ${fmt(n)}개 주고 <b>${fmt(base)}원</b> <span class="hint">(수수료 없음)</span>`;
 }
 function renderCash() {
   const c = S.cash || {};
   $('title').textContent = '칩 교환소';
-  $('sub').textContent = `칩 ${fmt(c.unit || 1)}개 단위 · 수수료 ${c.fee || 0}% · ` + (c.owner ? `운영: ${c.owner}` : '주인 없음');
+  $('sub').textContent = `칩 ${fmt(c.unit || 1)}개 단위 · 살 때 수수료 ${c.fee || 0}% · ` + (c.owner ? `운영: ${c.owner}` : '주인 없음');
   $('cSafe').style.display = c.canCollect ? 'block' : 'none';
   $('cCollectRow').style.display = c.canCollect ? 'block' : 'none';
   $('cEarn').textContent = fmt(c.earnings) + '원';
@@ -540,7 +544,7 @@ function renderCash() {
   $('cChips').textContent = fmt(c.chips);
   $('cMoneyK').textContent = c.payWith || '현금';
   $('cMoney').textContent = fmt(c.money) + '원';
-  $('cHint').textContent = '수수료는 카지노를 가진 조직의 금고로 가요 · 테이블에 앉아 있는 동안에는 칩을 팔 수 없어요 · ESC 닫기';
+  $('cHint').textContent = '살 때 수수료는 카지노를 가진 조직의 금고로 가요 · 팔 때는 수수료가 없어요 · 테이블에 앉아 있는 동안에는 칩을 팔 수 없어요 · ESC 닫기';
 }
 
 /* ---------- 입력 ---------- */

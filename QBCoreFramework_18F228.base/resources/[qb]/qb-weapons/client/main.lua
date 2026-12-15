@@ -324,12 +324,14 @@ CreateThread(function()
         local ped = PlayerPedId()
         local weapon = GetSelectedPedWeapon(ped)
         local info = weapon and QBCore.Shared.Weapons[weapon]
-        if CurrentWeaponData and info and info.ammotype and info.name ~= 'weapon_unarmed' and not IsPedInAnyVehicle(ped, false) then
+        if CurrentWeaponData and info and info.ammotype and info.name ~= 'weapon_unarmed' then
             sleep = 0
             local total = GetAmmoInPedWeapon(ped, weapon)
             local _, clip = GetAmmoInClip(ped, weapon)
             local reserveEmpty = total <= clip
-            if IsControlJustPressed(0, 45) and reserveEmpty and not reloading then
+            -- 차 안에서 R 은 시네마틱 카메라(80) 키라 bnd_quickslot 이 꺼 둬요 → 꺼진 80 도 장전으로 받아요
+            local rPressed = IsControlJustPressed(0, 45) or (IsPedInAnyVehicle(ped, false) and IsDisabledControlJustPressed(0, 80))
+            if rPressed and reserveEmpty and not reloading then
                 local item, prop = findAmmoItem(info.ammotype)
                 if item then
                     reloading = true
