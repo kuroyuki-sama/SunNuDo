@@ -10,7 +10,7 @@ local function hide() if shown then exports['qb-core']:HideText() shown = nil en
 
 RegisterNetEvent('bnd_police:client:jailPoint', function(kind, n, v)
     local vv = v.w and vector4(v.x, v.y, v.z, v.w) or vector3(v.x, v.y, v.z)
-    if kind == 'booking' then J.Booking = vv elseif kind == 'release' then J.Release = vv else J.Cells[n] = vv end
+    if kind == 'other' then J.OtherBookings[n] = vv elseif kind == 'booking' then J.Booking = vv elseif kind == 'release' then J.Release = vv else J.Cells[n] = vv end
 end)
 
 local function tp(p, h)
@@ -55,17 +55,23 @@ CreateThread(function()
         local j = pd.job or {}
         if J.Enabled and j.name == Config.Job and j.onduty and not formOpen and not jailed then
             local pos = GetEntityCoords(PlayerPedId())
-            local b = J.Booking
-            local d = #(pos - vector3(b.x, b.y, b.z))
-            if d < 20.0 then
-                sleep = 0
-                DrawMarker(27, b.x, b.y, b.z - 0.97, 0, 0, 0, 0, 0, 0, 1.6, 1.6, 1.0, 230, 70, 60, 150, false, false, 2, true, nil, nil, false)
-                DrawMarker(20, b.x, b.y, b.z + 0.25, 0, 0, 0, 0, 180.0, 0, 0.55, 0.55, 0.4, 230, 70, 60, 210, true, true, 2, false, nil, nil, false)
-                if d < 1.8 then
-                    prompt('[E] 용의자 구금하기')
-                    if IsControlJustPressed(0, 38) then hide() openForm() Wait(500) end
-                else hide() end
-            else hide() end
+            local spots = { J.Booking }
+            for _, o in ipairs(J.OtherBookings or {}) do spots[#spots + 1] = o end
+            local close = false
+            for i, b in ipairs(spots) do
+                local d = #(pos - vector3(b.x, b.y, b.z))
+                if d < 20.0 then
+                    sleep = 0
+                    DrawMarker(27, b.x, b.y, b.z - 0.97, 0, 0, 0, 0, 0, 0, 1.6, 1.6, 1.0, 230, 70, 60, 150, false, false, 2, true, nil, nil, false)
+                    DrawMarker(20, b.x, b.y, b.z + 0.25, 0, 0, 0, 0, 180.0, 0, 0.55, 0.55, 0.4, 230, 70, 60, 210, true, true, 2, false, nil, nil, false)
+                    if d < 1.8 then
+                        close = true
+                        prompt(i == 1 and '[E] 용의자 구금하기' or '[E] 용의자 구금하기 (미션로우 유치장으로)')
+                        if IsControlJustPressed(0, 38) then hide() openForm() Wait(500) end
+                    end
+                end
+            end
+            if not close then hide() end
         else hide() end
         Wait(sleep)
     end

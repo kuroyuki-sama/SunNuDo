@@ -46,4 +46,17 @@ Ps[3].PlayerData.metadata.bnd_jail = { untilT = now + 120, cell = 2, reason = 'r
 timers = {}; sent = {}; handlers['QBCore:Server:PlayerLoaded'](Ps[3]); for _, f in ipairs(timers) do f() end
 local back = false for _, m in ipairs(sent) do if m.n == 'bnd_police:client:jail' and m.s == 3 then back = m.a.left == 120 and m.a.cell == 2 end end
 check(back, '다시 접속하면 남은 시간으로 유치장')
+-- 샌디 경찰서 접수 자리에서 구금 → 미션로우 유치장 칸으로
+local sb = Config.Jail.OtherBookings[1]
+Ps[4] = mk(4, { name = 'unemployed' }, true)
+pos[1], pos[4] = vector3(sb.x + 0.5, sb.y, sb.z), vector3(sb.x + 1, sb.y, sb.z)
+CB['bnd_police:server:jailCandidates'](1, function(r) res = r end)
+check(res.ok and #res.list == 1 and res.list[1].id == 4, '샌디 접수 자리 근처 용의자 목록')
+timers = {}; sent = {}; _G.source = 1; EV['bnd_police:server:jail'](4, 10, '샌디에서 체포')
+for _, f in ipairs(timers) do f() end
+local toMR = false for _, m in ipairs(sent) do if m.n == 'bnd_police:client:jail' and m.s == 4 then toMR = Config.Jail.Cells[m.a.cell] ~= nil end end
+check(Ps[4].PlayerData.metadata.bnd_jail and toMR, '샌디에서 구금해도 미션로우 유치장 칸으로')
+pos[1] = vector3(1000, 1000, 0)
+CB['bnd_police:server:jailCandidates'](1, function(r) res = r end)
+check(not res.ok, '접수 자리가 아니면 못 함')
 print(('jail: %d passed, %d failed'):format(pass, fail))
