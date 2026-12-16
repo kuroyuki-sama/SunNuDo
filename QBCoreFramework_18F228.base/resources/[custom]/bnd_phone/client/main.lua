@@ -255,7 +255,7 @@ RegisterNUICallback('saveSettings', function(data, cb)
         -- 벨소리: 선포티파이 곡 (서버 곡 music/… 또는 https 주소)
         local rt = type(data.ringtone) == 'table' and data.ringtone or nil
         local url = rt and tostring(rt.url or '') or ''
-        if #url <= 400 and (url:sub(1, 6) == 'music/' or url:sub(1, 8) == 'https://') then
+        if #url <= 400 and (url:sub(1, 6) == 'music/' or url:sub(1, 8) == 'https://' or url:match('^up:%x+%.%w+$')) then
             t.ringtone = { title = tostring(rt.title or ''):sub(1, 60), url = url }
         end
         SetResourceKvp('bnd_phone_settings', json.encode(t))
@@ -790,3 +790,44 @@ CreateThread(function()
         end
     end
 end)
+
+
+--------------------------------------------------------------------------------
+-- 선포티파이 올린 곡 ('up:<파일>'): 서버에서 게임 연결로 받아 휴대폰 화면에 넘겨요 (화면이 이 PC 에 저장해 둬요)
+--------------------------------------------------------------------------------
+local B64C = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+local B64T = {}
+for i = 0, 63 do B64T[i] = B64C:sub(i + 1, i + 1) end
+local function b64(s)
+    local out, n, len = {}, 0, #s
+    for i = 1, len - 2, 3 do
+        local a, b, c = s:byte(i, i + 2)
+        local v = (a << 16) | (b << 8) | c
+        n = n + 1
+        out[n] = B64T[(v >> 18) & 63] .. B64T[(v >> 12) & 63] .. B64T[(v >> 6) & 63] .. B64T[v & 63]
+    end
+    local rest = len % 3
+    if rest == 1 then
+        local v = s:byte(len) << 16
+        out[n + 1] = B64T[(v >> 18) & 63] .. B64T[(v >> 12) & 63] .. '=='
+    elseif rest == 2 then
+        local a, b = s:byte(len - 1, len)
+        local v = (a << 16) | (b << 8)
+        out[n + 1] = B64T[(v >> 18) & 63] .. B64T[(v >> 12) & 63] .. B64T[(v >> 6) & 63] .. '='
+    end
+    return table.concat(out)
+end
+
+RegisterNUICallback('upGet', function(d, cb)
+    cb('ok')
+    local name = type(d) == 'table' and type(d.name) == 'string' and d.name:match('^(%x+%.%w+)$')
+    if name then TriggerServerEvent('bnd_phone:server:upGet', name) end
+end)
+RegisterNetEvent('bnd_phone:client:upPart', function(name, i, n, raw)
+    SendNUIMessage({ action = 'upChunk', name = name, i = i, n = n, b64 = b64(raw or '') })
+end)
+RegisterNetEvent('bnd_phone:client:upFail', function(name, why)
+    SendNUIMessage({ action = 'upFail', name = name, why = why })
+end)
+-- 올리기 페이지 주소용: 내가 접속한 서버 (IP:포트)
+RegisterNUICallback('endpoint', function(_, cb) cb({ ep = GetCurrentServerEndpoint() }) end)

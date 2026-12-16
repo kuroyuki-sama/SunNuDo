@@ -1,10 +1,10 @@
 -- ─────────────────────────────────────────────────────────────
 -- 선포티파이 음악 올리기 (내 PC 브라우저 → 이 서버)
 --   휴대폰 › 선포티파이 › 내 음악 › + › 내 PC 에서 올리기 → 주소 + 6자리 코드
---   PC 브라우저로 주소를 열고 코드 · 곡 이름 · 파일을 고르면, 이 서버 bnd_phone/uploads 에 저장하고
---   그 사람 '내 음악' 에 들어가요. 곡은 https://<서버 주소>/bnd_phone/music/<파일> 로 들려줘요.
---   (FiveM 서버가 주는 https 주소: web_baseUrl. 없으면 Config.Music.Upload.BaseUrl)
---   DB 에는 'up:<파일>' 로 적고, 휴대폰에 줄 때 지금 서버 주소로 바꿔요.
+--   PC 브라우저로 http://<서버 IP:포트>/bnd_phone/upload 를 열고 코드 · 곡 이름 · 파일을 고르면,
+--   이 서버 bnd_phone/uploads 에 저장하고 그 사람 '내 음악' 에 'up:<파일>' 로 들어가요.
+--   듣는 건 웹이 아니라 게임 연결로 보내요 (bnd_phone:server:upGet → 조각으로 → 휴대폰이 이 PC 에 저장해 두고 다시 안 받아요).
+--   (FiveM 의 https 주소 users.cfx.re 가 없어져서, 웹 주소 없이도 되게 했어요)
 -- ─────────────────────────────────────────────────────────────
 local QBCore = exports['qb-core']:GetCoreObject()
 local RES = GetCurrentResourceName()
@@ -26,12 +26,14 @@ function UploadBase()
     return (b:gsub('/+$', ''))
 end
 
--- 'up:<파일>' → 들을 수 있는 주소 (다른 주소는 그대로)
-function UploadUrl(u)
-    local name = type(u) == 'string' and u:match('^up:([%w]+%.%w+)$')
-    if not name then return u end
-    local base = UploadBase()
-    return base and (base .. '/' .. RES .. '/music/' .. name) or u
+-- 'up:<파일>' 인데 서버에 그 파일이 있으면 파일 이름
+function UploadName(u)
+    local name = type(u) == 'string' and u:match('^up:(%x+%.%w+)$')
+    if not name then return nil end
+    local f = io.open(DIR .. name, 'rb')
+    if not f then return nil end
+    f:close()
+    return name
 end
 
 local function hex(n)
@@ -79,8 +81,7 @@ end
 -- 휴대폰: 올리기 코드 받기
 PhoneH['music.uploadCode'] = function(src, P)
     if U.Enabled == false then return { ok = false, error = '음악 올리기가 꺼져 있어요.' } end
-    local base = UploadBase()
-    if not base then return { ok = false, error = '음악 올리기 서버 주소가 아직 없어요. 관리자가 config.lua 의 Config.Music.Upload.BaseUrl 에 https 주소를 적어야 해요.' } end
+    local base = UploadBase()   -- 없으면 휴대폰이 접속한 서버 주소(IP:포트)로 만들어요
     local cid = P.PlayerData.citizenid
     if countUploads(cid) >= (tonumber(U.MaxPerPlayer) or 30) then
         return { ok = false, error = ('올린 곡은 %d개까지예요. 내 음악에서 지우고 다시 올려 주세요.'):format(tonumber(U.MaxPerPlayer) or 30) }
@@ -89,7 +90,7 @@ PhoneH['music.uploadCode'] = function(src, P)
     local code
     repeat code = ('%06d'):format(math.random(0, 999999)) until not Codes[code]
     Codes[code] = { cid = cid, untilAt = os.time() + 60 * (tonumber(U.CodeMinutes) or 10) }
-    return { ok = true, url = base .. '/' .. RES .. '/upload', code = code, minutes = tonumber(U.CodeMinutes) or 10, maxMB = tonumber(U.MaxMB) or 15 }
+    return { ok = true, url = base and (base .. '/' .. RES .. '/upload') or nil, path = '/' .. RES .. '/upload', code = code, minutes = tonumber(U.CodeMinutes) or 10, maxMB = tonumber(U.MaxMB) or 15 }
 end
 
 -- 지운 곡 파일: 다른 사람이 같은 곡(보내기로 받은 것)을 안 갖고 있으면 파일도 지워요
@@ -129,8 +130,6 @@ $('go').onclick=async()=>{const f=$('file').files[0],code=$('code').value.trim()
  $('go').disabled=false;};
 </script></body></html>]]
 
-local TYPES = { mp3 = 'audio/mpeg', ogg = 'audio/ogg', m4a = 'audio/mp4' }
-
 local function reply(res, t)
     res.writeHead(200, { ['Content-Type'] = 'application/json; charset=utf-8' })
     res.send(json.encode(t))
@@ -150,41 +149,10 @@ local function onlineByCid(cid)
     end
 end
 
--- 곡 파일 들려주기 (탐색할 수 있게 Range 도 받아요)
-local function serveMusic(req, res, name)
-    local ext = name:match('^[%w]+%.(%w+)$')
-    if not ext or not TYPES[ext] then res.writeHead(404) return res.send('') end
-    local f = io.open(DIR .. name, 'rb')
-    if not f then res.writeHead(404) return res.send('') end
-    local total = f:seek('end')
-    local h = req.headers or {}
-    local range = h.Range or h.range
-    local a, b = 0, total - 1
-    local status = 200
-    if type(range) == 'string' then
-        local s, e = range:match('bytes=(%d*)%-(%d*)')
-        if s and s ~= '' then a = tonumber(s) end
-        if e and e ~= '' then b = math.min(tonumber(e), total - 1) end
-        if s == '' and e ~= '' then a = math.max(0, total - tonumber(e)) b = total - 1 end
-        status = 206
-    end
-    if a > b or a >= total then f:close() res.writeHead(416, { ['Content-Range'] = 'bytes */' .. total }) return res.send('') end
-    f:seek('set', a)
-    local data = f:read(b - a + 1) or ''
-    f:close()
-    local headers = { ['Content-Type'] = TYPES[ext], ['Accept-Ranges'] = 'bytes', ['Content-Length'] = tostring(#data), ['Cache-Control'] = 'public, max-age=86400', ['Access-Control-Allow-Origin'] = '*' }
-    if status == 206 then headers['Content-Range'] = ('bytes %d-%d/%d'):format(a, a + #data - 1, total) end
-    res.writeHead(status, headers)
-    res.send(data)
-end
-
 SetHttpHandler(function(req, res)
     local path = (req.path or '/'):gsub('%?.*$', '')
     local q = {}
     for k, v in (req.path or ''):gmatch('[%?&]([%w_]+)=([^&]*)') do q[k] = v end
-
-    local name = path:match('^/music/([%w]+%.%w+)$')
-    if name and req.method == 'GET' then return serveMusic(req, res, name) end
 
     if path == '/upload' and req.method == 'GET' then
         res.writeHead(200, { ['Content-Type'] = 'text/html; charset=utf-8' })
@@ -253,6 +221,32 @@ SetHttpHandler(function(req, res)
     res.send('')
 end)
 
+-- 듣기: 휴대폰이 'up:<파일>' 곡을 달라고 하면 게임 연결로 조각을 보내요 (휴대폰이 이 PC 에 저장해 둬서 한 번만)
+local OUT = 256 * 1024
+local Sending = {}   -- [플레이어] = 보내는 중인 개수
+RegisterNetEvent('bnd_phone:server:upGet', function(name)
+    local src = source
+    name = type(name) == 'string' and name:match('^(%x+%.%w+)$')
+    local f = name and io.open(DIR .. name, 'rb')
+    if not f then return TriggerClientEvent('bnd_phone:client:upFail', src, tostring(name)) end
+    if (Sending[src] or 0) >= 2 then f:close() return TriggerClientEvent('bnd_phone:client:upFail', src, name, 'busy') end
+    Sending[src] = (Sending[src] or 0) + 1
+    local size = f:seek('end')
+    f:seek('set', 0)
+    local n = math.max(1, math.ceil(size / OUT))
+    local bps = math.floor((tonumber(U.SendKBps) or 1024) * 1024)
+    CreateThread(function()
+        for i = 1, n do
+            if not GetPlayerName(src) then break end
+            TriggerLatentClientEvent('bnd_phone:client:upPart', src, bps, name, i, n, f:read(OUT) or '')
+            Wait(0)
+        end
+        f:close()
+        Sending[src] = math.max(0, (Sending[src] or 1) - 1)
+    end)
+end)
+AddEventHandler('playerDropped', function() Sending[source] = nil end)
+
 -- 관리자: 지운 캐릭터가 올린 곡 정리 (자동으로는 아무것도 안 지워요)
 QBCore.Commands.Add('musicclean', '지운 캐릭터가 올린 선포티파이 곡 지우기 (관리자)', {}, false, function(src)
     local rows = MySQL.query.await([[SELECT m.id, m.url FROM bnd_phone_music m LEFT JOIN players p ON p.citizenid = m.citizenid
@@ -267,6 +261,5 @@ end, 'admin')
 CreateThread(function()
     Wait(2000)
     local base = UploadBase()
-    print(base and ('^2[bnd_phone] 음악 올리기 주소: %s/%s/upload^7'):format(base, RES)
-        or '^3[bnd_phone] 음악 올리기: 쓸 수 있는 https 서버 주소가 없어요 (FiveM users.cfx.re 주소는 없어졌어요). config.lua 의 Config.Music.Upload.BaseUrl 에 https 주소를 적어 주세요^7')
+    print(('^2[bnd_phone] 음악 올리기 주소: %s/%s/upload^7'):format(base or 'http://<서버 IP:포트>', RES))
 end)
