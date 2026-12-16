@@ -450,6 +450,7 @@ RegisterNetEvent('bnd_work:server:routeStart', function(jobId)
     end
     Routes[src] = { job = jobId, stops = 0, earned = 0, last = { x = place.hub.x, y = place.hub.y }, lastAt = os.time() }
     TriggerClientEvent('bnd_work:client:routeBegin', src, jobId)
+    notify(src, '번 돈은 쌓였다가 일 차를 회사에 반납하면 한꺼번에 받아요.', 'primary', 7000)
     if job.deposit > 0 then notify(src, ('보증금 %d원을 냈어요. 차를 반납하면 돌려받아요.'):format(job.deposit), 'primary', 7000) end
 end)
 
@@ -518,12 +519,13 @@ RegisterNetEvent('bnd_work:server:routeStop', function(coords)
     local moved = dist2d(r.last, coords)
     if moved < job.minDist * 0.5 or os.time() - r.lastAt < 20 then return end
     local amount = rand(job.pay) + math.floor(moved * (job.distanceBonus or 0))
-    P.Functions.AddMoney('cash', amount, 'bnd-work-' .. r.job)
+    -- 바로 주지 않고 쌓아 뒀다가 일 차를 회사에 반납하면 한꺼번에 줘요 (그만두거나 차를 잃으면 못 받아요)
     r.stops = r.stops + 1
     r.earned = r.earned + amount
     r.last = { x = coords.x, y = coords.y }
     r.lastAt = os.time()
-    notify(src, ('%s %d건째 완료 · %d원 (오늘 %d원)'):format(job.label, r.stops, amount, r.earned), 'success', 5000)
+    notify(src, ('%s %d건째 완료 · +%d원 쌓임 (차 반납하면 %d원)'):format(job.label, r.stops, amount, r.earned), 'success', 5000)
+    TriggerClientEvent('bnd_work:client:routeStats', src, r.stops, r.earned, amount)
     TriggerClientEvent('bnd_work:client:routeNext', src)
 end)
 
@@ -544,13 +546,13 @@ RegisterNetEvent('bnd_work:server:routeEnd', function(netId)
     end
     takeKeys(src, r)
     local P = QBCore.Functions.GetPlayer(src)
-    if job.deposit <= 0 then
-        notify(src, ('수고했어요! %d건 · %d원 벌었어요.'):format(r.stops, r.earned), 'success', 9000)
-    elseif refund and P then
-        P.Functions.AddMoney('cash', job.deposit, 'bnd-work-deposit')
-        notify(src, ('수고했어요! %d건 · %d원 벌었어요. 보증금 %d원 돌려받았어요.'):format(r.stops, r.earned, job.deposit), 'success', 9000)
+    -- refund = 일 차를 회사 앞(40m)에 가져왔음 → 쌓인 돈 + 보증금
+    if refund and P then
+        if r.earned > 0 then P.Functions.AddMoney('cash', r.earned, 'bnd-work-' .. r.job) end
+        if job.deposit > 0 then P.Functions.AddMoney('cash', job.deposit, 'bnd-work-deposit') end
+        notify(src, ('수고했어요! %d건 · %d원 받았어요.%s'):format(r.stops, r.earned, job.deposit > 0 and (' 보증금 %d원도 돌려받았어요.'):format(job.deposit) or ''), 'success', 9000)
     else
-        notify(src, ('수고했어요! %d건 · %d원 벌었어요. 차를 회사 앞에 가져오지 않아서 보증금은 못 돌려받았어요.'):format(r.stops, r.earned), 'error', 9000)
+        notify(src, ('일 차를 회사 앞에 가져오지 않아서 쌓인 %d원%s을 못 받았어요.'):format(r.earned, job.deposit > 0 and ' · 보증금' or ''), 'error', 9000)
     end
     TriggerClientEvent('bnd_work:client:routeClear', src)
 end)
@@ -564,7 +566,7 @@ RegisterNetEvent('bnd_work:server:routeQuit', function(netId)
     local veh = routeVeh(r, netId)
     if veh then DeleteEntity(veh) end
     takeKeys(src, r)
-    notify(src, ('일을 그만뒀어요. %d건 · %d원 벌었어요.%s'):format(r.stops, r.earned, Config.Jobs[r.job].deposit > 0 and ' (회사 앞에서 끝내지 않아 보증금은 못 돌려받아요)' or ''), 'primary', 9000)
+    notify(src, ('일을 그만뒀어요. 차를 반납하지 않아서 쌓인 %d원%s은 못 받아요.'):format(r.earned, Config.Jobs[r.job].deposit > 0 and ' · 보증금' or ''), 'error', 9000)
     TriggerClientEvent('bnd_work:client:routeClear', src)
 end)
 

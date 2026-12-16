@@ -82,12 +82,33 @@ local function setBlip(pos)
     SetBlipRoute(Route.blip, true)
     SetBlipRouteColour(Route.blip, 5)
     BeginTextCommandSetBlipName('STRING')
-    AddTextComponentSubstringPlayerName(Route.cfg.mode == 'delivery' and '배달지' or '쓰레기 수거')
+    AddTextComponentSubstringPlayerName(Route.toHub and '일 차 반납' or (Route.cfg.mode == 'delivery' and '배달지' or '쓰레기 수거'))
     EndTextCommandSetBlipName(Route.blip)
+end
+
+--------------------------------------------------------------------------------
+-- 왼쪽 일 화면 (html/index.html #route-panel): 건수 · 쌓인 돈 · 지금 할 일 · 길안내 키
+--------------------------------------------------------------------------------
+local function returnKey() return GetControlInstructionalButton(0, joaat('+bnd_work_return') | 0x80000000, true):gsub('^t_', '') end
+local function panel()
+    if not Route then return SendNUIMessage({ action = 'routeHide' }) end
+    local s, step = Route.stop, '다음 장소를 찾는 중…'
+    if Route.toHub then step = '회사로 가서 차를 반납하세요'
+    elseif Route.phase == 'drive' then step = Route.cfg.mode == 'delivery' and '배달지로 가세요' or '수거 장소로 가세요'
+    elseif Route.phase == 'work' and s then
+        if Route.cfg.mode == 'delivery' then step = Route.carrying and '표시된 곳에 배달하세요' or '차 뒤에서 상자를 꺼내세요'
+        else step = Route.carrying and '쓰레기차 뒤에 실으세요' or ('쓰레기 봉투 꺼내기 (남은 %d개)'):format(s.bags or 0) end
+    end
+    local key = 'step|' .. step .. '|' .. (Route.stops or 0) .. '|' .. (Route.earned or 0) .. '|' .. tostring(Route.toHub)
+    if Route.panelKey == key then return end
+    Route.panelKey = key
+    SendNUIMessage({ action = 'route', title = Route.cfg.label, stops = Route.stops or 0, earned = Route.earned or 0, step = step,
+        key = returnKey(), toHub = Route.toHub == true })
 end
 
 local function clearRoute()
     if not Route then return end
+    SendNUIMessage({ action = 'routeHide' })
     stopCarry()
     if Route.stop and Route.stop.prop and DoesEntityExist(Route.stop.prop) then
         DeleteEntity(Route.stop.prop)
@@ -133,6 +154,7 @@ local function nextStop()
     if Route.stop and Route.stop.prop and DoesEntityExist(Route.stop.prop) then DeleteEntity(Route.stop.prop) end
     Route.stop = { node = node, spot = vector3(sx, sy, BW.GroundZ(sx, sy, node.z)), refined = false }
     Route.phase = 'drive'
+    Route.toHub = false
     setBlip(Route.stop.spot)
     if Route.cfg.mode == 'delivery' then
         BW.Notify('다음 배달지를 지도에 표시했어요. 가서 차 뒤에서 상자를 꺼내 배달하세요.', 'primary', 7000)
@@ -187,6 +209,27 @@ end)
 RegisterNetEvent('bnd_work:client:routeNext', function()
     if Route then nextStop() end
 end)
+
+RegisterNetEvent('bnd_work:client:routeStats', function(stops, earned)
+    if not Route then return end
+    Route.stops, Route.earned = tonumber(stops) or 0, tonumber(earned) or 0
+end)
+
+-- 길안내 바꾸기: 다음 장소 ↔ 일 차 반납 장소(회사) · 키는 FiveM 설정 › 키 바인딩 › FiveM 에서 바꿀 수 있어요
+RegisterCommand('+bnd_work_return', function()
+    if not Route then return end
+    Route.toHub = not Route.toHub
+    if Route.toHub then
+        local hub = WorkPlace(Route.job).hub
+        setBlip(vector3(hub.x, hub.y, hub.z))
+        BW.Notify('일 차 반납 장소(회사)로 길안내해요. 다시 누르면 다음 장소로.', 'primary', 4000)
+    elseif Route.stop then
+        setBlip(Route.stop.spot)
+        BW.Notify('다음 장소로 길안내해요.', 'primary', 3000)
+    end
+end, false)
+RegisterCommand('-bnd_work_return', function() end, false)
+RegisterKeyMapping('+bnd_work_return', '일: 차 반납 장소 길안내 켜기/끄기', 'keyboard', 'J')
 
 RegisterNetEvent('bnd_work:client:routeClear', clearRoute)
 
@@ -287,6 +330,7 @@ end
 --------------------------------------------------------------------------------
 BW.DrawRoute = function(pos)
     if not Route then return false end
+    panel()
     local now = GetGameTimer()
 
     if Route.phase == 'waiting' and Route.waitUntil and now > Route.waitUntil then
@@ -335,6 +379,7 @@ BW.DrawRoute = function(pos)
                 end
             end
             s.bags = math.random(Route.cfg.bags[1], Route.cfg.bags[2])
+            Route.toHub = false
             setBlip(s.spot)
             BW.Notify(('쓰레기 봉투 %d개를 쓰레기차 뒤에 실으세요.'):format(s.bags), 'primary', 6000)
         end
