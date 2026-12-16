@@ -1854,7 +1854,6 @@ H['music.list'] = function(_, P)
     for _, r in ipairs(rows) do
         if not tostring(r.url):lower():find('youtu', 1, true) then   -- 유튜브는 이제 안 돼요 (예전에 넣은 건 안 보여요)
             r.up = tostring(r.url):sub(1, 3) == 'up:'
-            r.url = UploadUrl and UploadUrl(r.url) or r.url   -- 올린 곡: 지금 서버 주소로
             list[#list + 1] = r
         end
     end
@@ -2065,7 +2064,7 @@ RegisterNetEvent('bnd_phone:server:speaker', function(d)
     local t = GetGameTimer()
     if SpeakerAt[src] and t - SpeakerAt[src] < 300 then return end
     SpeakerAt[src] = t
-    local url = type(d) == 'table' and Config.Music.Speaker ~= false and (libUrl(d.url) or goodUrl(d.url)) or nil
+    local url = type(d) == 'table' and Config.Music.Speaker ~= false and (libUrl(d.url) or goodUrl(d.url) or (UploadName and UploadName(d.url) and d.url)) or nil
     if not url then
         if Speakers[src] then
             Speakers[src] = nil
