@@ -19,14 +19,14 @@ Config.Blip = { sprite = 72, color = 0, scale = 0.75 }
 Config.UnknownCarPrice = 10000000  -- 차량 목록에 없는 차는 이 값으로 계산
 Config.Round = 10000               -- 이 단위로 반올림
 Config.Parts = {
-    { key = 'engine',       label = '엔진',     kind = 'level',  mod = 11, rate = { 0.04, 0.08, 0.13, 0.20 }, min = 200000 },
-    { key = 'brakes',       label = '브레이크', kind = 'level',  mod = 12, rate = { 0.02, 0.04, 0.06 },       min = 100000 },
-    { key = 'transmission', label = '변속기',   kind = 'level',  mod = 13, rate = { 0.03, 0.06, 0.09 },       min = 150000 },
-    { key = 'suspension',   label = '서스펜션', kind = 'level',  mod = 15, rate = { 0.01, 0.02, 0.03, 0.04 }, min = 80000 },
-    { key = 'armor',        label = '방탄',     kind = 'level',  mod = 16, rate = { 0.03, 0.06, 0.09, 0.12, 0.15 }, min = 200000 },
-    { key = 'turbo',        label = '터보',     kind = 'toggle', mod = 18, rate = { 0.10 }, min = 500000 },
-    { key = 'xenon',        label = '제논 전조등', kind = 'toggle', mod = 22, rate = { 0 }, min = 300000 },
-    { key = 'tint',         label = '창문 틴트', kind = 'tint',  price = 200000 },
+    { key = 'engine',       label = '엔진',     kind = 'level',  mod = 11, rate = { 0.08, 0.16, 0.26, 0.40 }, min = 1000000 },
+    { key = 'brakes',       label = '브레이크', kind = 'level',  mod = 12, rate = { 0.04, 0.08, 0.12 },       min = 500000 },
+    { key = 'transmission', label = '변속기',   kind = 'level',  mod = 13, rate = { 0.06, 0.12, 0.18 },       min = 750000 },
+    { key = 'suspension',   label = '서스펜션', kind = 'level',  mod = 15, rate = { 0.02, 0.04, 0.06, 0.08 }, min = 400000 },
+    { key = 'armor',        label = '방탄',     kind = 'level',  mod = 16, rate = { 0.25, 0.50 }, min = 20000000 },   -- 1 · 2단계만 (비싸게)
+    { key = 'turbo',        label = '터보',     kind = 'toggle', mod = 18, rate = { 0.20 }, min = 2500000 },
+    { key = 'xenon',        label = '제논 전조등', kind = 'toggle', mod = 22, rate = { 0 }, min = 1500000 },
+    { key = 'tint',         label = '창문 틴트', kind = 'tint',  price = 1000000 },
     { key = 'color1',       label = '차 색 (주)', kind = 'color', price = 300000 },
     { key = 'color2',       label = '차 색 (보조)', kind = 'color', price = 200000 },
 }
