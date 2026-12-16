@@ -21,6 +21,7 @@ Config.DutyItems = {
     { name = 'radio',          amount = 1 },   -- 무전기
     { name = 'bandage',        amount = 5 },   -- 붕대
     { name = 'breathalyzer',   amount = 1 },   -- 음주측정기 (bnd_drunk)
+    { name = 'bulletvest',     amount = 1 },   -- 방탄복 (bnd_combat · 가방에서 사용하면 입어요 · 다 쓰면 데스크 보급으로 다시)
 }
 -- 총에 넣어서 주는 탄 (지급 · 경찰서 보급 때 이만큼 채워요)
 --   권총 탄창 1개 = 12발 → 72발 = 탄창 6개 (쏘다가 R 키로 바로 다음 탄창)

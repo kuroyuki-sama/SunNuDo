@@ -1,0 +1,78 @@
+-- 선누도 총기 밸런스: 내가 사람에게 총을 맞으면, GTA 가 깎은 체력 대신 정해 둔 데미지로 다시 계산해요
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local W = {}
+for name, v in pairs(Config.Weapons) do W[GetHashKey(name)] = v end
+local GROUPS = {
+    [GetHashKey('GROUP_PISTOL')] = 'pistol', [GetHashKey('GROUP_SMG')] = 'smg', [GetHashKey('GROUP_RIFLE')] = 'rifle',
+    [GetHashKey('GROUP_MG')] = 'mg', [GetHashKey('GROUP_SHOTGUN')] = 'shotgun', [GetHashKey('GROUP_SNIPER')] = 'sniper',
+}
+local HEAD_BONES = { [31086] = true, [39317] = true }   -- 머리 · 목
+
+local function dmgFor(weapon)
+    local d = W[weapon]
+    if d then return d end
+    local g = GROUPS[GetWeapontypeGroup(weapon)]
+    return g and Config.Groups[g] or nil
+end
+
+-- 맞기 직전 체력 · 방탄 (매 프레임 기억)
+local lastHp, lastArmor = 200, 0
+CreateThread(function()
+    while true do
+        local ped = PlayerPedId()
+        SetPedSuffersCriticalHits(ped, false)   -- GTA 머리 한 방 즉사 끄기 (머리 데미지는 아래 표로)
+        lastHp, lastArmor = GetEntityHealth(ped), GetPedArmour(ped)
+        Wait(0)
+    end
+end)
+
+AddEventHandler('gameEventTriggered', function(name, args)
+    if name ~= 'CEventNetworkEntityDamage' then return end
+    local ped = PlayerPedId()
+    local victim, attacker, weapon = args[1], args[2], args[7]
+    if victim ~= ped or not attacker or attacker == ped or not DoesEntityExist(attacker) then return end
+    if not IsEntityAPed(attacker) or not IsPedAPlayer(attacker) then return end   -- 사람이 쏜 것만 (NPC 는 원래대로)
+    local d = dmgFor(weapon)
+    if not d then return end   -- 총이 아니면 (주먹 · 칼 · 차) 원래대로
+    if IsEntityDead(ped) then return end
+    local _, bone = GetPedLastDamageBone(ped)
+    local dmg = HEAD_BONES[bone] and d.head or d.body
+    -- 방탄 먼저
+    local armor, hp = lastArmor, lastHp
+    if armor > 0 then
+        local per = Config.Vest.ArmorPerDamage or 2
+        local need = dmg * per
+        if need <= armor then armor, dmg = armor - need, 0
+        else dmg, armor = dmg - armor / per, 0 end
+    end
+    hp = hp - dmg
+    SetPedArmour(ped, math.floor(armor + 0.5))
+    if hp <= 100 then
+        SetEntityHealth(ped, 0)
+    else
+        SetEntityHealth(ped, math.floor(hp + 0.5))
+    end
+    lastHp, lastArmor = GetEntityHealth(ped), GetPedArmour(ped)
+end)
+
+-- 방탄복 입기
+RegisterNetEvent('bnd_combat:client:wearVest', function()
+    local ped = PlayerPedId()
+    if GetPedArmour(ped) >= Config.Vest.Armor then return QBCore.Functions.Notify('방탄복을 이미 입고 있어요.', 'error') end
+    TriggerServerEvent('bnd_combat:server:wearStart')
+    QBCore.Functions.Progressbar('bnd_vest', '방탄복 입는 중...', Config.Vest.Seconds * 1000, false, true, {
+        disableMovement = false, disableCarMovement = false, disableMouse = false, disableCombat = true,
+    }, { animDict = 'clothingtie', anim = 'try_tie_negative_a', flags = 49 }, {}, {}, function()
+        ClearPedTasks(PlayerPedId())
+        TriggerServerEvent('bnd_combat:server:wearVest')
+    end, function()
+        ClearPedTasks(PlayerPedId())
+    end)
+end)
+RegisterNetEvent('bnd_combat:client:setArmor', function(v)
+    SetPlayerMaxArmour(PlayerId(), 100)
+    SetPedArmour(PlayerPedId(), math.max(0, math.min(100, tonumber(v) or 0)))
+    lastArmor = GetPedArmour(PlayerPedId())
+    QBCore.Functions.Notify('방탄복을 입었어요. (방탄 게이지 가득)', 'success')
+end)

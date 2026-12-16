@@ -92,7 +92,7 @@ const post = (n, d) => fetch(`https://${GetParentResourceName()}/${n}`, { method
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = n => Math.floor(n || 0).toLocaleString('ko-KR') + '원';
 let S = { items: [], img: '', pick: null, busy: false, tab: 'all', qty: 1, maxAmmo: 10, needLicense: false, hasLicense: false };
-const KINDS = [['all', '전체'], ['pistol', '권총'], ['shotgun', '산탄총'], ['smg', '기관단총'], ['rifle', '소총'], ['ammo', '탄약']];
+const KINDS = [['all', '전체'], ['pistol', '권총'], ['shotgun', '산탄총'], ['smg', '기관단총'], ['rifle', '소총'], ['gear', '방탄복'], ['ammo', '탄약']];
 
 function picHtml(it) {
   const icon = S.img.replace('%s', encodeURIComponent(it.item));
@@ -100,7 +100,7 @@ function picHtml(it) {
   if (it.photo) return `<img class="photo" src="${esc(it.photo)}" onerror="this.onerror=function(){this.outerHTML='<span class=none>사진 없음</span>'};this.className='';this.src='${icon}'">`;
   return `<img src="${icon}" onerror="this.outerHTML='<span class=none>사진 없음</span>'">`;
 }
-const locked = it => S.needLicense && !S.hasLicense && it.kind !== 'ammo';
+const locked = it => S.needLicense && !S.hasLicense && it.kind !== 'ammo' && it.kind !== 'gear';
 
 function render() {
   $('tabs').innerHTML = KINDS.filter(k => k[0] === 'all' || S.items.some(i => i.kind === k[0])).map(k => `<button data-k="${k[0]}" class="${S.tab === k[0] ? 'on' : ''}">${k[1]}</button>`).join('');
