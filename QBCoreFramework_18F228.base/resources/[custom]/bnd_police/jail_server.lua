@@ -77,6 +77,11 @@ RegisterNetEvent('bnd_police:server:jail', function(target, minutes, reason)
     if reason == '' then reason = '사유 없음' end
     local r = { untilT = os.time() + minutes * 60, cell = freeCell(), reason = reason, officer = nameOf(P), minutes = minutes }
     Jailed[target] = r
+    -- 감옥에 들어가면 평판 소폭 하락 (bnd_underground Config.RepStep.Small)
+    if GetResourceState('bnd_underground') == 'started' then
+        local ok, _, n = pcall(function() return exports['bnd_underground']:RepDrop(target, 'small') end)
+        if ok and n then notify(target, ('구금돼서 평판이 %d 떨어졌어요.'):format(n), 'error') end
+    end
     setMeta(T, 'bnd_jail', { untilT = r.untilT, cell = r.cell, reason = r.reason, officer = r.officer, minutes = minutes })
     setMeta(T, 'ishandcuffed', false)
     -- 무기 압수

@@ -172,6 +172,12 @@ end
 -- 다른 모드에서 평판을 쓸 수 있게 공개 (예: exports.bnd_underground:AddRep(source, -20))
 exports('GetRep', function(src) return BND.GetRep(QBCore.Functions.GetPlayer(src)) end)
 exports('AddRep', function(src, delta) return BND.AddRep(src, delta) end)
+-- 정해 둔 크기로 평판 깎기: exports.bnd_underground:RepDrop(src, 'small'|'big'|'kill')
+exports('RepDrop', function(src, kind)
+    local S = Config.RepStep or {}
+    local n = ({ small = S.Small, big = S.Big, kill = S.Kill })[tostring(kind or 'small')] or S.Small or 20
+    return BND.AddRep(src, -n), n
+end)
 exports('GetRepByCitizenId', function(citizenid) return BND.GetRepByCitizenId(citizenid) end)
 exports('AddRepByCitizenId', function(citizenid, delta) return BND.AddRepByCitizenId(citizenid, delta) end)
 -- 신분제 등급 (1 · 2 · 3): 다른 모드(신분증 · 캐릭터 선택)가 써요
