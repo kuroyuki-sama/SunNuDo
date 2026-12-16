@@ -117,7 +117,7 @@ button:disabled{opacity:.5}.bar{height:8px;background:#2a2a2e;border-radius:4px;
 const $=id=>document.getElementById(id),MAX=%MAX%*1024*1024,CH=%CHUNK%;
 $('file').onchange=()=>{const f=$('file').files[0];if(f&&!$('title').value)$('title').value=f.name.replace(/\.[^.]+$/,'').slice(0,40);};
 const msg=(t,c)=>{$('msg').textContent=t;$('msg').className=c||'';};
-async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'text/plain'},body:b});return r.json();}
+async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'text/plain'},body:b,signal:AbortSignal.timeout(60000)});return r.json();}
 function b64(buf){let s='';const a=new Uint8Array(buf);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));return btoa(s);}
 $('go').onclick=async()=>{const f=$('file').files[0],code=$('code').value.trim(),title=$('title').value.trim();
  if(!/^\d{6}$/.test(code))return msg('코드 6자리를 넣어 주세요.','err');if(!title)return msg('곡 이름을 넣어 주세요.','err');if(!f)return msg('파일을 골라 주세요.','err');
@@ -125,7 +125,7 @@ $('go').onclick=async()=>{const f=$('file').files[0],code=$('code').value.trim()
  $('go').disabled=true;msg('올리는 중…');
  try{const s=await post('upload/start',JSON.stringify({code,title,size:f.size}));if(!s.ok)throw s.error;
   const n=Math.ceil(f.size/CH);for(let i=0;i<n;i++){const part=await f.slice(i*CH,(i+1)*CH).arrayBuffer();const r=await post('upload/chunk?t='+s.token+'&i='+(i+1),b64(part));if(!r.ok)throw r.error;$('pg').style.width=((i+1)/n*100)+'%';}
-  const d=await post('upload/finish?t='+s.token,'');if(!d.ok)throw d.error;msg('✓ 올렸어요! 휴대폰 내 음악을 확인하세요. (코드가 살아 있는 동안 더 올릴 수 있어요)','ok');$('file').value='';$('title').value='';}
+  const d=await post('upload/finish?t='+s.token,'{}');if(!d.ok)throw d.error;msg('✓ 올렸어요! 휴대폰 내 음악을 확인하세요. (코드가 살아 있는 동안 더 올릴 수 있어요)','ok');$('file').value='';$('title').value='';}
  catch(e){msg(typeof e==='string'?e:'올리지 못했어요. 다시 해 주세요.','err');}
  $('go').disabled=false;};
 </script></body></html>]]
@@ -135,8 +135,18 @@ local function reply(res, t)
     res.send(json.encode(t))
 end
 
-local function readBody(req, cb)
-    if req.setDataHandler then req.setDataHandler(function(body) cb(body or '') end) else cb('') end
+-- 본문을 받으면 스레드 안에서 처리 (DB .await 때문에) · 에러가 나도 페이지가 멈추지 않게 꼭 답해요
+local function readBody(req, res, cb)
+    local function run(body)
+        CreateThread(function()
+            local ok, err = pcall(cb, body or '')
+            if not ok then
+                print(('^1[bnd_phone] 음악 올리기 에러: %s^7'):format(tostring(err)))
+                pcall(reply, res, { ok = false, error = '서버 에러가 났어요. 다시 해 주세요.' })
+            end
+        end)
+    end
+    if req.setDataHandler then req.setDataHandler(run) else run('') end
 end
 
 local function cleanJobs()
@@ -161,7 +171,7 @@ SetHttpHandler(function(req, res)
     if req.method ~= 'POST' or U.Enabled == false then res.writeHead(404) return res.send('') end
 
     if path == '/upload/start' then
-        return readBody(req, function(body)
+        return readBody(req, res, function(body)
             local ok, d = pcall(json.decode, body)
             if not ok or type(d) ~= 'table' then return reply(res, { ok = false, error = '잘못된 요청이에요.' }) end
             local c = Codes[tostring(d.code or '')]
@@ -183,7 +193,7 @@ SetHttpHandler(function(req, res)
 
     local job = Jobs[q.t or '']
     if path == '/upload/chunk' then
-        return readBody(req, function(body)
+        return readBody(req, res, function(body)
             local i = math.floor(tonumber(q.i) or 0)
             if not job or i < 1 or i > math.ceil(job.size / CHUNK) then return reply(res, { ok = false, error = '올리기가 끊겼어요. 다시 해 주세요.' }) end
             local bytes = UploadB64(body)
@@ -197,7 +207,7 @@ SetHttpHandler(function(req, res)
     end
 
     if path == '/upload/finish' then
-        return readBody(req, function()
+        return readBody(req, res, function()
             if not job then return reply(res, { ok = false, error = '올리기가 끊겼어요. 다시 해 주세요.' }) end
             Jobs[q.t] = nil
             local data = table.concat(job.parts)
