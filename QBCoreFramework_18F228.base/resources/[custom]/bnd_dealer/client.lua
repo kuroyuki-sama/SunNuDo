@@ -58,6 +58,32 @@ local function moved(id)
     removePed(id)
     makeBlips()
 end
+-- 관리자 /dealerrate: 차 모델 성능 재기 (최고 속도 · 가속 · 제동 · 접지) → 서버가 등급 · 값을 정해요
+RegisterNetEvent('bnd_dealer:client:rate', function(models)
+    CreateThread(function()
+        local out, n = {}, 0
+        for _, m in ipairs(models or {}) do
+            local h = joaat(m)
+            if IsModelInCdimage(h) and IsModelAVehicle(h) then
+                local speed = GetVehicleModelEstimatedMaxSpeed(h)
+                if not speed or speed <= 0 then   -- 정보가 아직 없으면 잠깐 불러와서 다시
+                    RequestModel(h)
+                    local t = GetGameTimer() + 1500
+                    while not HasModelLoaded(h) and GetGameTimer() < t do Wait(0) end
+                    speed = GetVehicleModelEstimatedMaxSpeed(h)
+                    SetModelAsNoLongerNeeded(h)
+                end
+                if speed and speed > 0 then
+                    out[m] = { speed = speed, accel = GetVehicleModelAcceleration(h), brake = GetVehicleModelMaxBraking(h), grip = GetVehicleModelMaxTraction(h) }
+                    n = n + 1
+                end
+            end
+            Wait(0)
+        end
+        TriggerLatentServerEvent('bnd_dealer:server:rated', 100000, out)
+    end)
+end)
+
 RegisterNetEvent('bnd_dealer:client:moved', function(id, pos)
     if Config.Dealers[id] then Config.Dealers[id].pos = pos moved(id) end
 end)

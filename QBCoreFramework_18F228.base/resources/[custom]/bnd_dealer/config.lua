@@ -8,7 +8,20 @@ Config.Dealers = {
     north = { name = '차량 판매소 (북부)', pos = vector4(1224.70, 2728.20, 38.00, 180.0), garage = 'shoreparking',  garageName = '공영 주차장 (샌디 쇼어)' },   -- 래리스 RV (하모니)
 }
 
--- 파는 차: QBCore 차량 목록(qb-core/shared/vehicles.lua)에서 이 매장 이름이 붙은 차
+-- 등급 (매일 자정, 등급마다 count 대씩 랜덤 · 남부 · 북부는 서로 다른 차)
+--   어느 등급인지 · 값: 관리자가 /dealerrate 를 한 번 하면 차 성능(최고 속도 · 가속 · 제동 · 접지)으로 정해요
+--     → 성능 낮은 차부터 share 비율로 실속형 · 중급 · 하이엔드에 나누고, 등급 안에서 성능 순서대로 min ~ max 값
+--   /dealerrate 전에는: cats(차 종류)로 등급, 등급 안에서 qb-core 차 값 순서로 min ~ max 값
+Config.Tiers = {
+    { label = '실속형',   min = 50000000,  max = 80000000,   count = 4, share = 0.50,
+      cats = { compacts = true, sedans = true, coupes = true, muscle = true, suvs = true, offroad = true, vans = true, motorcycles = true } },
+    { label = '중급',     min = 100000000, max = 200000000,  count = 4, share = 0.35, cats = { sports = true, sportsclassics = true } },
+    { label = '하이엔드', min = 500000000, max = 1000000000, count = 4, share = 0.15, cats = { super = true } },
+}
+Config.PriceRound = 1000000            -- 값은 이 단위로 (100만원)
+Config.RateWeights = { speed = 0.45, accel = 0.35, brake = 0.10, grip = 0.10 }   -- 성능 점수 비중
+
+-- 파는 차 후보: QBCore 차량 목록(qb-core/shared/vehicles.lua)에서 이 매장 이름이 붙은 차
 Config.Shops = { 'pdm', 'luxury' }
 -- 안 파는 종류
 Config.HideCategories = { emergency = true, military = true, commercial = true, industrial = true, service = true, utility = true,
@@ -19,8 +32,7 @@ Config.CategoryNames = {
     sports = '스포츠카', super = '슈퍼카', motorcycles = '오토바이', offroad = '오프로드', vans = '밴',
 }
 
-Config.DailyCount = 10                 -- 하루에 파는 차 수 (게임 안에서 /dealercount 로 바꿀 수 있어요 · 바꾼 값이 먼저)
-Config.MaxDailyCount = 50
+Config.MaxDailyCount = 20             -- /dealercount (등급마다 파는 차 수) 최대
 Config.SellBikes = false               -- 오토바이도 팔지 (게임 안에서 /dealerbikes on|off 로 바꿀 수 있어요 · 바꾼 값이 먼저)
 Config.SpawnMaxDistance = 40.0         -- 산 차를 꺼낼 빈자리를 플레이어 주변 이 거리(m) 안에서 찾아요
 Config.ImageUrl = 'https://docs.fivem.net/vehicles/%s.webp'   -- 차 사진 (모델 이름) · 없으면 그림 대신 이름만
