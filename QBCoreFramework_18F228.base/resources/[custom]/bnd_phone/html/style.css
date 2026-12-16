@@ -632,3 +632,13 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 .mhear .t { font-size: 13px; font-weight: 700; }
 .mhear .s { font-size: 11px; color: #9a9aa0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mhear .switch { transform: scale(.8); }
+
+/* 뉴스 댓글 */
+.news-cmts{padding:6px 16px 18px;border-top:1px solid #26262c;margin-top:6px}
+.news-cmts .ncm-h{font-size:13px;font-weight:700;color:#e9e9ee;margin:10px 0 8px}
+.news-cmts .ncm{padding:8px 0;border-bottom:1px solid #1f1f25}
+.news-cmts .ncm-t{display:flex;align-items:center;gap:8px;font-size:12px;color:#8e8e96}
+.news-cmts .ncm-t b{color:#e9e9ee;font-size:12.5px}
+.news-cmts .ncm-del{margin-left:auto;background:none;border:0;color:#ff6b6b;font-size:11.5px;cursor:pointer}
+.news-cmts .ncm-b{font-size:13.5px;color:#d6d6dc;line-height:1.45;margin-top:3px;word-break:break-all;white-space:pre-wrap}
+.news-cmts .ncm-empty{font-size:13px;color:#77777f;padding:10px 0}

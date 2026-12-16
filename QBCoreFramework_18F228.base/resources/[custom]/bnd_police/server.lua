@@ -163,7 +163,8 @@ local function giveMissing(src)
     for _, it in ipairs(Config.DutyItems or {}) do
         local need = (it.amount or 1) - countOf(src, it.name)
         if need > 0 and itemInfo(it.name) then
-            local info = Config.WeaponAmmo and Config.WeaponAmmo[it.name] and { ammo = Config.WeaponAmmo[it.name] } or nil
+            local info = Config.WeaponAmmo and Config.WeaponAmmo[it.name] and { ammo = Config.WeaponAmmo[it.name] } or {}
+            info.bnd_duty = true   -- 출근 장비 표시 (압수품 판매에서 빼요)
             local ok = pcall(function() exports['qb-inventory']:AddItem(src, it.name, need, false, info, 'bnd_police:duty') end)
             if ok then
                 given[#given + 1] = itemInfo(it.name).label
@@ -626,4 +627,49 @@ CreateThread(function()
         end
         for id, r in pairs(WReq) do if now - r.at > (W.RequestExpire or 30) * 60 then WReq[id] = nil end end
     end
+end)
+
+--------------------------------------------------------------------------------
+-- 압수품 판매 (경찰서 데스크)
+--------------------------------------------------------------------------------
+local function sellable(P)
+    local list, total = {}, 0
+    for _, it in pairs(P.PlayerData.items or {}) do
+        local price = it and Config.SeizedSell and Config.SeizedSell[it.name]
+        local duty = it and type(it.info) == 'table' and it.info.bnd_duty
+        if price and not duty then
+            local n = tonumber(it.amount) or 1
+            local info = itemInfo(it.name)
+            list[#list + 1] = { name = it.name, slot = it.slot, amount = n, price = price, label = info and info.label or it.name }
+            total = total + price * n
+        end
+    end
+    return list, total
+end
+
+QBCore.Functions.CreateCallback('bnd_police:server:seizedList', function(src, cb, hid)
+    local P = QBCore.Functions.GetPlayer(src)
+    local h = station(hid)
+    if not isCop(P, true) then return cb(false, '출근한 경찰만 압수품을 팔 수 있어요.') end
+    if not h or not near(src, h.desk, 8.0) then return cb(false, '경찰서 데스크에서만 팔 수 있어요.') end
+    local list, total = sellable(P)
+    cb(true, list, total)
+end)
+
+RegisterNetEvent('bnd_police:server:seizedSell', function(hid)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    local h = station(hid)
+    if not isCop(P, true) then return notify(src, '출근한 경찰만 압수품을 팔 수 있어요.', 'error') end
+    if not h or not near(src, h.desk, 8.0) then return notify(src, '경찰서 데스크에서만 팔 수 있어요.', 'error') end
+    local list = sellable(P)
+    local got, n = 0, 0
+    for _, it in ipairs(list) do
+        local ok, removed = pcall(function() return exports['qb-inventory']:RemoveItem(src, it.name, it.amount, it.slot, 'bnd_police:seized-sell') end)
+        if ok and removed ~= false then got = got + it.price * it.amount n = n + it.amount end
+    end
+    if got <= 0 then return notify(src, '팔 수 있는 압수품이 없어요.', 'error') end
+    P.Functions.AddMoney('bank', got, 'police-seized-sell')
+    notify(src, ('압수품 %d개를 팔았어요. %s원이 계좌로 들어왔어요.'):format(n, (tostring(got):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', ''))), 'success')
+    print(('[bnd_police] 압수품 판매: %s %d개 %d원'):format(GetPlayerName(src) or src, n, got))
 end)

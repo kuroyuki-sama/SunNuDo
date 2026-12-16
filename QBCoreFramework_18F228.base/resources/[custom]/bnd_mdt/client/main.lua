@@ -183,6 +183,8 @@ RegisterNUICallback('getContext', function(_, cb)
         grade = r == 'property' and '부동산' or (job.grade and (job.grade.name or '') or ''),
         onduty = r == 'property' and false or job.onduty == true,
         app = r and Config.Apps[r] or nil,
+        -- 보너스 탭: 직업 대표만 (서버에서 다시 확인해요)
+        bonus = (Config.Bonus and Config.Bonus.Enabled ~= false and (Config.Bonus.Jobs or {})[job.name or ''] and job.isboss == true) or false,
     })
 end)
 
@@ -220,6 +222,12 @@ RegisterNUICallback('pressRpc', function(data, cb)
     QBCore.Functions.TriggerCallback(cbName, function(res)
         cb(res or { ok = false, error = '서버 응답이 없어요.' })
     end, type(data and data.data) == 'table' and data.data or {})
+end)
+
+RegisterNUICallback('bonusRpc', function(data, cb)
+    QBCore.Functions.TriggerCallback('bnd_mdt:server:bonus', function(res)
+        cb(res or { ok = false, error = '서버 응답이 없어요.' })
+    end, type(data) == 'table' and data or {})
 end)
 
 RegisterNUICallback('propertyRpc', function(data, cb)

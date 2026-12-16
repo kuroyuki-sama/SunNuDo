@@ -173,6 +173,13 @@ local TABLES = {
         `id` INT NOT NULL AUTO_INCREMENT, `post_id` INT NOT NULL, `citizenid` VARCHAR(64) NOT NULL,
         `body` VARCHAR(500) NOT NULL, `created` INT NOT NULL DEFAULT 0,
         PRIMARY KEY (`id`), KEY `post` (`post_id`)) DEFAULT CHARSET=utf8mb4]],
+    -- 뉴스 앱: 기사 댓글 · 조회수
+    [[CREATE TABLE IF NOT EXISTS `bnd_press_comments` (
+        `id` INT NOT NULL AUTO_INCREMENT, `article_id` INT NOT NULL, `citizenid` VARCHAR(64) NOT NULL, `name` VARCHAR(60) NOT NULL DEFAULT '',
+        `body` VARCHAR(300) NOT NULL, `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), KEY `article` (`article_id`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_press_views` (
+        `article_id` INT NOT NULL, `views` INT NOT NULL DEFAULT 0, PRIMARY KEY (`article_id`)) DEFAULT CHARSET=utf8mb4]],
 }
 
 CreateThread(function()
@@ -801,24 +808,73 @@ end
 H['news.list'] = function()
     if not pressReady() then return { ok = true, list = {}, missing = true } end
     local rows = MySQL.query.await([[
-        SELECT id, kind, title, image, author_name, published_at, LEFT(content, 80) AS preview
-        FROM bnd_press_articles WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT 40]]) or {}
+        SELECT a.id, a.kind, a.title, a.image, a.author_name, a.published_at, LEFT(a.content, 80) AS preview,
+            (SELECT v.views FROM bnd_press_views v WHERE v.article_id = a.id) AS views,
+            (SELECT COUNT(*) FROM bnd_press_comments c WHERE c.article_id = a.id) AS cmts
+        FROM bnd_press_articles a WHERE a.status = 'published' ORDER BY a.published_at DESC, a.id DESC LIMIT 40]]) or {}
     local list = {}
     for _, r in ipairs(rows) do
         list[#list + 1] = { id = r.id, kind = r.kind, title = r.title, image = r.image or '', author = r.author_name or '',
-            at = r.published_at, preview = r.preview or '' }
+            at = r.published_at, preview = r.preview or '', views = tonumber(r.views) or 0, comments = tonumber(r.cmts) or 0 }
     end
     return { ok = true, list = list }
 end
 
-H['news.article'] = function(_, _, d)
+-- 조회수: 같은 사람이 같은 기사를 다시 열면 30분 동안은 안 올라가요
+local NewsSeen, NewsCmtAt = {}, {}
+local function newsViews(id) return tonumber(MySQL.scalar.await('SELECT views FROM bnd_press_views WHERE article_id = ?', { id })) or 0 end
+local function newsComments(id, cid, canDel)
+    local rows = MySQL.query.await('SELECT id, citizenid, name, body, created FROM bnd_press_comments WHERE article_id = ? ORDER BY id ASC LIMIT 200', { id }) or {}
+    local list = {}
+    for _, c in ipairs(rows) do
+        list[#list + 1] = { id = c.id, name = c.name, body = c.body, at = c.created, mine = c.citizenid == cid, del = canDel or c.citizenid == cid }
+    end
+    return list
+end
+-- 방송국 편집국장(대표)은 아무 댓글이나 지울 수 있어요
+local function newsMod(P)
+    local j = P and P.PlayerData.job
+    return j and j.name == 'reporter' and (j.isboss == true) or false
+end
+
+H['news.article'] = function(_, P, d)
     if not pressReady() then return fail('신문사 모드(bnd_press)가 켜져 있지 않아요.') end
+    local id = tonumber(d.id) or 0
     local r = MySQL.single.await([[
         SELECT id, kind, title, content, image, author_name, published_at FROM bnd_press_articles
-        WHERE id = ? AND status = 'published']], { tonumber(d.id) or 0 })
+        WHERE id = ? AND status = 'published']], { id })
     if not r then return fail('내려간 기사예요.') end
+    local cid = P and P.PlayerData.citizenid or ''
+    local key = cid .. ':' .. id
+    if not NewsSeen[key] or now() - NewsSeen[key] >= 1800 then
+        NewsSeen[key] = now()
+        local n = MySQL.update.await('UPDATE bnd_press_views SET views = views + 1 WHERE article_id = ?', { id })
+        if (tonumber(n) or 0) == 0 then MySQL.insert.await('INSERT INTO bnd_press_views (article_id, views) VALUES (?, 1)', { id }) end
+    end
     return { ok = true, article = { id = r.id, kind = r.kind, title = r.title, content = r.content, image = r.image or '',
-        author = r.author_name or '', at = r.published_at } }
+        author = r.author_name or '', at = r.published_at, views = newsViews(id) }, comments = newsComments(id, cid, newsMod(P)) }
+end
+
+H['news.comment'] = function(_, P, d)
+    if not pressReady() then return fail('신문사 모드(bnd_press)가 켜져 있지 않아요.') end
+    local cid, id = P.PlayerData.citizenid, tonumber(d.id) or 0
+    local body = text(d.body, 200)
+    if not body then return fail('댓글은 1~200자로 써 주세요.') end
+    if NewsCmtAt[cid] and now() - NewsCmtAt[cid] < 10 then return fail('댓글은 10초에 한 번 쓸 수 있어요.') end
+    local ok = MySQL.scalar.await("SELECT COUNT(*) FROM bnd_press_articles WHERE id = ? AND status = 'published'", { id })
+    if (tonumber(ok) or 0) == 0 then return fail('내려간 기사예요.') end
+    NewsCmtAt[cid] = now()
+    MySQL.insert.await('INSERT INTO bnd_press_comments (article_id, citizenid, name, body, created) VALUES (?, ?, ?, ?, ?)', { id, cid, charName(P), body, now() })
+    return { ok = true, comments = newsComments(id, cid, newsMod(P)) }
+end
+
+H['news.commentDelete'] = function(_, P, d)
+    local cid, cmt = P.PlayerData.citizenid, tonumber(d.cid) or 0
+    local row = MySQL.single.await('SELECT article_id, citizenid FROM bnd_press_comments WHERE id = ?', { cmt })
+    if not row then return fail('이미 지워진 댓글이에요.') end
+    if row.citizenid ~= cid and not newsMod(P) then return fail('내 댓글만 지울 수 있어요.') end
+    MySQL.update.await('DELETE FROM bnd_press_comments WHERE id = ?', { cmt })
+    return { ok = true, comments = newsComments(row.article_id, cid, newsMod(P)) }
 end
 
 ------------------------------------------------------------------ 뉴스 라이브 (방송국 전체에서 한 번에 하나)
@@ -1475,13 +1531,79 @@ H['police.fine'] = function(src, P, d)
         deliverSms('선누도 경찰청', tnum, ('[벌금 고지] %s\n금액 %s원 · 계좌에서 빠졌어요.\n담당 %s'):format(reason, wonStr(amount), charName(P)))
     end
     TriggerClientEvent('QBCore:Notify', target, ('경찰에게 벌금 %s원을 받았어요. (%s)'):format(wonStr(amount), reason), 'error', 9000)
-    return { ok = true, message = ('%s 님에게 벌금 %s원을 물렸어요.%s'):format(charName(T), wonStr(amount), cut > 0 and (' (수당 ' .. wonStr(cut) .. '원)') or '') }
+    return { ok = true, message = ('%s 님에게 벌금 %s원을 물렸어요.%s'):format(charName(T), wonStr(amount), cut > 0 and (' (징수한 %s원이 내 계좌로)'):format(wonStr(cut)) or '') }
 end
 
 -- 운전면허 취소 · 되돌리기 (가까이 있는 사람, 근무 중 경찰)
+-- 이름으로 면허 찾기 (접속 중이면 거리 상관없이 · 접속 안 한 사람도)
+local function licOf(md)
+    md = type(md) == 'table' and md or {}
+    if type(md.licences) == 'table' and md.licences.driver == true then return 'has' end
+    return md.bnd_lic == 'revoked' and 'revoked' or 'none'
+end
+H['police.licSearch'] = function(src, P, d)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
+    local q = (trim(d.q):gsub('%s', ''))
+    if ulen(q) < 2 then return fail('이름을 2글자 이상 적어 주세요.') end
+    local list, seen = {}, {}
+    for _, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        local nm = charName(OP)
+        if nm:find(q, 1, true) and OP.PlayerData.source ~= src then
+            seen[OP.PlayerData.citizenid] = true
+            list[#list + 1] = { cid = OP.PlayerData.citizenid, name = nm, online = true, lic = licOf(OP.PlayerData.metadata) }
+        end
+    end
+    local rows = MySQL.query.await([[SELECT citizenid, charinfo, metadata FROM players WHERE JSON_VALID(charinfo)
+        AND CONCAT(IFNULL(JSON_UNQUOTE(JSON_EXTRACT(charinfo, '$.lastname')), ''), IFNULL(JSON_UNQUOTE(JSON_EXTRACT(charinfo, '$.firstname')), '')) LIKE ? LIMIT 20]], { '%' .. q .. '%' }) or {}
+    for _, r in ipairs(rows) do
+        if not seen[r.citizenid] and r.citizenid ~= P.PlayerData.citizenid then
+            local ci = json.decode(r.charinfo or '{}') or {}
+            local okM, md = pcall(json.decode, r.metadata or '{}')
+            list[#list + 1] = { cid = r.citizenid, name = (ci.lastname or '') .. (ci.firstname or ''), online = false, lic = licOf(okM and md or {}) }
+        end
+    end
+    return { ok = true, list = list }
+end
+
+-- 접속 안 한 사람 면허: DB 에서 바로 바꿔요 (취소 · 경찰이 취소한 것만 되돌리기)
+local function licOffline(cid, on)
+    local raw = MySQL.scalar.await('SELECT metadata FROM players WHERE citizenid = ? LIMIT 1', { cid })
+    if not raw then return false, '그 사람을 찾을 수 없어요.' end
+    local okM, md = pcall(json.decode, raw)
+    if not okM or type(md) ~= 'table' then return false, '그 사람 정보를 읽지 못했어요.' end
+    md.licences = type(md.licences) == 'table' and md.licences or {}
+    if on then
+        if md.licences.driver == true then return false, '이미 면허가 있어요.' end
+        if md.bnd_lic ~= 'revoked' then return false, '경찰이 취소한 면허만 되돌릴 수 있어요. (시험을 안 본 사람)' end
+        md.licences.driver, md.bnd_lic, md.bnd_lic_date = true, 'passed', os.date('%Y.%m.%d')
+    else
+        if md.licences.driver ~= true then return false, '이미 면허가 없어요.' end
+        md.licences.driver, md.bnd_lic, md.bnd_lic_date = false, 'revoked', ''
+    end
+    MySQL.update.await('UPDATE players SET metadata = ? WHERE citizenid = ?', { json.encode(md), cid })
+    return true, on and '운전면허를 되돌렸어요. (접속 안 한 사람)' or '운전면허를 취소했어요. 다음에 접속하면 면허가 없어요.'
+end
+
 H['police.license'] = function(src, P, d)
     if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
     if (P.PlayerData.job or {}).onduty == false then return fail('출근한 뒤에 쓸 수 있어요.') end
+    -- 이름으로 찾은 사람 (거리 상관없음)
+    if d.cid then
+        local cid = tostring(d.cid)
+        if cid == P.PlayerData.citizenid then return fail('자기 면허는 바꿀 수 없어요.') end
+        if GetResourceState('bnd_license') ~= 'started' then return fail('운전면허 모드(bnd_license)가 꺼져 있어요.') end
+        local T = onlineByCid(cid)
+        local ok, msg
+        if T then
+            local okC
+            okC, ok, msg = pcall(function() return exports['bnd_license']:PoliceSetLicense(T.PlayerData.source, d.on == true) end)
+            if not okC then return fail('면허를 바꾸지 못했어요.') end
+        else
+            ok, msg = licOffline(cid, d.on == true)
+        end
+        if not ok then return fail(msg or '면허를 바꾸지 못했어요.') end
+        return { ok = true, message = msg }
+    end
     local target = tonumber(d.target)
     if not target or target == src or not QBCore.Functions.GetPlayer(target) then return fail('대상을 골라 주세요.') end
     if #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(GetPlayerPed(target))) > fineCfg().Range + 2.0 then
@@ -1657,21 +1779,30 @@ end
 H['traffic.notice'] = function(src, P, d) return H['org.notice'](src, P, { org = 'traffic', text = d.text }) end
 
 -- 통신 (조직 단체 대화)
+-- 합동 채팅 (경찰청 + EMS): org = 'joint'
+local JOINT = { 'police', 'ems' }
+local function inJoint(P) for _, o in ipairs(JOINT) do if inOrg(P, o) then return o end end end
+local function orgOk(P, org)
+    if org == 'joint' then return inJoint(P) ~= nil end
+    return ORGS[org] ~= nil and inOrg(P, org)
+end
 H['org.comms'] = function(src, P, d)
     local org = tostring(d.org or 'traffic')
-    if not ORGS[org] or not inOrg(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
+    if not orgOk(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
     local rows = MySQL.query.await('SELECT id, name, grade, body, created FROM bnd_org_msgs WHERE org = ? ORDER BY id DESC LIMIT 60', { org }) or {}
     return { ok = true, list = rows, me = charName(P) }
 end
 H['org.say'] = function(src, P, d)
     local org = tostring(d.org or 'traffic')
-    if not ORGS[org] or not inOrg(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
+    if not orgOk(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
     local body = text(d.text, 280)
     if not body then return fail('내용을 적어 주세요.') end
     local j = P.PlayerData.job or {}
-    MySQL.insert.await('INSERT INTO bnd_org_msgs (org, name, grade, body, created) VALUES (?, ?, ?, ?, ?)', { org, charName(P), j.grade and j.grade.name or '', body, now() })
+    local grade = j.grade and j.grade.name or ''
+    if org == 'joint' then grade = (inJoint(P) == 'police' and '경찰 · ' or 'EMS · ') .. grade end
+    MySQL.insert.await('INSERT INTO bnd_org_msgs (org, name, grade, body, created) VALUES (?, ?, ?, ?, ?)', { org, charName(P), grade, body, now() })
     for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
-        if osrc ~= src and inOrg(OP, org) then push(osrc, 'trafficMsg', { org = org, name = charName(P), text = body }) end
+        if osrc ~= src and orgOk(OP, org) then push(osrc, 'trafficMsg', { org = org, name = charName(P), text = body }) end
     end
     return { ok = true }
 end

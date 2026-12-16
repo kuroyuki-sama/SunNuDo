@@ -54,7 +54,8 @@ QBCore.Functions.CreateCallback('bnd_work:server:fishStart', function(src, cb, z
         return cb(false, '잠시 뒤에 다시 낚시하세요.')
     end
     lastCast[src] = now
-    if WorkTired and WorkTired(src, true) then return cb(false, '너무 지쳤어요. 15분쯤 쉬고 오세요.') end
+    local tired, why = WorkTired(src, true)
+    if tired then return cb(false, why) end
     if WorkMark then WorkMark(src) end
     Pending[src] = { zone = tonumber(zi), at = now }
     cb(true)

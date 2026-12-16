@@ -72,11 +72,8 @@ local function fixVehicle(veh)
     SetVehicleUndriveable(veh, false)
 end
 
-local function startRepair(veh)
+local function startRepair(veh, total, customer)
     if busy then return end
-    if not NetworkGetEntityIsNetworked(veh) then
-        return QBCore.Functions.Notify('이 차는 수리할 수 없어요.', 'error')
-    end
     busy = true
     hideText('repair')
     local ped = PlayerPedId()
@@ -92,17 +89,17 @@ local function startRepair(veh)
         disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true,
     }, {}, {}, {}, function()   -- 끝까지 마침
         ClearPedTasks(ped)
-        QBCore.Functions.TriggerCallback('bnd_mechanic:server:repair', function(ok, a, b)
+        QBCore.Functions.TriggerCallback('bnd_mechanic:server:repair', function(ok, a, who)
             if DoesEntityExist(veh) then SetVehicleDoorShut(veh, 4, false) end
             if not ok then
                 busy = false
                 return QBCore.Functions.Notify(a or '수리하지 못했어요.', 'error')
             end
             if DoesEntityExist(veh) then fixVehicle(veh) end
-            if (b or 0) > 0 then
-                QBCore.Functions.Notify(('수리를 마쳤어요. 받은 수리비 %s'):format(won(b)), 'success')
+            if who then
+                QBCore.Functions.Notify(('수리를 마쳤어요. %s 님에게 견적 금액 %s을 송금받으세요. (손님에게 안내 문자를 보냈어요)'):format(who, won(a)), 'success', 10000)
             else
-                QBCore.Functions.Notify('수리를 마쳤어요. (손님이 없어서 무료 수리)', 'success')
+                QBCore.Functions.Notify('수리를 마쳤어요. (손님이 없어서 수리비를 받을 사람이 없어요)', 'primary')
             end
             busy = false
         end, net, tires)
@@ -111,6 +108,36 @@ local function startRepair(veh)
         if DoesEntityExist(veh) then SetVehicleDoorShut(veh, 4, false) end
         busy = false
     end)
+end
+
+-- [E] 견적 내기 → 견적서 → '이 견적으로 수리'
+local function openQuote(veh)
+    if busy then return end
+    if not NetworkGetEntityIsNetworked(veh) then
+        return QBCore.Functions.Notify('이 차는 수리할 수 없어요.', 'error')
+    end
+    busy = true
+    local net = NetworkGetNetworkIdFromEntity(veh)
+    QBCore.Functions.TriggerCallback('bnd_mechanic:server:quote', function(ok, q)
+        busy = false
+        if not ok then return QBCore.Functions.Notify(q or '견적을 낼 수 없어요.', 'error') end
+        local lines = {
+            ('엔진 (상태 %d%%)  %s'):format(q.engineHp, won(q.engine)),
+            ('차체 (상태 %d%%)  %s'):format(q.bodyHp, won(q.body)),
+            ('타이어 %d개  %s'):format(q.tires, won(q.tire)),
+            ('출장비  %s'):format(won(q.base)),
+            '',
+            ('합계  %s'):format(won(q.total)),
+            q.customer and ('손님: %s (견적서를 문자로 보냈어요)'):format(q.customer) or '손님 없음 · 수리해도 수리비를 받을 사람이 없어요',
+            '수리가 끝나면 손님이 휴대폰 은행으로 송금해요.',
+        }
+        exports.bnd_npc:Talk({ name = '수리 견적서', text = table.concat(lines, '\n'), options = {
+            { id = 'fix', label = '이 견적으로 수리하기', icon = 'job' },
+            { id = 'exit', label = '닫기', icon = 'exit' },
+        } }, function(id)
+            if id == 'fix' and DoesEntityExist(veh) then startRepair(veh, q.total, q.customer) end
+        end)
+    end, net, burstTires(veh))
 end
 
 -- 느린 검사 (0.5초마다): 수리할 차가 근처에 있는지, 예상 수리비는 얼마인지
@@ -127,7 +154,7 @@ CreateThread(function()
         end
         target, targetCost = t, c
         if t then
-            showText('repair', ('[E] 차량 수리 (예상 %s)'):format(won(c)))
+            showText('repair', ('[E] 수리 견적 내기 (예상 %s)'):format(won(c)))
         else
             hideText('repair')
         end
@@ -139,7 +166,7 @@ end)
 CreateThread(function()
     while true do
         if target and not busy then
-            if IsControlJustReleased(0, Config.RepairControl) then startRepair(target) end
+            if IsControlJustReleased(0, Config.RepairControl) and not exports.bnd_npc:IsTalking() then openQuote(target) end
             Wait(0)
         else
             Wait(300)

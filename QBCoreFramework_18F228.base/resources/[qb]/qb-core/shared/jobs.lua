@@ -1,6 +1,6 @@
 QBCore.Shared.ForceJobDefaultDutyAtLogin = true -- true: Force duty state to jobdefaultDuty | false: set duty state from database last saved
 QBCore.Shared.Jobs = {
-	unemployed = { label = '시민', defaultDuty = true, offDutyPay = false, grades = { ['0'] = { name = '시민', payment = 10000 } } },
+	unemployed = { label = '시민', defaultDuty = true, offDutyPay = false, grades = { ['0'] = { name = '시민', payment = 0 } } },   -- 시민 · 갱단(직업은 시민)은 월급 없음
 	bus = { label = 'Bus', defaultDuty = true, offDutyPay = false, grades = { ['0'] = { name = 'Driver', payment = 50000 } } },
 	judge = { label = 'Honorary', defaultDuty = true, offDutyPay = false, grades = { ['0'] = { name = 'Judge', payment = 100000 } } },
 	lawyer = { label = 'Law Firm', defaultDuty = true, offDutyPay = false, grades = { ['0'] = { name = 'Associate', payment = 50000 } } },

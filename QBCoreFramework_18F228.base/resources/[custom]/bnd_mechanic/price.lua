@@ -17,7 +17,8 @@ function BndVehiclePrice(model)
     return v and tonumber(v.price) or 0
 end
 
-function BndMechanicCost(engine, body, tires, model)
+-- 견적서 (항목별) · 합계는 BndMechanicCost
+function BndMechanicQuote(engine, body, tires, model)
     local c = Config.Cost
     local price = BndVehiclePrice(model)
     engine = math.max(0.0, math.min(tonumber(engine) or 1000.0, 1000.0))
@@ -26,10 +27,26 @@ function BndMechanicCost(engine, body, tires, model)
 
     local eDmg = (1000.0 - engine) / 1000.0
     local bDmg = (1000.0 - body) / 1000.0
-    if eDmg < Config.MinDamage and bDmg < Config.MinDamage and tires == 0 then return 0 end
+    if eDmg < Config.MinDamage and bDmg < Config.MinDamage and tires == 0 then return nil end
 
-    local eFull = math.max(c.Engine, price * (c.EngineRate or 0))
-    local bFull = math.max(c.Body, price * (c.BodyRate or 0))
-    local total = c.Base + eDmg * eFull + bDmg * bFull + tires * c.Tire
-    return math.floor(total / c.Round + 0.5) * c.Round
+    -- 비싼 차일수록 가파르게 오르는 추가 수리비
+    local extra = 0
+    if price > 0 and (c.PriceRef or 0) > 0 then extra = (c.PriceExtra or 0) * (price / c.PriceRef) ^ (c.PricePow or 1) end
+    local share = c.EngineShare or 0.5
+    local r = function(v) return math.floor(v / c.Round + 0.5) * c.Round end
+    local q = {
+        base = r(c.Base),
+        engine = r(eDmg * (c.Engine + extra * share)),
+        body = r(bDmg * (c.Body + extra * (1 - share))),
+        tires = tires, tire = r(tires * c.Tire),
+        price = price,
+        engineHp = math.floor(engine / 10), bodyHp = math.floor(body / 10),
+    }
+    q.total = q.base + q.engine + q.body + q.tire
+    return q
+end
+
+function BndMechanicCost(engine, body, tires, model)
+    local q = BndMechanicQuote(engine, body, tires, model)
+    return q and q.total or 0
 end

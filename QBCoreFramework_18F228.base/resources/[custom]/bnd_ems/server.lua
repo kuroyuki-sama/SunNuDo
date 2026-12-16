@@ -161,7 +161,8 @@ local function giveMissing(src)
     for _, it in ipairs(Config.DutyItems or {}) do
         local need = (it.amount or 1) - countOf(src, it.name)
         if need > 0 and itemInfo(it.name) then
-            local info = Config.WeaponAmmo and Config.WeaponAmmo[it.name] and { ammo = Config.WeaponAmmo[it.name] } or nil
+            local info = Config.WeaponAmmo and Config.WeaponAmmo[it.name] and { ammo = Config.WeaponAmmo[it.name] } or {}
+            info.bnd_duty = true   -- 출근 장비 표시
             local ok = pcall(function() exports['qb-inventory']:AddItem(src, it.name, need, false, info, 'bnd_ems:duty') end)
             if ok then
                 given[#given + 1] = itemInfo(it.name).label

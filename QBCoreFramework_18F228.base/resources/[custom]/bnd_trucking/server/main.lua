@@ -106,7 +106,10 @@ QBCore.Functions.CreateCallback('bnd_truck:server:start', function(src, cb)
     local P = QBCore.Functions.GetPlayer(src)
     if not P then return cb(false) end
     if Runs[src] then return cb(false, '이미 운송 중이에요.') end
-    if GetResourceState('bnd_work') == 'started' and exports.bnd_work:IsTired(src, true) then return cb(false, '너무 지쳤어요. 15분쯤 쉬고 오세요. (가만히 서 있거나 앉아 있으면 풀려요)') end
+    if GetResourceState('bnd_work') == 'started' then
+        local why = exports.bnd_work:BlockReason(src)   -- 출근 중 · 너무 지침
+        if why then return cb(false, why) end
+    end
     if d2(pedPos(src), Points.garage) > 6.0 then return cb(false, '운송업 주차장에서 출고해요.') end
     local cid = P.PlayerData.citizenid
     if Cool[cid] and os.time() < Cool[cid] then return cb(false, ('잠시 쉬었다가 할 수 있어요. (%d초)'):format(Cool[cid] - os.time())) end

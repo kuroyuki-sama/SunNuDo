@@ -114,3 +114,36 @@ QBCore.Commands.Add(Config.NoticeCommand, '선누도 시청 공지 보내기 (�
     })
     TriggerClientEvent('QBCore:Notify', -1, '[선누도 시청] ' .. message, 'primary', 10000)
 end, 'user')
+
+--------------------------------------------------------------------------------
+-- GTA 하루 월급 (Config.DaySalary)
+--------------------------------------------------------------------------------
+local function wonStr(n) return (tostring(math.floor(n)):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')) end
+function DaySalaryTick()
+    local need = tonumber(Config.DaySalaryMinutes) or 48
+    for _, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        local j = P.PlayerData.job
+        local table_ = j and (Config.DaySalary or {})[j.name or '']
+        if table_ and j.onduty == true then
+            local cid = P.PlayerData.citizenid
+            local key = 'bnd_daysalary:' .. cid
+            local m = (GetResourceKvpInt(key) or 0) + 1
+            if m >= need then
+                m = 0
+                local lvl = tostring(j.grade and j.grade.level or 0)
+                local amount = tonumber(table_[lvl] or table_[tonumber(lvl)]) or 0
+                if amount > 0 then
+                    P.Functions.AddMoney('bank', amount, 'day-salary')
+                    TriggerClientEvent('QBCore:Notify', P.PlayerData.source, ('%s 월급 %s원이 들어왔어요. (GTA 하루 근무)'):format(j.label or '', wonStr(amount)), 'success', 9000)
+                end
+            end
+            SetResourceKvpInt(key, m)
+        end
+    end
+end
+CreateThread(function()
+    while true do
+        Wait(60000)
+        DaySalaryTick()
+    end
+end)

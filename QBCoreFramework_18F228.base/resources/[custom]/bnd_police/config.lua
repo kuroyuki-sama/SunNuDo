@@ -15,7 +15,8 @@ Config.ShowGarageBlip = true        -- 경찰에게만 지도에 경찰차 주�
 
 -- 출근하면 주는 장비 (퇴근하면 다시 걷어가요 · 이미 있으면 더 안 줘요)
 Config.DutyItems = {
-    { name = 'weapon_pistol',  amount = 1 },   -- 권총
+    { name = 'weapon_combatpistol', amount = 1 },   -- 컴뱃 권총
+    { name = 'pistol_ammo',    amount = 2 },   -- 권총 탄약 (2상자)
     { name = 'weapon_stungun', amount = 1 },   -- 테이저건
     { name = 'handcuffs',      amount = 1 },   -- 수갑
     { name = 'radio',          amount = 1 },   -- 무전기
@@ -26,7 +27,7 @@ Config.DutyItems = {
 -- 총에 넣어서 주는 탄 (지급 · 경찰서 보급 때 이만큼 채워요)
 --   권총 탄창 1개 = 12발 → 72발 = 탄창 6개 (쏘다가 R 키로 바로 다음 탄창)
 Config.WeaponAmmo = {
-    weapon_pistol = 72,
+    weapon_combatpistol = 72,
 }
 Config.ResupplyCooldown = 60       -- 경찰서 데스크에서 다시 보급받을 수 있을 때까지 (초)
 Config.RadioChannel = 1           -- 출근하면 자동으로 들어가는 경찰 무전 채널 (0 = 자동으로 안 들어감)
@@ -99,7 +100,10 @@ Config.Jail = {
     MinMinutes = 1,
     MaxMinutes = 60,
     BringRange = 4.0,        -- 접수 데스크에서 이 거리 안에 있는 수갑 찬 사람만 구금할 수 있어요
-    TakeWeapons = true,      -- 구금할 때 무기를 압수해요 (가방에서 빼서 경찰이 받는 건 아니고 사라져요)
+    TakeWeapons = true,      -- 구금할 때 무기(총 · 쇠지렛대 등)를 압수해요 → 구금한 경찰 가방으로 (경찰서 데스크에서 팔 수 있어요)
+    SeizeItems = { 'drill', 'lockpick', 'advancedlockpick' },   -- 무기 말고도 같이 압수할 범죄 도구
+    Bounty = 2000000,        -- 범죄자를 구금하면 구금한 경찰에게 포상금 (은행)
+    BountyCooldown = 60,     -- 같은 사람을 다시 구금해서 포상금을 받으려면 이 시간(분)이 지나야 해요 (짜고 치기 방지)
     UseUniform = true,       -- 구금되면 죄수복, 풀려나면 원래 옷
     Uniform = {              -- 죄수복 (qb-clothing 옷 형식, qb-prison 값)
         male = {
@@ -120,4 +124,27 @@ Config.Wanted = {
     Minutes = { 10, 30, 60, 120 },   -- 고를 수 있는 수배 시간 (분)
     ChiefGrade = 4,                  -- 이 계급 이상(또는 boss)이 청장: 승인 · 거절 · 해제
     RequestExpire = 30,              -- 승인 안 된 요청이 사라지는 시간 (분)
+}
+
+--------------------------------------------------------------------------------
+-- 압수품 판매 (경찰서 데스크 › 압수품 판매 · 출근한 경찰만 · 판 돈은 판 경찰 은행으로)
+--   출근 장비로 받은 물건은 못 팔아요. 가게에서 사서 되팔아 돈 버는 걸 막으려고 가게 값의 절반 정도예요
+--------------------------------------------------------------------------------
+Config.SeizedSell = {
+    weapon_crowbar = 75000,          -- 쇠지렛대
+    drill = 150000,                  -- 드릴
+    lockpick = 40000,                -- 락픽
+    advancedlockpick = 20000,        -- 고급 락픽
+    weapon_knife = 30000,
+    weapon_bat = 30000,
+    weapon_pistol = 2000000,         -- 권총
+    weapon_combatpistol = 2000000,   -- 컴뱃 권총
+    weapon_microsmg = 4000000,
+    weapon_smg = 5000000,            -- 기관단총
+    weapon_compactrifle = 10000000,  -- 소형 소총
+    weapon_carbinerifle = 17500000,  -- 카빈 소총
+    weapon_pumpshotgun = 5000000,
+    pistol_ammo = 50000,
+    smg_ammo = 100000,
+    rifle_ammo = 150000,
 }

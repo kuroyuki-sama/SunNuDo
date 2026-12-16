@@ -13,10 +13,10 @@ const roleConfig = {
   group:{ label:'그룹', sub:'구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color:'#8a4fd6', icon:'👥' },
 };
 const navs = {
-  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금 · 면허','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['chief','청장','▣']],
-  press:[['home','대시보드','▦'],['_g','보도'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['_g','조직'],['comms','통신','💬'],['desk','편집국 데스크','▣']],
-  traffic:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['comms','통신','💬'],['_g','조회'],['blacklist','블랙리스트 조회','⊕']],
-  ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬']],
+  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금 · 면허','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['joint','합동 채팅','🤝'],['chief','청장','▣'],['bonus','보너스','🎁']],
+  press:[['home','대시보드','▦'],['_g','보도'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['_g','조직'],['comms','통신','💬'],['desk','편집국 데스크','▣'],['bonus','보너스','🎁']],
+  traffic:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['comms','통신','💬'],['_g','조회'],['blacklist','블랙리스트 조회','⊕'],['bonus','보너스','🎁']],
+  ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬'],['joint','합동 채팅','🤝'],['bonus','보너스','🎁']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
   biz:[['home','대시보드','▦'],['_g','업무'],['notice','공지 사항','📢'],['chat','직원 통신','💬'],['_g','운영'],['members','직원','👥'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
@@ -97,7 +97,7 @@ function setContext(ctx){
   $('#dutyPill').className='pill '+((propertyMode||ctx.onduty)?'good':'');
 }
 function renderNav(){
-  nav.innerHTML=(navs[(typeof grpBiz==='function'&&grpBiz())?'biz':state.role]||navs.police).map(x=>x).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>x[0]==='_g'?`<div class="nav-group">${esc(x[1])}</div>`:`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}${((typeof orgThemed==='function'&&orgThemed())||(typeof grpBiz==='function'&&grpBiz()))?'<span class="nchev">›</span>':''}</button>`).join('');
+  nav.innerHTML=(navs[(typeof grpBiz==='function'&&grpBiz())?'biz':state.role]||navs.police).map(x=>x).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>x[0]!=='bonus'||state.ctx?.bonus).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>x[0]==='_g'?`<div class="nav-group">${esc(x[1])}</div>`:`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}${((typeof orgThemed==='function'&&orgThemed())||(typeof grpBiz==='function'&&grpBiz()))?'<span class="nchev">›</span>':''}</button>`).join('');
   $$('.nav button').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});
 }
 function header(title,sub,actions=''){
@@ -131,10 +131,10 @@ function render(){
     const viewTab=state.tab;
     renderNav();
     const fn=({
-      police:{home:orgPolHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,comms:trafComms,chief:polChief},
-      press:{home:orgPressHome,live:pressLive,write:pressWrite,mine:pressMine,comms:trafComms,desk:pressDesk},
-      traffic:{home:trafHome,calls:trafDispatch,comms:trafComms,blacklist:trafBlacklist},
-      ems:{home:orgEmsHome,calls:trafDispatch,tasks:jobTasks,comms:trafComms},
+      police:{home:orgPolHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,comms:trafComms,joint:jointComms,chief:polChief,bonus:bonusTab},
+      press:{home:orgPressHome,live:pressLive,write:pressWrite,mine:pressMine,comms:trafComms,desk:pressDesk,bonus:bonusTab},
+      traffic:{home:trafHome,calls:trafDispatch,comms:trafComms,blacklist:trafBlacklist,bonus:bonusTab},
+      ems:{home:orgEmsHome,calls:trafDispatch,tasks:jobTasks,comms:trafComms,joint:jointComms,bonus:bonusTab},
       cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       property:{home:propertyHome,my:propertyMy,detail:propertyDetail},
       group:{home:grpHome,members:grpMembers,notice:grpNotice,chat:grpChat,account:grpAccount,hr:grpHr,admin:grpAdmin},
@@ -179,6 +179,7 @@ window.addEventListener('message',e=>{
   if(m.action==='incoming'){showIncoming(m.data);if(state.open){state.cache.serviceManage=null;render();}}
   if(m.action==='serviceUpdate'){state.cache.calls=null;if(state.open)render();}
   if(m.action==='trafficMsg'&&state.open&&state.tab==='comms'&&(!m.data||!m.data.org||m.data.org===state.role)){render();}
+  if(m.action==='trafficMsg'&&state.open&&state.tab==='joint'&&m.data&&m.data.org==='joint'){render();}
   if(m.action==='refresh'){state.cache={};if(state.open)render();}
   if(m.action==='jobUpdate'){if(state.open)boot();}
   if(m.action==='groupUpdate'&&state.open&&state.role==='group'&&typeof grpOnUpdate==='function'){grpOnUpdate(m.kind,m.data);}
@@ -295,13 +296,22 @@ async function polFine(seq=state.renderSeq, role=state.role, tab=state.tab){
     <div class="label">사유</div><input id="fReason" class="input" maxlength="60" placeholder="예: 신호 위반">
     <div class="label">금액 (최대 ${money(f.max)})</div><input id="fAmount" class="input" type="number" min="1000" max="${f.max}" step="1000" placeholder="예: 100000">
     <div class="call-actions" style="margin-top:12px"><button class="btn danger" id="fIssue" ${near.length?'':'disabled'}>벌금 물리기</button></div>
-    <div class="muted" style="margin-top:8px">대상 계좌에서 바로 빠지고, 문자로 고지돼요.${f.cut?` 물린 경찰에게 ${f.cut}% 수당이 들어가요.`:''}</div>
+    <div class="muted" style="margin-top:8px">대상 계좌에서 바로 빠지고, 문자로 고지돼요.${f.cut>=100?' 벌금은 전부 징수한 경찰(나)의 계좌로 들어와요.':f.cut?` 물린 경찰에게 ${f.cut}% 수당이 들어가요.`:''}</div>
   </div>
   <div class="card"><div class="label">운전면허 (${f.range||15}m 안)</div>
     ${near.length?near.map(p=>`<div class="call" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="call-title">${esc(p.name)} · PID ${p.id}</div><div class="call-sub">${p.lic==='has'?'면허 있음':p.lic==='revoked'?'경찰이 취소함':'면허 없음'}</div></div>${p.lic==='has'?`<button class="btn danger" data-lic="${p.id}" data-on="0">면허 취소</button>`:p.lic==='revoked'?`<button class="btn" data-lic="${p.id}" data-on="1">되돌리기</button>`:''}</div>`).join(''):'<div class="notice">가까이 있는 사람이 없어요.</div>'}
   </div>
+  <div class="card"><div class="label">운전면허 조회 · 취소 (이름으로 · 거리 상관없음 · 접속 안 한 사람도)</div>
+    <div style="display:flex;gap:8px"><input id="licQ" class="input" maxlength="20" placeholder="이름 (예: 김철수)" value="${esc(state.cache.licQ||'')}"><button class="btn" id="licFind">조회</button></div>
+    <div id="licRes" style="margin-top:8px">${(state.cache.licRes||[]).map((p,i)=>`<div class="call" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="call-title">${esc(p.name)}</div><div class="call-sub">${p.online?'접속 중':'미접속'} · ${p.lic==='has'?'면허 있음':p.lic==='revoked'?'경찰이 취소함':'면허 없음'}</div></div>${p.lic==='has'?`<button class="btn danger" data-licr="${i}" data-on="0">면허 취소</button>`:p.lic==='revoked'?`<button class="btn" data-licr="${i}" data-on="1">되돌리기</button>`:''}</div>`).join('')}</div>
+  </div>
   <div class="section"><div class="section-head"><b>최근 벌금</b><span>${(f.recent||[]).length}건</span></div>${(f.recent||[]).map(x=>`<div class="call"><div class="call-title">${esc(x.name)} · ${money(x.amount)}</div><div class="call-sub">${esc(x.reason)} · 담당 ${esc(x.officer)} · ${fmtDate(x.created)}</div></div>`).join('')||'<div class="empty">아직 기록이 없어요.</div>'}</div></div>`;
   $('#fineRefresh').onclick=()=>render();
+  const licFind=async()=>{const q=$('#licQ').value.trim();state.cache.licQ=q;const x=await phoneRpc('police.licSearch',{q});if(x.ok){state.cache.licRes=x.list||[];if(!x.list.length)toast('찾는 사람이 없어요.',true);render();}};
+  $('#licFind').onclick=licFind; $('#licQ').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();licFind();}};
+  $$('[data-licr]',content).forEach(b=>b.onclick=async()=>{const on=b.dataset.on==='1',p=(state.cache.licRes||[])[Number(b.dataset.licr)];if(!p)return;
+    if(!await ask(on?`${p.name} 님의 운전면허를 되돌릴까요?`:`${p.name} 님의 운전면허를 취소할까요?\n다시 따려면 시험을 봐야 해요.`))return;
+    const x=await phoneRpc('police.license',{cid:p.cid,on});if(x.ok){toast(x.message);p.lic=on?'has':'revoked';render();}});
   $$('[data-lic]',content).forEach(b=>b.onclick=async()=>{const on=b.dataset.on==='1',p=near.find(x=>x.id===Number(b.dataset.lic));if(!p)return;
     if(!await ask(on?`${p.name} 님의 운전면허를 되돌릴까요?`:`${p.name} 님의 운전면허를 취소할까요?\n다시 따려면 시험을 봐야 해요.`))return;
     const x=await phoneRpc('police.license',{target:p.id,on});if(x.ok){toast(x.message);render();}});
