@@ -433,7 +433,7 @@ local function myCars(src)
     local rows = MySQL.query.await('SELECT plate, vehicle, state, depotprice FROM player_vehicles WHERE citizenid = ?', { P.PlayerData.citizenid }) or {}
     local list = {}
     for _, r in ipairs(rows) do
-        local v = QBCore.Shared.Vehicles and QBCore.Shared.Vehicles[r.vehicle] or {}
+        local v = (exports['qb-core']:GetShared('Vehicles') or {})[r.vehicle] or {}   -- 위 QBCore 는 Functions · Commands 만 받아서 Shared 가 없어요
         local why = (tonumber(r.depotprice) or 0) > 0 and '견인소에 있어요' or (tonumber(r.state) ~= 1 and '이미 밖에 있어요') or nil
         list[#list + 1] = { plate = r.plate, name = ((v.brand or '') .. ' ' .. (v.name or r.vehicle)):gsub('^ ', ''), ok = why == nil, why = why }
     end
