@@ -368,7 +368,7 @@ function drawSpawns() {
     const c = S.spawnFor;
     let h = '';
     if (c && c.pos) h += `<div class="spot last ${S.spawn === 'last' ? 'on' : ''}" data-id="last"><span>마지막 접속 지역<span class="sub">${esc(c.street || '')}</span></span>${PIN}</div>`;
-    S.spawns.forEach(r => {
+    ((c && c.spawns) || S.spawns).forEach(r => {   // 캐릭터마다 고를 수 있는 곳이 달라요 (직업 · 집)
         h += `<div class="region">${esc(r.region)} <small>(${r.points.length})</small></div>`;
         h += r.points.map(p => `<div class="spot ${S.spawn === p.id ? 'on' : ''}" data-id="${esc(p.id)}"><span>${esc(p.label)}</span>${PIN}</div>`).join('');
     });

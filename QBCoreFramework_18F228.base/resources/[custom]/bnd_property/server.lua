@@ -554,6 +554,13 @@ end
 
 -- 다른 모드용 (bnd_cook): 지금 들어가 있는 집 · 그 집 요리 가구(cook = true)의 실제 좌표
 exports('GetInside', function(src) return Inside[src] end)
+-- bnd_start 스폰: 이 캐릭터 집 현관 (없으면 nil)
+exports('HomeSpawn', function(citizenid)
+    local id = MySQL.scalar.await('SELECT property_id FROM bnd_property_ownership WHERE citizenid = ? LIMIT 1', { tostring(citizenid) })
+    local p = id and getProperty(id)
+    if not p or not p.entrance then return nil end
+    return { label = p.label, x = p.entrance.x, y = p.entrance.y, z = p.entrance.z, w = p.entrance.w or 0.0 }
+end)
 exports('CookSpots', function(propertyId)
     local property = getProperty(tostring(propertyId or ''))
     local row = Cache[tostring(propertyId or '')]

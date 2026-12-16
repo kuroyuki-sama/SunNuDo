@@ -244,3 +244,31 @@ body.dark-ui .kt-day { background: rgba(255,255,255,.08); color: rgba(255,255,25
 .talk .composer button.send { width: 36px; height: 36px; border-radius: 10px; background: var(--kt-me); }
 .talk .composer button.send svg { fill: #3C1E1E; }
 .pick.on .box { background: #FEE500; border-color: #FEE500; }
+
+/* ── 홈 화면 여러 쪽 ── */
+#home { padding: 54px 0 0; }
+.pages { overflow: hidden; touch-action: pan-y; }
+.ptrack { display: flex; will-change: transform; }
+.ptrack .page { flex: 0 0 100%; padding: 0 16px; align-content: start; }
+.pdots { position: absolute; left: 0; right: 0; bottom: 102px; display: flex; justify-content: center; gap: 8px; pointer-events: none; }
+.pdots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.4); }
+.pdots i.on { background: #fff; }
+
+/* 통화 화면 위에도 홈 바 (누르면 다이내믹 아일랜드로) */
+.homebar { z-index: 70; }
+
+/* ── 자전거 (따릉이식) ── */
+.i-bike { background: linear-gradient(180deg, #3DDC84, #00A651); }
+.bk-ride { margin: 4px 0 0; padding: 18px 18px 16px; border-radius: 18px; color: #fff; background: radial-gradient(120% 100% at 100% 0%, #5BE49B 0%, transparent 55%), linear-gradient(140deg, #00A651, #006B3A); box-shadow: 0 10px 24px rgba(0,107,58,.25); }
+.bk-k { font-size: 12.5px; font-weight: 600; opacity: .85; }
+.bk-n { font-size: 17px; font-weight: 700; margin-top: 2px; }
+.bk-time { font-size: 44px; font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 6px 0 2px; }
+.bk-fee { font-size: 14px; } .bk-fee b { font-size: 16px; }
+.bk-sub { font-size: 12px; opacity: .8; margin-top: 6px; line-height: 1.45; }
+.bk-hint { margin: 4px 0 0; padding: 14px 16px; border-radius: 12px; background: var(--card); font-size: 13.5px; line-height: 1.55; color: var(--text2); }
+.acts2 { display: flex; gap: 10px; margin: 12px 0 0; }
+.acts2 div { flex: 1; height: 46px; border-radius: 12px; background: var(--card); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px; color: var(--blue); cursor: pointer; }
+.acts2 .pri { background: #00A651; color: #fff; }
+
+/* 유튜브 재생기는 화면 밖 (소리만) */
+.ytbox { position: fixed; left: -10000px; top: 0; width: 320px; height: 180px; pointer-events: none; opacity: 0; }
