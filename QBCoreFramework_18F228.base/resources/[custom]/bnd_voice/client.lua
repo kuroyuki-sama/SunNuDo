@@ -105,13 +105,15 @@ CreateThread(function()
 end)
 
 -- pma-voice 가 다시 켜지거나 접속 직후 기본값으로 돌아가면 다시 맞춰요
+--   pma-voice 는 음성 서버에 다시 붙을 때(handleInitialState) 말하는 범위를 기본값으로 바꾸면서 상태값(proximity)은 그대로 둬요.
+--   MumbleSetTalkerProximity 는 듣는 거리까지 같이 줄여서, 그때부터 확성기 · 외침이 '듣는 사람 말하기 범위'까지만 들렸어요.
+--   그래서 상태값 말고 실제 값을 보고, 듣는 거리는 1초마다 다시 넓혀요
 CreateThread(function()
     Wait(3000)
     apply(false)
     while true do
-        Wait(3000)
-        local p = LocalPlayer.state.proximity
-        if not p or math.abs((tonumber(p.distance) or 0) - toPma(effective())) > 0.01 then apply(false) end
+        Wait(1000)
+        if math.abs(MumbleGetTalkerProximity() - toPma(effective())) > 0.01 then apply(false) else applyListen() end
     end
 end)
 

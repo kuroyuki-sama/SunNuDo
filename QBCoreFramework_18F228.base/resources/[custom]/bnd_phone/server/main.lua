@@ -94,9 +94,11 @@ end
 
 local function goodUrl(u)
     u = trim(u)
+    -- 따옴표 · 띄어쓰기는 주소에서 쓰는 모양(%27 · %22 · %20)으로 바꿔요 (곡 파일 이름에 ' 가 있어도 저장돼요)
+    u = u:gsub("'", '%%27'):gsub('"', '%%22'):gsub(' ', '%%20')
     if #u < 10 or #u > 400 then return nil end
     if not u:match('^https://[%w%.%-]+/') then return nil end
-    if u:find('[%s"\'<>]') then return nil end
+    if u:find('[%s<>]') then return nil end
     return u
 end
 
