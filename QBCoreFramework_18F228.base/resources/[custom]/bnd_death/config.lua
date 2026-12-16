@@ -9,7 +9,7 @@ Config.CallCooldown = 60           -- 호출 버튼 다시 누를 수 있을 때
 Config.CallBlipTime = 10 * 60      -- EMS 지도에 기절자 위치가 떠 있는 시간 (초)
 
 Config.HospitalFee = 200000        -- 병원에서 깨어날 때 내는 돈 (통장 → 현금 순서, 없으면 무료)
-Config.ReviveReward = 100000       -- 살린 EMS · 판도라에게 주는 돈
+Config.ReviveReward = 300000       -- 살리면 살아난 사람 계좌에서 이만큼 빠져 살린 EMS · 판도라 계좌로 (살아난 사람 -30만 · 살린 사람 +30만)
 Config.ReviveSeconds = 10          -- 살리는 데 걸리는 시간
 Config.ReviveHealth = 0.5          -- 살아나면 체력 (0~1)
 

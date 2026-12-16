@@ -177,3 +177,20 @@ async function trafBlacklist(seq=state.renderSeq, role=state.role, tab=state.tab
   $$('[data-add]',content).forEach(b=>b.onclick=async()=>{const p=res[+b.dataset.add];const why=await askText(`${p.name} 님을 블랙리스트에 올릴까요? 사유를 적어 주세요.`);if(!why)return;const x=await phoneRpc('traffic.blAdd',{cid:p.cid,reason:why});if(x.ok){toast('블랙리스트에 올렸어요.');await orgLoad(true);find();}});
   $$('[data-del]',content).forEach(b=>b.onclick=async()=>{if(!await ask('블랙리스트에서 지울까요?'))return;const x=await phoneRpc('traffic.blRemove',{id:Number(b.dataset.del)});if(x.ok){await orgLoad(true);trafBlacklist();}});
 }
+
+
+// ── 경찰청 + EMS 합동 채팅 (서버: bnd_phone org.comms / org.say · org = 'joint')
+async function jointComms(seq=state.renderSeq, role=state.role, tab=state.tab){
+  if(!state.cache['orgDash_'+role]){await orgLoad();if(!viewActive(seq,role,tab))return;}
+  trafHeader('합동 채팅');
+  const r=await phoneRpc('org.comms',{org:'joint'},true); if(!viewActive(seq,role,tab))return;
+  if(!r.ok){content.innerHTML=`<div class="empty">${esc(r.error||'불러오지 못했어요.')}</div>`;return;}
+  const list=(r.list||[]).slice().reverse();
+  const tag=g=>String(g||'').startsWith('경찰')?'<span class="ttag" style="background:#2d63d8;color:#fff">경찰</span>':String(g||'').startsWith('EMS')?'<span class="ttag" style="background:#d93636;color:#fff">EMS</span>':'';
+  content.innerHTML=trafCard('🤝','경찰청 · EMS 합동 채팅',`<div class="tchat" id="tChat">${list.map(m=>`<div class="tmsg ${m.name===r.me?'me':''}"><div class="tm-h">${tag(m.grade)} <b>${esc(m.name)}</b><span>${esc(String(m.grade||'').replace(/^(경찰|EMS) · /,''))} · ${trafTime(m.created)}</span></div><div class="tm-b">${esc(m.body)}</div></div>`).join('')||'<div class="tempty">아직 대화가 없습니다 · 경찰과 EMS 가 함께 보는 채팅이에요</div>'}</div>
+    <div class="tsend"><input id="tSay" class="input" maxlength="280" placeholder="경찰 · EMS 모두에게 보낼 내용 (Enter)"><button class="btn primary" id="tSend">보내기</button></div>`);
+  const box=$('#tChat'); if(box)box.scrollTop=box.scrollHeight;
+  const send=async()=>{const v=$('#tSay').value.trim();if(!v)return;const x=await phoneRpc('org.say',{org:'joint',text:v});if(x.ok){jointComms();}};
+  $('#tSend').onclick=send; $('#tSay').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send();}};
+  setTimeout(()=>{const i=$('#tSay');if(i)i.focus();},30);
+}

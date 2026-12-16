@@ -18,12 +18,14 @@ Config.ShowGarageBlip = true
 Config.DutyItems = {
     { name = 'radio',                   amount = 1 },    -- 무전기
     { name = 'bandage',                 amount = 10 },   -- 붕대 (내 상처)
-    { name = 'firstaid',                amount = 5 },    -- 환자 치료 키트 (다친 사람 치료)
+    { name = 'firstaid',                amount = 15 },   -- 환자 치료 키트 (다친 사람 치료)
+    { name = 'weapon_combatpistol',     amount = 1 },    -- 컴뱃 권총 (경찰과 같은 장비)
+    { name = 'pistol_ammo',             amount = 2 },    -- 권총 탄약 (2상자)
     { name = 'weapon_flashlight',       amount = 1 },    -- 손전등 (밤 · 어두운 곳 구조)
     { name = 'weapon_fireextinguisher', amount = 1 },    -- 소화기 (차량 화재)
 }
 Config.TakeBackItems = true         -- 퇴근하거나 EMS 가 아니게 되면 장비를 걷어가요
-Config.WeaponAmmo = {}
+Config.WeaponAmmo = { weapon_combatpistol = 72 }
 Config.ResupplyCooldown = 60        -- 병원 데스크에서 다시 보급받을 수 있을 때까지 (초)
 Config.RadioChannel = 2             -- 출근하면 자동으로 들어가는 EMS 무전 채널 (0 = 자동으로 안 들어감)
 

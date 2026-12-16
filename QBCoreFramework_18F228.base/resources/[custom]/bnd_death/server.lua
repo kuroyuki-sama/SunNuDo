@@ -150,7 +150,15 @@ RegisterNetEvent('bnd_death:server:revive', function(target)
     local a, b = GetEntityCoords(GetPlayerPed(src)), GetEntityCoords(GetPlayerPed(target))
     if #(a - b) > 4.0 then return notify(src, '너무 멀어요.', 'error') end
     revive(target, { by = nameOf(P) })
-    if Config.ReviveReward > 0 then P.Functions.AddMoney('bank', Config.ReviveReward, 'bnd-revive') end
+    -- 치료비: 살아난 사람 계좌에서 빠져 살린 사람에게 (잔고가 모자라면 마이너스)
+    local T = QBCore.Functions.GetPlayer(target)
+    if Config.ReviveReward > 0 then
+        if T then
+            T.Functions.RemoveMoney('bank', Config.ReviveReward, 'bnd-revive-fee')
+            notify(target, ('%s 님이 살려 줬어요. 치료비 %s원이 계좌에서 빠졌어요.'):format(nameOf(P), commas(Config.ReviveReward)), 'primary')
+        end
+        P.Functions.AddMoney('bank', Config.ReviveReward, 'bnd-revive')
+    end
     -- EMS MDT 업무 기록 (소생 · 수익)
     if GetResourceState('bnd_phone') == 'started' then
         pcall(function()

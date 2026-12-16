@@ -1779,21 +1779,30 @@ end
 H['traffic.notice'] = function(src, P, d) return H['org.notice'](src, P, { org = 'traffic', text = d.text }) end
 
 -- 통신 (조직 단체 대화)
+-- 합동 채팅 (경찰청 + EMS): org = 'joint'
+local JOINT = { 'police', 'ems' }
+local function inJoint(P) for _, o in ipairs(JOINT) do if inOrg(P, o) then return o end end end
+local function orgOk(P, org)
+    if org == 'joint' then return inJoint(P) ~= nil end
+    return ORGS[org] ~= nil and inOrg(P, org)
+end
 H['org.comms'] = function(src, P, d)
     local org = tostring(d.org or 'traffic')
-    if not ORGS[org] or not inOrg(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
+    if not orgOk(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
     local rows = MySQL.query.await('SELECT id, name, grade, body, created FROM bnd_org_msgs WHERE org = ? ORDER BY id DESC LIMIT 60', { org }) or {}
     return { ok = true, list = rows, me = charName(P) }
 end
 H['org.say'] = function(src, P, d)
     local org = tostring(d.org or 'traffic')
-    if not ORGS[org] or not inOrg(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
+    if not orgOk(P, org) then return fail('이 직업의 MDT 를 쓸 수 없어요.') end
     local body = text(d.text, 280)
     if not body then return fail('내용을 적어 주세요.') end
     local j = P.PlayerData.job or {}
-    MySQL.insert.await('INSERT INTO bnd_org_msgs (org, name, grade, body, created) VALUES (?, ?, ?, ?, ?)', { org, charName(P), j.grade and j.grade.name or '', body, now() })
+    local grade = j.grade and j.grade.name or ''
+    if org == 'joint' then grade = (inJoint(P) == 'police' and '경찰 · ' or 'EMS · ') .. grade end
+    MySQL.insert.await('INSERT INTO bnd_org_msgs (org, name, grade, body, created) VALUES (?, ?, ?, ?, ?)', { org, charName(P), grade, body, now() })
     for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
-        if osrc ~= src and inOrg(OP, org) then push(osrc, 'trafficMsg', { org = org, name = charName(P), text = body }) end
+        if osrc ~= src and orgOk(OP, org) then push(osrc, 'trafficMsg', { org = org, name = charName(P), text = body }) end
     end
     return { ok = true }
 end

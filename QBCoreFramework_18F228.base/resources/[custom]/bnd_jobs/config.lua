@@ -29,8 +29,8 @@ Config.Jobs = {
     ambulance = {
         label = 'EMS', type = 'ems', defaultDuty = true, offDutyPay = false,
         grades = {
-            ['0'] = { name = '의사', payment = 60000 },
-            ['1'] = { name = '병원장', isboss = true, payment = 150000 },
+            ['0'] = { name = '의사', payment = 0 },      -- 월급은 아래 Config.DaySalary (GTA 하루마다)
+            ['1'] = { name = '병원장', isboss = true, payment = 0 },
         },
     },
     -- 시청: 시장(1명) · 공무원
@@ -117,4 +117,5 @@ Config.Gangs = {
 Config.DaySalaryMinutes = 48
 Config.DaySalary = {
     police = { ['0'] = 4000000, ['1'] = 10000000 },   -- 순경 400만원 · 청장 1000만원
+    ambulance = { ['0'] = 6000000, ['1'] = 10000000 },   -- 의사 600만원 · 병원장 1000만원
 }

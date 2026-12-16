@@ -13,10 +13,10 @@ const roleConfig = {
   group:{ label:'그룹', sub:'구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color:'#8a4fd6', icon:'👥' },
 };
 const navs = {
-  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금 · 면허','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['chief','청장','▣'],['bonus','보너스','🎁']],
+  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금 · 면허','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['joint','합동 채팅','🤝'],['chief','청장','▣'],['bonus','보너스','🎁']],
   press:[['home','대시보드','▦'],['_g','보도'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['_g','조직'],['comms','통신','💬'],['desk','편집국 데스크','▣'],['bonus','보너스','🎁']],
   traffic:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['comms','통신','💬'],['_g','조회'],['blacklist','블랙리스트 조회','⊕'],['bonus','보너스','🎁']],
-  ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬'],['bonus','보너스','🎁']],
+  ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬'],['joint','합동 채팅','🤝'],['bonus','보너스','🎁']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
   biz:[['home','대시보드','▦'],['_g','업무'],['notice','공지 사항','📢'],['chat','직원 통신','💬'],['_g','운영'],['members','직원','👥'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
@@ -131,10 +131,10 @@ function render(){
     const viewTab=state.tab;
     renderNav();
     const fn=({
-      police:{home:orgPolHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,comms:trafComms,chief:polChief,bonus:bonusTab},
+      police:{home:orgPolHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,comms:trafComms,joint:jointComms,chief:polChief,bonus:bonusTab},
       press:{home:orgPressHome,live:pressLive,write:pressWrite,mine:pressMine,comms:trafComms,desk:pressDesk,bonus:bonusTab},
       traffic:{home:trafHome,calls:trafDispatch,comms:trafComms,blacklist:trafBlacklist,bonus:bonusTab},
-      ems:{home:orgEmsHome,calls:trafDispatch,tasks:jobTasks,comms:trafComms,bonus:bonusTab},
+      ems:{home:orgEmsHome,calls:trafDispatch,tasks:jobTasks,comms:trafComms,joint:jointComms,bonus:bonusTab},
       cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       property:{home:propertyHome,my:propertyMy,detail:propertyDetail},
       group:{home:grpHome,members:grpMembers,notice:grpNotice,chat:grpChat,account:grpAccount,hr:grpHr,admin:grpAdmin},
@@ -179,6 +179,7 @@ window.addEventListener('message',e=>{
   if(m.action==='incoming'){showIncoming(m.data);if(state.open){state.cache.serviceManage=null;render();}}
   if(m.action==='serviceUpdate'){state.cache.calls=null;if(state.open)render();}
   if(m.action==='trafficMsg'&&state.open&&state.tab==='comms'&&(!m.data||!m.data.org||m.data.org===state.role)){render();}
+  if(m.action==='trafficMsg'&&state.open&&state.tab==='joint'&&m.data&&m.data.org==='joint'){render();}
   if(m.action==='refresh'){state.cache={};if(state.open)render();}
   if(m.action==='jobUpdate'){if(state.open)boot();}
   if(m.action==='groupUpdate'&&state.open&&state.role==='group'&&typeof grpOnUpdate==='function'){grpOnUpdate(m.kind,m.data);}
