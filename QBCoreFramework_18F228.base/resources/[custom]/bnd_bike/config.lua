@@ -1,15 +1,18 @@
 Config = {}
 
-Config.Deposit = 100000          -- 보증금 (반납하면 돌려받아요)
+-- 따릉이처럼: 빌릴 때는 돈을 안 내고, 반납할 때 탄 시간만큼 계좌에서 빠져요 (계좌는 마이너스도 돼요)
+Config.Unit = 10                -- 요금을 몇 분마다 매길지 (처음 10분도 한 번으로 쳐요)
+Config.MaxMinutes = 240         -- 요금은 이 시간까지만 올라가요
+Config.LostFee = 50000          -- 자전거를 잃어버리면 (부서짐 · 사라짐 · 분실 신고) 이용 요금에 더해요
 Config.Blips = true
 Config.SpeedPercent = 40        -- 자전거(모든 자전거) 힘 +N%, 0 이면 꺼짐
 
-Config.Bikes = {
-    { model = 'cruiser',  label = '크루저 (편한 자전거)',    fee = 20000 },
-    { model = 'bmx',      label = 'BMX (묘기용)',            fee = 25000 },
-    { model = 'fixter',   label = '픽시 (가볍고 빠름)',      fee = 35000 },
-    { model = 'scorcher', label = '산악자전거 (산길에 강함)', fee = 45000 },
-    { model = 'tribike',  label = '로드 자전거 (가장 빠름)',  fee = 60000 },
+Config.Bikes = {   -- rate: Config.Unit 분마다 요금
+    { model = 'cruiser',  label = '크루저 (편한 자전거)',    rate = 2000 },
+    { model = 'bmx',      label = 'BMX (묘기용)',            rate = 2500 },
+    { model = 'fixter',   label = '픽시 (가볍고 빠름)',      rate = 3500 },
+    { model = 'scorcher', label = '산악자전거 (산길에 강함)', rate = 4500 },
+    { model = 'tribike',  label = '로드 자전거 (가장 빠름)',  rate = 6000 },
 }
 
 -- 처음 기본 대여소. 관리자는 게임 안에서 /bikeadd, /bikedel 로 더하고 뺄 수 있어요.

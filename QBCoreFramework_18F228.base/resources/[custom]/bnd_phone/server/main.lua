@@ -1991,6 +1991,18 @@ H['metro.near'] = function(src)
     return { ok = true, name = best.name, upLabel = st.upLabel, downLabel = st.downLabel, up = a.upStop and a.up or nil, down = a.downStop and a.down or nil }
 end
 
+------------------------------------------------------------------ 자전거 (bnd_bike, 따릉이식)
+local function bikeApi(fn, ...)
+    if GetResourceState('bnd_bike') ~= 'started' then return fail('자전거 모드(bnd_bike)가 켜져 있지 않아요.') end
+    local args = { ... }
+    local ok, res = pcall(function() return exports['bnd_bike'][fn](exports['bnd_bike'], table.unpack(args)) end)
+    if not ok or type(res) ~= 'table' then return fail('자전거 정보를 불러오지 못했어요.') end
+    return res
+end
+H['bike.status'] = function(src) return bikeApi('PhoneStatus', src) end
+H['bike.rent'] = function(src, _, d) return bikeApi('PhoneRent', src, tonumber(d.idx) or 0) end
+H['bike.lost'] = function(src) return bikeApi('PhoneLost', src) end
+
 ------------------------------------------------------------------ 끼임 탈출
 local Unstuck = {}   -- [citizenid] = 마지막으로 쓴 시각
 H['unstuck.check'] = function(_, P)

@@ -133,6 +133,8 @@ Object.assign(APP_ICON, {
         '</g><circle cx="32" cy="32" r="11" fill="#7d7d84"/><circle cx="32" cy="32" r="6.5" fill="#fff"/></svg>',
 });
 
+APP_ICON.bike = '<svg viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="40" r="9"/><circle cx="46" cy="40" r="9"/><path d="M18 40l9-15h14l5 15M27 25l7 15h-16M24 19h7M38 25l2-6h5"/></svg>';
+
 const APPS = {
     insta:    { label: '선스타그램', open: () => appInsta() },
     service:  { label: '서비스', open: () => appService() },
@@ -150,6 +152,7 @@ const APPS = {
     rec:      { label: '녹음', open: () => appRec() },
     memo:     { label: '메모', open: () => appMemo() },
     metro:    { label: '지하철', open: () => appMetro() },
+    bike:     { label: '자전거', open: () => appBike() },
     unstuck:  { label: '끼임 탈출', open: () => appUnstuck() },
     music:    { label: '선포티파이', open: () => appMusic() },
     settings: { label: '설정', open: () => appSettings() },
@@ -159,7 +162,7 @@ const APPS = {
     gallery:  { label: '갤러리', open: () => appGallery() },
     business: { label: '사업체', open: () => post('openMdt', { app: 'business' }) },   // 합법 사업체 그룹 MDT (다니는 사업체가 있을 때만 보여요 · 갱단은 /갱단)
 };
-const HOME_APPS = ['insta', 'property', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'stats', 'unstuck', 'settings'];
+const HOME_APPS = ['insta', 'property', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'bike', 'stats', 'unstuck', 'settings'];
 const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
 const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news', insta: 'insta', service: 'service', bank: 'bank', police: 'police' };
 const CLEAR_ON_OPEN = ['insta', 'service', 'bank', 'police'];   // 앱을 열면 빨간 숫자를 지워요
@@ -171,6 +174,37 @@ function appHtml(id) {
     const n = key ? S.badges[key] : 0;
     return `<button class="app" data-app="${id}"><div class="ic i-${id}">${APP_ICON[id]}</div><span class="lb">${a.label}</span>${n > 0 ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
 }
+// ───────── 홈 화면 쪽 넘기기 (마우스로 끌기 · 휠) ─────────
+function homePage(n, anim = true) {
+    S.page = Math.max(0, Math.min((S.pageCount || 1) - 1, n));
+    const t = $('#grid');
+    t.style.transition = anim ? 'transform .32s cubic-bezier(.2,.8,.2,1)' : 'none';
+    t.style.transform = `translateX(${-S.page * 100}%)`;
+    $('#pdots').innerHTML = (S.pageCount || 1) > 1 ? Array.from({ length: S.pageCount }, (_, i) => `<i class="${i === S.page ? 'on' : ''}"></i>`).join('') : '';
+}
+(() => {
+    const box = $('#pages');
+    let sx = null, dx = 0, wheelAt = 0;
+    box.addEventListener('pointerdown', e => { sx = e.clientX; dx = 0; S.swiped = false; });
+    window.addEventListener('pointermove', e => {
+        if (sx === null) return;
+        dx = e.clientX - sx;
+        if (Math.abs(dx) > 8) { S.swiped = true; const t = $('#grid'); t.style.transition = 'none'; t.style.transform = `translateX(calc(${-S.page * 100}% + ${dx}px))`; }
+    });
+    window.addEventListener('pointerup', () => {
+        if (sx === null) return;
+        sx = null;
+        homePage(S.page + (dx < -50 ? 1 : dx > 50 ? -1 : 0));
+    });
+    box.addEventListener('click', e => { if (S.swiped) { e.stopPropagation(); e.preventDefault(); S.swiped = false; } }, true);   // 끌었으면 앱이 안 열려요
+    box.addEventListener('wheel', e => {
+        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (Math.abs(d) < 20 || Date.now() - wheelAt < 400) return;
+        wheelAt = Date.now();
+        homePage(S.page + (d > 0 ? 1 : -1));
+    }, { passive: true });
+})();
+
 // ───────── 홈 위젯: 선포티파이 (지금 재생) · 지하철 (가까운 역 다음 열차) ─────────
 const MW = { at: 0, data: null, busy: false };
 function widgetsHtml() {
@@ -203,7 +237,13 @@ async function metroWidgetLoad() {
 
 function renderHome() {
     const jobApp = ({ reporter: 'press', police: 'police', traffic: 'traffic', ambulance: 'ems', cityhall: 'cityhall' })[S.job];
-    $('#grid').innerHTML = widgetsHtml() + HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.business ? ['business'] : []).map(appHtml).join('');
+    const apps = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.business ? ['business'] : []);
+    // 첫 쪽은 위젯 아래 4줄 (16개), 다음 쪽부터 6줄 (24개)
+    const pages = [apps.slice(0, 16)];
+    for (let i = 16; i < apps.length; i += 24) pages.push(apps.slice(i, i + 24));
+    $('#grid').innerHTML = pages.map((p, i) => `<div class="page grid">${i === 0 ? widgetsHtml() : ''}${p.map(appHtml).join('')}</div>`).join('');
+    S.pageCount = pages.length;
+    homePage(S.page || 0, false);
     $('#dock').innerHTML = DOCK_APPS.map(appHtml).join('');
     $$('#home .app').forEach(b => b.onclick = () => { const id = b.dataset.app; if (CLEAR_ON_OPEN.includes(id)) S.badges[id] = 0; APPS[id].open(); });
     $$('#home .wcell').forEach(w => w.onclick = () => w.dataset.w === 'music' ? appMusic(M.radio ? 'radio' : (M.src === 'lib' ? 'lib' : 'mine')) : appMetro());
@@ -1948,6 +1988,58 @@ function setRingtone(t) {
     S.settings.ringtone = t ? { title: t.title, url: t.url } : null;
     saveSettings();
     banner('settings', '벨소리', t ? `"${t.title}" 으로 바꿨어요.` : '기본 벨소리로 바꿨어요.');
+}
+
+// ═════════════════════════════ 자전거 (따릉이식: 탄 시간만큼 반납할 때) ═════════════════════════════
+function appBike() {
+    const v = view({ title: '자전거' });
+    const body = $('.body', v);
+    let tick = null, poll = null;
+    v.onLeave = () => { clearInterval(tick); clearInterval(poll); };
+    const km = m => m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${m}m`;
+    const draw = async () => {
+        const r = await rpc('bike.status', {}, true);
+        if (!document.body.contains(v)) return;
+        if (!r.ok) { body.innerHTML = `<div class="empty">${esc(r.error || '불러오지 못했어요.')}</div>`; return; }
+        const R = r.renting, unit = r.unit;
+        let html = '';
+        if (R) {
+            const off = R.now * 1000 - Date.now();   // 서버 시계와 차이
+            html += `<div class="bk-ride"><div class="bk-k">이용 중</div><div class="bk-n">${esc(R.label)}</div>` +
+                `<div class="bk-time" id="bk-t">${mmss(Math.max(0, (Date.now() + off) / 1000 - R.at))}</div>` +
+                `<div class="bk-fee">지금까지 <b>${money(R.fee)}</b> · ${unit}분마다 ${money(R.rate)}</div>` +
+                `<div class="bk-sub">아무 대여소에 반납하면 탄 시간만큼 계좌에서 빠져요 (최대 ${r.maxMinutes}분 요금까지)</div></div>` +
+                `<div class="acts2"><div class="pri" id="bk-go">가까운 대여소 길찾기</div><div id="bk-lost" style="color:var(--red)">분실 신고</div></div>`;
+            clearInterval(tick);
+            tick = setInterval(() => { const t = $('#bk-t', body); if (t) t.textContent = mmss(Math.max(0, (Date.now() + off) / 1000 - R.at)); }, 1000);
+        } else if (r.atStation) {
+            html += `<div class="section-title">📍 ${esc(r.atStation)} 대여소 · 지금은 돈을 안 내요</div><div class="card">` +
+                r.bikes.map((b, i) => `<div class="row" data-rent="${i + 1}"><div class="main"><div class="t">${esc(b.label)}</div><div class="s">${unit}분마다 ${money(b.rate)}</div></div><div class="r" style="color:var(--blue);font-weight:600">빌리기</div></div>`).join('') + `</div>`;
+        } else {
+            html += `<div class="bk-hint">대여소 앞에 가면 여기서 바로 빌릴 수 있어요.<br>빌릴 땐 돈을 안 내고, 반납할 때 탄 시간만큼 계좌에서 빠져요.</div>` +
+                `<div class="section-title">요금 (${unit}분마다)</div><div class="card">${r.bikes.map(b => `<div class="row" style="cursor:default"><div class="main"><div class="t">${esc(b.label)}</div></div><div class="r">${money(b.rate)}</div></div>`).join('')}</div>`;
+        }
+        html += `<div class="section-title">가까운 대여소</div><div class="card">${r.stations.map((st, i) => `<div class="row" data-st="${i}"><div class="main"><div class="t">${esc(st.label)}</div></div><div class="r">${km(st.dist)}</div></div>`).join('') || '<div class="empty">대여소가 없어요.</div>'}</div>` +
+            `<div class="note">${r.lostFee ? `자전거를 잃어버리면 분실 요금 ${money(r.lostFee)}이 더해져요. ` : ''}게임을 나가면 그때까지 탄 요금은 다음 접속 때 빠져요.</div>`;
+        body.innerHTML = html;
+        const wp = st => { post('waypoint', { x: st.x, y: st.y }); };
+        $$('[data-st]', body).forEach(d => d.onclick = () => wp(r.stations[+d.dataset.st]));
+        const go = $('#bk-go', body); if (go && r.stations[0]) go.onclick = () => wp(r.stations[0]);
+        const lost = $('#bk-lost', body);
+        if (lost) lost.onclick = async () => {
+            if (!await sheet({ title: '분실 신고할까요?', sub: `지금까지 요금 ${money(R.fee)} + 분실 요금 ${money(r.lostFee)}이 계좌에서 빠지고 대여가 끝나요.`, ok: '분실 신고', red: true })) return;
+            const x = await rpc('bike.lost'); if (x.ok) { banner('bike', '자전거', x.message); draw(); }
+        };
+        $$('[data-rent]', body).forEach(d => d.onclick = async () => {
+            const b = r.bikes[+d.dataset.rent - 1];
+            if (!await sheet({ title: `${b.label} 빌릴까요?`, sub: `${unit}분마다 ${money(b.rate)} · 반납할 때 계좌에서 빠져요.`, ok: '빌리기' })) return;
+            const x = await rpc('bike.rent', { idx: +d.dataset.rent });
+            if (x.ok) { banner('bike', '자전거', x.message); draw(); }
+        });
+    };
+    v.refresh = draw;
+    draw();
+    poll = setInterval(draw, 15000);
 }
 
 // ═════════════════════════════ 설정 ═════════════════════════════
