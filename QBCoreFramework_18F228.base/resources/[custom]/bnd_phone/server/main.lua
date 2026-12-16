@@ -190,6 +190,7 @@ end
 -- 앱 기능들 (휴대폰 화면 → 서버)
 --------------------------------------------------------------------------------
 local H = {}
+PhoneH = H   -- server/upload.lua 가 음악 올리기 rpc 를 더해요
 
 -- 처음 켤 때
 H.init = function(src, P)
@@ -1849,7 +1850,15 @@ end
 ------------------------------------------------------------------ 선포티파이 (내 음악)
 H['music.list'] = function(_, P)
     local rows = MySQL.query.await('SELECT id, title, url FROM bnd_phone_music WHERE citizenid = ? ORDER BY id ASC LIMIT 200', { P.PlayerData.citizenid }) or {}
-    return { ok = true, list = rows }
+    local list = {}
+    for _, r in ipairs(rows) do
+        if not tostring(r.url):lower():find('youtu', 1, true) then   -- 유튜브는 이제 안 돼요 (예전에 넣은 건 안 보여요)
+            r.up = tostring(r.url):sub(1, 3) == 'up:'
+            r.url = UploadUrl and UploadUrl(r.url) or r.url   -- 올린 곡: 지금 서버 주소로
+            list[#list + 1] = r
+        end
+    end
+    return { ok = true, list = list }
 end
 
 H['music.add'] = function(src, P, d)
@@ -1858,6 +1867,7 @@ H['music.add'] = function(src, P, d)
     if not title then return fail('곡 이름을 1~40자로 적어 주세요.') end
     local url = goodUrl(d.url)
     if not url then return fail('음악 주소가 올바르지 않아요. (https:// 로 시작해야 해요)') end
+    if url:lower():find('youtu', 1, true) then return fail('유튜브 주소는 안 돼요. mp3 파일 주소를 넣거나 내 PC 에서 올려 주세요.') end
     local count = MySQL.scalar.await('SELECT COUNT(*) FROM bnd_phone_music WHERE citizenid = ?', { cid }) or 0
     if count >= Config.Music.MaxTracks then return fail(('곡은 %d개까지 저장할 수 있어요.'):format(Config.Music.MaxTracks)) end
     MySQL.insert.await('INSERT INTO bnd_phone_music (citizenid, title, url, created) VALUES (?, ?, ?, ?)', { cid, title, url, now() })
@@ -1865,7 +1875,9 @@ H['music.add'] = function(src, P, d)
 end
 
 H['music.delete'] = function(src, P, d)
+    local url = MySQL.scalar.await('SELECT url FROM bnd_phone_music WHERE id = ? AND citizenid = ?', { tonumber(d.id) or 0, P.PlayerData.citizenid })
     MySQL.update.await('DELETE FROM bnd_phone_music WHERE id = ? AND citizenid = ?', { tonumber(d.id) or 0, P.PlayerData.citizenid })
+    if url and UploadForget then UploadForget(url) end   -- 올린 곡 파일 (아무도 안 가지면)
     return H['music.list'](src, P)
 end
 

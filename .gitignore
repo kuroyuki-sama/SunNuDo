@@ -26,3 +26,7 @@ QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_phone/html/music/*
 QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_casino/tables.json
 QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_raid/points.json
 QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_group/groups.json
+
+# 선포티파이 플레이어가 올린 곡 (서버 PC 에만)
+QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_phone/uploads/*
+!QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_phone/uploads/README.txt

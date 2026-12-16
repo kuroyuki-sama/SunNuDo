@@ -114,6 +114,10 @@ Config.Music = {
     MaxTracks = 100,      -- 한 사람이 저장할 수 있는 곡 수
     Speaker = true,       -- 📢 주변에 틀기 (근처 사람도 같은 곡을 같이 들어요)
     SpeakerRange = 20.0,  -- 주변에 틀 때 들리는 거리 (m). 가까울수록 크게 들려요
+    -- 음악 올리기: 휴대폰 › 선포티파이 › 내 음악 › + › 내 PC 에서 올리기 (코드 6자리 → PC 브라우저로 파일 올리기)
+    --   파일은 이 서버 bnd_phone/uploads 에 저장돼요 (GitHub 에는 안 올라가요). 자동으로 지우는 건 없고, 관리자 /musicclean = 지운 캐릭터 곡 정리
+    --   BaseUrl: 비워 두면 FiveM 이 주는 https 서버 주소(web_baseUrl)를 써요. 안 나오면 여기에 https://… 를 적어요
+    Upload = { Enabled = true, MaxMB = 15, MaxPerPlayer = 30, CodeMinutes = 10, BaseUrl = '' },
 
     -- 선누도 음악 (서버 공용 곡): 모든 사람이 선포티파이 › 선누도 탭에서 틀 수 있어요
     --   1) 음원 파일(mp3 · ogg · m4a)을 bnd_phone/html/music/ 폴더에 넣고
