@@ -5,8 +5,8 @@ Config.MaxCrew = 4                 -- 크루 최대 인원 (파티 기준, 파�
 Config.MinPolice = 0               -- 시작에 필요한 출근 경찰 수 (테스트 땐 0)
 Config.PoliceJobs = { 'police' }
 Config.TimeLimit = 30 * 60         -- 작전 제한 시간 (초). 넘으면 실패
-Config.Cooldown = 45 * 60          -- 한 번 끝나면 다시 열릴 때까지 (초)
-Config.PlayerCooldown = 60 * 60    -- 같은 사람이 다시 할 수 있을 때까지 (초)
+Config.Cooldown = 0                -- 작전이 끝나고 다시 열릴 때까지 (초) · 0 = 아무도 안 하고 있으면 바로
+Config.PlayerCooldown = 45 * 60    -- 작전을 끝내면(성공 · 실패 · 중단) 그 크루 모두 다시 할 수 있을 때까지 (초)
 
 --------------------------------------------------------------------------------
 -- 1단계: 항구 화물선 수색
