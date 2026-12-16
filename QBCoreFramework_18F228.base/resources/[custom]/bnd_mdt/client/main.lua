@@ -17,8 +17,14 @@ local function myRole()
     return nil
 end
 
-local function hasGroup()
+-- 그룹 MDT 종류: 'gang' (갱단) · 'business' (합법 사업체)
+local groupKind = 'gang'
+local function hasGroup(kind)
     local pd = QBCore.Functions.GetPlayerData()
+    if (kind or groupKind) == 'business' then
+        local b = pd and pd.metadata and pd.metadata.business
+        return b ~= nil and b ~= '' and b ~= false
+    end
     local g = pd and pd.gang or {}
     return g.name ~= nil and g.name ~= 'none'
 end
@@ -40,12 +46,16 @@ local function openMdt(roleHint, silent)
     -- 휴대폰의 오래된 화면 상태나 잘못된 앱 요청 때문에 다른 직업 MDT가 뜨지 않게 합니다.
     local hint = tostring(roleHint or '')
     local currentRole = hint == 'property' and 'property' or myRole()
-    -- 그룹 MDT (갱단 · 사업체): 소속 그룹이 있으면 열려요. 직업 MDT 가 없는 사람은 /mdt 로도 그룹 MDT 가 열려요
-    if hint == 'group' or (not currentRole and hint == '') then
-        if hasGroup() then currentRole = 'group' elseif hint == 'group' then
-            if not silent then QBCore.Functions.Notify('소속된 그룹(갱단 · 사업체)이 없어요.', 'error') end
-            return
-        end
+    -- 그룹 MDT: 'group'/'gang' = 갱단 · 'business' = 사업체. 직업 MDT 가 없는 사람은 /mdt 로도 열려요 (갱단 먼저)
+    if hint == 'business' then
+        if not hasGroup('business') then if not silent then QBCore.Functions.Notify('다니는 사업체가 없어요.', 'error') end return end
+        groupKind, currentRole = 'business', 'group'
+    elseif hint == 'group' or hint == 'gang' then
+        if not hasGroup('gang') then if not silent then QBCore.Functions.Notify('소속된 갱단이 없어요.', 'error') end return end
+        groupKind, currentRole = 'gang', 'group'
+    elseif not currentRole and hint == '' then
+        if hasGroup('gang') then groupKind, currentRole = 'gang', 'group'
+        elseif hasGroup('business') then groupKind, currentRole = 'business', 'group' end
     end
     if currentRole ~= 'property' and currentRole ~= 'group' and (not currentRole or not Config.Apps[currentRole]) then
         if not silent then QBCore.Functions.Notify('사용할 수 있는 직업용 MDT가 없어요.', 'error') end
@@ -61,6 +71,10 @@ end
 RegisterCommand(Config.Command, function(_, args)
     openMdt(args and args[1] or nil, false)
 end, false)
+
+-- 갱단 MDT (휴대폰에는 사업체만 보여요) · 사업체 MDT
+RegisterCommand(Config.GangCommand or '갱단', function() closeMdt() Wait(50) openMdt('gang', false) end, false)
+RegisterCommand(Config.BizCommand or '사업체', function() closeMdt() Wait(50) openMdt('business', false) end, false)
 
 if Config.OpenKey and Config.OpenKey ~= '' then
     RegisterKeyMapping(Config.Command, '선누도 MDT 열기', 'keyboard', Config.OpenKey)
@@ -126,7 +140,7 @@ end)
 RegisterNetEvent('QBCore:Player:SetPlayerData', function()
     if not isOpen or role == 'property' then return end
     if role == 'group' then
-        if not hasGroup() then closeMdt() QBCore.Functions.Notify('그룹에서 나와서 MDT를 닫았어요.', 'primary') end
+        if not hasGroup() then closeMdt() QBCore.Functions.Notify(groupKind == 'business' and '사업체에서 나와서 MDT를 닫았어요.' or '갱단에서 나와서 MDT를 닫았어요.', 'primary') end
         return
     end
     local currentRole = myRole()
@@ -154,11 +168,12 @@ RegisterNUICallback('getContext', function(_, cb)
     local r = (role == 'property' or role == 'group') and role or myRole()
     if r == 'group' then
         local g = pd and pd.gang or {}
+        local biz = groupKind == 'business'
         return cb({
-            ok = true, role = 'group',
+            ok = true, role = 'group', groupKind = groupKind,
             name = (pd and pd.charinfo and ((pd.charinfo.lastname or '') .. (pd.charinfo.firstname or ''))) or GetPlayerName(PlayerId()),
-            grade = g.grade and g.grade.name or '', onduty = false, groupLabel = g.label or '',
-            app = Config.Apps.group,
+            grade = biz and '' or (g.grade and g.grade.name or ''), onduty = false, groupLabel = biz and '' or (g.label or ''),
+            app = biz and (Config.Apps.business or Config.Apps.group) or Config.Apps.group,
         })
     end
     cb({
@@ -219,9 +234,12 @@ end)
 -- 그룹 MDT (bnd_group)
 RegisterNUICallback('groupRpc', function(data, cb)
     if GetResourceState('bnd_group') ~= 'started' then return cb({ ok = false, error = '그룹 모드(bnd_group)가 꺼져 있어요.' }) end
+    local d = type(data and data.data) == 'table' and data.data or {}
+    d._kind = groupKind
     QBCore.Functions.TriggerCallback('bnd_group:server:rpc', function(res)
+        if res and res.closed then closeMdt() end
         cb(res or { ok = false, error = '서버 응답이 없어요.' })
-    end, tostring(data and data.name or ''), type(data and data.data) == 'table' and data.data or {})
+    end, tostring(data and data.name or ''), d)
 end)
 AddEventHandler('bnd_mdt:client:groupUpdate', function(kind, data)
     if isOpen and role == 'group' then SendNUIMessage({ action = 'groupUpdate', kind = kind, data = data }) end

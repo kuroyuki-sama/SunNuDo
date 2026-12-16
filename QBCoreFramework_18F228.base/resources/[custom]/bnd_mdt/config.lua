@@ -2,6 +2,8 @@ Config = {}
 
 -- MDT 열기 명령어
 Config.Command = 'mdt'
+Config.GangCommand = '갱단'     -- 갱단 그룹 MDT (휴대폰에는 사업체만 보여요)
+Config.BizCommand = '사업체'    -- 사업체 그룹 MDT
 
 -- 키를 쓰지 않고 명령어로만 열려면 빈 문자열로 두세요.
 -- 예: 'F7'
@@ -27,6 +29,9 @@ Config.Apps = {
     },
     group = {
         label = '그룹', sub = '구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color = '#8a4fd6', icon = '👥',
+    },
+    business = {
+        label = '사업체', sub = '직원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color = '#2f9e8f', icon = '🏪',
     },
     property = {
         label = '선누도 부동산', sub = '매물 사진 · 구매 · 내 집 관리', color = '#3ddc84', icon = '🏠',

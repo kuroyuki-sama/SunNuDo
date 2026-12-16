@@ -12,5 +12,5 @@ server_script 'server/main.lua'
 
 dependencies {
     'qb-core',
-    'qb-menu',
+    'bnd_group',
 }
