@@ -32,7 +32,7 @@ function WorkTired(src, quiet)
     if WS.Enabled == false then return false end
     local P = QBCore.Functions.GetPlayer(src)
     if P and stressOf(P) >= (WS.Block or 100) then
-        if not quiet then TriggerClientEvent('QBCore:Notify', src, '너무 지쳤어요. 10분쯤 쉬고 오세요. (가만히 서 있거나 앉아 있으면 스트레스가 풀려요)', 'error', 7000) end
+        if not quiet then TriggerClientEvent('QBCore:Notify', src, '너무 지쳤어요. 15분쯤 쉬고 오세요. (가만히 서 있거나 앉아 있으면 스트레스가 풀려요)', 'error', 7000) end
         return true
     end
     return false
@@ -55,7 +55,7 @@ CreateThread(function()
                         P.Functions.SetMetaData('stress', new)
                         TriggerClientEvent('hud:client:UpdateStress', src, new)
                         if cur < 70 and new >= 70 then TriggerClientEvent('QBCore:Notify', src, '슬슬 피곤해요. 곧 쉬어야 해요.', 'primary', 5000) end
-                        if cur < 100 and new >= 100 then TriggerClientEvent('QBCore:Notify', src, '너무 지쳤어요! 10분쯤 쉬어야 다시 일할 수 있어요.', 'error', 8000) end
+                        if cur < 100 and new >= 100 then TriggerClientEvent('QBCore:Notify', src, '너무 지쳤어요! 15분쯤 쉬어야 다시 일할 수 있어요.', 'error', 8000) end
                     end
                 end
             end

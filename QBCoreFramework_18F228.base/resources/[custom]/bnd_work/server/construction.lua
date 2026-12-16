@@ -194,7 +194,7 @@ end)
 -- 자재 가져오기 (1단계: 보관소 / 2단계: 설치용 가져오기)
 QBCore.Functions.CreateCallback('bnd_work:server:cPickup', function(src, cb)
     if Carry[src] then return cb(false, '이미 자재를 들고 있어요.') end
-    if WorkTired and WorkTired(src, true) then return cb(false, '너무 지쳤어요. 10분쯤 쉬고 오세요.') end
+    if WorkTired and WorkTired(src, true) then return cb(false, '너무 지쳤어요. 15분쯤 쉬고 오세요.') end
     if WorkMark then WorkMark(src) end
     local key = keyOf(src)
     local q = key and Quotas[key]

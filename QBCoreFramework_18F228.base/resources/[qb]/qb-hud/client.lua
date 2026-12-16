@@ -985,6 +985,7 @@ local function GetEffectInterval(stresslevel)
 end
 
 CreateThread(function()
+    if config.DisableStressEffects then return end   -- 선누도: 스트레스 화면 효과(흐림 · 넘어짐) 끔
     while true do
         local ped = PlayerPedId()
         local effectInterval = GetEffectInterval(stress)

@@ -48,13 +48,13 @@ Config.BreathSeconds = 5
 Config.CigItem = 'cigarette'
 Config.NeedLighter = true        -- 라이터(lighter)가 있어야 불을 붙여요
 Config.CigSeconds = 50           -- 담배 한 개비 피우는 시간
-Config.CigPuffEvery = 10         -- 몇 초마다 연기를 내뿜어요
-Config.CigStress = 1             -- 한 모금마다 스트레스 감소 (한 개비 ≈ 5 · 쉬기 30초만큼)
+Config.CigPuffEvery = 15         -- 몇 초마다 연기를 내뿜어요
+Config.CigStress = 1             -- 한 모금마다 스트레스 감소 (한 개비 ≈ 3 · 쉬기 30초만큼)
 
 --------------------------------------------------------------------------------
 -- 스트레스 풀기 (담배 말고도)
 --------------------------------------------------------------------------------
 Config.RestSeconds = 30          -- 이 시간(초) 동안 가만히 있으면 (서 있기 · 앉기)
-Config.RestStress = 5            -- 스트레스가 이만큼 풀려요 (계속 가만히 있으면 반복 · 30초에 5 = 10분이면 100 다 풀림)
+Config.RestStress = 100 / 30     -- 스트레스가 이만큼 풀려요 (계속 가만히 있으면 반복 · 30초에 약 3.3 = 15분이면 100 다 풀림)
 Config.DrinkStress = 6           -- 술 한 번 마실 때 풀리는 스트레스
 Config.DrinkStressCap = 0.08     -- 취기가 이 수치(취함)를 넘으면 더 마셔도 안 풀려요
