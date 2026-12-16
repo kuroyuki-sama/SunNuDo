@@ -29,12 +29,21 @@ MySQL = { single = { await = function(_, a) local r = db[a[1]] if r and r.citize
 
 local CB, EV, notes = {}, {}, {}
 local VEH = { blista = { name = 'Blista', brand = 'Dinka', price = 13000000 } }
-for _, t in ipairs(Config.Lineup) do for _, c in ipairs(t.cars) do VEH[c.model] = { name = c.model, brand = 'B', price = 1, category = 'sports' } end end
+for i = 1, 10 do   -- 등급마다 후보 10대
+  VEH['sed' .. i] = { name = 'sed' .. i, brand = 'B', price = 1000000 * i, category = 'sedans', shop = 'pdm' }
+  VEH['spo' .. i] = { name = 'spo' .. i, brand = 'B', price = 5000000 * i, category = 'sports', shop = 'luxury' }
+  VEH['sup' .. i] = { name = 'sup' .. i, brand = 'B', price = 20000000 * i, category = 'super', shop = 'luxury' }
+end
+local KVP = {}
+function GetResourceKvpString(k) return KVP[k] end function SetResourceKvp(k, v) KVP[k] = v end
+function GetResourceKvpInt(k) return tonumber(KVP[k]) or 0 end function SetResourceKvpInt(k, v) KVP[k] = v end
+json = { encode = function() return '' end, decode = function() return nil end }
+local CMDS = {}
 local QB = { Shared = { Vehicles = VEH },
-  Functions = { GetPlayer = function(s) return Ps[s] end, GetQBPlayers = function() return Ps end, CreateCallback = function(n, f) CB[n] = f end }, Commands = { Add = function() end } }
+  Functions = { GetPlayer = function(s) return Ps[s] end, GetQBPlayers = function() return Ps end, CreateCallback = function(n, f) CB[n] = f end, HasPermission = function(s) return s == 1 end }, Commands = { Add = function(n, _, _, _, f) CMDS[n] = f end } }
 exports = setmetatable({}, { __index = function(_, r) if r == 'qb-core' then return { GetCoreObject = function() return QB end } end end })
 function RegisterNetEvent(n, f) EV[n] = f end function AddEventHandler() end
-function TriggerClientEvent(n, s, m) if n == 'QBCore:Notify' then notes[#notes + 1] = m end end
+local rateAsk; function TriggerClientEvent(n, s, m) if n == 'QBCore:Notify' then notes[#notes + 1] = m elseif n == 'bnd_dealer:client:rate' then rateAsk = m end end
 function GetPlayerPed(s) return s end
 function GetEntityCoords(e) if e >= 10 then return cars[e].pos end return pedPos[e] end
 function NetworkGetEntityFromNetworkId(n) return cars[n] and n or 0 end
@@ -45,7 +54,6 @@ function GetVehicleNumberPlateText(e) return cars[e].plate .. ' ' end
 function GetEntityModel(e) return cars[e].model - 4294967296 end   -- 서버가 부호 있는 해시를 줘도 같아야 해요
 function DeleteEntity(e) cars[e].alive = false end
 function GetPlayerName() return 'p' end function GetResourceState() return 'missing' end
-function GetResourceKvpInt() return 0 end
 dofile('QBCoreFramework_18F228.base/resources/[custom]/bnd_dealer/server.lua')
 
 local pass, fail = 0, 0
@@ -83,17 +91,37 @@ pedPos[1] = vector3(D.x + 100, D.y, D.z)
 _G.source = 1 EV['bnd_dealer:server:sell']('south', 12)
 check(cars[12].alive and db.MYCAR002, '딜러에서 멀면 못 팜')
 
--- 정해진 목록 (Config.Lineup): 12대 · 등급별 값 범위 · 값 순서 · 되팔 때도 판매소 값
-local cat; CB['bnd_dealer:server:catalog'](1, function(r) cat = r end, 'north')
-local inRange = #cat.cars == 12 and cat.fixed
-for i, c in ipairs(cat.cars) do
-  local lo, hi = table.unpack(i <= 4 and { 5e7, 8e7 } or i <= 8 and { 1e8, 2e8 } or { 5e8, 1e9 })
-  if c.price < lo or c.price > hi or (i > 1 and c.price < cat.cars[i - 1].price) then inRange = false end
+-- 등급: 등급마다 4대 · 값 범위 · 남부 ≠ 북부
+local function tiersOk(cars)
+  if #cars ~= 12 then return false end
+  for i, c in ipairs(cars) do
+    local t = Config.Tiers[c.tier]
+    if c.price < t.min or c.price > t.max or (i > 1 and c.price < cars[i - 1].price) then return false end
+  end
+  return true
 end
-check(inRange, '판매 차 12대 · 4/4/4 등급 값 범위')
+local cn, cs; CB['bnd_dealer:server:catalog'](1, function(r) cn = r end, 'north') CB['bnd_dealer:server:catalog'](1, function(r) cs = r end, 'south')
+local overlap = false for _, a in ipairs(cn.cars) do for _, b in ipairs(cs.cars) do if a.model == b.model then overlap = true end end end
+check(tiersOk(cn.cars) and tiersOk(cs.cars) and not overlap, '성능 재기 전: 종류로 등급 · 4/4/4 · 값 범위 · 남부 북부 다름')
+check(cn.cars[1].tier == 1 and cn.cars[1].model:find('^sed') and cn.cars[12].model:find('^sup'), '세단=실속형 · 슈퍼=하이엔드')
+-- /dealerrate: 성능 거꾸로 (sed10 가 제일 빠름) → 성능으로 등급
+CMDS.dealerrate(1)
+check(rateAsk and #rateAsk >= 30, '관리자에게 잴 차 목록')
+local data = {}
+for i = 1, 10 do
+  data['sed' .. i] = { speed = 90 + i, accel = 0.5, brake = 1, grip = 2 }
+  data['spo' .. i] = { speed = 30 + i, accel = 0.2, brake = 1, grip = 2 }
+  data['sup' .. i] = { speed = 60 + i, accel = 0.3, brake = 1, grip = 2 }
+end
+_G.source = 2 EV['bnd_dealer:server:rated'](data)
+check(KVP.ratingsVer == nil, '관리자 아니면 무시')
+_G.source = 1 EV['bnd_dealer:server:rated'](data)
+CB['bnd_dealer:server:catalog'](1, function(r) cn = r end, 'north')
+local hi = cn.cars[12]
+check(tiersOk(cn.cars) and hi.model:find('^sed') and hi.stats and hi.stats.speed >= 90 and cn.cars[1].model:find('^spo'), '성능 잰 뒤: 빠른 차가 하이엔드 · 느린 차가 실속형 · 막대')
 pedPos[1] = near
-cars[13] = { plate = 'MYCAR003', model = hash('sultan'), pos = near, alive = true } db.MYCAR003 = { citizenid = 'S', vehicle = 'sultan' }
+cars[13] = { plate = 'MYCAR003', model = hash('sed10'), pos = near, alive = true } db.MYCAR003 = { citizenid = 'S', vehicle = 'sed10' }
 local l2; CB['bnd_dealer:server:myCars'](1, function(r) l2 = r end, 'south', { 13 })
-check(l2[1] and l2[1].sell == 25000000, '되팔기 = 판매소 값 × 50%')
+check(l2[1] and l2[1].sell == 500000000, '되팔기 = 판매소 값 × 50% (제일 빠른 차 = 10억)')
 
 print(('dealer sell: %d passed, %d failed'):format(pass, fail))

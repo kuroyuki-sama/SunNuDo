@@ -58,6 +58,32 @@ local function moved(id)
     removePed(id)
     makeBlips()
 end
+-- 관리자 /dealerrate: 차 모델 성능 재기 (최고 속도 · 가속 · 제동 · 접지) → 서버가 등급 · 값을 정해요
+RegisterNetEvent('bnd_dealer:client:rate', function(models)
+    CreateThread(function()
+        local out, n = {}, 0
+        for _, m in ipairs(models or {}) do
+            local h = joaat(m)
+            if IsModelInCdimage(h) and IsModelAVehicle(h) then
+                local speed = GetVehicleModelEstimatedMaxSpeed(h)
+                if not speed or speed <= 0 then   -- 정보가 아직 없으면 잠깐 불러와서 다시
+                    RequestModel(h)
+                    local t = GetGameTimer() + 1500
+                    while not HasModelLoaded(h) and GetGameTimer() < t do Wait(0) end
+                    speed = GetVehicleModelEstimatedMaxSpeed(h)
+                    SetModelAsNoLongerNeeded(h)
+                end
+                if speed and speed > 0 then
+                    out[m] = { speed = speed, accel = GetVehicleModelAcceleration(h), brake = GetVehicleModelMaxBraking(h), grip = GetVehicleModelMaxTraction(h) }
+                    n = n + 1
+                end
+            end
+            Wait(0)
+        end
+        TriggerLatentServerEvent('bnd_dealer:server:rated', 100000, out)
+    end)
+end)
+
 RegisterNetEvent('bnd_dealer:client:moved', function(id, pos)
     if Config.Dealers[id] then Config.Dealers[id].pos = pos moved(id) end
 end)
@@ -119,7 +145,7 @@ local function openCatalog(id)
         local money = pd.money or {}
         OpenDealer = id
         SetNuiFocus(true, true)
-        SendNUIMessage({ action = 'open', name = Config.Dealers[id].name, day = data.day, fixed = data.fixed, cars = data.cars, img = Config.ImageUrl,
+        SendNUIMessage({ action = 'open', name = Config.Dealers[id].name, day = data.day, cars = data.cars, img = Config.ImageUrl,
             bank = money[Config.MoneyType] or money.bank or 0, cash = money.cash or 0 })
     end, id)
 end
@@ -245,8 +271,8 @@ talk = function(id)
     local d = Config.Dealers[id]
     if shown then exports['qb-core']:HideText() shown = false end
     talking = true
-    exports.bnd_npc:Talk({ ped = Peds[id], name = d.name .. ' · 딜러', text = (type(Config.Lineup) == 'table' and #Config.Lineup > 0) and '어서 오세요! 차 보여 드릴까요? 사시면 바로 옆에 꺼내 드려요. 타시던 차를 파셔도 돼요.' or '어서 오세요! 오늘 들어온 차들 보여 드릴까요? 사시면 바로 옆에 꺼내 드려요. 타시던 차를 파셔도 돼요.', options = {
-        { id = 'browse', label = (type(Config.Lineup) == 'table' and #Config.Lineup > 0) and '판매 차 보기' or '오늘의 차 보기', icon = 'car' },
+    exports.bnd_npc:Talk({ ped = Peds[id], name = d.name .. ' · 딜러', text = '어서 오세요! 오늘 들어온 차들 보여 드릴까요? 사시면 바로 옆에 꺼내 드려요. 타시던 차를 파셔도 돼요.', options = {
+        { id = 'browse', label = '오늘의 차 보기', icon = 'car' },
         { id = 'sell', label = ('내 차 팔기 (차 값의 %d%%)'):format(math.floor(Config.SellRate * 100 + 0.5)), icon = 'money' },
         { id = 'trade', label = '다른 사람에게 팔기', icon = 'donate' },
         { id = 'exit', label = '나가기', icon = 'exit' },
