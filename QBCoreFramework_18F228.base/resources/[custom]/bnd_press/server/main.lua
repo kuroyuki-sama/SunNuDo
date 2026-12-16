@@ -426,6 +426,7 @@ end)
 --------------------------------------------------------------------------------
 -- 기자: 기사 쓰기 / 내 기사 / 검토 취소 / 갱단 창설 신청 목록
 --------------------------------------------------------------------------------
+SubmitAt = SubmitAt or {}   -- [citizenid] = 마지막으로 기사를 낸 시각
 QBCore.Functions.CreateCallback('bnd_press:server:submit', function(source, cb, data)
     local src = source
     local P = QBCore.Functions.GetPlayer(src)
@@ -452,6 +453,16 @@ QBCore.Functions.CreateCallback('bnd_press:server:submit', function(source, cb, 
     end
 
     local cid = P.PlayerData.citizenid
+    -- 기사 내기 쿨타임 (개인당) · 회수해도 줄지 않아요
+    local cdm = tonumber(Config.SubmitCooldownMinutes) or 0
+    if cdm > 0 then
+        local lastDb = tonumber(MySQL.scalar.await('SELECT MAX(created_at) FROM bnd_press_articles WHERE author_cid = ?', { cid })) or 0
+        local last = math.max(lastDb, SubmitAt[cid] or 0)
+        local left = last + cdm * 60 - os.time()
+        if left > 0 then
+            return cb(fail(('기사는 %d분에 한 번 낼 수 있어요. %d분 %d초 뒤에 다시 내 주세요.'):format(cdm, left // 60, left % 60)))
+        end
+    end
     local pending = MySQL.scalar.await("SELECT COUNT(*) FROM bnd_press_articles WHERE author_cid = ? AND status = 'pending'", { cid }) or 0
     if pending >= Config.MaxPendingPerAuthor then
         return cb(fail(('검토를 기다리는 기사가 이미 %d개예요. 결과가 나온 뒤에 써 주세요.'):format(pending)))
@@ -486,6 +497,7 @@ QBCore.Functions.CreateCallback('bnd_press:server:submit', function(source, cb, 
         VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ]], { kind, title, content, image, cid, authorName, subjectCid, subjectName, gangApp, gangLabel, os.time() })
     if not id then return cb(fail('기사를 저장하지 못했어요. 서버 콘솔을 확인해 주세요.')) end
+    SubmitAt[cid] = os.time()
 
     notifyEditors(('새 기사 검토 요청 "%s" (기자 %s) · /%s > 데스크'):format(title, authorName, Config.Command))
     cb({ ok = true, id = id, message = '검토 요청을 보냈어요. 편집국장이 발행하면 신문에 실려요.' })

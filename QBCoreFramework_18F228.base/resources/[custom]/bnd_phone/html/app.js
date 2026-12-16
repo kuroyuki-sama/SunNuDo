@@ -1299,7 +1299,7 @@ function appNews() {
         S.badges.news = 0;
         body.innerHTML = `<div class="news-mast">선누도 일보</div>` +
             (r.missing ? '<div class="empty">신문사 모드(bnd_press)가 아직 켜져 있지 않아요.</div>' :
-                list.length ? list.map((a, i) => `<div class="news-card" data-i="${i}">${a.image ? (isVid(a.image) ? `<div class="nimg vcell"><video src="${esc(a.image)}" muted preload="metadata" playsinline></video><i>▶</i></div>` : `<div class="nimg" style='background-image:${cssUrl(a.image)}'></div>`) : ''}<div class="nt">${a.kind === 'scoop' ? '<span class="tag">단독</span>' : ''}${esc(a.title)}</div><div class="np">${esc(a.preview)}${a.preview.length >= 80 ? '…' : ''}</div><div class="nm">${esc(a.author)} 기자 · ${ago(a.at)}</div></div>`).join('') : '<div class="empty">아직 실린 기사가 없어요.</div>');
+                list.length ? list.map((a, i) => `<div class="news-card" data-i="${i}">${a.image ? (isVid(a.image) ? `<div class="nimg vcell"><video src="${esc(a.image)}" muted preload="metadata" playsinline></video><i>▶</i></div>` : `<div class="nimg" style='background-image:${cssUrl(a.image)}'></div>`) : ''}<div class="nt">${a.kind === 'scoop' ? '<span class="tag">단독</span>' : ''}${esc(a.title)}</div><div class="np">${esc(a.preview)}${a.preview.length >= 80 ? '…' : ''}</div><div class="nm">${esc(a.author)} 기자 · ${ago(a.at)} · 조회 ${(a.views || 0).toLocaleString('ko-KR')} · 댓글 ${a.comments || 0}</div></div>`).join('') : '<div class="empty">아직 실린 기사가 없어요.</div>');
         $$('.news-card', body).forEach(d => d.onclick = () => newsArticle(list[+d.dataset.i].id));
         body.querySelector('.news-mast').insertAdjacentHTML('afterend', liveBlock(lv));
         const bw = $('.lc-watch', body), bs = $('.lc-stop', body), st = $('.live-start', body);
@@ -1478,8 +1478,26 @@ async function newsArticle(id) {
     const a = r.article;
     const v = view({ title: '선누도 일보', dark: true });
     v.style.background = '#0f0f12';
-    $('.body', v).innerHTML = `<div class="article">${a.kind === 'scoop' ? '<span class="tag">단독</span>' : ''}<h2>${esc(a.title)}</h2><div class="am">${esc(a.author)} 기자 · ${hm(a.at)} · ${ago(a.at)}</div>` +
-        (a.image ? (isVid(a.image) ? `<video class="aimg" src="${esc(a.image)}" controls playsinline preload="metadata"></video>` : `<img class="aimg" src="${esc(a.image)}" onerror="this.remove()">`) : '') + `<div class="ac rich-news">${/<\/?(b|i|u|s|p|div|ul|ol|li|br|span)\b/i.test(String(a.content || '')) ? String(a.content || "").replace(/<script[\s\S]*?<\/script>/gi, "") : esc(String(a.content || '')).replace(/\n/g, '<br>')}</div></div>`;
+    const body = $('.body', v);
+    body.innerHTML = `<div class="article">${a.kind === 'scoop' ? '<span class="tag">단독</span>' : ''}<h2>${esc(a.title)}</h2><div class="am">${esc(a.author)} 기자 · ${hm(a.at)} · ${ago(a.at)} · 조회 ${(a.views || 0).toLocaleString('ko-KR')}</div>` +
+        (a.image ? (isVid(a.image) ? `<video class="aimg" src="${esc(a.image)}" controls playsinline preload="metadata"></video>` : `<img class="aimg" src="${esc(a.image)}" onerror="this.remove()">`) : '') + `<div class="ac rich-news">${/<\/?(b|i|u|s|p|div|ul|ol|li|br|span)\b/i.test(String(a.content || '')) ? String(a.content || "").replace(/<script[\s\S]*?<\/script>/gi, "") : esc(String(a.content || '')).replace(/\n/g, '<br>')}</div></div><div class="news-cmts"></div>`;
+    // 댓글
+    const box = $('.news-cmts', body);
+    const drawCmts = (list) => {
+        box.innerHTML = `<div class="ncm-h">댓글 ${list.length}</div>` + (list.length ? list.map(c => `<div class="ncm"><div class="ncm-t"><b>${esc(c.name)}</b><span>${ago(c.at)}</span>${c.del ? `<button class="ncm-del" data-del="${c.id}">삭제</button>` : ''}</div><div class="ncm-b">${esc(c.body)}</div></div>`).join('') : '<div class="ncm-empty">첫 댓글을 남겨 보세요.</div>');
+        $$('[data-del]', box).forEach(b => b.onclick = async () => {
+            if (!await sheet({ title: '댓글을 지울까요?', ok: '삭제', red: true })) return;
+            const x = await rpc('news.commentDelete', { cid: +b.dataset.del });
+            if (x.ok) drawCmts(x.comments || []);
+        });
+    };
+    drawCmts(r.comments || []);
+    chatComposer(v, async t => {
+        const x = await rpc('news.comment', { id: a.id, body: t });
+        if (x.ok) { drawCmts(x.comments || []); body.scrollTop = body.scrollHeight; }
+        return x.ok;
+    });
+    const ta = $('.composer textarea', v); if (ta) { ta.placeholder = '댓글 달기 (200자)'; ta.maxLength = 200; }
 }
 
 async function checkNews() {

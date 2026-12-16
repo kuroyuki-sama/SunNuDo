@@ -173,6 +173,13 @@ local TABLES = {
         `id` INT NOT NULL AUTO_INCREMENT, `post_id` INT NOT NULL, `citizenid` VARCHAR(64) NOT NULL,
         `body` VARCHAR(500) NOT NULL, `created` INT NOT NULL DEFAULT 0,
         PRIMARY KEY (`id`), KEY `post` (`post_id`)) DEFAULT CHARSET=utf8mb4]],
+    -- 뉴스 앱: 기사 댓글 · 조회수
+    [[CREATE TABLE IF NOT EXISTS `bnd_press_comments` (
+        `id` INT NOT NULL AUTO_INCREMENT, `article_id` INT NOT NULL, `citizenid` VARCHAR(64) NOT NULL, `name` VARCHAR(60) NOT NULL DEFAULT '',
+        `body` VARCHAR(300) NOT NULL, `created` INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (`id`), KEY `article` (`article_id`)) DEFAULT CHARSET=utf8mb4]],
+    [[CREATE TABLE IF NOT EXISTS `bnd_press_views` (
+        `article_id` INT NOT NULL, `views` INT NOT NULL DEFAULT 0, PRIMARY KEY (`article_id`)) DEFAULT CHARSET=utf8mb4]],
 }
 
 CreateThread(function()
@@ -801,24 +808,73 @@ end
 H['news.list'] = function()
     if not pressReady() then return { ok = true, list = {}, missing = true } end
     local rows = MySQL.query.await([[
-        SELECT id, kind, title, image, author_name, published_at, LEFT(content, 80) AS preview
-        FROM bnd_press_articles WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT 40]]) or {}
+        SELECT a.id, a.kind, a.title, a.image, a.author_name, a.published_at, LEFT(a.content, 80) AS preview,
+            (SELECT v.views FROM bnd_press_views v WHERE v.article_id = a.id) AS views,
+            (SELECT COUNT(*) FROM bnd_press_comments c WHERE c.article_id = a.id) AS cmts
+        FROM bnd_press_articles a WHERE a.status = 'published' ORDER BY a.published_at DESC, a.id DESC LIMIT 40]]) or {}
     local list = {}
     for _, r in ipairs(rows) do
         list[#list + 1] = { id = r.id, kind = r.kind, title = r.title, image = r.image or '', author = r.author_name or '',
-            at = r.published_at, preview = r.preview or '' }
+            at = r.published_at, preview = r.preview or '', views = tonumber(r.views) or 0, comments = tonumber(r.cmts) or 0 }
     end
     return { ok = true, list = list }
 end
 
-H['news.article'] = function(_, _, d)
+-- 조회수: 같은 사람이 같은 기사를 다시 열면 30분 동안은 안 올라가요
+local NewsSeen, NewsCmtAt = {}, {}
+local function newsViews(id) return tonumber(MySQL.scalar.await('SELECT views FROM bnd_press_views WHERE article_id = ?', { id })) or 0 end
+local function newsComments(id, cid, canDel)
+    local rows = MySQL.query.await('SELECT id, citizenid, name, body, created FROM bnd_press_comments WHERE article_id = ? ORDER BY id ASC LIMIT 200', { id }) or {}
+    local list = {}
+    for _, c in ipairs(rows) do
+        list[#list + 1] = { id = c.id, name = c.name, body = c.body, at = c.created, mine = c.citizenid == cid, del = canDel or c.citizenid == cid }
+    end
+    return list
+end
+-- 방송국 편집국장(대표)은 아무 댓글이나 지울 수 있어요
+local function newsMod(P)
+    local j = P and P.PlayerData.job
+    return j and j.name == 'reporter' and (j.isboss == true) or false
+end
+
+H['news.article'] = function(_, P, d)
     if not pressReady() then return fail('신문사 모드(bnd_press)가 켜져 있지 않아요.') end
+    local id = tonumber(d.id) or 0
     local r = MySQL.single.await([[
         SELECT id, kind, title, content, image, author_name, published_at FROM bnd_press_articles
-        WHERE id = ? AND status = 'published']], { tonumber(d.id) or 0 })
+        WHERE id = ? AND status = 'published']], { id })
     if not r then return fail('내려간 기사예요.') end
+    local cid = P and P.PlayerData.citizenid or ''
+    local key = cid .. ':' .. id
+    if not NewsSeen[key] or now() - NewsSeen[key] >= 1800 then
+        NewsSeen[key] = now()
+        local n = MySQL.update.await('UPDATE bnd_press_views SET views = views + 1 WHERE article_id = ?', { id })
+        if (tonumber(n) or 0) == 0 then MySQL.insert.await('INSERT INTO bnd_press_views (article_id, views) VALUES (?, 1)', { id }) end
+    end
     return { ok = true, article = { id = r.id, kind = r.kind, title = r.title, content = r.content, image = r.image or '',
-        author = r.author_name or '', at = r.published_at } }
+        author = r.author_name or '', at = r.published_at, views = newsViews(id) }, comments = newsComments(id, cid, newsMod(P)) }
+end
+
+H['news.comment'] = function(_, P, d)
+    if not pressReady() then return fail('신문사 모드(bnd_press)가 켜져 있지 않아요.') end
+    local cid, id = P.PlayerData.citizenid, tonumber(d.id) or 0
+    local body = text(d.body, 200)
+    if not body then return fail('댓글은 1~200자로 써 주세요.') end
+    if NewsCmtAt[cid] and now() - NewsCmtAt[cid] < 10 then return fail('댓글은 10초에 한 번 쓸 수 있어요.') end
+    local ok = MySQL.scalar.await("SELECT COUNT(*) FROM bnd_press_articles WHERE id = ? AND status = 'published'", { id })
+    if (tonumber(ok) or 0) == 0 then return fail('내려간 기사예요.') end
+    NewsCmtAt[cid] = now()
+    MySQL.insert.await('INSERT INTO bnd_press_comments (article_id, citizenid, name, body, created) VALUES (?, ?, ?, ?, ?)', { id, cid, charName(P), body, now() })
+    return { ok = true, comments = newsComments(id, cid, newsMod(P)) }
+end
+
+H['news.commentDelete'] = function(_, P, d)
+    local cid, cmt = P.PlayerData.citizenid, tonumber(d.cid) or 0
+    local row = MySQL.single.await('SELECT article_id, citizenid FROM bnd_press_comments WHERE id = ?', { cmt })
+    if not row then return fail('이미 지워진 댓글이에요.') end
+    if row.citizenid ~= cid and not newsMod(P) then return fail('내 댓글만 지울 수 있어요.') end
+    MySQL.update.await('DELETE FROM bnd_press_comments WHERE id = ?', { cmt })
+    return { ok = true, comments = newsComments(row.article_id, cid, newsMod(P)) }
 end
 
 ------------------------------------------------------------------ 뉴스 라이브 (방송국 전체에서 한 번에 하나)
