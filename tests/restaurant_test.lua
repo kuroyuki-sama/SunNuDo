@@ -9,6 +9,7 @@ Config.Recipes = {
   { id = 'steak', label = '스테이크', seconds = 5, where = { restaurant = true }, ingredients = { { item = 'meat', count = 1 } }, result = { item = 'steak', count = 1 } },
   { id = 'toast', label = '토스트', seconds = 5, where = { home = true }, ingredients = { { item = 'bread', count = 1 } }, result = { item = 'toast', count = 1 } },
 }
+Config.Restaurants[3].business = nil   -- 예전 방식 (카운터에서 사기) 시험
 local C = Config.Restaurants[3].counter
 local counterPos, farPos = vector3(C.x, C.y, C.z), vector3(0, 0, 0)
 local stationPos = vector3(Config.Restaurants[3].stations[1].x, Config.Restaurants[3].stations[1].y, Config.Restaurants[3].stations[1].z)
@@ -27,6 +28,9 @@ local QB = { Functions = { GetPlayer = function(s) return Ps[s] end, CreateCallb
   Shared = { Items = { sandwich = { label = '샌드위치' }, steak = { label = '스테이크' }, toast = { label = '토스트' }, meat = { label = '고기' } } } }
 exports = setmetatable({}, { __call = function() end, __index = function(_, r)
   if r == 'qb-core' then return { GetCoreObject = function() return QB end } end
+  if r == 'bnd_group' then return {
+    BusinessInfo = function(_, id) if id == 'rest_2' then return { label = '선재타코', count = 1, balance = 0 } end end,
+    BusinessDeposit = function(_, id, a) _G.BIZDEP = (_G.BIZDEP or 0) + a return true end } end
   if r == 'qb-inventory' then return {
     GetItemCount = function(_, s, it) return inv[s][it] or 0 end,
     RemoveItem = function(_, s, it, n) if (inv[s][it] or 0) < n then return false end inv[s][it] = inv[s][it] - n return true end,
@@ -99,5 +103,29 @@ check((inv[2][m1.item] or 0) == before + 1, '돈 모자라면 못 삼')
 pos[2] = farPos EV['bnd_cook:server:buyNpc'](1, 1)
 check((inv[2][m1.item] or 0) == before + 1, '카운터에서 멀면 못 삼')
 check(#Config.Restaurants[1].stations == 0 and #Config.Restaurants[2].stations == 0 and not Config.Restaurants[1].price and Config.Restaurants[4].price, 'NPC 식당 둘은 요리 · 사기 없음, 타코는 살 수 있음')
+
+-- 사업체 가게 (타코 = rest_2): 카운터에서 못 사고, 사업체 직원이 진열 · 금고 → 사업체 계좌
+local T = Config.Restaurants[4].counter
+local tPos = vector3(T.x, T.y, T.z)
+pos[1], pos[2] = tPos, tPos
+local function info4(s) local r; CB['bnd_cook:server:counter'](s, function(x) r = x end, 4) return r end
+Ps[1].PlayerData.metadata = { business = 'rest_2' }
+Ps[2].PlayerData.metadata = {}
+local i1, i2 = info4(1), info4(2)
+check(i1.business and i1.owned and i1.mine and i1.label == '선재타코', '사업체 직원 = 가게 직원')
+check(i2.owned and not i2.mine, '손님은 직원 아님')
+local bank = Ps[2].PlayerData.money.bank
+as(2) EV['bnd_cook:server:buyPlace'](4)
+check(Ps[2].PlayerData.money.bank == bank and not info4(2).mine, '사업체 가게는 카운터에서 못 삼')
+inv[1].steak = 3
+as(1) EV['bnd_cook:server:stock'](4, 'steak', 2, 10000)
+check(info4(2).stock[1] and info4(2).stock[1].count == 2, '직원이 진열')
+Ps[2].PlayerData.money.cash = 50000
+as(2) EV['bnd_cook:server:buyFood'](4, 'steak')
+check(info4(1).safe == 10000, '손님 구매 → 금고')
+as(1) EV['bnd_cook:server:collect'](4)
+check(_G.BIZDEP == 10000 and info4(1).safe == 0, '금고 → 사업체 공용 계좌')
+as(1) EV['bnd_cook:server:sellPlace'](4)
+check(info4(1).owned, '사업체 가게는 카운터에서 못 팔아요')
 
 print(('restaurant: %d passed, %d failed'):format(pass, fail))

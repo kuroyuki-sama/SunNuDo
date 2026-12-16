@@ -19,6 +19,7 @@ const navs = {
   ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
+  biz:[['home','대시보드','▦'],['_g','업무'],['notice','공지 사항','📢'],['chat','직원 통신','💬'],['_g','운영'],['members','직원','👥'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
   group:[['home','내 정보','⌂'],['members','구성원','👥'],['notice','공지 사항','📢'],['chat','전체 채팅방','💬'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
 };
 
@@ -88,17 +89,19 @@ function setContext(ctx){
   $('#meName').textContent=ctx.name||'선누도';
   $('#meGrade').textContent=propertyMode?'부동산 관리':`${ctx.grade||'직원'}${ctx.onduty?' · 근무 중':' · 퇴근 상태'}`;
   $('#roleLabel').textContent=app.label;
-  const ob=(typeof ORG_BRAND!=='undefined')&&ORG_BRAND[state.role];
+  const biz=state.role==='group'&&ctx.groupKind==='business';
+  const ob=biz?['🏪',ctx.groupLabel||'사업체','사업체 업무 단말']:(typeof ORG_BRAND!=='undefined')&&ORG_BRAND[state.role];
   $('#sideBrand').innerHTML=ob?`<div class="sb-ic">${ob[0]}</div><div><b>${esc(ob[1])}</b><span>${esc(ob[2])}</span></div>`:'';
   document.body.classList.toggle('themed',!!ob);
   $('#dutyPill').textContent=propertyMode?'매물 관리':(ctx.onduty?'근무 중':'퇴근 상태');
   $('#dutyPill').className='pill '+((propertyMode||ctx.onduty)?'good':'');
 }
 function renderNav(){
-  nav.innerHTML=(navs[state.role]||navs.police).map(x=>x).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>x[0]==='_g'?`<div class="nav-group">${esc(x[1])}</div>`:`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}${(typeof orgThemed==='function'&&orgThemed())?'<span class="nchev">›</span>':''}</button>`).join('');
+  nav.innerHTML=(navs[(typeof grpBiz==='function'&&grpBiz())?'biz':state.role]||navs.police).map(x=>x).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>x[0]==='_g'?`<div class="nav-group">${esc(x[1])}</div>`:`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}${((typeof orgThemed==='function'&&orgThemed())||(typeof grpBiz==='function'&&grpBiz()))?'<span class="nchev">›</span>':''}</button>`).join('');
   $$('.nav button').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});
 }
 function header(title,sub,actions=''){
+  if(typeof grpBiz==='function'&&grpBiz())return bizHeader(title,actions);
   if(typeof orgThemed==='function'&&orgThemed())return trafHeader(title,actions);
   const app=roleConfig[state.role]||roleConfig.police;
   appHeader.innerHTML=`<div><div class="eyebrow">${esc(app.label)} · MOBILE DATA TERMINAL</div><div class="app-title">${esc(title)}</div><div class="app-sub">${esc(sub||app.sub)}</div></div><div class="head-actions">${actions}</div>`;

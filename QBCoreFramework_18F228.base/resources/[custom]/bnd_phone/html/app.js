@@ -85,6 +85,7 @@ const ICON = {
 
 // 앱 아이콘 (선누도 전용으로 직접 그린 그림)
 const APP_ICON = {
+    business: '<svg viewBox="0 0 40 40"><path d="M6 14l3-7h22l3 7z" fill="#fff"/><path d="M6 14h28v2.5a4.6 4.6 0 0 1-9.3 0 4.6 4.6 0 0 1-9.3 0 4.6 4.6 0 0 1-9.4 0z" fill="#fff" opacity=".8"/><path d="M9 21v12h22V21" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><rect x="17" y="25" width="6" height="8" rx="1" fill="#fff"/></svg>',
     unstuck: '<svg viewBox="0 0 40 40"><rect x="12" y="12" width="16" height="16" rx="3" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M20 4v8M20 28v8M4 20h8M28 20h8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M17 7l3-3 3 3M17 33l3 3 3-3M7 17l-3 3 3 3M33 17l3 3-3 3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     insta: '<svg viewBox="0 0 40 40"><rect x="7" y="9" width="26" height="22" rx="7" fill="none" stroke="#fff" stroke-width="3"/><circle cx="20" cy="20" r="5.5" fill="none" stroke="#fff" stroke-width="3"/><g stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M20 3.5v2.5M28.5 6l-1.3 2M11.5 6l1.3 2"/></g></svg>',
     service: '<svg viewBox="0 0 40 40" fill="#fff"><path d="M20 6l14 7H6z"/><rect x="7" y="30" width="26" height="3" rx="1"/><rect x="9.5" y="15" width="3.2" height="13"/><rect x="16" y="15" width="3.2" height="13"/><rect x="21" y="15" width="3.2" height="13"/><rect x="27.3" y="15" width="3.2" height="13"/></svg>',
@@ -138,9 +139,9 @@ const APPS = {
     sms:      { label: '문자', open: () => appSms() },
     camera:   { label: '카메라', open: () => openCamera() },
     gallery:  { label: '갤러리', open: () => appGallery() },
-    business: { label: '사업체', open: () => appBusiness() },
+    business: { label: '사업체', open: () => post('openMdt', { app: 'business' }) },   // 합법 사업체 그룹 MDT (다니는 사업체가 있을 때만 보여요 · 갱단은 /갱단)
 };
-const HOME_APPS = ['insta', 'property', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'stats', 'unstuck', 'settings', 'business'];
+const HOME_APPS = ['insta', 'property', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'stats', 'unstuck', 'settings'];
 const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
 const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news', insta: 'insta', service: 'service', bank: 'bank', police: 'police' };
 const CLEAR_ON_OPEN = ['insta', 'service', 'bank', 'police'];   // 앱을 열면 빨간 숫자를 지워요
@@ -154,7 +155,7 @@ function appHtml(id) {
 }
 function renderHome() {
     const jobApp = ({ reporter: 'press', police: 'police', traffic: 'traffic', ambulance: 'ems', cityhall: 'cityhall' })[S.job];
-    $('#grid').innerHTML = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.gang ? ['group'] : []).map(appHtml).join('');
+    $('#grid').innerHTML = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.business ? ['business'] : []).map(appHtml).join('');
     $('#dock').innerHTML = DOCK_APPS.map(appHtml).join('');
     $$('#home .app').forEach(b => b.onclick = () => { const id = b.dataset.app; if (CLEAR_ON_OPEN.includes(id)) S.badges[id] = 0; APPS[id].open(); });
 }
@@ -1232,6 +1233,19 @@ function onLive(m) {
         if (m.fov) $('#vf-z').textContent = '×' + (50 / m.fov).toFixed(1);
         return;
     }
+    if (m.mode === 'chat') { liveChatAdd(m.msg); return; }
+    if (m.mode === 'chatInput') {
+        const box = LV.mode === 'host' ? $('#lh-chat') : $('#lw-chat');
+        box.classList.toggle('typing', !!m.on);
+        const inp = $('.lc-in input', box);
+        if (m.on) { inp.value = ''; setTimeout(() => inp.focus(), 30); } else inp.blur();
+        return;
+    }
+    if (m.mode === 'frame') {
+        $('#live-watch').classList.toggle('full', !m.phone);
+        $('#lw-hint').textContent = m.phone ? 'Space 전체 화면 · Enter 채팅 · Backspace 나가기' : 'Space 휴대폰 화면 · Enter 채팅 · Backspace 나가기';
+        return;
+    }
     if (m.mode === 'viewers') {
         $('#vf-v').textContent = `시청 ${m.viewers}`;
         $('#lw-v').textContent = `시청 ${m.viewers}`;
@@ -1239,12 +1253,18 @@ function onLive(m) {
         return;
     }
     clearInterval(LV.timer);
+    LV.mode = m.mode;
     $('#live-vf').classList.add('hidden');
+    $('#lh-chat').classList.toggle('hidden', m.mode !== 'host');
+    if (m.mode !== 'off') { $$('.lchat .lc-list').forEach(x => x.innerHTML = ''); (m.chat || []).forEach(liveChatAdd); }
+    $$('.lchat').forEach(x => x.classList.remove('typing'));
     $('#live-watch').classList.toggle('hidden', m.mode !== 'watch');
     $('#live-host').classList.toggle('hidden', m.mode !== 'host');
     if (m.mode === 'off') return;
     LV.start = Date.now() - (m.elapsed || 0) * 1000;
     if (m.mode === 'watch') {
+        $('#live-watch').classList.toggle('full', m.phone === false);
+        $('#lw-hint').textContent = m.phone === false ? 'Space 휴대폰 화면 · Enter 채팅 · Backspace 나가기' : 'Space 전체 화면 · Enter 채팅 · Backspace 나가기';
         $('#lw-title').textContent = m.title || '';
         $('#lw-name').textContent = (m.name || '') + ' 기자';
         $('#lw-v').textContent = `시청 ${m.viewers || 1}`;
@@ -1256,6 +1276,21 @@ function onLive(m) {
     tick();
     LV.timer = setInterval(tick, 1000);
 }
+
+function liveChatAdd(c) {
+    if (!c) return;
+    const html = `<div class="lc-m${c.host ? ' host' : ''}"><b>${esc(c.name)}${c.host ? ' 기자' : ''}</b>${esc(c.text)}</div>`;
+    $$('.lchat .lc-list').forEach(list => {
+        list.insertAdjacentHTML('beforeend', html);
+        while (list.children.length > 40) list.firstElementChild.remove();
+    });
+}
+document.addEventListener('keydown', e => {
+    const inp = e.target && e.target.closest && e.target.closest('.lc-in input');
+    if (!inp) return;
+    if (e.key === 'Enter') { e.preventDefault(); post('liveChatSend', { text: inp.value.trim() }); inp.value = ''; }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); post('liveChatClose', {}); }
+}, true);
 
 async function newsArticle(id) {
     const r = await rpc('news.article', { id });
@@ -1885,7 +1920,7 @@ async function onOpen(m) {
     if (!topView()) renderHome();
     const r = await rpc('init', {}, true);
     if (r.ok) {
-        S.phone = r.phone; S.contacts = r.contacts || []; S.job = r.job; S.gang = r.gang || ''; S.cameraReady = !!r.camera;
+        S.phone = r.phone; S.contacts = r.contacts || []; S.job = r.job; S.gang = r.gang || ''; S.business = r.business || ''; S.cameraReady = !!r.camera;
         Object.assign(S.badges, r.badges || {});
         if (!topView()) renderHome();
         checkNews();

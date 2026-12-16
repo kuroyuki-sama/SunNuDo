@@ -46,16 +46,24 @@
 
     <!-- 뉴스 라이브: 시청 화면 · 기자 표시 -->
     <div id="live-watch" class="hidden">
-        <div class="lw-top"><span class="lw-live"><i></i>LIVE</span><span class="lw-ch">선누도 뉴스</span><span class="lw-t" id="lw-t">00:00</span><span class="lw-v" id="lw-v">시청 1</span></div>
-        <div class="lw-third"><div class="lw-title" id="lw-title"></div><div class="lw-name" id="lw-name"></div></div>
-        <div class="lw-hint">Backspace · ESC 나가기</div>
+        <div class="lw-phone">
+            <div class="lw-scr">
+                <div class="lw-top"><span class="lw-live"><i></i>LIVE</span><span class="lw-ch">선누도 뉴스</span><span class="lw-t" id="lw-t">00:00</span><span class="lw-v" id="lw-v">시청 1</span></div>
+                <div class="lw-third"><div class="lw-title" id="lw-title"></div><div class="lw-name" id="lw-name"></div></div>
+                <i class="lw-cam"></i>
+                <div class="lchat" id="lw-chat"><div class="lc-head">실시간 채팅</div><div class="lc-list"></div><div class="lc-in"><input maxlength="80" placeholder="채팅 입력... (Enter 보내기 · ESC 취소)"></div><div class="lc-tip">Enter 채팅</div></div>
+            </div>
+            <i class="lw-btn b1"></i><i class="lw-btn b2"></i><i class="lw-btn b3"></i>
+        </div>
+        <div class="lw-hint" id="lw-hint">Space 전체 화면 · Enter 채팅 · Backspace 나가기</div>
     </div>
     <div id="live-vf" class="hidden">
         <i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i><i class="vf-x"></i>
         <div class="vf-top"><span class="lw-live"><i></i>LIVE</span><span id="vf-t">00:00</span><span id="vf-v">시청 0</span></div>
         <div class="vf-bot"><span>송출 화면</span><span id="vf-z">×1.0</span><span>휠 줌 · 우클릭 나가기</span></div>
     </div>
-    <div id="live-host" class="hidden"><span class="lw-live"><i></i>LIVE</span><span id="lh-t">00:00</span><span id="lh-v">시청자 0명</span><span class="lh-k">우클릭 송출 화면 보기 · 휠 줌 · /liveend 끝내기</span></div>
+    <div id="live-host" class="hidden"><span class="lw-live"><i></i>LIVE</span><span id="lh-t">00:00</span><span id="lh-v">시청자 0명</span><span class="lh-k">우클릭 송출 화면 보기 · 휠 줌 · Enter 채팅 · /liveend 끝내기</span></div>
+    <div class="lchat host hidden" id="lh-chat"><div class="lc-head">실시간 채팅</div><div class="lc-list"></div><div class="lc-in"><input maxlength="80" placeholder="채팅 입력... (Enter 보내기 · ESC 취소)"></div><div class="lc-tip">Enter 채팅</div></div>
 
     <div id="phone" class="hidden">
         <div class="frame">

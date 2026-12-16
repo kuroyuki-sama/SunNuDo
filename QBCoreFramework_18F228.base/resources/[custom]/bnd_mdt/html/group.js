@@ -5,6 +5,26 @@
 function groupRpc(name, data = {}, quiet = false) {
   return post('groupRpc', { name, data }).then(r => { if (!r.ok && !quiet) toast(r.error || '처리하지 못했어요.', true); return r; });
 }
+// 사업체 MDT = 경찰 · EMS 와 같은 화면 (왼쪽 메뉴 묶음 · 위쪽 내 정보 줄 · 청록색)
+function grpBiz() { return state.role === 'group' && state.ctx && state.ctx.groupKind === 'business'; }
+function bizHeader(title, actions = '') {
+  const g = state.cache.group, ctx = state.ctx || {};
+  const name = ctx.name || '직원';
+  const duty = !!(g && g.me && g.me.duty);
+  const stats = g ? [['직원', `${g.count}/${g.max}`], ['근무중', String(g.members.filter(m => m.duty).length)], ['접속', String(g.members.filter(m => m.online).length)], ['공용 계좌', money(g.balance)]] : [];
+  appHeader.innerHTML = `<div class="tp-bar">
+    <div class="tp-me"><div class="tp-face">${esc(name.slice(0, 1))}</div><div><b>${esc(name)}</b><span class="${duty ? 'on' : ''}">● ${g ? esc(g.me.rankName || '') + ' · ' : ''}${duty ? '근무중' : '근무 아님'}</span></div></div>
+    <div class="tp-title">${esc(title || '')}</div>
+    <div class="tp-stats">${stats.map(([k, v]) => `<div class="tp-stat"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    ${actions ? `<div class="head-actions">${actions}</div>` : ''}
+  </div>`;
+  if (g && g.label) { const sb = $('#sideBrand b'); if (sb) sb.textContent = g.label; }
+  if (!g && !state.cache.bizHdrLoading) {
+    state.cache.bizHdrLoading = true;
+    const seq = state.renderSeq, role = state.role;
+    grpLoad(seq, role).then(x => { state.cache.bizHdrLoading = false; if (x && state.open && grpBiz()) { bizHeader(title, actions); renderNav(); } });
+  }
+}
 async function grpLoad(seq, role, force) {
   if (!force && state.cache.group) return state.cache.group;
   const r = await groupRpc('overview', {}, true);
@@ -56,7 +76,7 @@ async function grpHome(seq = state.renderSeq, role = state.role, tab = state.tab
   header(`${g.emoji ? g.emoji + ' ' : ''}${g.label}`, `${grpType(g)} MDT · ${g.me.rankName} ${g.me.name}`,
     grpHasDuty(g) ? `<button class="btn ${g.me.duty ? 'danger' : 'primary'}" id="gDuty">${g.me.duty ? '근무 끝내기' : '근무 시작'}</button>` : '');
   const n = g.notices.slice().reverse();
-  content.innerHTML = `<div class="hero"><div><h2>내 정보</h2><p>${esc(g.me.rankName)} · ${esc(g.me.name)}<br>가입 ${fmtDate(g.me.joined)}${grpHasDuty(g) ? (g.me.duty ? ' · 지금 근무 중이에요.' : ' · 지금 근무 중이 아니에요.') : ''}</p></div><div class="big">${esc(g.emoji || '👥')}</div></div>
+  content.innerHTML = `<div class="hero"><div><h2>내 정보</h2><p>${esc(g.me.rankName)} · ${esc(g.me.name)}<br>가입 ${fmtDate(g.me.joined)}${grpHasDuty(g) ? (g.me.duty ? ' · 지금 근무 중이에요.' : ' · 지금 근무 중이 아니에요.') : ''}</p></div><div class="big">${esc(g.emoji || (g.type === 'business' ? '🏪' : '👥'))}</div></div>
     <div class="grid three" style="margin-top:12px">
       <div class="card"><div class="muted">내 계급</div><div style="font-size:15px;font-weight:800;margin-top:5px">${esc(g.me.rankName)}</div></div>
       <div class="card"><div class="muted">구성원</div><div class="stat">${g.count}<span class="muted"> / ${g.max}</span></div></div>
@@ -66,9 +86,11 @@ async function grpHome(seq = state.renderSeq, role = state.role, tab = state.tab
       ${n.length ? n.map(x => `<div class="call"><div class="call-title">📢 ${esc(x.title)}</div><div class="call-sub">${esc(x.by)} · ${ago(x.at)}</div><div class="call-body">${esc(x.body)}</div></div>`).join('') : '<div class="empty">아직 공지가 없어요.</div>'}</div>
     <div class="section"><div class="section-head"><b>${grpHasDuty(g) ? '지금 근무 중' : '지금 접속 중'}</b><span>${grpHasDuty(g) ? g.members.filter(m => m.duty).length : g.members.filter(m => m.online).length}명</span></div>
       <div class="grid">${g.members.filter(m => m.online).map(m => `<div class="card"><b>${esc(m.name)}</b><div class="muted">${esc(m.rankName)}</div><div style="margin-top:6px">${memberPill(m)}</div></div>`).join('') || '<div class="empty" style="grid-column:1/-1">접속한 구성원이 없어요.</div>'}</div></div>
-    ${g.me.rankName && !g.perms.boss ? '<div class="section"><button class="btn danger" id="gLeave">그룹 나가기</button></div>' : ''}`;
+    ${g.me.rankName && !g.perms.boss ? `<div class="section"><button class="btn danger" id="gLeave">${g.type === 'business' ? '퇴사하기' : '그룹 나가기'}</button></div>` : ''}
+    ${g.type === 'business' && g.perms.boss ? '<div class="section"><button class="btn danger" id="gClose">폐업하기</button><div class="muted" style="margin-top:6px">직원이 모두 빠지고 사업장이 다시 매물로 나와요. 공용 계좌 잔액은 사장 계좌로 옮겨져요.</div></div>' : ''}`;
   if ($('#gDuty')) $('#gDuty').onclick = async () => { const r = await groupRpc('duty'); if (r.ok) { toast(r.duty ? '근무를 시작했어요.' : '근무를 끝냈어요.'); state.cache.group = null; render(); } };
   $$('[data-go]', content).forEach(b => b.onclick = () => { state.tab = b.dataset.go; render(); });
+  const cl = $('#gClose'); if (cl) cl.onclick = async () => { if (!await ask(`${g.label}을(를) 폐업할까요? 되돌릴 수 없어요.`)) return; const r = await groupRpc('dissolve'); if (r.ok) { toast('폐업했어요.'); close(); } };
   const lv = $('#gLeave'); if (lv) lv.onclick = async () => { if (!await ask(`${g.label}에서 나갈까요?`)) return; const r = await groupRpc('leave'); if (r.ok) { toast('그룹에서 나왔어요.'); close(); } };
   grpRail(g);
 }
