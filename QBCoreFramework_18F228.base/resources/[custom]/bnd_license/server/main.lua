@@ -335,3 +335,23 @@ QBCore.Commands.Add('licrevoke', '운전면허 취소 (경찰)', { { name = 'ID'
     notify(source, ('%s님의 운전면허를 취소했어요.'):format(charName(P)), 'success')
     notify(P.PlayerData.source, '경찰이 당신의 운전면허를 취소했어요. 다시 시험을 봐야 해요.', 'error', 10000)
 end, 'user')
+
+-- 경찰 MDT (bnd_phone 'police.license'): 취소 · 경찰이 취소한 면허 되돌리기. 부르는 쪽이 경찰인지 · 거리 확인
+--   on = true 는 'revoked' 상태만 되돌려요 (시험을 안 본 사람에게 면허를 주지는 않아요)
+exports('PoliceSetLicense', function(target, on)
+    local P = QBCore.Functions.GetPlayer(tonumber(target))
+    if not P then return false, '그 사람을 찾을 수 없어요.' end
+    if on then
+        if hasLicense(P) then return false, '이미 면허가 있어요.' end
+        if P.PlayerData.metadata.bnd_lic ~= 'revoked' then return false, '경찰이 취소한 면허만 되돌릴 수 있어요. (시험을 안 본 사람)' end
+        setLicense(P, true, 'passed')
+        if Config.GiveCard then giveCard(P) end
+        notify(P.PlayerData.source, '경찰이 취소했던 운전면허를 되돌려 줬어요.', 'success', 10000)
+        return true, ('%s님의 운전면허를 되돌렸어요.'):format(charName(P))
+    end
+    if not hasLicense(P) then return false, '이미 면허가 없어요.' end
+    setLicense(P, false, 'revoked')
+    removeCards(P)
+    notify(P.PlayerData.source, '경찰이 당신의 운전면허를 취소했어요. 다시 시험을 봐야 해요.', 'error', 10000)
+    return true, ('%s님의 운전면허를 취소했어요.'):format(charName(P))
+end)

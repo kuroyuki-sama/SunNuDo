@@ -1436,7 +1436,9 @@ H['police.fines'] = function(src, P)
     for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
         if osrc ~= src then
             local d = #(my - GetEntityCoords(GetPlayerPed(osrc)))
-            if d <= F.Range then near[#near + 1] = { id = osrc, name = charName(OP), dist = math.floor(d + 0.5) } end
+            local md = OP.PlayerData.metadata or {}
+            local lic = type(md.licences) == 'table' and md.licences.driver == true and 'has' or (md.bnd_lic == 'revoked' and 'revoked' or 'none')
+            if d <= F.Range then near[#near + 1] = { id = osrc, name = charName(OP), dist = math.floor(d + 0.5), lic = lic } end
         end
     end
     table.sort(near, function(a, b) return a.dist < b.dist end)
@@ -1471,6 +1473,22 @@ H['police.fine'] = function(src, P, d)
     end
     TriggerClientEvent('QBCore:Notify', target, ('경찰에게 벌금 %s원을 받았어요. (%s)'):format(wonStr(amount), reason), 'error', 9000)
     return { ok = true, message = ('%s 님에게 벌금 %s원을 물렸어요.%s'):format(charName(T), wonStr(amount), cut > 0 and (' (수당 ' .. wonStr(cut) .. '원)') or '') }
+end
+
+-- 운전면허 취소 · 되돌리기 (가까이 있는 사람, 근무 중 경찰)
+H['police.license'] = function(src, P, d)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
+    if (P.PlayerData.job or {}).onduty == false then return fail('출근한 뒤에 쓸 수 있어요.') end
+    local target = tonumber(d.target)
+    if not target or target == src or not QBCore.Functions.GetPlayer(target) then return fail('대상을 골라 주세요.') end
+    if #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(GetPlayerPed(target))) > fineCfg().Range + 2.0 then
+        return fail('대상이 너무 멀리 있어요. 가까이 가서 해 주세요.')
+    end
+    if GetResourceState('bnd_license') ~= 'started' then return fail('운전면허 모드(bnd_license)가 꺼져 있어요.') end
+    local okC, ok, msg = pcall(function() return exports['bnd_license']:PoliceSetLicense(target, d.on == true) end)
+    if not okC then return fail('면허를 바꾸지 못했어요.') end
+    if not ok then return fail(msg or '면허를 바꾸지 못했어요.') end
+    return { ok = true, message = msg }
 end
 
 H['police.wantedRequest'] = function(src, P, d)
@@ -1958,6 +1976,20 @@ local function metro(fn, ...)
     return res
 end
 H['metro.stations'] = function() return metro('Stations') end
+-- 홈 위젯: 나와 가장 가까운 역 · 다음 열차
+H['metro.near'] = function(src)
+    local st = metro('Stations')
+    if not st.ok or type(st.stations) ~= 'table' then return st end
+    local c, best, bd = GetEntityCoords(GetPlayerPed(src)), nil, math.huge
+    for _, s in ipairs(st.stations) do
+        local d = (c.x - (tonumber(s.x) or 0)) ^ 2 + (c.y - (tonumber(s.y) or 0)) ^ 2
+        if d < bd then best, bd = s, d end
+    end
+    if not best then return fail('역이 없어요.') end
+    local a = metro('Arrivals', best.name)
+    if not a.ok then return a end
+    return { ok = true, name = best.name, upLabel = st.upLabel, downLabel = st.downLabel, up = a.upStop and a.up or nil, down = a.downStop and a.down or nil }
+end
 
 ------------------------------------------------------------------ 끼임 탈출
 local Unstuck = {}   -- [citizenid] = 마지막으로 쓴 시각
