@@ -10,6 +10,10 @@ shared_script 'config.lua'
 shared_script '@bnd_dev/cfgsync.lua'
 
 client_script 'client/main.lua'
+server_scripts {
+    '@oxmysql/lib/MySQL.lua',
+    'server/bonus.lua',
+}
 
 ui_page 'html/index.html'
 files {
@@ -19,6 +23,7 @@ files {
     'html/app.js',
     'html/group.js',
     'html/traffic.js',
+    'html/bonus.js',
 }
 
 dependencies {

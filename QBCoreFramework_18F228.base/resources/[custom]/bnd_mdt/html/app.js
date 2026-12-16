@@ -13,10 +13,10 @@ const roleConfig = {
   group:{ label:'그룹', sub:'구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color:'#8a4fd6', icon:'👥' },
 };
 const navs = {
-  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금 · 면허','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['chief','청장','▣']],
-  press:[['home','대시보드','▦'],['_g','보도'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['_g','조직'],['comms','통신','💬'],['desk','편집국 데스크','▣']],
-  traffic:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['comms','통신','💬'],['_g','조회'],['blacklist','블랙리스트 조회','⊕']],
-  ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬']],
+  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금 · 면허','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['chief','청장','▣'],['bonus','보너스','🎁']],
+  press:[['home','대시보드','▦'],['_g','보도'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['_g','조직'],['comms','통신','💬'],['desk','편집국 데스크','▣'],['bonus','보너스','🎁']],
+  traffic:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['comms','통신','💬'],['_g','조회'],['blacklist','블랙리스트 조회','⊕'],['bonus','보너스','🎁']],
+  ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬'],['bonus','보너스','🎁']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
   biz:[['home','대시보드','▦'],['_g','업무'],['notice','공지 사항','📢'],['chat','직원 통신','💬'],['_g','운영'],['members','직원','👥'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
@@ -97,7 +97,7 @@ function setContext(ctx){
   $('#dutyPill').className='pill '+((propertyMode||ctx.onduty)?'good':'');
 }
 function renderNav(){
-  nav.innerHTML=(navs[(typeof grpBiz==='function'&&grpBiz())?'biz':state.role]||navs.police).map(x=>x).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>x[0]==='_g'?`<div class="nav-group">${esc(x[1])}</div>`:`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}${((typeof orgThemed==='function'&&orgThemed())||(typeof grpBiz==='function'&&grpBiz()))?'<span class="nchev">›</span>':''}</button>`).join('');
+  nav.innerHTML=(navs[(typeof grpBiz==='function'&&grpBiz())?'biz':state.role]||navs.police).map(x=>x).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>x[0]!=='bonus'||state.ctx?.bonus).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>x[0]==='_g'?`<div class="nav-group">${esc(x[1])}</div>`:`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}${((typeof orgThemed==='function'&&orgThemed())||(typeof grpBiz==='function'&&grpBiz()))?'<span class="nchev">›</span>':''}</button>`).join('');
   $$('.nav button').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});
 }
 function header(title,sub,actions=''){
@@ -131,10 +131,10 @@ function render(){
     const viewTab=state.tab;
     renderNav();
     const fn=({
-      police:{home:orgPolHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,comms:trafComms,chief:polChief},
-      press:{home:orgPressHome,live:pressLive,write:pressWrite,mine:pressMine,comms:trafComms,desk:pressDesk},
-      traffic:{home:trafHome,calls:trafDispatch,comms:trafComms,blacklist:trafBlacklist},
-      ems:{home:orgEmsHome,calls:trafDispatch,tasks:jobTasks,comms:trafComms},
+      police:{home:orgPolHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,comms:trafComms,chief:polChief,bonus:bonusTab},
+      press:{home:orgPressHome,live:pressLive,write:pressWrite,mine:pressMine,comms:trafComms,desk:pressDesk,bonus:bonusTab},
+      traffic:{home:trafHome,calls:trafDispatch,comms:trafComms,blacklist:trafBlacklist,bonus:bonusTab},
+      ems:{home:orgEmsHome,calls:trafDispatch,tasks:jobTasks,comms:trafComms,bonus:bonusTab},
       cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       property:{home:propertyHome,my:propertyMy,detail:propertyDetail},
       group:{home:grpHome,members:grpMembers,notice:grpNotice,chat:grpChat,account:grpAccount,hr:grpHr,admin:grpAdmin},
