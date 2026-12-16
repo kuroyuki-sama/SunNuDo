@@ -24,6 +24,20 @@ local function myCar(src, net)
     return { veh = veh, plate = plate, model = row.vehicle, price = tonumber(info.price) or 0, P = P }
 end
 
+-- 다른 모드용: 번호판으로 차 가치 { base = 차 값, tuning = 튜닝 가치, total = 합계 } (수리비 · 딜러 판매 · 주차장 요금)
+--   튜닝은 차고에 저장된 모양(player_vehicles.mods) 기준 · 주인 없는 차면 nil
+local function vehicleValue(plate)
+    plate = trim(plate)
+    if plate == '' then return nil end
+    local row = MySQL.single.await('SELECT vehicle, mods FROM player_vehicles WHERE plate = ? LIMIT 1', { plate })
+    if not row then return nil end
+    local base = tonumber((QBCore.Shared.Vehicles[row.vehicle] or {}).price) or 0
+    local ok, props = pcall(json.decode, row.mods or '')
+    local tuning = BndTuningValue(base, ok and props or nil)
+    return { base = base, tuning = tuning, total = base + tuning }
+end
+exports('VehicleValue', vehicleValue)
+
 -- 열기: 차 값을 알려 줘요 (화면 값 계산용)
 QBCore.Functions.CreateCallback('bnd_tuning:server:open', function(src, cb, net)
     local c, why = myCar(src, net)

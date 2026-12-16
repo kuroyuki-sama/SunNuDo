@@ -18,9 +18,10 @@ function BndVehiclePrice(model)
 end
 
 -- 견적서 (항목별) · 합계는 BndMechanicCost
-function BndMechanicQuote(engine, body, tires, model)
+--   tuning : 그 차의 튜닝 가치 (bnd_tuning VehicleValue · 서버만 알아요) → 차 값에 더해서 계산
+function BndMechanicQuote(engine, body, tires, model, tuning)
     local c = Config.Cost
-    local price = BndVehiclePrice(model)
+    local price = BndVehiclePrice(model) + math.max(0, tonumber(tuning) or 0)
     engine = math.max(0.0, math.min(tonumber(engine) or 1000.0, 1000.0))
     body   = math.max(0.0, math.min(tonumber(body)   or 1000.0, 1000.0))
     tires  = math.max(0, math.min(math.floor(tonumber(tires) or 0), 4))
@@ -46,7 +47,7 @@ function BndMechanicQuote(engine, body, tires, model)
     return q
 end
 
-function BndMechanicCost(engine, body, tires, model)
-    local q = BndMechanicQuote(engine, body, tires, model)
+function BndMechanicCost(engine, body, tires, model, tuning)
+    local q = BndMechanicQuote(engine, body, tires, model, tuning)
     return q and q.total or 0
 end

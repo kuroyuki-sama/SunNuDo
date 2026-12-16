@@ -37,6 +37,11 @@ end)
 RegisterNetEvent('police:server:Impound', function(plate, fullImpound, price, body, engine, fuel)
     local src = source
     price = price and price or 0
+    -- 선누도: 견인소 요금 = 경찰이 정한 값 + 차량 가치(차 값 + 튜닝, bnd_tuning) × 1%
+    if not fullImpound and GetResourceState('bnd_tuning') == 'started' then
+        local ok, v = pcall(function() return exports.bnd_tuning:VehicleValue(plate) end)
+        if ok and v then price = (tonumber(price) or 0) + math.floor(v.total * 0.01 / 1000 + 0.5) * 1000 end
+    end
     if IsVehicleOwned(plate) then
         if not fullImpound then
             MySQL.query('UPDATE player_vehicles SET state = ?, depotprice = ?, body = ?, engine = ?, fuel = ? WHERE plate = ?', { 0, price, body, engine, fuel, plate })

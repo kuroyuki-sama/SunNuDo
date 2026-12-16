@@ -912,3 +912,20 @@ RegisterNetEvent('bnd_property:client:takeCar', function(d)
         end, d.plate, nil, spot, true)
     end, d.plate, 'public')
 end)
+
+-- MDT 내 집 › 차 넣기: 집 앞에 세운 내 빈 차 (가장 가까운 것) → 모양 · 기름 · 상태를 같이 보내요
+RegisterNetEvent('bnd_property:client:parkCar', function(plates, e)
+    local mine = {}
+    for _, p in ipairs(plates or {}) do mine[p] = true end
+    local at, best, bd = vector3(e.x, e.y, e.z), nil, Config.ParkCarRange
+    for _, v in ipairs(GetGamePool('CVehicle')) do
+        local plate = (GetVehicleNumberPlateText(v) or ''):gsub('^%s+', ''):gsub('%s+$', '')
+        local d = #(GetEntityCoords(v) - at)
+        if mine[plate] and d <= bd and NetworkGetEntityIsNetworked(v) then best, bd = v, d end
+    end
+    if not best then return notify(('집 앞(%dm 안)에 내 차가 없어요.'):format(math.floor(Config.ParkCarRange)), 'error') end
+    local fuel = GetVehicleFuelLevel(best)
+    pcall(function() fuel = exports['bnd_fuel']:GetFuel(best) end)
+    TriggerServerEvent('bnd_property:server:parkCar', NetworkGetNetworkIdFromEntity(best), QBCore.Functions.GetVehicleProperties(best), fuel,
+        GetVehicleEngineHealth(best), GetVehicleBodyHealth(best))
+end)

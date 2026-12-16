@@ -45,3 +45,23 @@ function BndTuningCost(carPrice, cart)
     end
     return total
 end
+
+-- 지금 달린 튜닝의 값 (튜닝샵에서 지금 사면 얼마인지 · 색 빼고) · props = QBCore 차 속성 (player_vehicles.mods)
+--   예전 방탄 3~5단계는 지금 파는 가장 높은 단계 값으로 쳐요
+local PROP = { engine = 'modEngine', brakes = 'modBrakes', transmission = 'modTransmission', suspension = 'modSuspension', armor = 'modArmor',
+    turbo = 'modTurbo', xenon = 'modXenon', tint = 'windowTint' }
+function BndTuningValue(carPrice, props)
+    if type(props) ~= 'table' then return 0 end
+    local total = 0
+    for _, p in ipairs(Config.Parts) do
+        local v = PROP[p.key] and props[PROP[p.key]]
+        if p.kind == 'level' and tonumber(v) and v >= 0 then
+            total = total + BndTuningPartCost(carPrice, p.key, math.min(math.floor(v), #p.rate - 1))
+        elseif p.kind == 'toggle' and (v == true or v == 1) then
+            total = total + BndTuningPartCost(carPrice, p.key, true)
+        elseif p.kind == 'tint' and tonumber(v) and v > 0 then
+            total = total + (p.price or 0)
+        end
+    end
+    return total
+end
