@@ -24,7 +24,7 @@ Config.Businesses = {
         cook = 3,          -- bnd_cook Config.Restaurants 번호 (업앤아톰 버거) · 카운터 · 주방 자리
         hubLabel = '햄버거가게',
         hub = vector4(79.52, 273.80, 110.21, 157.53),
-        ped = 's_m_m_chef_01',
+        ped = 'a_m_y_business_02',   -- 관리인 모델 (정장) · 안 맞으면 자동으로 다른 모델
         blip = { sprite = 93, colour = 47 },
     },
     {
@@ -33,7 +33,7 @@ Config.Businesses = {
         cook = 4,          -- 모레오 타코 자리
         hubLabel = '김밥천국',
         hub = vector4(-1169.04, -1268.93, 6.12, 114.47),
-        ped = 's_m_m_chef_01',
+        ped = 'a_m_y_business_02',   -- 관리인 모델 (정장) · 안 맞으면 자동으로 다른 모델
         blip = { sprite = 93, colour = 47 },
     },
 }

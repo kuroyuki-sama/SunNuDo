@@ -79,11 +79,15 @@ CreateThread(function()
             local hub = vector3(s.hub.x, s.hub.y, s.hub.z)
             local d = #(pos - hub)
             if d < 50.0 and not Peds[s.id] then
-                local h = joaat(s.ped or 's_m_m_chef_01')
-                RequestModel(h)
-                local t = GetGameTimer() + 4000
-                while not HasModelLoaded(h) and GetGameTimer() < t do Wait(10) end
-                if HasModelLoaded(h) then
+                -- 모델이 게임에 없으면 다음 후보로 (예전 's_m_m_chef_01' 은 없는 모델이라 관리인이 안 보였어요)
+                local h
+                for _, m in ipairs({ s.ped, 'a_m_y_business_02', 's_m_y_chef_01', 'a_m_m_business_01' }) do
+                    if m and IsModelInCdimage(GetHashKey(m)) and IsModelAPed(GetHashKey(m)) then h = GetHashKey(m) break end
+                end
+                if h then RequestModel(h) end
+                local t = GetGameTimer() + 5000
+                while h and not HasModelLoaded(h) and GetGameTimer() < t do RequestModel(h) Wait(50) end
+                if h and HasModelLoaded(h) then
                     -- 바닥 높이를 찾아서 세워요 (자리 z 가 바닥이든 서 있는 사람 높이든 땅에 묻히지 않게)
                     RequestCollisionAtCoord(s.hub.x, s.hub.y, s.hub.z)
                     local found, gz = false, 0.0
