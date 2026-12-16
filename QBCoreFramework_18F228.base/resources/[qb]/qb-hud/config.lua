@@ -6,6 +6,8 @@ Config.MinimumStress = 50         -- Minimum Stress Level For Screen Shaking
 Config.MinimumSpeedUnbuckled = 75 -- 선누도: mph 기준 (약 120km/h). 안전벨트 없이 이 속도를 넘으면 운전자만 스트레스
 Config.MinimumSpeed = 110         -- 선누도: mph 기준 (약 177km/h). 안전벨트를 매고 이 속도를 넘으면 운전자만 스트레스
 Config.DisableStress = false      -- If true will disable stress completely for all players
+Config.DisableStressEffects = true   -- 선누도: 스트레스가 높아도 화면 흐림 · 흔들림 · 넘어짐 없음
+Config.WorkOnlyStress = true      -- 선누도: 스트레스는 시민 업무(bnd_work · 트럭 운송)에서만 쌓여요 (과속 · 총 쏘기로는 안 쌓임)
 
 -- Stress
 Config.WhitelistedWeaponArmed = { -- Disable showing armed icon from weapons in this table

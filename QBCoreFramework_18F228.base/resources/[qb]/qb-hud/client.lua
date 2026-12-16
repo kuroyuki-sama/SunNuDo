@@ -916,7 +916,7 @@ end)
 
 -- Stress Gain
 
-if not config.DisableStress then
+if not config.DisableStress and not config.WorkOnlyStress then
     CreateThread(function() -- Speeding
         while true do
             if LocalPlayer.state.isLoggedIn then
@@ -985,6 +985,7 @@ local function GetEffectInterval(stresslevel)
 end
 
 CreateThread(function()
+    if config.DisableStressEffects then return end   -- 선누도: 스트레스 화면 효과(흐림 · 넘어짐) 끔
     while true do
         local ped = PlayerPedId()
         local effectInterval = GetEffectInterval(stress)
