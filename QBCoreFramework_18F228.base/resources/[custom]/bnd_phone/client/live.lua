@@ -215,7 +215,16 @@ local function startWatching(info)
     hostSid = info.host
     target = info.cam
     pcall(function() exports[GetCurrentResourceName()]:Close() end)
-    SendNUIMessage({ action = 'live', mode = 'watch', title = info.title, name = info.name, elapsed = info.elapsed or 0, viewers = info.viewers or 1 })
+    local phoneView = L.PhoneFrame ~= false
+    SendNUIMessage({ action = 'live', mode = 'watch', title = info.title, name = info.name, elapsed = info.elapsed or 0, viewers = info.viewers or 1, phone = phoneView })
+    -- 가로 휴대폰 칸은 화면 가운데만 보여요 → 그만큼 화각을 넓혀서 기자 화면이 칸에 다 들어오게 해요
+    local function viewFov(f)
+        if not phoneView then return f end
+        local w, h = GetActiveScreenResolution()
+        local frac = math.min(L.PhoneWidth or 0.72, 1.8 * (h > 0 and h / w or 0.5625))
+        local t = math.tan(math.rad(f) / 2) / math.max(0.3, frac)
+        return math.deg(2 * math.atan(t))
+    end
 
     CreateThread(function()
         -- 첫 화면을 기다려요 (기자가 아직 안 움직였을 때)
@@ -236,7 +245,7 @@ local function startWatching(info)
         viewCam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
         SetCamCoord(viewCam, cur.x, cur.y, cur.z)
         SetCamRot(viewCam, cur.rx, cur.ry, cur.rz, 2)
-        SetCamFov(viewCam, cur.fov)
+        SetCamFov(viewCam, math.min(120.0, viewFov(cur.fov)))
         RenderScriptCams(true, true, 600, true, false)
 
         local me = PlayerPedId()
@@ -258,7 +267,7 @@ local function startWatching(info)
             cur.fov = cur.fov + (tg.fov - cur.fov) * k
             SetCamCoord(viewCam, cur.x, cur.y, cur.z)
             SetCamRot(viewCam, cur.rx, cur.ry, cur.rz, 2)
-            SetCamFov(viewCam, math.max(5.0, math.min(120.0, cur.fov)))
+            SetCamFov(viewCam, math.max(5.0, math.min(120.0, viewFov(cur.fov))))
             if now - focusAt > 250 then
                 SetFocusPosAndVel(cur.x, cur.y, cur.z, 0.0, 0.0, 0.0)
                 focusAt = now
@@ -271,6 +280,10 @@ local function startWatching(info)
             DisableAllControlActions(0)
             EnableControlAction(0, 245, true)   -- 채팅
             EnableControlAction(0, 249, true)   -- 말하기
+            if IsDisabledControlJustPressed(0, 22) then   -- Space: 휴대폰 ↔ 전체 화면
+                phoneView = not phoneView
+                SendNUIMessage({ action = 'live', mode = 'frame', phone = phoneView })
+            end
             if IsDisabledControlJustPressed(0, 177) or IsDisabledControlJustPressed(0, 200) or IsDisabledControlJustPressed(0, 202) then
                 stopWatching('라이브 시청을 끝냈어요.', true)
                 break

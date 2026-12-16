@@ -1233,6 +1233,11 @@ function onLive(m) {
         if (m.fov) $('#vf-z').textContent = '×' + (50 / m.fov).toFixed(1);
         return;
     }
+    if (m.mode === 'frame') {
+        $('#live-watch').classList.toggle('full', !m.phone);
+        $('#lw-hint').textContent = m.phone ? 'Space 전체 화면 · Backspace 나가기' : 'Space 휴대폰 화면 · Backspace 나가기';
+        return;
+    }
     if (m.mode === 'viewers') {
         $('#vf-v').textContent = `시청 ${m.viewers}`;
         $('#lw-v').textContent = `시청 ${m.viewers}`;
@@ -1246,6 +1251,8 @@ function onLive(m) {
     if (m.mode === 'off') return;
     LV.start = Date.now() - (m.elapsed || 0) * 1000;
     if (m.mode === 'watch') {
+        $('#live-watch').classList.toggle('full', m.phone === false);
+        $('#lw-hint').textContent = m.phone === false ? 'Space 휴대폰 화면 · Backspace 나가기' : 'Space 전체 화면 · Backspace 나가기';
         $('#lw-title').textContent = m.title || '';
         $('#lw-name').textContent = (m.name || '') + ' 기자';
         $('#lw-v').textContent = `시청 ${m.viewers || 1}`;
