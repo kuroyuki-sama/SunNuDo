@@ -979,3 +979,37 @@ AddEventHandler('onResourceStop', function(r)
     if r ~= GetCurrentResourceName() then return end
     for cid in pairs(PressCars) do removePressCar(cid) end
 end)
+
+--------------------------------------------------------------------------------
+-- 방송국 월급 (출근 상태로 GTA 하루 = 현실 48분을 채울 때마다)
+--------------------------------------------------------------------------------
+local SAL = Config.Salary or {}
+local function salaryTick()
+    if SAL.Enabled == false then return end
+    local need = tonumber(SAL.Minutes) or 48
+    for _, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        local j = P.PlayerData.job
+        if j and j.name == Config.Job and j.onduty == true then
+            local cid = P.PlayerData.citizenid
+            local key = 'bnd_press_salary:' .. cid
+            local m = (GetResourceKvpInt(key) or 0) + 1
+            if m >= need then
+                m = 0
+                local boss = j.isboss == true
+                local amount = boss and (tonumber(SAL.Editor) or 0) or (tonumber(SAL.Reporter) or 0)
+                if amount > 0 then
+                    P.Functions.AddMoney('bank', amount, 'bnd-press-salary')
+                    TriggerClientEvent('QBCore:Notify', P.PlayerData.source, ('방송국 월급 %s원이 들어왔어요. (GTA 하루 근무)'):format(tostring(amount):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')), 'success', 9000)
+                end
+            end
+            SetResourceKvpInt(key, m)
+        end
+    end
+end
+SalaryTick = salaryTick
+CreateThread(function()
+    while true do
+        Wait(60000)
+        salaryTick()
+    end
+end)
