@@ -1910,9 +1910,10 @@ local function squash(x) return (tostring(x or ''):lower():gsub('%.%w+$', ''):gs
 local function checkLibrary()
     local folder = musicFolder()
     local res = GetCurrentResourceName()
-    local lines, okN = {}, 0
+    local lines, okN, total = {}, 0, 0
     for i, t in ipairs(Config.Music.Library or {}) do
         if type(t) == 'table' and t.file then
+            total = total + 1
             -- file 이 없으면 alt 이름 · 흔한 변형(.mp3 두 번 등)도 찾아봐요
             local cands = { t.file }
             for _, a in ipairs(type(t.alt) == 'table' and t.alt or {}) do cands[#cands + 1] = a end
@@ -1948,9 +1949,9 @@ local function checkLibrary()
         end
     end
     if #lines > 0 then
-        print(('[bnd_phone] 선누도 음악 %d곡 중 %d곡 파일 있음 · 폴더: resources/[custom]/%s/html/music'):format(#lines, okN, res))
+        print(('[bnd_phone] 선누도 음악 %d곡 중 %d곡 파일 있음 · 폴더: resources/[custom]/%s/html/music'):format(total, okN, res))
         for _, l in ipairs(lines) do print(l) end
-        if okN < #lines then print('[bnd_phone] [없음] 곡은 위 이름 그대로 html/music 폴더에 넣고 ensure ' .. res .. ' 해 주세요. (윈도우에서 .mp3.mp3 가 되지 않았는지 확인)') end
+        if okN < total then print('[bnd_phone] [없음] 곡은 위 이름 그대로 html/music 폴더에 넣고 ensure ' .. res .. ' 해 주세요. (윈도우에서 .mp3.mp3 가 되지 않았는지 확인)') end
     end
 end
 CreateThread(function() Wait(4000) checkLibrary() end)   -- 게임 안 설정(F9)으로 바뀐 이름까지 반영된 뒤에 확인
