@@ -140,13 +140,13 @@ end)
 local BrokerBlipAllowed = false   -- 서버가 알려줘요 (평판이 blipMaxRep 이하면 true)
 local function updateBrokerBlip()
     if BrokerBlip then RemoveBlip(BrokerBlip) BrokerBlip = nil end
-    if Config.Broker.enabled == false or not (Config.Broker.showBlip or BrokerBlipAllowed) or not Broker then return end
-    local at = Config.Broker.blipAt or Broker
+    local at = Config.Broker.blipAt or Broker   -- 지도 표시는 들어가는 문 (브로커 정보가 아직 안 와도 문 자리로)
+    if Config.Broker.enabled == false or not (Config.Broker.showBlip or BrokerBlipAllowed) or not at then return end
     BrokerBlip = AddBlipForCoord(at.x, at.y, at.z)
     SetBlipSprite(BrokerBlip, 84)
     SetBlipColour(BrokerBlip, 1)
     SetBlipScale(BrokerBlip, 0.8)
-    SetBlipAsShortRange(BrokerBlip, true)
+    SetBlipAsShortRange(BrokerBlip, false)   -- 쪽지를 찾은 뒤엔 멀리서도 미니맵 · 지도에 계속 보여요
     BeginTextCommandSetBlipName('STRING')
     AddTextComponentSubstringPlayerName(Config.Broker.blipLabel)
     EndTextCommandSetBlipName(BrokerBlip)
@@ -176,7 +176,7 @@ end)
 local function fetchBroker()
     QBCore.Functions.TriggerCallback('bnd_ug:server:getBroker', function(data, allowed)
         BrokerBlipAllowed = allowed == true
-        if data then setBroker(data) end
+        if data then setBroker(data) else updateBrokerBlip() end
     end)
 end
 CreateThread(fetchBroker)
