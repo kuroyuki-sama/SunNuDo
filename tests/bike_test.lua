@@ -2,6 +2,8 @@
 function vector3(x, y, z) return { x = x, y = y, z = z } end
 function vector4(x, y, z, w) return { x = x, y = y, z = z, w = w } end
 dofile('bnd_bike/config.lua')
+local REAL_UNIT = Config.Unit
+Config.Unit = 10   -- 아래 계산 시험은 10분 단위 기준
 local EV, EXP, KVP, now, bank, sent = {}, {}, {}, 1000, 0, {}
 os.time = function() return now end
 local P = { PlayerData = { source = 1, citizenid = 'C1' }, Functions = { RemoveMoney = function(_, n) bank = bank - n return true end } }
@@ -56,5 +58,7 @@ check(KVP['owed:C1'] == 4000 and bank == 0, '나가면 빚으로 남김')
 handlers['QBCore:Server:PlayerLoaded'](P)
 check(bank == -4000 and not KVP['owed:C1'], '다시 들어오면 빠짐')
 check(EXP.PhoneLost(1).ok == false, '빌린 게 없으면 분실 신고 안 됨')
+Config.Unit = REAL_UNIT
+check(REAL_UNIT == 1 and BikeCost(2000, 30) == 2000 and BikeCost(2000, 601) == 2000 * 11, '실제 설정: 분당 요금 (10분 1초 = 11분)')
 print(('bike_test: %d pass, %d fail'):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
