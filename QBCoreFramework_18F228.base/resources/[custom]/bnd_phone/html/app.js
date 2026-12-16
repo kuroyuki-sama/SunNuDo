@@ -1463,6 +1463,8 @@ function liveChatAdd(c) {
         while (list.children.length > 40) list.firstElementChild.remove();
     });
 }
+// 휴대폰을 켠 채 게임 키(스페이스 · 엔터)를 누르면 방금 누른 버튼이 다시 눌리지 않게 포커스를 풀어요
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (b) setTimeout(() => b.blur(), 0); }, true);
 document.addEventListener('keydown', e => {
     const inp = e.target && e.target.closest && e.target.closest('.lc-in input');
     if (!inp) return;
@@ -1939,6 +1941,7 @@ function appMusic(startTab = 'radio') {
     };
     // 내 PC 브라우저로 올리기: 주소 + 6자리 코드 (올리면 서버가 'musicUploaded' 로 알려 줘요)
     async function musicUpload() {
+        if (topView() && topView().dataset.upload) return;   // 이미 열려 있으면 새 코드 안 만들어요
         const r = await rpc('music.uploadCode');
         if (!r.ok) return;
         if (!r.url) {   // 웹 주소 설정이 없으면 내가 접속한 서버 IP:포트로
