@@ -1338,9 +1338,12 @@ function spkAt(sp) { return Math.max(0, (performance.now() - sp.t0) / 1000); }
 function spkKill(sp) { if (sp && sp.audio) { mediaKill(sp.audio); sp.audio = null; } }
 function onSpk(m) {
     const id = String(m.id);
-    spkKill(SPK[id]);
+    const old = SPK[id];
+    // 같은 곡이면 소리 크기만 바꿔요 (다시 불러오지 않게)
+    if (old && m.data && old.url === m.data.url) { old.own = m.data.vol ?? 0.5; old.title = m.data.title || old.title; onSpkVol({ vols: { [id]: old.vol } }); return; }
+    spkKill(old);
     if (!m.data) { delete SPK[id]; spkPill(); return; }
-    SPK[id] = { url: m.data.url, title: m.data.title || '음악', name: m.data.name || '', t0: performance.now() - (+m.data.elapsed || 0) * 1000, audio: null, vol: 0, idle: 0 };
+    SPK[id] = { url: m.data.url, title: m.data.title || '음악', name: m.data.name || '', t0: performance.now() - (+m.data.elapsed || 0) * 1000, audio: null, vol: 0, idle: 0, own: m.data.vol ?? 0.5 };
     onSpkVol({ vols: { [id]: (SPK[id] && SPK[id].vol) || 0 } });
 }
 function onSpkVol(m) {
@@ -1359,7 +1362,7 @@ function onSpkVol(m) {
                 sp.audio = a;
                 a.play().catch(() => { });
             }
-            sp.audio.volume = Math.min(1, sp.vol * 0.85);
+            sp.audio.volume = Math.min(1, sp.vol * 0.85 * sp.own * 2);   // 트는 사람 휴대폰 음악 소리를 따라요 (50% = 예전 크기)
         } else if (sp.audio) {
             sp.audio.volume = 0;
             if (++sp.idle > 50) spkKill(sp);   // 10초 넘게 안 들리면 끊어요
@@ -1686,10 +1689,11 @@ function spkSend() {
         const t = M.q[M.index];
         const on = M.speaker && t && !M.audio.paused && !M.loading;
         const url = on && M.audio.isYt ? M.audio.nowUrl : (t && t.url);   // 유튜브 재생목록은 지금 나오는 영상 하나
-        const key = on ? url + '|' + Math.round(M.audio.currentTime || 0) : '';
+        const key = on ? url + '|' + Math.round(M.audio.currentTime || 0) + '|' + musicVolume() : '';
         if (!on && spkLast === '') return;
+        if (key === spkLast) return;
         spkLast = key;
-        post('speaker', on ? { url, title: (M.audio.ytTitle || t.title).slice(0, 40), pos: M.audio.currentTime || 0 } : {});
+        post('speaker', on ? { url, title: (M.audio.ytTitle || t.title).slice(0, 40), pos: M.audio.currentTime || 0, vol: musicVolume() } : {});
     }, 450);
 }
 M.audio.preload = 'auto';
@@ -1829,7 +1833,7 @@ function appMusic(startTab = 'radio') {
                     : '<div class="empty" style="color:#aaa">저장한 곡이 없어요.<br>오른쪽 위 + 로 음악 파일 주소를 추가해 보세요.</div>') +
                 `<div class="note" style="color:#888">mp3 · ogg 음악 파일 주소나 유튜브 영상 · 재생목록 주소를 넣을 수 있어요.<br>퍼가기가 막힌 유튜브 영상은 안 나와요.</div>`;
             const vr = $('#m-vol', body);
-            vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); };
+            vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); spkSend(); };   // 📢 듣는 사람 소리도 같이
             vr.onchange = saveSettings;
             $$('.mrow', body).forEach(r => r.onclick = e => {
                 if (e.target.dataset.del !== undefined) return;

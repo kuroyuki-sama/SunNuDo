@@ -1976,7 +1976,7 @@ local function libUrl(u)
 end
 
 local function speakerOut(s)
-    return { url = s.url, title = s.title, name = s.name, elapsed = s.pos + (GetGameTimer() - s.startMs) / 1000 }
+    return { url = s.url, title = s.title, name = s.name, vol = s.vol, elapsed = s.pos + (GetGameTimer() - s.startMs) / 1000 }
 end
 
 RegisterNetEvent('bnd_phone:server:speaker', function(d)
@@ -1996,7 +1996,9 @@ RegisterNetEvent('bnd_phone:server:speaker', function(d)
     if not P then return end
     local pos = tonumber(d.pos) or 0
     if pos ~= pos or pos < 0 or pos > 36000 then pos = 0 end
-    Speakers[src] = { url = url, title = text(d.title, 40) or '음악', name = charName(P), pos = pos, startMs = t }
+    local vol = tonumber(d.vol) or 0.5   -- 트는 사람 휴대폰 음악 소리 (0 ~ 1)
+    if vol ~= vol then vol = 0.5 end
+    Speakers[src] = { url = url, title = text(d.title, 40) or '음악', name = charName(P), pos = pos, startMs = t, vol = math.max(0, math.min(1, vol)) }
     TriggerClientEvent('bnd_phone:client:speaker', -1, src, speakerOut(Speakers[src]))
 end)
 
