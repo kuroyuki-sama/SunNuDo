@@ -119,7 +119,7 @@ local function openCatalog(id)
         local money = pd.money or {}
         OpenDealer = id
         SetNuiFocus(true, true)
-        SendNUIMessage({ action = 'open', name = Config.Dealers[id].name, day = data.day, cars = data.cars, img = Config.ImageUrl,
+        SendNUIMessage({ action = 'open', name = Config.Dealers[id].name, day = data.day, fixed = data.fixed, cars = data.cars, img = Config.ImageUrl,
             bank = money[Config.MoneyType] or money.bank or 0, cash = money.cash or 0 })
     end, id)
 end
@@ -245,8 +245,8 @@ talk = function(id)
     local d = Config.Dealers[id]
     if shown then exports['qb-core']:HideText() shown = false end
     talking = true
-    exports.bnd_npc:Talk({ ped = Peds[id], name = d.name .. ' · 딜러', text = '어서 오세요! 오늘 들어온 차들 보여 드릴까요? 사시면 바로 옆에 꺼내 드려요. 타시던 차를 파셔도 돼요.', options = {
-        { id = 'browse', label = '오늘의 차 보기', icon = 'car' },
+    exports.bnd_npc:Talk({ ped = Peds[id], name = d.name .. ' · 딜러', text = (type(Config.Lineup) == 'table' and #Config.Lineup > 0) and '어서 오세요! 차 보여 드릴까요? 사시면 바로 옆에 꺼내 드려요. 타시던 차를 파셔도 돼요.' or '어서 오세요! 오늘 들어온 차들 보여 드릴까요? 사시면 바로 옆에 꺼내 드려요. 타시던 차를 파셔도 돼요.', options = {
+        { id = 'browse', label = (type(Config.Lineup) == 'table' and #Config.Lineup > 0) and '판매 차 보기' or '오늘의 차 보기', icon = 'car' },
         { id = 'sell', label = ('내 차 팔기 (차 값의 %d%%)'):format(math.floor(Config.SellRate * 100 + 0.5)), icon = 'money' },
         { id = 'trade', label = '다른 사람에게 팔기', icon = 'donate' },
         { id = 'exit', label = '나가기', icon = 'exit' },

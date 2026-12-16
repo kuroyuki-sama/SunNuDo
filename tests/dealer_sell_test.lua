@@ -28,7 +28,9 @@ MySQL = { single = { await = function(_, a) local r = db[a[1]] if r and r.citize
   scalar = { await = function() end }, insert = { await = function() end } }
 
 local CB, EV, notes = {}, {}, {}
-local QB = { Shared = { Vehicles = { blista = { name = 'Blista', brand = 'Dinka', price = 13000000 } } },
+local VEH = { blista = { name = 'Blista', brand = 'Dinka', price = 13000000 } }
+for _, t in ipairs(Config.Lineup) do for _, c in ipairs(t.cars) do VEH[c.model] = { name = c.model, brand = 'B', price = 1, category = 'sports' } end end
+local QB = { Shared = { Vehicles = VEH },
   Functions = { GetPlayer = function(s) return Ps[s] end, GetQBPlayers = function() return Ps end, CreateCallback = function(n, f) CB[n] = f end }, Commands = { Add = function() end } }
 exports = setmetatable({}, { __index = function(_, r) if r == 'qb-core' then return { GetCoreObject = function() return QB end } end end })
 function RegisterNetEvent(n, f) EV[n] = f end function AddEventHandler() end
@@ -80,5 +82,18 @@ check(db.MYCAR002.citizenid == 'S' and Ps[2].PlayerData.money.bank == 10, '돈 �
 pedPos[1] = vector3(D.x + 100, D.y, D.z)
 _G.source = 1 EV['bnd_dealer:server:sell']('south', 12)
 check(cars[12].alive and db.MYCAR002, '딜러에서 멀면 못 팜')
+
+-- 정해진 목록 (Config.Lineup): 12대 · 등급별 값 범위 · 값 순서 · 되팔 때도 판매소 값
+local cat; CB['bnd_dealer:server:catalog'](1, function(r) cat = r end, 'north')
+local inRange = #cat.cars == 12 and cat.fixed
+for i, c in ipairs(cat.cars) do
+  local lo, hi = table.unpack(i <= 4 and { 5e7, 8e7 } or i <= 8 and { 1e8, 2e8 } or { 5e8, 1e9 })
+  if c.price < lo or c.price > hi or (i > 1 and c.price < cat.cars[i - 1].price) then inRange = false end
+end
+check(inRange, '판매 차 12대 · 4/4/4 등급 값 범위')
+pedPos[1] = near
+cars[13] = { plate = 'MYCAR003', model = hash('sultan'), pos = near, alive = true } db.MYCAR003 = { citizenid = 'S', vehicle = 'sultan' }
+local l2; CB['bnd_dealer:server:myCars'](1, function(r) l2 = r end, 'south', { 13 })
+check(l2[1] and l2[1].sell == 25000000, '되팔기 = 판매소 값 × 50%')
 
 print(('dealer sell: %d passed, %d failed'):format(pass, fail))

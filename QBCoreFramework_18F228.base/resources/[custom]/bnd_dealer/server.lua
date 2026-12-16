@@ -18,8 +18,27 @@ local function sold(shop)
     return want[shop] == true
 end
 
+local function hasLineup() return type(Config.Lineup) == 'table' and #Config.Lineup > 0 end
+
 local function buildAll()
     All, ByModel = {}, {}
+    if hasLineup() then   -- 정해진 목록: 등급 이름을 종류 칸에, 값은 Lineup 값
+        for _, tier in ipairs(Config.Lineup) do
+            for _, c in ipairs(tier.cars or {}) do
+                local v = QBCore.Shared.Vehicles[c.model]
+                if v and tonumber(c.price) and not ByModel[c.model] then
+                    local cat = v.category or 'etc'
+                    local item = { model = c.model, name = v.name or c.model, brand = v.brand or '', price = math.floor(tonumber(c.price)), cat = cat,
+                        catLabel = (tier.label or '') .. ' · ' .. (Config.CategoryNames[cat] or cat), vtype = v.type or 'automobile' }
+                    All[#All + 1] = item
+                    ByModel[c.model] = item
+                else
+                    print(('^3[bnd_dealer] Lineup 의 %s 는 qb-core 차량 목록에 없거나 값이 없어서 뺐어요.^7'):format(tostring(c.model)))
+                end
+            end
+        end
+        return
+    end
     for model, v in pairs(QBCore.Shared.Vehicles or {}) do
         local cat = v.category or 'etc'
         if sold(v.shop) and not Config.HideCategories[cat] and (tonumber(v.price) or 0) > 0 and (v.type == nil or v.type == 'automobile' or v.type == 'bike') then
@@ -63,6 +82,17 @@ end
 
 local function rollStock()
     if not All then buildAll() end
+    if hasLineup() then   -- 정해진 목록: 모든 판매소가 같은 차를 값 순서로
+        if Stock.key ~= 'lineup' then
+            local list, set = {}, {}
+            for _, v in ipairs(All) do list[#list + 1] = v set[v.model] = true end
+            table.sort(list, function(a, b) return a.price < b.price end)
+            local by = {}
+            for _, id in ipairs(dealerIds()) do by[id] = { list = list, set = set } end
+            Stock = { key = 'lineup', fixed = true, by = by }
+        end
+        return Stock
+    end
     local day, count, bikes = today(), dailyCount(), bikesOn()
     local key = ('%s|%d|%s'):format(day, count, tostring(bikes))
     if Stock.key == key then return Stock end
@@ -97,7 +127,7 @@ end
 QBCore.Functions.CreateCallback('bnd_dealer:server:catalog', function(_, cb, dealerId)
     local s = rollStock()
     local mine = s.by[tostring(dealerId or '')] or { list = {} }
-    cb({ day = s.day, count = #mine.list, cars = mine.list })
+    cb({ day = s.day, fixed = s.fixed, count = #mine.list, cars = mine.list })
 end)
 
 --------------------------------------------------------------------------------
@@ -259,7 +289,9 @@ local function ownedNear(src, dealerId, net)
     if not row then return nil, '내 이름으로 된 차가 아니에요.' end
     if not sameHash(joaat(row.vehicle), GetEntityModel(veh)) then return nil, '등록된 차와 모델이 달라요.' end
     local info = QBCore.Shared.Vehicles[row.vehicle] or {}
-    return { veh = veh, plate = plate, model = row.vehicle, name = ((info.brand or '') .. ' ' .. (info.name or row.vehicle)):gsub('^ ', ''), price = tonumber(info.price) or 0, P = P }
+    if not All then buildAll() end
+    local price = hasLineup() and ByModel[row.vehicle] and ByModel[row.vehicle].price or tonumber(info.price) or 0   -- 판매소에서 파는 차는 판매소 값 기준
+    return { veh = veh, plate = plate, model = row.vehicle, name = ((info.brand or '') .. ' ' .. (info.name or row.vehicle)):gsub('^ ', ''), price = price, P = P }
 end
 
 local function moveKeys(from, to, plate)
