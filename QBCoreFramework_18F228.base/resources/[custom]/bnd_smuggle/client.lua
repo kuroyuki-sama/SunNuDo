@@ -361,6 +361,14 @@ local function spawnAmbush(runId, van)
     for k = 1, A.cars do
         local back = GetOffsetFromEntityInWorldCoords(van, (k - 1) * 6.0, -110.0 - k * 15.0, 0.0)
         local ok, node, head = GetClosestVehicleNodeWithHeading(back.x, back.y, back.z, 1, 3.0, 0)
+        if not ok then   -- 길이 안 불러와졌으면 조금 더 가까이 · 그래도 없으면 그 자리 땅 위에
+            back = GetOffsetFromEntityInWorldCoords(van, (k - 1) * 6.0, -60.0 - k * 12.0, 0.0)
+            ok, node, head = GetClosestVehicleNodeWithHeading(back.x, back.y, back.z, 1, 3.0, 0)
+            if not ok then
+                local found, gz = GetGroundZFor_3dCoord(back.x, back.y, back.z + 50.0, false)
+                node, head, ok = vector3(back.x, back.y, found and gz or back.z), GetEntityHeading(van), true
+            end
+        end
         if ok then
             local car = CreateVehicle(vh, node.x, node.y, node.z, head, true, true)
             SetEntityAsMissionEntity(car, true, true)
@@ -389,6 +397,7 @@ local function spawnAmbush(runId, van)
         TriggerServerEvent('bnd_smuggle:server:nets', runId, nets)
         notify('뒤에 카르텔 추격조가 따라붙었어요! 마약을 가진 사람을 노려요.', 'error', 7000)
     end
+    print(('[bnd_smuggle] 추격조 차 %d대 만듦 (모델 %s)'):format(#cars, tostring(A.model)))
     -- 마약을 가진 크루 모두를 쫓아요: 차마다 가장 가까운 사람 · 너무 멀어지면 없애요
     CreateThread(function()
         while S and S.id == runId and (S.stage or 0) == 2 and #cars > 0 do
@@ -399,6 +408,7 @@ local function spawnAmbush(runId, van)
                     table.remove(cars, i)
                 else
                     local t, d = nearestHolder(GetEntityCoords(c.car))
+                    if not t and (A.despawn or 300.0) > #(GetEntityCoords(c.car) - GetEntityCoords(PlayerPedId())) then t, d = PlayerPedId(), 0.0 end   -- 마약 가진 사람을 못 찾으면 나를 쫓아요
                     if not t or d > (A.despawn or 300.0) then
                         removeCar(c)
                         table.remove(cars, i)
@@ -432,9 +442,14 @@ end)
 
 -- 추격조: 서버가 지금 밴 운전자에게 보내요 (출발하고 Ambush.delay 초 뒤)
 RegisterNetEvent('bnd_smuggle:client:ambush', function(runId, net)
-    if Ambushed or not S or S.id ~= runId or not NetworkDoesNetworkIdExist(net) then return end
-    local v = NetToVeh(net)
-    if v == 0 or not DoesEntityExist(v) then return end
+    if Ambushed or not S or S.id ~= runId then return end
+    -- 밴이 안 보이면 (멀리 있거나 다른 사람이 운전) 내 차 · 내 캐릭터 뒤에 만들어요
+    local v = (net and NetworkDoesNetworkIdExist(net)) and NetToVeh(net) or 0
+    if v == 0 or not DoesEntityExist(v) then
+        local ped = PlayerPedId()
+        v = GetVehiclePedIsIn(ped, false)
+        if v == 0 then v = ped end
+    end
     Ambushed = true
     CreateThread(function() spawnAmbush(runId, v) end)
 end)
