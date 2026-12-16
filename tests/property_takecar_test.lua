@@ -12,9 +12,10 @@ local CB, sent, pedPos = {}, {}, vector3(E.x + 10, E.y, E.z)
 local cars = { { plate = 'IN000001', vehicle = 'blista', state = 1, depotprice = 0, fuel = 50, engine = 900, body = 800 },
   { plate = 'OUT00001', vehicle = 'blista', state = 0, depotprice = 0 }, { plate = 'DEP00001', vehicle = 'blista', state = 1, depotprice = 500 } }
 local function find(p) for _, c in ipairs(cars) do if c.plate == p then return c end end end
-local QB = { Shared = { Vehicles = { blista = { name = 'Blista', brand = 'Dinka' } } },
+local VEH = { blista = { name = 'Blista', brand = 'Dinka' } }
+local QB = {   -- 진짜처럼 Shared 없음 (GetCoreObject({ 'Functions', 'Commands' }))
   Functions = { CreateCallback = function(n, f) CB[n] = f end, GetPlayer = function() return P end, SetPlayerBucket = function() end }, Commands = { Add = function() end } }
-exports = setmetatable({}, { __index = function(_, r) return { GetCoreObject = function() return QB end, GetPlayer = function() return P end } end, __call = function() end })
+exports = setmetatable({}, { __index = function(_, r) return { GetCoreObject = function() return QB end, GetPlayer = function() return P end, GetShared = function(_, k) return k == 'Vehicles' and VEH or nil end } end, __call = function() end })
 MySQL = { query = { await = function(q) if q:find('player_vehicles') then return cars end return {} end }, single = { await = function(q, a)
   if q:find('player_vehicles') then local c = find(a[1]) return c and a[2] == 'C1' and c or nil end
   if q:find('bnd_property_ownership') then return a[1] == pid and { property_id = pid, citizenid = 'C1' } or nil end end },
@@ -32,7 +33,7 @@ local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 print(
 local function rpc(n, d) local r CB['bnd_property:server:mdt'](1, function(x) r = x end, n, d or {}) return r end
 
 local l = rpc('cars')
-check(l.ok and #l.cars == 3 and l.cars[1].plate == 'IN000001' and l.cars[1].ok and not l.cars[2].ok, '차 목록 · 꺼낼 수 있는 차 먼저')
+check(l.ok and #l.cars == 3 and l.cars[1].name == 'Dinka Blista' and l.cars[1].plate == 'IN000001' and l.cars[1].ok and not l.cars[2].ok, '차 목록 · 꺼낼 수 있는 차 먼저')
 check(not rpc('takeCar', { plate = 'OUT00001' }).ok and not rpc('takeCar', { plate = 'DEP00001' }).ok and not rpc('takeCar', { plate = 'NOPE' }).ok, '밖 · 견인소 · 남의 차 거부')
 pedPos = vector3(E.x + 500, E.y, E.z)
 check(not rpc('takeCar', { plate = 'IN000001' }).ok, '집에서 멀면 거부')

@@ -18,11 +18,21 @@ Config.JobSetup = {
     defaultDuty = true,
     offDutyPay = false,
     grades = {
-        ['0'] = { name = '수습기자', payment = 50000 },
-        ['1'] = { name = '기자', payment = 75000 },
-        ['2'] = { name = '선임기자', payment = 100000 },
-        ['3'] = { name = '편집국장', isboss = true, payment = 150000 },
+        -- payment 0: QBCore 10분 월급 대신 아래 Config.Salary (GTA 하루마다) 로 받아요
+        ['0'] = { name = '수습기자', payment = 0 },
+        ['1'] = { name = '기자', payment = 0 },
+        ['2'] = { name = '선임기자', payment = 0 },
+        ['3'] = { name = '편집국장', isboss = true, payment = 0 },
     },
+}
+
+-- 방송국 월급: 출근 상태로 GTA 하루(현실 48분)를 채울 때마다 은행으로 들어가요
+--   퇴근하거나 나가면 채운 시간은 그대로 남아 있다가 다음 출근 때 이어져요
+Config.Salary = {
+    Enabled = true,
+    Minutes = 48,           -- GTA 하루 = 현실 48분
+    Reporter = 4000000,     -- 기자 (수습기자 · 기자 · 선임기자) 400만원
+    Editor = 10000000,      -- 편집국장 1000만원
 }
 
 --------------------------------------------------------------------------------
@@ -41,8 +51,8 @@ Config.SubjectCooldownHours = 24
 -- 원고료 (기사가 발행되면 쓴 기자에게 은행 입금. 접속해 있지 않으면 다음 접속 때)
 --------------------------------------------------------------------------------
 Config.Pay = {
-    normal = 300000,
-    scoop = 800000,
+    normal = 1500000,   -- 일반 기사 150만원
+    scoop = 5000000,    -- 특종 500만원
 }
 
 --------------------------------------------------------------------------------
@@ -52,6 +62,7 @@ Config.TitleMax = 60             -- 제목 최대 글자 수
 Config.ContentMin = 10           -- 본문 최소 글자 수
 Config.ContentMax = 3000         -- 본문 최대 글자 수
 Config.MaxPendingPerAuthor = 3   -- 기자 한 명이 동시에 검토 받을 수 있는 기사 수
+Config.SubmitCooldownMinutes = 10   -- 기자 한 명이 기사를 낸 뒤 다음 기사를 낼 수 있을 때까지 (분) · 0 이면 제한 없음
 Config.ListLimit = 40            -- 신문에 보여 줄 최근 기사 수
 Config.BannerSeconds = 12        -- 발행될 때 모든 사람 화면 위에 뜨는 속보 배너 시간 (초)
 

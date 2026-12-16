@@ -210,7 +210,10 @@ RegisterNetEvent('bnd_casino:server:bet', function(id, side, amount)
     if not takeChips(src, amount) then return msg(src, '칩이 모자라요.') end
     local ok, err
     if t.game == 'blackjack' then ok, err = G.bjBet(t, i, amount, now())
-    elseif t.game == 'slots' then ok, err = G.slotSpin(t, i, amount, now()) drain(id)
+    elseif t.game == 'slots' then
+        ok, err = G.slotSpin(t, i, amount, now())
+        -- 딴 칩은 릴이 다 멈춘 뒤에 (화면은 1.9초에 마지막 릴이 멈춰요) · 먼저 주면 칩 수가 결과를 미리 알려 줘요
+        if ok then SetTimeout(2200, function() drain(id) push(id, true) end) end
     else ok, err = false, '홀덤은 차례에 베팅해요.' end
     if not ok then giveChips(src, cidOf(src), amount) msg(src, err) end
     push(id, true)
