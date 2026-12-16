@@ -289,12 +289,9 @@ QBCore.Shared.Items = {
     rubber                       = { name = 'rubber', label = 'Rubber', weight = 100, type = 'item', image = 'rubber.png', unique = false, useable = false, shouldClose = false, description = 'Rubber, I believe you can make your own rubber ducky with it :D' },
     glass                        = { name = 'glass', label = 'Glass', weight = 100, type = 'item', image = 'glass.png', unique = false, useable = false, shouldClose = false, description = 'It is very fragile, watch out' },
     wood                         = { name = 'wood', label = 'Wood', weight = 500, type = 'item', image = 'wood.png', unique = false, useable = false, shouldClose = true, combinable = nil, description = '단단한 나무 장작입니다.'},
-    apple                        = { name = 'apple', label = '사과', weight = 150, type = 'item', image = 'apple.png', unique = false, useable = true, shouldClose = true, description = '네모난 세상에서 볼 법한 사과다. [요리에 사용할 수 있을 것만 같습니다.]'},
-    beehive                      = { name = 'beehive', label = '벌집', weight = 400, type = 'item', image = 'beehive.png', unique = false, useable = false, shouldClose = true, description = '너무 달아서 먹으면 죽을지도 모릅니다. [요리에 사용할 수 있을 것만 같습니다.]'},
     stone                        = { name = 'stone', label = '돌멩이', weight = 100, type = 'item', image = 'stone.png', unique = false, useable = false, shouldClose = true, description = '돌이다.'},
     copper_ore                   = { name = 'copper_ore', label = '구리광석', weight = 200, type = 'item', image = 'copper_ore.png', unique = false, useable = false, shouldClose = true, description = '구리다. 매우 구리다.'},
     iron_ore                     = { name = 'iron_ore', label = '철광석', weight = 300, type = 'item', image = 'iron_ore.png', unique = false, useable = false, shouldClose = true, description = '철이 철철 넘쳐!'},
-    gold_ore                     = { name = 'gold_ore', label = '금광석', weight = 500, type = 'item', image = 'gold_ore.png', unique = false, useable = false, shouldClose = true, description = '버터 향이 2% 첨가된 금광석입니다. [요리에 사용할 수 있을 것만 같습니다.]'},
 
     -- Tools
     lockpick                     = { name = 'lockpick', label = 'Lockpick', weight = 300, type = 'item', image = 'lockpick.png', unique = false, useable = true, shouldClose = true, description = 'Very useful if you lose your keys a lot.. or if you want to use it for something else...' },
@@ -390,7 +387,6 @@ QBCore.Shared.Items = {
     megaphone                    = { name = 'megaphone', label = '확성기', weight = 800, type = 'item', image = 'megaphone.png', unique = false, useable = true, shouldClose = true, description = '쓰면 손에 들고 목소리가 50m 까지 들려요 · 다시 쓰거나 X 로 내려요' },
     breathalyzer                 = { name = 'breathalyzer', label = '음주측정기', weight = 300, type = 'item', image = 'breathalyzer.png', unique = false, useable = true, shouldClose = true, description = '경찰 전용 · 가까운 사람의 혈중알코올농도를 재요' },
     fishingrod                   = { name = 'fishingrod', label = '낚싯대', weight = 1500, type = 'item', image = 'fishingrod.png', unique = false, useable = false, shouldClose = true, description = '낚시터에서 낚시할 때 필요해요 · 수산 시장에서 팔아요' },
-    fish                         = { name = 'fish', label = '물고기', weight = 800, type = 'item', image = 'fish.png', unique = false, useable = false, shouldClose = true, description = '싱싱한 물고기예요. 수산 시장에서 팔 수 있어요.' },
     certificate                  = { name = 'certificate', label = 'Certificate', weight = 0, type = 'item', image = 'certificate.png', unique = false, useable = false, shouldClose = true, description = 'Certificate that proves you own certain stuff' },
     black_cash                   = { name = 'black_cash', label = '검은돈', weight = 0, type = 'item', image = 'black_cash.png', unique = false, useable = false, shouldClose = false, description = '출처를 알 수 없는 돈다발이에요. 1개 = 10,000원 · 언더그라운드 세탁기에서 세탁해야 써요.' },
     black_money                  = { name = 'black_money', label = '검은돈 (예전 낱장)', weight = 0, type = 'item', image = 'black_money.png', unique = false, useable = false, shouldClose = false, description = '예전 검은돈이에요. 1개 = 1원 · 언더그라운드 세탁기에서 세탁해요.' },
@@ -408,4 +404,12 @@ QBCore.Shared.Items = {
     item_bench = {name = "item_bench", label = "Workbench", weight = 15000, type = "item", image = "workbench.png", unique = true, useable = true, shouldClose = false, combinable = nil, description = "A workbench to craft items."},
     attachment_bench = {name = "attachment_bench", label = "Attachment Workbench", weight = 15000, type = "item", image = "attworkbench.png", unique = true, useable = true, shouldClose = false, combinable = nil, description = "A workbench for crafting attachments."},
 
+    -- Ingredient (For Cooking)
+    apple                        = { name = 'apple', label = '사과', weight = 150, type = 'item', image = 'apple.png', unique = false, useable = true, shouldClose = true, description = '네모난 세상에서 볼 법한 사과다. [요리에 사용할 수 있을 것만 같습니다.]'},
+    beehive                      = { name = 'beehive', label = '벌집', weight = 400, type = 'item', image = 'beehive.png', unique = false, useable = false, shouldClose = true, description = '너무 달아서 먹으면 죽을지도 모릅니다. [요리에 사용할 수 있을 것만 같습니다.]'},
+    gold_ore                     = { name = 'gold_ore', label = '금광석', weight = 500, type = 'item', image = 'gold_ore.png', unique = false, useable = false, shouldClose = true, description = '버터 향이 2% 첨가된 금광석입니다. [요리에 사용할 수 있을 것만 같습니다.]'},
+    fish                         = { name = 'fish', label = '물고기', weight = 800, type = 'item', image = 'fish.png', unique = false, useable = false, shouldClose = true, description = '뻐끔뻐끔. [요리에 사용할 수 있을 것만 같습니다.]' },
+
+    -- Food (By Cooking)
+    golden_apple = { name = "golden_apple", label = "황금 사과", weight = 100, type = 'tiem', image = 'golden_apple.png', unique = true, useable = true, shouldClose = true, description = "TMI : 옛날에는 금블럭을 이용하여 황금사과를 만들 수 있었습니다. [섭취 시 최대 채력 100 증가 (예정)]"}
 }
