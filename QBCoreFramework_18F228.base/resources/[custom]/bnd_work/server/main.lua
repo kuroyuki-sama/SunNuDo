@@ -235,7 +235,10 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
         return notify(src, ('%s +%d (%d/%d)'):format(pick.name, gained, have + gained, job.capacity), 'success', 3000)
     end
 
-    P.Functions.SetMetaData('bnd_work', stock)
+        P.Functions.SetMetaData('bnd_work', stock)
+    if job.skill and (job.xp or 0) > 0 and GetResourceState('bnd_skill') == 'started' then
+        pcall(function() exports['bnd_skill']:Add(src, job.skill, job.xp) end)
+    end
     notify(src, ('%s +%d (%d/%d)'):format(job.unit, gained, have + gained, job.capacity), 'success', 3000)
 end)
 

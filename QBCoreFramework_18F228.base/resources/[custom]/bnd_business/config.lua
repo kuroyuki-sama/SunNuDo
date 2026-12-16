@@ -27,3 +27,4 @@ Config.Businesses = {
         blip = { sprite = 93, colour = 47 },
     },
 }
+Config.MinCookLevel = 3     -- 사업체를 인수하려면 필요한 요리 전문성 레벨 (bnd_skill 'cook')
