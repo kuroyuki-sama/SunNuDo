@@ -153,6 +153,13 @@ RegisterCommand('phone', function()
 end, false)
 RegisterKeyMapping('phone', '휴대폰 열기 (선누도)', 'keyboard', Config.OpenKey)
 
+-- 휴대폰을 닫은 채로 X: 통화 끊기 · 오는 전화 거절 (작은 통화 카드). X 는 이모트 멈추기(bnd_start)와 같이 눌려요
+RegisterCommand('+bnd_phone_hangup', function()
+    if not isOpen and callState then SendNUIMessage({ action = 'hangup' }) end
+end, false)
+RegisterCommand('-bnd_phone_hangup', function() end, false)
+RegisterKeyMapping('+bnd_phone_hangup', '통화 끊기 · 거절 (휴대폰 닫혀 있을 때, 선누도)', 'keyboard', 'X')
+
 exports('IsOpen', function() return isOpen end)
 exports('Open', openPhone)
 exports('Close', closePhone)

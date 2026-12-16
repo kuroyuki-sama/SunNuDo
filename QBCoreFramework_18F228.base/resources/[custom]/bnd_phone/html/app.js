@@ -308,7 +308,7 @@ function peekShow(item) {
     $('.pk-pill', el).innerHTML = av +
         `<div class="pk-txt"><div class="pk-app">${oncall ? '통화 중' : esc(a ? a.label : '알림')}</div><div class="pk-t">${esc(item.title)}</div>${oncall ? `<div class="pk-b pk-timer">${callClock()}</div>` : (item.body && !item.ring ? `<div class="pk-b">${esc(item.body)}</div>` : '')}</div>` +
         (oncall ? `<div class="pk-btn no">${ICON.phoneFill}</div>` : item.ring ? `<div class="pk-btn no">${ICON.phoneFill}</div><div class="pk-btn yes">${ICON.phoneFill}</div>` : '');
-    $('.pk-hint', el).textContent = oncall ? 'M 키로 휴대폰 열기 · 걸어 다닐 수 있어요' : item.ring ? 'M 키로 휴대폰을 열어 받기' : '';
+    $('.pk-hint', el).textContent = oncall ? 'X 끊기 · M 휴대폰 열기' : item.ring ? 'M 휴대폰 열어 받기 · X 거절' : '';
     $('.pk-pill', el).classList.toggle('ring', item.ring === true);
     clearInterval(PEEK.tick);
     if (oncall) PEEK.tick = setInterval(() => { const t = $('#peek .pk-timer'); if (t) t.textContent = callClock(); }, 1000);
@@ -2006,7 +2006,7 @@ function onPush(kind, d) {
             S.call = { id: d.id, number: d.from, state: 'ringing' };
             ringStart();
             if (S.open) renderCall();
-            else S.ringToast = toast('phone', nameOf(d.from), '전화가 왔어요 · M 키로 휴대폰을 열어 받기', true);
+            else S.ringToast = toast('phone', nameOf(d.from), '전화가 왔어요 · M 키로 받기 · X 거절', true);
             break;
         case 'outgoing':
             if (!S.call) S.call = { id: d.id, number: d.to, state: 'calling' };
@@ -2115,6 +2115,15 @@ window.addEventListener('message', e => {
             else callPeek();
             break;
         case 'time': $('#clock').textContent = m.time; break;
+        case 'hangup':   // 휴대폰을 닫은 채로 X
+            if (S.call && !S.open) {
+                const id = S.call.id;
+                ringStop(); S.call = null;
+                if (S.ringToast) { S.ringToast.remove(); S.ringToast = null; }
+                renderCall();
+                rpc('call.end', { id }, true);
+            }
+            break;
         case 'nowPlaying':
             if (M.radio && m.data && m.data.station === M.radio) {
                 const changed = !M.now || M.now.song !== m.data.song;
