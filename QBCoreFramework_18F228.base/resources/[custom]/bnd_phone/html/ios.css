@@ -189,3 +189,58 @@ body.dark-ui .pick { color: var(--text); }
 body.dark-ui .view:not(.dark) [style*="background:#fff"] { background: var(--card) !important; }
 body.dark-ui .view:not(.dark) .head[style*="background: rgb(255, 255, 255)"] { background: var(--bg) !important; }
 .head h1 + .btn { margin-left: auto; }
+
+/* ── 통화 중 다이내믹 아일랜드 (통화 화면을 홈 바로 내렸을 때) ── */
+#callpill { position: absolute; z-index: 66; top: 10px; left: 50%; transform: translateX(-50%); width: 124px; height: 30px; border-radius: 20px; background: #000;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 9px; cursor: pointer; animation: cpgrow .35s cubic-bezier(.2,.9,.3,1.15); }
+@keyframes cpgrow { from { width: 100px; } }
+#callpill .cp-ic { width: 20px; height: 20px; border-radius: 50%; background: #30d158; display: flex; align-items: center; justify-content: center; }
+#callpill .cp-ic svg { width: 12px; height: 12px; fill: #fff; }
+#callpill .cp-t { color: #30d158; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ═══════════ 톡톡 (카톡 색 · 모양) ═══════════ */
+:root { --kt-bg: #B2C7DA; --kt-me: #FEE500; --kt-them: #FFFFFF; --kt-time: #556677; --kt-badge: #FF4B33; }
+body.dark-ui { --kt-bg: #1E2833; --kt-me: #FEE500; --kt-them: #2C2C2E; --kt-time: #8C98A6; }
+.i-talk { background: #FEE500; }
+/* 방 목록 */
+.kt-home { background: var(--card); }
+.kt-home .body { padding: 0 0 30px; }
+.kt-room { display: flex; align-items: center; gap: 12px; padding: 9px 16px; cursor: pointer; }
+.kt-room:active { background: var(--fill); }
+.kt-av { flex: none; width: 44px; height: 44px; border-radius: 16px; color: #fff; font-weight: 700; font-size: 17px; display: flex; align-items: center; justify-content: center; }
+.kt-room .main { flex: 1; min-width: 0; }
+.kt-room .t { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kt-room .t span { color: var(--text2); font-weight: 400; font-size: 13.5px; margin-left: 2px; }
+.kt-room .s { font-size: 13px; color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kt-room .r { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 11px; color: var(--text2); }
+.kt-room .r b { min-width: 19px; height: 19px; padding: 0 6px; border-radius: 10px; background: var(--kt-badge); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+/* 대화방 */
+.talk { background: var(--kt-bg) !important; color: var(--text); }
+.view.talk[data-room] .head { background: var(--kt-bg); backdrop-filter: none; border-bottom: 0; }
+.view.talk[data-room] .head .btn { color: var(--text); }
+.kt-cnt { color: var(--text2); font-weight: 400; font-size: 14px; margin-left: 3px; }
+.talk .chat { padding: 4px 10px 10px; gap: 0; }
+.kt-day { align-self: center; margin: 12px 0 8px; padding: 4px 12px; border-radius: 12px; background: rgba(0,0,0,.12); color: #fff; font-size: 11.5px; }
+body.dark-ui .kt-day { background: rgba(255,255,255,.08); color: rgba(255,255,255,.7); }
+.kt-row { display: flex; gap: 8px; margin-top: 3px; }
+.kt-row.first { margin-top: 10px; }
+.kt-row.me { justify-content: flex-end; }
+.kt-row .kt-av { width: 38px; height: 38px; border-radius: 14px; font-size: 15px; }
+.kt-row .kt-av.sp { visibility: hidden; height: 0; }
+.kt-col { display: flex; flex-direction: column; min-width: 0; max-width: 76%; }
+.kt-name { font-size: 12.5px; color: var(--text); opacity: .85; margin: 0 0 4px 2px; }
+.kt-line { display: flex; align-items: flex-end; gap: 5px; }
+.kt-row.me .kt-line { max-width: 80%; }
+.kt-time { flex: none; font-size: 10.5px; color: var(--kt-time); white-space: nowrap; }
+.talk .msg { max-width: none; border-radius: 15px; padding: 8px 11px; font-size: 14.5px; line-height: 1.38; position: relative; }
+.talk .msg.me { background: var(--kt-me); color: #191919; }
+.talk .msg.them { background: var(--kt-them); color: var(--text); }
+.talk .msg.me.tail { border-top-right-radius: 4px; }
+.talk .msg.them.tail { border-top-left-radius: 4px; }
+.talk .sys { background: rgba(0,0,0,.12); color: #fff; align-self: center; margin: 8px 0; }
+/* 입력 */
+.talk .composer { background: var(--card); backdrop-filter: none; border-top: 0; padding: 8px 8px 22px; }
+.talk .composer textarea { background: transparent; border: 0; padding: 9px 6px; }
+.talk .composer button.send { width: 36px; height: 36px; border-radius: 10px; background: var(--kt-me); }
+.talk .composer button.send svg { fill: #3C1E1E; }
+.pick.on .box { background: #FEE500; border-color: #FEE500; }
