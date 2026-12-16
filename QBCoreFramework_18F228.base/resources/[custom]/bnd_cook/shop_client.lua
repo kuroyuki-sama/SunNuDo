@@ -110,7 +110,7 @@ counter = function(ri)
             return talk(d.label .. ' · 직원', ('금고 %s · %s'):format(won(d.safe), menuText(d)), {
                 { id = 'stock', label = '음식 진열하기', icon = 'store' },
                 { id = 'unstock', label = '진열 빼기', icon = 'back' },
-                { id = 'collect', label = ('금고 → 사업체 계좌 (%s)'):format(won(d.safe)), icon = 'money', disabled = d.safe <= 0 },
+                { id = 'collect', label = ('금고 받기 (%s · 사장)'):format(won(d.safe)), icon = 'money', disabled = d.safe <= 0 },
                 { id = 'exit', label = '나가기', icon = 'exit' },
             }, function(p)
                 if p == 'stock' then stockMenu(ri, d)

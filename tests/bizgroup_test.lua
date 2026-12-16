@@ -29,6 +29,7 @@ function AddEventHandler(n, f) handlers[n] = f end
 function TriggerEvent(n, ...) if handlers[n] then handlers[n](...) end end
 function TriggerClientEvent(n, s, a, b) sent[#sent + 1] = { n = n, s = s, a = a, b = b } end
 dofile('sunnudo/QBCoreFramework_18F228.base/resources/[custom]/bnd_group/config.lua')
+Config.Account = true   -- 공용 계좌 시험 (서버 기본값은 꺼짐)
 dofile('sunnudo/QBCoreFramework_18F228.base/resources/[custom]/bnd_group/server.lua')
 local function rpc(src, name, data) local out; CB['bnd_group:server:rpc'](src, function(r) out = r end, name, data or {}) return out end
 local pass, fail = 0, 0

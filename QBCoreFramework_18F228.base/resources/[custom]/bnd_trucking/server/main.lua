@@ -157,7 +157,8 @@ RegisterNetEvent('bnd_truck:server:step', function(step, trailerNet)
         if not P then return end
         local _, mult = skill(src)
         local dist = d2(Points.trailer, r.dest)
-        local pay = (Config.BasePay + dist * Config.PayPerMeter) * mult
+        if Config.SkillPayBonus == false then mult = 1.0 end
+        local pay = (Config.BasePay + dist * (Config.PayPerMeter or 0)) * mult
         local late = now > r.deadline
         if late then pay = pay * Config.LatePayRate end
         pay = math.floor(pay / 100) * 100

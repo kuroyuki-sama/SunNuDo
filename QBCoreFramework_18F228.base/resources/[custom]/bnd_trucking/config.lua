@@ -13,8 +13,10 @@ Config.TimeLimit = 25 * 60          -- 제한 시간 (초). 넘기면 돈 · 경
 Config.Cooldown = 60                -- 한 번 끝내고 다시 시작하기까지 (초)
 
 -- 돈 = (기본 + 거리 × 거리당) × 숙련도 보너스
-Config.BasePay = 200000
-Config.PayPerMeter = 80             -- 주차장 ~ 도착지 직선 거리 1m 당
+--   지금: 거리 상관없이 한 번에 100만원 + 숙련도 보너스 (경제 조정 · 2026-12)
+Config.BasePay = 1000000
+Config.PayPerMeter = 0              -- 주차장 ~ 도착지 직선 거리 1m 당 (0 = 거리 상관없음)
+Config.SkillPayBonus = true         -- true = 숙련도가 오를수록 돈이 더 (100만원 × 숙련도 보너스) · false = 늘 BasePay 그대로
 Config.LatePayRate = 0.5
 
 -- 숙련도 경험치 = 기본 + 거리 / 25
