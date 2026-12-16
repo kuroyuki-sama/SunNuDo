@@ -14,7 +14,9 @@ Config.ShowGarageBlip = true        -- 직원에게만 지도에 작업차 주�
 Config.MarkerColor = { 245, 200, 60 }  -- 데스크 · 주차장 바닥 표시 색 (노랑)
 
 -- 출근하면 주는 장비 (지금은 없음 · 예: { name = 'radio', amount = 1 })
-Config.DutyItems = {}
+Config.DutyItems = {
+    { name = 'repair_scanner', amount = 1 },   -- 견적 스캐너 (bnd_mechanic · 가방에서 사용 → 가까운 차 견적)
+}
 Config.TakeBackItems = true
 Config.WeaponAmmo = {}
 Config.ResupplyCooldown = 60
