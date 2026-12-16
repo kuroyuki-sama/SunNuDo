@@ -677,15 +677,31 @@ local function tick()
         end
         -- 2단계 추격조: 누가 운전하든 운전석에 사람이 앉고 Ambush.delay 초 뒤, 운전자 화면에서 만들어요
         if Run == run and run.stage == 2 and run.vanNet and not run.ambushed and Config.Ambush.enabled then
-            local van = NetworkGetEntityFromNetworkId(run.vanNet)
-            local driver = (van and van ~= 0 and DoesEntityExist(van)) and GetPedInVehicleSeat(van, -1) or 0
-            if driver ~= 0 and IsPedAPlayer(driver) then
-                run.driveAt = run.driveAt or os.time()
-                local who = NetworkGetEntityOwner(driver)
-                if os.time() - run.driveAt >= Config.Ambush.delay and run.crew[who] then
-                    run.ambushed = true
-                    TriggerClientEvent('bnd_smuggle:client:ambush', who, run.id, run.vanNet)
+            local who
+            pcall(function()
+                local van = NetworkGetEntityFromNetworkId(run.vanNet)
+                local driver = (van and van ~= 0 and DoesEntityExist(van)) and GetPedInVehicleSeat(van, -1) or 0
+                if driver and driver ~= 0 then
+                    -- 운전석에 앉은 크루 찾기 (크루 각자의 캐릭터와 비교 · 네이티브 차이로 못 찾는 일 없게)
+                    for s in pairs(run.crew) do
+                        if GetPlayerPed(s) == driver then who = s break end
+                    end
                 end
+            end)
+            if who then run.driveAt = run.driveAt or os.time() end
+            local due = run.driveAt and os.time() - run.driveAt >= Config.Ambush.delay
+            -- 운전자를 못 찾아도 밴이 나오고 (delay + 30)초 지나면 마약 가진 크루에게 보내요
+            if not due and run.departAt and os.time() - run.departAt >= Config.Ambush.delay + 30 then
+                due = true
+                if not who then
+                    for s, n in pairs(run.picked or {}) do if n > 0 and run.crew[s] and GetPlayerName(s) then who = s break end end
+                    who = who or run.vanBy
+                end
+            end
+            if due and who and run.crew[who] then
+                run.ambushed = true
+                print(('[bnd_smuggle] 작전 #%d 추격조 보냄 → %s (%s)'):format(run.id, tostring(who), tostring(GetPlayerName(who))))
+                TriggerClientEvent('bnd_smuggle:client:ambush', who, run.id, run.vanNet)
             end
         end
         -- 상자를 뒤지다 멈춘 사람 풀어 주기
