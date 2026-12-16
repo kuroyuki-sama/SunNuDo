@@ -92,7 +92,7 @@ const post = (n, d) => fetch(`https://${GetParentResourceName()}/${n}`, { method
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = n => Math.floor(n || 0).toLocaleString('ko-KR') + '원';
 let S = { items: [], img: '', pick: null, busy: false, tab: 'all', qty: 1, maxAmmo: 10, needLicense: false, hasLicense: false };
-const KINDS = [['all', '전체'], ['pistol', '권총'], ['shotgun', '산탄총'], ['smg', '기관단총'], ['rifle', '소총'], ['gear', '방탄복'], ['ammo', '탄약']];
+const KINDS = [['all', '전체'], ['pistol', '권총'], ['smg', '기관단총'], ['rifle', '소총'], ['ammo', '탄약']];
 
 function picHtml(it) {
   const icon = S.img.replace('%s', encodeURIComponent(it.item));
