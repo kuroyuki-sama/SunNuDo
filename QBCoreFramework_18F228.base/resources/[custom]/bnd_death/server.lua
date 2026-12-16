@@ -60,6 +60,25 @@ end)
 
 RegisterNetEvent('bnd_death:server:refresh', function() push(source) end)
 
+-- 사람을 죽이면 평판 하락 (bnd_underground Config.RepStep.Kill) · 근무 중 경찰 · EMS 는 빼요
+local KillSeen = {}
+RegisterNetEvent('bnd_death:server:killedBy', function(killer)
+    local src = source
+    killer = tonumber(killer)
+    if not killer or killer == src or not GetPlayerName(killer) then return end
+    local t = os.time()
+    if KillSeen[src] and t - KillSeen[src] < 10 then return end   -- 한 번 쓰러질 때 한 번만
+    KillSeen[src] = t
+    local K = QBCore.Functions.GetPlayer(killer)
+    if not K then return end
+    local job = K.PlayerData.job or {}
+    if job.onduty and (job.type == 'leo' or job.name == 'police' or job.name == 'ambulance' or job.type == 'ems') then return end
+    if #(GetEntityCoords(GetPlayerPed(killer)) - GetEntityCoords(GetPlayerPed(src))) > 300.0 then return end
+    if GetResourceState('bnd_underground') ~= 'started' then return end
+    pcall(function() exports['bnd_underground']:RepDrop(killer, 'kill') end)   -- 알림은 '평판이 소폭 하락했습니다' (bnd_underground)
+end)
+AddEventHandler('playerDropped', function() KillSeen[source] = nil end)
+
 local function revive(src, how)
     local P = QBCore.Functions.GetPlayer(src)
     Down[src] = nil

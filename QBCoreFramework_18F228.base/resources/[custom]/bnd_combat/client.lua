@@ -33,6 +33,9 @@ AddEventHandler('gameEventTriggered', function(name, args)
     local victim, attacker, weapon = args[1], args[2], args[7]
     if victim ~= ped or not attacker or attacker == ped or not DoesEntityExist(attacker) then return end
     if not IsEntityAPed(attacker) or not IsPedAPlayer(attacker) then return end   -- 사람이 쏜 것만 (NPC 는 원래대로)
+    -- 마지막으로 나를 친 사람 (기절했을 때 범인 찾기 · bnd_death)
+    local pl = NetworkGetPlayerIndexFromPed(attacker)
+    if pl and pl ~= -1 then LocalPlayer.state:set('bnd_lastHitBy', { id = GetPlayerServerId(pl), t = GetGameTimer() }, false) end
     local d = dmgFor(weapon)
     if not d then return end   -- 총이 아니면 (주먹 · 칼 · 차) 원래대로
     if IsEntityDead(ped) then return end

@@ -587,7 +587,8 @@ local function decide(src, P, id, data)
     if repResult then
         local diff = repResult.new - repResult.old
         local rank = rankName(repResult.new, repCfg)
-        diffText = ('평판 %s%d (%d → %d%s)'):format(diff >= 0 and '+' or '', diff, repResult.old, repResult.new, rank and (' · ' .. rank) or '')
+        local word = ug(function() return exports.bnd_underground:RepWord(diff) end) or (math.abs(diff) > 20 and '대폭' or '소폭')
+        diffText = diff == 0 and '평판 변화 없음' or ('평판 %s %s'):format(word, diff < 0 and '하락' or '상승')
     end
     if row.subject_cid ~= '' then
         local Subject = QBCore.Functions.GetPlayerByCitizenId(row.subject_cid)
