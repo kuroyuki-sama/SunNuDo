@@ -1,7 +1,13 @@
 Config = {}
 
 Config.Seconds = 20        -- 운동 한 번 시간 (초)
-Config.Gain = { low = 2, high = 1, highFrom = 50 } -- 능력치가 50 미만이면 +2, 50 이상이면 +1
+Config.Gain = { low = 2, high = 1, highFrom = 50 } -- 잠수(폐활량): 능력치가 50 미만이면 +2, 50 이상이면 +1
+-- 헬스장 운동 미니게임 (카멘 격돌처럼): 줄어드는 고리가 원에 딱 맞을 때 E
+--   Rounds 번 중 Need 번 이상 맞히면 Good, 아니면 Bad 만큼 올라요
+Config.Minigame = { Rounds = 5, Need = 4, Good = 2, Bad = 1,
+    ShrinkMs = 1100,      -- 고리가 나와서 원에 맞을 때까지 (ms)
+    PerfectMs = 90,       -- 이만큼 안에 누르면 Perfect
+    GoodMs = 200 }        -- 이만큼 안이면 Good (넘으면 Miss)
 Config.DailyCap = 8        -- 하루에 능력치 하나당 오를 수 있는 최대치
 Config.Max = 100
 
