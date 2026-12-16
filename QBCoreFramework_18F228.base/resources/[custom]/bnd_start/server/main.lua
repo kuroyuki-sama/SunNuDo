@@ -62,14 +62,41 @@ local function findSpawn(id)
     end
 end
 
-local function spawnList()
+-- 고를 수 있는 스폰: 누구나 시청 · 직업 건물 · 우리 집 (관리자는 전부)
+local function isAdmin(src)
+    return src and (QBCore.Functions.HasPermission(src, 'admin') or QBCore.Functions.HasPermission(src, 'god'))
+end
+local function homeOf(citizenid)
+    if not citizenid or GetResourceState('bnd_property') ~= 'started' then return nil end
+    local ok, h = pcall(function() return exports['bnd_property']:HomeSpawn(citizenid) end)
+    return ok and type(h) == 'table' and h or nil
+end
+local function allowedSpawns(src, jobName, citizenid)
+    if isAdmin(src) then return nil end   -- nil = 전부
+    local set = {}
+    for _, id in ipairs(Config.BaseSpawns or { 'cityhall' }) do set[id] = true end
+    for _, id in ipairs((Config.JobSpawns or {})[jobName or ''] or {}) do set[id] = true end
+    return set
+end
+
+local function spawnList(src, jobName, citizenid)
+    local set = allowedSpawns(src, jobName, citizenid)
     local out = {}
+    local home = homeOf(citizenid)
+    if home then out[#out + 1] = { region = '내 집', points = { { id = 'home', label = home.label } } } end
     for _, r in ipairs(Config.Spawns) do
         local pts = {}
-        for _, p in ipairs(r.points) do pts[#pts + 1] = { id = p.id, label = p.label } end
-        out[#out + 1] = { region = r.region, points = pts }
+        for _, p in ipairs(r.points) do if not set or set[p.id] then pts[#pts + 1] = { id = p.id, label = p.label } end end
+        if #pts > 0 then out[#out + 1] = { region = r.region, points = pts } end
     end
     return out
+end
+
+local function canSpawn(src, spawnId, jobName, citizenid)
+    if spawnId == 'home' then return homeOf(citizenid) ~= nil end
+    if not findSpawn(spawnId) then return false end
+    local set = allowedSpawns(src, jobName, citizenid)
+    return not set or set[spawnId] == true
 end
 
 -- 신분제 등급 (1등급이 가장 높음): bnd_underground 설정을 따르고, 꺼져 있으면 기본 규칙
@@ -86,7 +113,7 @@ local function classOf(rep, jobName)
 end
 
 -- 캐릭터 한 명 → 신분증에 보여 줄 정보
-local function card(row)
+local function card(row, src)
     local ci, job, gang, meta = decode(row.charinfo), decode(row.job), decode(row.gang), decode(row.metadata)
     local pos = decode(row.position)
     local belong = '무소속'
@@ -104,7 +131,8 @@ local function card(row)
         cls = classOf(meta.bnd_rep, job.name),
         rank = classOf(meta.bnd_rep, job.name) .. '등급',
         lastSeen = tonumber(updated) or 0,
-        pos = (pos.x and { x = pos.x, y = pos.y, z = pos.z }) or false,
+        pos = (Config.AllowLastSpawn ~= false and pos.x and { x = pos.x, y = pos.y, z = pos.z }) or false,
+        spawns = spawnList(src, job.name, row.citizenid),
     }
 end
 
@@ -118,9 +146,9 @@ end
 --------------------------------------------------------------------------------
 QBCore.Functions.CreateCallback('bnd_start:server:chars', function(src, cb)
     local chars = {}
-    for _, row in ipairs(myRows(src)) do chars[#chars + 1] = card(row) end
+    for _, row in ipairs(myRows(src)) do chars[#chars + 1] = card(row, src) end
     local scene, cam = sceneData()
-    cb({ chars = chars, max = Config.MaxCharacters, scene = scene, spawnCam = cam, spawns = spawnList() })
+    cb({ chars = chars, max = Config.MaxCharacters, scene = scene, spawnCam = cam, spawns = spawnList(src, 'unemployed', nil) })   -- 새 캐릭터용
 end)
 
 QBCore.Functions.CreateCallback('bnd_start:server:skin', function(src, cb, citizenid)
@@ -158,10 +186,12 @@ local function giveStarterItems(src, P)
     end
 end
 
-local function spawnPayload(spawnId, lastPos)
+local function spawnPayload(spawnId, lastPos, citizenid)
     if spawnId == 'last' and lastPos then
         return { x = lastPos.x, y = lastPos.y, z = lastPos.z, w = 0.0, last = true }
     end
+    local home = spawnId == 'home' and homeOf(citizenid)
+    if home then return { x = home.x, y = home.y, z = home.z, w = home.w } end
     local p = findSpawn(spawnId) or findSpawn(Config.NewDefaultSpawn)
     -- 다른 모드가 진짜 위치를 알고 있으면 그걸 따라요 (관리자가 옮긴 시청 정문 등)
     if p.from and GetResourceState(p.from.res) == 'started' then
@@ -181,9 +211,13 @@ RegisterNetEvent('bnd_start:server:play', function(citizenid, spawnId)
     if Busy[src] or QBCore.Functions.GetPlayer(src) then return end
     citizenid = tostring(citizenid or '')
     spawnId = tostring(spawnId or '')
-    local row = MySQL.single.await('SELECT position FROM players WHERE citizenid = ? AND license = ?', { citizenid, license(src) })
+    local row = MySQL.single.await('SELECT position, job FROM players WHERE citizenid = ? AND license = ?', { citizenid, license(src) })
     if not row then return notify(src, '내 캐릭터가 아니에요.') end
-    if spawnId ~= 'last' and not findSpawn(spawnId) then return notify(src, '스폰 위치를 골라 주세요.') end
+    if spawnId == 'last' then
+        if Config.AllowLastSpawn == false then return notify(src, '스폰 위치를 골라 주세요.') end
+    elseif not canSpawn(src, spawnId, decode(row.job).name, citizenid) then
+        return notify(src, '그곳에서는 시작할 수 없어요. 다른 곳을 골라 주세요.')
+    end
     Busy[src] = true
     Loaded[src] = nil
     local ok = QBCore.Player.Login(src, citizenid)
@@ -191,7 +225,7 @@ RegisterNetEvent('bnd_start:server:play', function(citizenid, spawnId)
     waitLoaded(src)
     pcall(QBCore.Commands.Refresh, src)
     local pos = decode(row.position)
-    TriggerClientEvent('bnd_start:client:spawn', src, spawnPayload(spawnId, pos.x and pos or nil), false)
+    TriggerClientEvent('bnd_start:client:spawn', src, spawnPayload(spawnId, pos.x and pos or nil, citizenid), false)
     Busy[src] = nil
 end)
 
@@ -211,7 +245,7 @@ RegisterNetEvent('bnd_start:server:create', function(data, spawnId)
     if not y or y < 1930 or y > 2010 or m < 1 or m > 12 or d < 1 or d > 31 then return notify(src, '생년월일을 확인해 주세요. (1930~2010년)') end
     local gender = tonumber(data.gender) == 1 and 1 or 0
     spawnId = tostring(spawnId or '')
-    if not findSpawn(spawnId) then return notify(src, '스폰 위치를 골라 주세요.') end
+    if spawnId == 'home' or not canSpawn(src, spawnId, 'unemployed', nil) then return notify(src, '스폰 위치를 골라 주세요.') end
 
     local rows = myRows(src)
     if #rows >= Config.MaxCharacters then return notify(src, ('캐릭터는 %d명까지 만들 수 있어요.'):format(Config.MaxCharacters)) end

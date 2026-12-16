@@ -41,6 +41,18 @@ Config.SwitchType = 1     -- 0 = 높이 (오래) · 1 = 중간 · 2 = 낮게 (�
 
 Config.NewDefaultSpawn = 'cityhall' -- 새 캐릭터 화면에서 처음 골라져 있는 곳
 
+-- 스폰 제한: 누구나 시청 · 직업이 있으면 그 직업 건물 (아래 표) · 집이 있으면 우리 집 (bnd_property). 갱단은 따로 없어요.
+--   관리자는 모든 곳. 마지막 접속 지역은 AllowLastSpawn 으로 켜고 꺼요.
+Config.BaseSpawns = { 'cityhall' }
+Config.JobSpawns = {
+    police    = { 'police', 'sandyhosp' },              -- 미션 로우 · 샌디 경찰서
+    ambulance = { 'hospital', 'sandyhosp', 'paletohosp' },
+    traffic   = { 'traffic' },
+    reporter  = { 'press' },
+    trucker   = { 'press' },
+}
+Config.AllowLastSpawn = true
+
 -- 처음 받는 아이템 중 빼고 싶은 것 (운전면허는 시험을 봐서 따도록)
 -- 처음 시작할 때 안 주는 기본 아이템 (휴대폰은 아이템 없이도 쓰고, 신분증은 K 로 보여줘요)
 Config.SkipStarterItems = { driver_license = true, phone = true, id_card = true }
