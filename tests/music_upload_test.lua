@@ -8,7 +8,7 @@ local QB = { Functions = { GetQBPlayers = function() return { [1] = P } end }, C
 exports = setmetatable({}, { __index = function() return { GetCoreObject = function() return QB end } end })
 function GetCurrentResourceName() return 'bnd_phone' end
 function GetResourcePath() return ROOT end
-function GetConvar(k, d) if k == 'web_baseUrl' then return 'test-abc.users.cfx.re' end return d end
+function GetConvar(k, d) if k == 'web_baseUrl' then return 'test.server.example.com' end return d end
 function SetHttpHandler(f) handler = f end
 function CreateThread() end
 function TriggerClientEvent(n, s, k, d) sent[#sent + 1] = { n = n, s = s, k = k, d = d } end
@@ -33,7 +33,7 @@ local function enc(s) return ((s:gsub('.', function(x) local r, b = '', x:byte()
   if #x < 6 then return '' end local c = 0 for i = 1, 6 do c = c + (x:sub(i, i) == '1' and 2 ^ (6 - i) or 0) end return A:sub(c + 1, c + 1) end) .. ({ '', '==', '=' })[#s % 3 + 1]) end
 for _, s in ipairs({ 'a', 'ab', 'abc', 'abcd', '\0\255\1binary' }) do check(UploadB64(enc(s)) == s, 'base64 ' .. #s) end
 check(UploadKind('ID3' .. ('x'):rep(20)) == 'mp3' and UploadKind('OggS' .. ('x'):rep(20)) == 'ogg' and UploadKind('<html>' .. ('x'):rep(20)) == nil, '파일 종류')
-check(UploadUrl('up:abc.mp3') == 'https://test-abc.users.cfx.re/bnd_phone/music/abc.mp3' and UploadUrl('https://x/y.mp3') == 'https://x/y.mp3', '주소 바꾸기')
+check(UploadUrl('up:abc.mp3') == 'https://test.server.example.com/bnd_phone/music/abc.mp3' and UploadUrl('https://x/y.mp3') == 'https://x/y.mp3', '주소 바꾸기')
 local r = PhoneH['music.uploadCode'](1, P)
 check(r.ok and #r.code == 6 and r.url:find('/bnd_phone/upload'), '코드 받기')
 check(call('GET', '/upload').body:find('선포티파이'), '올리기 페이지')
@@ -63,5 +63,7 @@ rows[1].citizenid = 'OTHER'; UploadForget(rows[1].url)   -- 아직 DB 에 있으
 check(io.open(ROOT .. '/uploads/' .. name, 'rb') ~= nil, '누가 갖고 있으면 파일 남김')
 table.remove(rows, 1); UploadForget('up:' .. name)
 check(io.open(ROOT .. '/uploads/' .. name, 'rb') == nil, '아무도 안 가지면 파일 지움')
+GetConvar = function(k, d) if k == 'web_baseUrl' then return 'deprecated-bd94qyl.users.cfx.re' end return d end
+check(UploadBase() == nil and PhoneH['music.uploadCode'](1, P).ok == false, '없어진 users.cfx.re 주소는 안 씀')
 print(('music_upload_test: %d pass, %d fail'):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

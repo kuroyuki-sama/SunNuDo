@@ -116,7 +116,8 @@ Config.Music = {
     SpeakerRange = 20.0,  -- 주변에 틀 때 들리는 거리 (m). 가까울수록 크게 들려요
     -- 음악 올리기: 휴대폰 › 선포티파이 › 내 음악 › + › 내 PC 에서 올리기 (코드 6자리 → PC 브라우저로 파일 올리기)
     --   파일은 이 서버 bnd_phone/uploads 에 저장돼요 (GitHub 에는 안 올라가요). 자동으로 지우는 건 없고, 관리자 /musicclean = 지운 캐릭터 곡 정리
-    --   BaseUrl: 비워 두면 FiveM 이 주는 https 서버 주소(web_baseUrl)를 써요. 안 나오면 여기에 https://… 를 적어요
+    --   BaseUrl: 이 서버로 들어오는 https 주소 (예: https://abc.server.qbox.re 또는 Cloudflare 터널 주소).
+    --     FiveM 의 *.users.cfx.re 주소는 2026년에 없어져서 따로 만들어야 해요. 비워 두면 web_baseUrl 을 쓰지만 users.cfx.re 는 무시해요
     Upload = { Enabled = true, MaxMB = 15, MaxPerPlayer = 30, CodeMinutes = 10, BaseUrl = '' },
 
     -- 선누도 음악 (서버 공용 곡): 모든 사람이 선포티파이 › 선누도 탭에서 틀 수 있어요

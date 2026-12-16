@@ -20,7 +20,8 @@ local function maxBytes() return math.floor((tonumber(U.MaxMB) or 15) * 1024 * 1
 function UploadBase()
     local b = tostring(U.BaseUrl or '')
     if b == '' then b = GetConvar('web_baseUrl', '') end
-    if b == '' then return nil end
+    -- FiveM 의 *.users.cfx.re 주소는 2026년에 없어졌어요 ('deprecated-…' 로 나와요) → 못 써요
+    if b == '' or b:find('deprecated', 1, true) or b:find('users.cfx.re', 1, true) then return nil end
     if not b:match('^https?://') then b = 'https://' .. b end
     return (b:gsub('/+$', ''))
 end
@@ -79,7 +80,7 @@ end
 PhoneH['music.uploadCode'] = function(src, P)
     if U.Enabled == false then return { ok = false, error = '음악 올리기가 꺼져 있어요.' } end
     local base = UploadBase()
-    if not base then return { ok = false, error = '서버 주소(web_baseUrl)를 못 찾았어요. 관리자에게 config.lua 의 Config.Music.Upload.BaseUrl 를 알려 주세요.' } end
+    if not base then return { ok = false, error = '음악 올리기 서버 주소가 아직 없어요. 관리자가 config.lua 의 Config.Music.Upload.BaseUrl 에 https 주소를 적어야 해요.' } end
     local cid = P.PlayerData.citizenid
     if countUploads(cid) >= (tonumber(U.MaxPerPlayer) or 30) then
         return { ok = false, error = ('올린 곡은 %d개까지예요. 내 음악에서 지우고 다시 올려 주세요.'):format(tonumber(U.MaxPerPlayer) or 30) }
@@ -267,5 +268,5 @@ CreateThread(function()
     Wait(2000)
     local base = UploadBase()
     print(base and ('^2[bnd_phone] 음악 올리기 주소: %s/%s/upload^7'):format(base, RES)
-        or '^3[bnd_phone] 음악 올리기: 서버 주소(web_baseUrl)가 없어요. config.lua 의 Config.Music.Upload.BaseUrl 을 적어 주세요^7')
+        or '^3[bnd_phone] 음악 올리기: 쓸 수 있는 https 서버 주소가 없어요 (FiveM users.cfx.re 주소는 없어졌어요). config.lua 의 Config.Music.Upload.BaseUrl 에 https 주소를 적어 주세요^7')
 end)
