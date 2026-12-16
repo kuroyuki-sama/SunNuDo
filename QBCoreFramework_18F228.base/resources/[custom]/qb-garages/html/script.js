@@ -262,6 +262,23 @@ function populateVehicleList(garageLabel, vehicles) {
             };
             financeDriveContainer.appendChild(remote);
         }
+        // 폐차: 엔진이나 차체가 0% 이하인 차 (공영 주차장에 있는 차만) · 두 번 눌러야 해요
+        if (v.type === "public" && v.state === 1 && (v.engine <= 0 || v.body <= 0)) {
+            const scrap = document.createElement("button");
+            scrap.classList.add("drive-btn", "remote");
+            scrap.textContent = "폐차";
+            scrap.onclick = () => {
+                if (scrap.disabled) return;
+                if (!scrap.dataset.sure) { scrap.dataset.sure = "1"; scrap.textContent = "정말 폐차? (차가 영영 사라져요)"; return; }
+                scrap.disabled = true;
+                fetch("https://qb-garages/scrap", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json; charset=UTF-8" },
+                    body: JSON.stringify({ plate: v.plate, index: v.index }),
+                }).then(() => closeGarageMenu());
+            };
+            financeDriveContainer.appendChild(scrap);
+        }
         vehicleItem.appendChild(financeDriveContainer);
 
         // Progress Bars: Fuel, Engine, Body
@@ -286,7 +303,7 @@ function populateVehicleList(garageLabel, vehicles) {
             const progress = document.createElement("span");
             const progressText = document.createElement("span");
             progressText.classList.add("progress-text");
-            const percentage = (v[statLabel] / maxValues[statLabel]) * 100;
+            const percentage = Math.max(0, (v[statLabel] / maxValues[statLabel]) * 100);   // 터진 차는 엔진이 -400% 처럼 나와서 0 으로
             progress.style.width = percentage + "%";
             progressText.textContent = Math.round(percentage) + "%";
 

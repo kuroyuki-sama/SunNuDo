@@ -428,11 +428,36 @@ RegisterNetEvent('qb-garages:server:remotePark', function(plate, garageId)
     if not Player.Functions.RemoveMoney(pay, fee, 'remote-park') then return say('결제하지 못했어요.') end
     if veh then
         local body, engine = GetVehicleBodyHealth(veh), GetVehicleEngineHealth(veh)
-        MySQL.update.await('UPDATE player_vehicles SET engine = ?, body = ? WHERE plate = ?', { math.ceil(engine), math.ceil(body), plate })
+        if GetEntityHealth(veh) <= 0 or engine <= -3999 then body, engine = 0, 0 end   -- 터진 차 (서버는 차체 값을 제대로 몰라요)
+        MySQL.update.await('UPDATE player_vehicles SET engine = ?, body = ? WHERE plate = ?', { math.max(0, math.ceil(engine)), math.max(0, math.ceil(body)), plate })
         DeleteEntity(veh)
     end
     OutsideVehicles[plate] = nil
     MySQL.update.await('UPDATE player_vehicles SET state = 1, garage = ? WHERE plate = ? AND citizenid = ?', { garageId, plate, Player.PlayerData.citizenid })
     local s = tostring(fee):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')
     TriggerClientEvent('QBCore:Notify', src, ('원격 주차 완료! %s원을 냈어요. (%s)'):format(s, g.label or '공영 주차장'), 'success', 6000)
+end)
+
+-- 선누도: 폐차 - 공영 주차장 안에서, 이 주차장(공영끼리 공유)에 있는 엔진이나 차체가 0% 이하인 내 차를 지워요
+RegisterNetEvent('qb-garages:server:scrap', function(plate, garageId)
+    local src = source
+    local Player = exports['qb-core']:GetPlayer(src)
+    if not Player then return end
+    plate, garageId = sndTrim(plate), tostring(garageId or '')
+    local g = Config.Garages[garageId]
+    local function say(msg, kind) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'error', 6000) end
+    if not g or g.type ~= 'public' then return say('공영 주차장에서만 폐차할 수 있어요.') end
+    local at = sndGaragePos(garageId)
+    if not at or #(GetEntityCoords(GetPlayerPed(src)) - at) > (Config.SndRemotePark and Config.SndRemotePark.NearGarage or 40.0) then return say('주차장 안에서 폐차해 주세요.') end
+    local row = MySQL.single.await('SELECT state, depotprice, engine, body, garage FROM player_vehicles WHERE plate = ? AND citizenid = ?', { plate, Player.PlayerData.citizenid })
+    if not row then return say('내 차가 아니에요.') end
+    local inPublic = Config.Garages[row.garage] and Config.Garages[row.garage].type == 'public'
+    if row.state ~= 1 or (tonumber(row.depotprice) or 0) > 0 or not inPublic then return say('공영 주차장에 넣어 둔 차만 폐차할 수 있어요.') end
+    if (tonumber(row.engine) or 1000) > 0 and (tonumber(row.body) or 1000) > 0 then return say('엔진이나 차체가 0% 이하인 차만 폐차할 수 있어요.') end
+    -- shortcut: 트렁크 · 글러브박스 안 물건은 따로 안 지워요 (번호판이 다시 쓰일 일이 거의 없어서), 문제가 되면 그때 지우기
+    MySQL.update.await('DELETE FROM player_vehicles WHERE plate = ? AND citizenid = ?', { plate, Player.PlayerData.citizenid })
+    OutsideVehicles[plate] = nil
+    if GetResourceState('qb-vehiclekeys') == 'started' then pcall(function() exports['qb-vehiclekeys']:RemoveKeys(src, plate) end) end
+    print(('[qb-garages] 폐차 %s (%s)'):format(plate, Player.PlayerData.citizenid))
+    say(('%s 차를 폐차했어요.'):format(plate), 'success')
 end)

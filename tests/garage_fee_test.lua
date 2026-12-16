@@ -20,7 +20,13 @@ function DoesEntityExist() return true end
 function GetVehicleNumberPlateText(e) return e end
 function GetEntityCoords(e) return carPos[e] end
 local rows
-MySQL = { rawExecute = { await = function() return rows end }, update = function() end, query = { await = function() return {} end } }
+local DB = { WRECK = { state = 1, depotprice = 0, engine = -3390, body = 800, garage = 'pillboxgarage' }, FINE = { state = 1, depotprice = 0, engine = 900, body = 900, garage = 'pillboxgarage' } }
+local deleted = {}
+MySQL = { rawExecute = { await = function() return rows end }, update = setmetatable({ await = function(q, a) if q:find('DELETE') then deleted[a[1]] = true DB[a[1]] = nil end end }, { __call = function() end }),
+  query = { await = function() return {} end }, single = { await = function(_, a) return DB[a[1]] end } }
+local NET = {} function RegisterNetEvent(n, f) NET[n] = f end
+local notes = {} function TriggerClientEvent(n, s, m) if n == 'QBCore:Notify' then notes[#notes + 1] = m end end
+function GetPlayerPed() return 1 end
 dofile(R .. 'server.lua')
 local gid = 'pillboxgarage'
 local g = Config.Garages[gid].takeVehicle
@@ -34,4 +40,18 @@ local ok = 0
 local function check(cond, l) if cond then ok = ok + 1 else print('FAIL ' .. l, c.remoteFee, r.remoteFee) os.exit(1) end end
 check(c.remoteFee == cfg.Base + 2 * cfg.PerKm + 20000 and c.sndValue == 10000000, '싼 차: 2만 + 2km 3만 + 1000만 × 0.2% = 7만')
 check(r.remoteFee == 2050000 and r.sndTuning == 500000000, '10억 차(튜닝 5억 포함): 2만 + 3만 + 200만 = 205만 (최대 530만 안)')
+-- 폐차
+local gp = Config.Garages[gid].takeVehicle
+carPos[1] = vector3(gp.x, gp.y, gp.z)
+local realGet = GetEntityCoords
+GetEntityCoords = function(e) if e == 1 then return vector3(gp.x + 3, gp.y, gp.z) end return carPos[e] end
+_G.source = 1
+NET['qb-garages:server:scrap']('FINE', gid)
+check(not deleted.FINE and notes[#notes]:find('0%% 이하'), '멀쩡한 차는 폐차 안 됨')
+GetEntityCoords = function(e) if e == 1 then return vector3(gp.x + 500, gp.y, gp.z) end return carPos[e] end
+NET['qb-garages:server:scrap']('WRECK', gid)
+check(not deleted.WRECK, '주차장 밖에선 안 됨')
+GetEntityCoords = function(e) if e == 1 then return vector3(gp.x + 3, gp.y, gp.z) end return carPos[e] end
+NET['qb-garages:server:scrap']('WRECK', gid)
+check(deleted.WRECK, '엔진 -339% 차 폐차')
 print('garage fee: ' .. ok .. ' passed')

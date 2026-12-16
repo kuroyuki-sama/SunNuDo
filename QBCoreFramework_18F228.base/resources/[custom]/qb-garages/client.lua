@@ -303,6 +303,11 @@ RegisterNUICallback('remotePark', function(data, cb)
     cb('ok')
 end)
 
+RegisterNUICallback('scrap', function(data, cb)
+    if type(data) == 'table' and data.plate then TriggerServerEvent('qb-garages:server:scrap', data.plate, data.index) end
+    cb('ok')
+end)
+
 RegisterNUICallback('trackVehicle', function(plate, cb)
     TriggerServerEvent('qb-garages:server:trackVehicle', plate)
     cb('ok')
@@ -551,4 +556,17 @@ RegisterNetEvent('qb-garages:client:openCurrent', function()
     else
         OpenGarageMenu(CurrentZone)
     end
+end)
+
+-- 선누도: 내 차가 터지면 바로 엔진 · 차체 0 으로 저장 (터진 차는 원격 주차로만 넣을 수 있는데, 그새 차가 지워지면 예전 100% 값이 남아서 꺼낼 때 멀쩡해지던 버그)
+--   번호판 주인만 저장돼요 (서버가 citizenid 로 걸러요)
+AddEventHandler('gameEventTriggered', function(name, args)
+    if name ~= 'CEventNetworkEntityDamage' or args[6] ~= 1 then return end
+    local veh = args[1]
+    if not veh or not DoesEntityExist(veh) or not IsEntityAVehicle(veh) then return end
+    local plate = QBCore.Functions.GetPlate(veh)
+    if not plate or plate == '' then return end
+    local fuel = 0.0
+    pcall(function() fuel = exports[Config.FuelResource]:GetFuel(veh) end)
+    TriggerServerEvent('qb-garages:server:updateVehicleStats', plate, fuel, 0, 0)
 end)
