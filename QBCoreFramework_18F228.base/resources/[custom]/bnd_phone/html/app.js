@@ -1335,7 +1335,7 @@ function liveBlock(lv) {
 // 📢 다른 사람이 주변에 트는 음악
 const SPK = {};   // [id] = { url, title, name, t0, audio, vol, idle }
 function spkAt(sp) { return Math.max(0, (performance.now() - sp.t0) / 1000); }
-function spkKill(sp) { if (sp && sp.audio) { sp.audio.pause(); sp.audio.removeAttribute('src'); sp.audio = null; } }
+function spkKill(sp) { if (sp && sp.audio) { mediaKill(sp.audio); sp.audio = null; } }
 function onSpk(m) {
     const id = String(m.id);
     spkKill(SPK[id]);
@@ -1351,7 +1351,7 @@ function onSpkVol(m) {
         if (sp.vol > 0.001) {
             sp.idle = 0;
             if (!sp.audio) {   // 들리는 거리에 들어왔을 때만 불러와요
-                const a = new Audio(sp.url);
+                const a = mediaFor(sp.url);   // mp3 · 유튜브
                 a.preload = 'auto';
                 a.addEventListener('loadedmetadata', () => { const at = spkAt(sp); if (a.duration && at < a.duration) a.currentTime = at; else { spkKill(sp); } });
                 a.addEventListener('ended', () => spkKill(sp));
@@ -1672,7 +1672,7 @@ function memoEdit(n) {
 
 // ═════════════════════════════ 선포티파이 ═════════════════════════════
 const M = {
-    audio: new Audio(), list: [], index: -1, radio: null, now: null, loading: false,
+    audio: new HybridAudio(), list: [], index: -1, radio: null, now: null, loading: false,
     src: 'mine', q: [], speaker: false,   // src: 지금 트는 목록 ('mine' 내 음악 · 'lib' 선누도 음악), q: 그 목록
 };
 S.library = S.library || [];
@@ -1685,19 +1685,21 @@ function spkSend() {
     spkTimer = setTimeout(() => {
         const t = M.q[M.index];
         const on = M.speaker && t && !M.audio.paused && !M.loading;
-        const key = on ? t.url + '|' + Math.round(M.audio.currentTime || 0) : '';
+        const url = on && M.audio.isYt ? M.audio.nowUrl : (t && t.url);   // 유튜브 재생목록은 지금 나오는 영상 하나
+        const key = on ? url + '|' + Math.round(M.audio.currentTime || 0) : '';
         if (!on && spkLast === '') return;
         spkLast = key;
-        post('speaker', on ? { url: t.url, title: t.title, pos: M.audio.currentTime || 0 } : {});
+        post('speaker', on ? { url, title: (M.audio.ytTitle || t.title).slice(0, 40), pos: M.audio.currentTime || 0 } : {});
     }, 450);
 }
 M.audio.preload = 'auto';
-M.audio.addEventListener('ended', () => musicNext());
+M.audio.addEventListener('ended', () => musicAdvance());   // 곡 (유튜브 재생목록이면 목록 전체) 이 끝나면 다음 곡
 M.audio.addEventListener('error', () => {
     if (M.index < 0) return;
     M.loading = false;
     const t = M.q[M.index];
     if (M.src === 'lib' && t) showError(`곡 파일을 찾지 못했어요: bnd_phone/html/${t.url} 이 서버에 있는지 확인해 주세요.`);
+    else if (t && isYt(t.url)) showError('재생할 수 없는 유튜브 영상이에요. (퍼가기 금지 · 없는 영상 · 비공개)');
     else showError('재생할 수 없는 주소예요. 음악 파일(mp3 등) 주소인지 확인해 주세요.');
     M.index = -1;
     musicRefresh();
@@ -1729,8 +1731,10 @@ function musicToggle() {
     if (M.audio.paused) M.audio.play().catch(() => { }); else M.audio.pause();
     musicRefresh();
 }
-function musicNext() { if (M.q.length) musicPlay((M.index + 1) % M.q.length); }
-function musicPrev() { if (M.q.length) musicPlay((M.index - 1 + M.q.length) % M.q.length); }
+function musicAdvance() { if (M.q.length) musicPlay((M.index + 1) % M.q.length); }
+// ⏭ ⏮: 유튜브 재생목록이면 그 목록 안에서 넘겨요
+function musicNext() { if (M.audio.isList) return M.audio.next(); musicAdvance(); }
+function musicPrev() { if (M.audio.isList) return M.audio.prev(); if (M.q.length) musicPlay((M.index - 1 + M.q.length) % M.q.length); }
 function musicStop() { M.audio.pause(); M.audio.removeAttribute('src'); M.index = -1; M.loading = false; spkSend(); }
 
 async function radioPlay(id) {
@@ -1778,7 +1782,7 @@ function appMusic(startTab = 'radio') {
         } else if (M.index >= 0) {
             const t = M.q[M.index];
             kind = 'mine'; playing = !M.audio.paused;
-            title = t ? t.title : ''; sub = M.loading ? '불러오는 중…' : (M.speaker ? '📢 주변에 트는 중' : (M.src === 'lib' ? '선누도 음악' : '내 음악'));
+            title = t ? t.title : ''; sub = M.loading ? '불러오는 중…' : (M.speaker ? '📢 주변에 트는 중' : (M.audio.ytTitle || (M.src === 'lib' ? '선누도 음악' : '내 음악')));
         }
         if (!kind) { bar.innerHTML = ''; bar.classList.add('hidden'); return; }
         bar.classList.remove('hidden');
@@ -1821,9 +1825,9 @@ function appMusic(startTab = 'radio') {
             const vol = S.settings.musicVol ?? 50;
             body.innerHTML = `<div class="mhero">내 음악</div>` +
                 `<div class="mvol"><span>🔈</span><input type="range" min="0" max="100" value="${vol}" id="m-vol"><span>🔊</span></div>` +
-                (M.list.length ? `<div class="card">${M.list.map((t, i) => `<div class="row mrow ${M.src === 'mine' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'mine' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.url.replace(/^https:\/\//, ''))}</div></div><div class="r" data-del="${i}" style="font-size:18px;padding:4px">⋯</div></div>`).join('')}</div>`
+                (M.list.length ? `<div class="card">${M.list.map((t, i) => `<div class="row mrow ${M.src === 'mine' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'mine' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${isYt(t.url) ? (ytParse(t.url).list ? '▶ 유튜브 재생목록' : '▶ 유튜브') : esc(t.url.replace(/^https:\/\//, ''))}</div></div><div class="r" data-del="${i}" style="font-size:18px;padding:4px">⋯</div></div>`).join('')}</div>`
                     : '<div class="empty" style="color:#aaa">저장한 곡이 없어요.<br>오른쪽 위 + 로 음악 파일 주소를 추가해 보세요.</div>') +
-                `<div class="note" style="color:#888">mp3 · ogg 같은 음악 파일 주소만 재생돼요. 유튜브 · 멜론 주소는 안 돼요.<br>저작권이 있는 노래는 피하고 무료 음원을 써 주세요.</div>`;
+                `<div class="note" style="color:#888">mp3 · ogg 음악 파일 주소나 유튜브 영상 · 재생목록 주소를 넣을 수 있어요.<br>퍼가기가 막힌 유튜브 영상은 안 나와요.</div>`;
             const vr = $('#m-vol', body);
             vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); };
             vr.onchange = saveSettings;
@@ -1861,21 +1865,25 @@ function appMusic(startTab = 'radio') {
         const f = view({ title: '곡 추가' });
         const b = $('.body', f);
         b.innerHTML = `<div class="label">곡 이름</div><input class="field" id="ma-t" maxlength="40" placeholder="예) 드라이브 음악">` +
-            `<div class="label">음악 파일 주소</div><input class="field" id="ma-u" maxlength="400" placeholder="https://…/song.mp3">` +
+            `<div class="label">음악 파일 · 유튜브 주소</div><input class="field" id="ma-u" maxlength="400" placeholder="https://youtu.be/… · 재생목록 · …/song.mp3">` +
             `<button class="big gray" id="ma-test">미리 듣기</button><button class="big" id="ma-ok" style="background:#8e44ff">저장</button>` +
-            `<div class="note">인터넷에 올라가 있는 음악 파일 주소를 넣어요. 주소가 .mp3 · .ogg · .m4a 로 끝나면 대부분 돼요.</div>`;
-        const test = new Audio();
-        f.onLeave = () => test.pause();
+            `<div class="note">유튜브 영상 · 재생목록 주소 (youtube.com/watch?v=… · youtu.be/… · playlist?list=…) 나 .mp3 · .ogg · .m4a 파일 주소를 넣어요. 재생목록은 ⏮ ⏭ 로 목록 안에서 넘겨요.</div>`;
+        let test = null;
+        f.onLeave = () => mediaKill(test);
         $('#ma-test', b).onclick = () => {
             const u = $('#ma-u', b).value.trim();
             if (!/^https:\/\//.test(u)) return showError('https:// 로 시작하는 주소를 넣어 주세요.');
-            test.src = u; test.volume = musicVolume();
-            test.play().then(() => banner('music', '선포티파이', '재생되는 주소예요!')).catch(() => showError('재생할 수 없는 주소예요.'));
-            setTimeout(() => test.pause(), 8000);
+            mediaKill(test);
+            test = mediaFor(u); test.volume = musicVolume();
+            test.addEventListener('playing', () => banner('music', '선포티파이', '재생되는 주소예요!'));
+            test.addEventListener('error', () => showError('재생할 수 없는 주소예요.'));
+            test.play().catch(() => showError('재생할 수 없는 주소예요.'));
+            const mine = test;
+            setTimeout(() => { if (test === mine) { mediaKill(test); test = null; } }, 8000);
         };
         $('#ma-ok', b).onclick = async () => {
             const r = await rpc('music.add', { title: $('#ma-t', b).value, url: $('#ma-u', b).value.trim() });
-            if (r.ok) { test.pause(); f.onLeave = null; M.list = r.list || []; if (M.src === 'mine') M.q = M.list; back(); }
+            if (r.ok) { mediaKill(test); test = null; f.onLeave = null; M.list = r.list || []; if (M.src === 'mine') M.q = M.list; back(); }
         };
     }
     $$('button', tabs).forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
@@ -1972,8 +1980,9 @@ function ringStart(preview = false) {
     if (S.settings.silent && !preview) return;
     const t = S.settings.ringtone;
     if (t && t.url) {
-        const a = new Audio(t.url);
+        const a = mediaFor(t.url);
         a.loop = true; a.volume = 0.7;
+        a.addEventListener('error', () => { if (RING.audio === a) { mediaKill(a); RING.audio = null; ringSynthLoop(); } });
         a.play().catch(() => { if (RING.audio === a) { RING.audio = null; ringSynthLoop(); } });
         RING.audio = a;
     } else ringSynthLoop();
@@ -1982,7 +1991,7 @@ function ringStart(preview = false) {
 function ringSynthLoop() { try { ringSynthOnce(); RING.timer = setInterval(ringSynthOnce, 2600); } catch (e) { } }
 function ringStop() {
     clearInterval(RING.timer); clearTimeout(RING.preview); RING.timer = null;
-    if (RING.audio) { RING.audio.pause(); RING.audio = null; }
+    if (RING.audio) { mediaKill(RING.audio); RING.audio = null; }
 }
 function setRingtone(t) {
     S.settings.ringtone = t ? { title: t.title, url: t.url } : null;
