@@ -88,7 +88,7 @@ Config.Disable = {
     vestDrawable = false,                                         -- disables the vest equipped when using heavy armor
     pistolWhipping = true,                                        -- disables pistol whipping
     driveby = false,                                              -- disables driveby
-    carRadio = false                                              -- When set to true car radio will default to off when entering a vehicle.
+    carRadio = true                                               -- 선누도: 차에 탈 때 라디오 꺼진 채로 (상점 · 주차장 · 일 차 · 훔친 차 모두)
 }
 
 Config.RelieveWeedStress = math.random(15, 20) -- stress relief amount (100 max)

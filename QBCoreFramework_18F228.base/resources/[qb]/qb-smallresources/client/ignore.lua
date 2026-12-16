@@ -136,8 +136,16 @@ CreateThread(function()
     end
 end)
 
-RegisterNetEvent('QBCore:Client:EnteredVehicle', function(data)
-    if Config.Disable.carRadio then
-        SetVehRadioStation(data.vehicle, 'OFF')
-    end
+-- 선누도: 이 qb-core 는 EnteredVehicle 대신 VehicleInfo(event = 'Entered') 를 보내요
+--   차마다 처음 탈 때만 꺼요 (켜 둔 라디오를 다시 탈 때마다 끄지 않게)
+local radioDone = {}
+RegisterNetEvent('QBCore:Client:VehicleInfo', function(data)
+    if not Config.Disable.carRadio or type(data) ~= 'table' or data.event ~= 'Entered' then return end
+    local veh = GetVehiclePedIsIn(PlayerPedId(), false)
+    if veh == 0 or radioDone[veh] or GetPedInVehicleSeat(veh, -1) ~= PlayerPedId() then return end   -- 운전석만 (남의 차에 타서 끄지 않게)
+    radioDone[veh] = true
+    SetVehRadioStation(veh, 'OFF')
+    SetTimeout(1000, function()   -- 시동 걸리면서 게임이 다시 켜는 경우
+        if GetVehiclePedIsIn(PlayerPedId(), false) == veh then SetVehRadioStation(veh, 'OFF') end
+    end)
 end)
