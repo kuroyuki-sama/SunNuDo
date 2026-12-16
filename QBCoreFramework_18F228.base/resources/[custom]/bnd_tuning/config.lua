@@ -18,6 +18,7 @@ Config.Blip = { sprite = 72, color = 0, scale = 0.75 }
 --   rate 는 단계마다 하나 (1단계, 2단계, ...) · 순정으로 되돌리는 건 무료
 Config.UnknownCarPrice = 10000000  -- 차량 목록에 없는 차는 이 값으로 계산
 Config.Round = 10000               -- 이 단위로 반올림
+Config.MaxPartPrice = 200000000    -- 부품 하나(한 단계) 최고 값 (비싼 차도 이 값을 안 넘어요)
 Config.Parts = {
     { key = 'engine',       label = '엔진',     kind = 'level',  mod = 11, rate = { 0.08, 0.16, 0.26, 0.40 }, min = 1000000 },
     { key = 'brakes',       label = '브레이크', kind = 'level',  mod = 12, rate = { 0.04, 0.08, 0.12 },       min = 500000 },

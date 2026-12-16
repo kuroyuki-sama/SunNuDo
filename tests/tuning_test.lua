@@ -9,7 +9,7 @@ local pass, fail = 0, 0
 local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 print('FAIL ' .. l) end end
 
 -- 값
-check(BndTuningPartCost(280000000, 'engine', 3) == 112000000, '슈퍼카 엔진 4단계 = 40%')
+check(BndTuningPartCost(280000000, 'engine', 3) == 112000000 and BndTuningPartCost(1e9, 'engine', 3) == 200000000, '슈퍼카 엔진 4단계 = 40% · 최고 2억')
 check(BndTuningPartCost(2500000, 'engine', 0) == 1000000, '싼 차는 최저값')
 check(BndTuningPartCost(0, 'engine', 0) == 1000000, '모르는 차는 UnknownCarPrice')
 check(BndTuningPartCost(280000000, 'engine', -1) == 0, '순정은 무료')
@@ -19,7 +19,7 @@ check(BndTuningPartCost(280000000, 'turbo', 'yes') == nil, '켜기 값은 true/f
 check(BndTuningPartCost(1, 'color1', 27) == 300000 and BndTuningPartCost(1, 'color1', 999) == nil, '색은 목록에 있는 것만')
 check(BndTuningPartCost(1, 'tint', 1) == 1000000 and BndTuningPartCost(1, 'tint', 6) == nil, '틴트는 목록에 있는 것만')
 check(BndTuningCost(13000000, { engine = 1, turbo = true, color1 = 0 }) == 2080000 + 2600000 + 300000, '장바구니 합계')
-check(BndTuningPartCost(1e9, 'armor', 1) == 500000000 and BndTuningPartCost(1e9, 'armor', 2) == nil and BndTuningPartCost(1, 'armor', 0) == 20000000, '방탄은 1 · 2단계만 · 비싸게')
+check(BndTuningPartCost(1e9, 'armor', 1) == 200000000 and BndTuningPartCost(2e8, 'armor', 0) == 50000000 and BndTuningPartCost(1e9, 'armor', 2) == nil and BndTuningPartCost(1, 'armor', 0) == 20000000, '방탄은 1 · 2단계만 · 비싸게')
 check(BndTuningCost(13000000, { engine = 1, hacked = 1 }) == nil, '모르는 부품 있으면 전부 거부')
 
 -- 서버 결제
