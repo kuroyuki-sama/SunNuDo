@@ -3,6 +3,22 @@
 --   여기서는 사업장 인수 · 매물 표시만 해요
 local QBCore = exports['qb-core']:GetCoreObject()
 
+-- 관리인 NPC 자리 (관리자 /bizpoint 로 옮긴 값 · 서버 KVP)
+do
+    local ok, t = pcall(json.decode, GetResourceKvpString('hubs') or '{}')
+    if ok and type(t) == 'table' then
+        for _, b in ipairs(Config.Businesses) do
+            local v = t[b.id]
+            if v and v.x then b.hub = vector4(v.x, v.y, v.z, v.w or 0.0) end
+        end
+    end
+end
+local function hubList()
+    local out = {}
+    for _, b in ipairs(Config.Businesses) do out[b.id] = { x = b.hub.x, y = b.hub.y, z = b.hub.z, w = b.hub.w } end
+    return out
+end
+
 local function notify(src, msg, kind, ms) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'primary', ms or 6000) end
 local function won(n) local s = tostring(math.floor(n or 0)) local r repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
 local function slotOf(id) for _, b in ipairs(Config.Businesses) do if b.id == id then return b end end end
@@ -23,7 +39,7 @@ local function states()
     return out
 end
 local function broadcast() TriggerClientEvent('bnd_business:client:states', -1, states()) end
-QBCore.Functions.CreateCallback('bnd_business:server:states', function(_, cb) cb(states()) end)
+QBCore.Functions.CreateCallback('bnd_business:server:states', function(_, cb) cb(states(), hubList()) end)
 
 -- 인수 창에 보여 줄 조건
 QBCore.Functions.CreateCallback('bnd_business:server:check', function(src, cb, id)
@@ -77,6 +93,86 @@ RegisterNetEvent('bnd_business:server:buy', function(id, name)
     end
     notify(src, ('%s 을(를) 인수했어요! 이제 사장이에요. 휴대폰 [사업체] 앱에서 직원을 고용하세요.'):format(name), 'success', 10000)
     broadcast()
+end)
+
+-- 관리자: 관리인 NPC 자리  /bizpoint 번호
+QBCore.Commands.Add('bizpoint', '사업장 관리인(인수 NPC)을 지금 자리로 (관리자)', { { name = '번호', help = '1 = ' .. (Config.Businesses[1] and Config.Businesses[1].label or '') .. ' · 2 = ...' } }, true, function(src, args)
+    local b = Config.Businesses[tonumber(args[1]) or 0]
+    if not b then
+        local t = {}
+        for i, x in ipairs(Config.Businesses) do t[#t + 1] = i .. '=' .. x.label end
+        return notify(src, '/bizpoint 번호 (' .. table.concat(t, ' · ') .. ')', 'error')
+    end
+    local ped = GetPlayerPed(src)
+    local c = GetEntityCoords(ped)
+    b.hub = vector4(c.x, c.y, c.z, GetEntityHeading(ped))
+    local all = hubList()
+    SetResourceKvp('hubs', json.encode(all))
+    TriggerClientEvent('bnd_business:client:hubs', -1, all)
+    notify(src, ('%s 관리인을 지금 자리로 옮겼어요. (바라보는 방향 그대로)'):format(b.label), 'success')
+end, 'admin')
+
+-- 사장: 카운터 · 주방 자리 옮기기 (bnd_cook 식당)
+local function myPlace(src)
+    if not groupReady() then return nil, '사업체 그룹 모드(bnd_group)가 꺼져 있어요.' end
+    local okA, isAdmin, id = pcall(function() return exports.bnd_group:BusinessPerm(src, 'admin') end)
+    if not okA or not id then return nil, '다니는 사업체가 없어요.' end
+    if not isAdmin then return nil, '사장이나 관리자 권한이 있는 직급만 옮길 수 있어요.' end
+    local b = slotOf(id)
+    if not b or not b.cook then return nil, '이 사업장에는 카운터 · 주방이 없어요.' end
+    if GetResourceState('bnd_cook') ~= 'started' then return nil, '요리 모드(bnd_cook)가 꺼져 있어요.' end
+    local c = GetEntityCoords(GetPlayerPed(src))
+    if #(c - vector3(b.hub.x, b.hub.y, b.hub.z)) > (Config.MoveRadius or 40.0) then return nil, ('내 가게 안에서만 옮길 수 있어요. (관리인에게서 %dm 안)'):format(math.floor(Config.MoveRadius or 40)) end
+    return b
+end
+local function here(src)
+    local ped = GetPlayerPed(src)
+    local c = GetEntityCoords(ped)
+    return { x = c.x, y = c.y, z = c.z, w = GetEntityHeading(ped) }
+end
+RegisterCommand('사업체카운터', function(src)
+    if src <= 0 then return end
+    local b, err = myPlace(src)
+    if not b then return notify(src, err, 'error') end
+    if exports.bnd_cook:SetCounter(b.cook, here(src)) then notify(src, '카운터를 지금 자리로 옮겼어요. 손님은 여기서 [E] 로 음식을 사요.', 'success', 8000) end
+end, false)
+RegisterCommand('사업체주방', function(src, args)
+    if src <= 0 then return end
+    local b, err = myPlace(src)
+    if not b then return notify(src, err, 'error') end
+    local r = exports.bnd_cook:Restaurant(b.cook)
+    local n = #(r and r.stations or {})
+    local si = tonumber(args[1])
+    if not si then return notify(src, ('/사업체주방 번호 (지금 주방 %d칸 · %d 이면 한 칸 늘려요)'):format(n, n + 1), 'error') end
+    if exports.bnd_cook:SetStation(b.cook, si, here(src)) then notify(src, ('주방 %d번 자리를 옮겼어요. (바라보는 방향 그대로)'):format(si), 'success')
+    else notify(src, ('주방 번호는 1~%d 이에요.'):format(n + 1), 'error') end
+end, false)
+TriggerEvent('chat:addSuggestion', '/사업체카운터', '내 가게 카운터를 지금 자리로 (사장)')
+TriggerEvent('chat:addSuggestion', '/사업체주방', '내 가게 주방 자리를 지금 자리로 (사장)', { { name = '번호', help = '1, 2 ...' } })
+
+-- 예전 방식으로 식당 카운터에서 산 사람 → 그 사업장 사업체로 바꿔 줘요 (돈은 이미 냈으니 무료)
+local function migrate(src)
+    if not groupReady() or GetResourceState('bnd_cook') ~= 'started' then return end
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return end
+    for _, b in ipairs(Config.Businesses) do
+        if b.cook and not infoOf(b.id) then
+            local ok, owner = pcall(function() return exports.bnd_cook:GetRestaurantOwner(b.cook) end)
+            if ok and owner and owner == P.PlayerData.citizenid then
+                local done = exports.bnd_group:CreateBusiness(src, b.id, b.label)
+                if done then
+                    exports.bnd_cook:TakeLegacyOwner(b.cook)
+                    notify(src, ('예전에 산 %s 이(가) 사업체로 바뀌었어요! 휴대폰 [사업체] 앱을 열어 보세요.'):format(b.label), 'success', 10000)
+                    broadcast()
+                end
+            end
+        end
+    end
+end
+AddEventHandler('QBCore:Server:PlayerLoaded', function(P) local src = P and P.PlayerData and P.PlayerData.source if src then SetTimeout(5000, function() migrate(src) end) end end)
+AddEventHandler('onResourceStart', function(r)
+    if r ~= GetCurrentResourceName() then return end
+    SetTimeout(4000, function() for _, s in ipairs(GetPlayers()) do migrate(tonumber(s)) end end)
 end)
 
 -- 폐업 (bnd_group 이 알려줘요) → 다시 매물

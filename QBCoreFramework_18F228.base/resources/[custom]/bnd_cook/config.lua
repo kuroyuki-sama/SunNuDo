@@ -51,6 +51,7 @@ Config.Restaurants = {
         -- [maps]/vw_upna 실내 맵 (Up-n-Atom 버거 바인우드). ⚠️ 주방 · 카운터 자리는 추정값이에요.
         --   주방 그릴 앞에서 /cookpoint 3 1 · /cookpoint 3 2, 손님 쪽 카운터 앞에서 /cookcounter 3
         label = '업앤아톰 버거 (바인우드)',
+        business = 'rest_1',   -- 사업체 사업장 (bnd_business) · 인수는 가게 앞 관리인 · 요리 · 진열은 그 사업체 직원
         blip = { pos = vector3(80.76, 273.01, 110.21), sprite = 106, colour = 1 },
         price = 200000000,
         counter = vector4(81.5, 279.5, 110.21, 340.0),     -- ⚠️ 추정값 · /cookcounter 3
@@ -63,6 +64,7 @@ Config.Restaurants = {
         -- [maps]/moreo_taco 실내 맵 (Moreo Taco Restaurant, 베스푸치 -1160, -1256). ⚠️ 주방 · 카운터 자리는 추정값이에요.
         --   주방에서 /cookpoint 4 1 · /cookpoint 4 2, 손님 쪽 카운터 앞에서 /cookcounter 4
         label = '모레오 타코 (베스푸치)',
+        business = 'rest_2',
         blip = { pos = vector3(-1160.2, -1255.9, 6.0), sprite = 106, colour = 47 },
         price = 180000000,
         counter = vector4(-1160.2, -1255.9, 5.2, 0.0),     -- ⚠️ 추정값 · /cookcounter 4
@@ -74,6 +76,8 @@ Config.Restaurants = {
 }
 
 -- 식당 사기 (price 가 있는 식당)
+--   business = '사업장id' 인 식당은 bnd_business 사업체예요: 카운터에서 살 수 없고 가게 앞 관리인에게 인수해요.
+--   그 사업체 직원은 요리 · 진열 · 금고(→ 사업체 공용 계좌)를 쓰고, 사장(관리자 권한)은 /사업체카운터 · /사업체주방 으로 자리를 옮겨요
 --   카운터 [E]: 주인이 없으면 사기 · 주인은 음식 진열 · 빼기 · 금고 받기 · 식당 팔기 · 손님은 진열된 음식 사기 (돈은 식당 금고로)
 --   진열할 수 있는 음식 = 식당에서 만들 수 있는 레시피(where.restaurant)의 결과 아이템 → 식당 전용 음식은 where = { restaurant = true } 로
 Config.CounterDistance = 1.6       -- 카운터에서 [E] 가 뜨는 거리

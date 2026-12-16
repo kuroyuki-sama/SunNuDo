@@ -40,6 +40,8 @@ button,input,textarea,select{font:inherit}.hidden{display:none!important}
 body.themed{--tgold:#c9a24a;--tgoldA:rgba(201,162,74,.14);--tgoldB:rgba(201,162,74,.75);--tgoldT:#f2dca4}
 body[data-role=police]{--tgold:#4f86ff;--tgoldA:rgba(79,134,255,.14);--tgoldB:rgba(79,134,255,.75);--tgoldT:#cfe0ff}
 body[data-role=ems]{--tgold:#e25a5a;--tgoldA:rgba(226,90,90,.14);--tgoldB:rgba(226,90,90,.75);--tgoldT:#ffd5d5}
+body.themed[data-role=group] .btn{font-size:12px;padding:7px 13px}
+body.themed[data-role=group]{--tgold:#2fb5a0;--tgoldA:rgba(47,181,160,.14);--tgoldB:rgba(47,181,160,.75);--tgoldT:#c9f3ea}
 body[data-role=press]{--tgold:#cf5d95;--tgoldA:rgba(207,93,149,.14);--tgoldB:rgba(207,93,149,.75);--tgoldT:#ffd6ea}
 body.themed .mdt{background:#0f1113;border-color:#3a3f45;border-radius:14px;clip-path:none}
 body.themed .topbar{display:none}

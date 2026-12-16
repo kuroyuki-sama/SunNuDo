@@ -20,9 +20,20 @@ local function refreshBlips()
     end
 end
 RegisterNetEvent('bnd_business:client:states', function(s) States = s or {} refreshBlips() end)
+local function applyHubs(h)
+    for _, s in ipairs(Config.Businesses) do
+        local v = h and h[s.id]
+        if v and v.x then
+            s.hub = vector4(v.x, v.y, v.z, v.w or 0.0)
+            if Peds[s.id] then DeleteEntity(Peds[s.id]) Peds[s.id] = nil end   -- 다음 바퀴에 새 자리에 다시 세워요
+        end
+    end
+    refreshBlips()
+end
+RegisterNetEvent('bnd_business:client:hubs', applyHubs)
 CreateThread(function()
     Wait(2500)
-    QBCore.Functions.TriggerCallback('bnd_business:server:states', function(s) States = s or {} refreshBlips() end)
+    QBCore.Functions.TriggerCallback('bnd_business:server:states', function(s, h) States = s or {} applyHubs(h) end)
 end)
 
 local function won(n) return (tostring(math.floor(n or 0)):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')) .. '원' end

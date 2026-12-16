@@ -1233,6 +1233,19 @@ function onLive(m) {
         if (m.fov) $('#vf-z').textContent = '×' + (50 / m.fov).toFixed(1);
         return;
     }
+    if (m.mode === 'chat') { liveChatAdd(m.msg); return; }
+    if (m.mode === 'chatInput') {
+        const box = LV.mode === 'host' ? $('#lh-chat') : $('#lw-chat');
+        box.classList.toggle('typing', !!m.on);
+        const inp = $('.lc-in input', box);
+        if (m.on) { inp.value = ''; setTimeout(() => inp.focus(), 30); } else inp.blur();
+        return;
+    }
+    if (m.mode === 'frame') {
+        $('#live-watch').classList.toggle('full', !m.phone);
+        $('#lw-hint').textContent = m.phone ? 'Space 전체 화면 · Enter 채팅 · Backspace 나가기' : 'Space 휴대폰 화면 · Enter 채팅 · Backspace 나가기';
+        return;
+    }
     if (m.mode === 'viewers') {
         $('#vf-v').textContent = `시청 ${m.viewers}`;
         $('#lw-v').textContent = `시청 ${m.viewers}`;
@@ -1240,12 +1253,18 @@ function onLive(m) {
         return;
     }
     clearInterval(LV.timer);
+    LV.mode = m.mode;
     $('#live-vf').classList.add('hidden');
+    $('#lh-chat').classList.toggle('hidden', m.mode !== 'host');
+    if (m.mode !== 'off') { $$('.lchat .lc-list').forEach(x => x.innerHTML = ''); (m.chat || []).forEach(liveChatAdd); }
+    $$('.lchat').forEach(x => x.classList.remove('typing'));
     $('#live-watch').classList.toggle('hidden', m.mode !== 'watch');
     $('#live-host').classList.toggle('hidden', m.mode !== 'host');
     if (m.mode === 'off') return;
     LV.start = Date.now() - (m.elapsed || 0) * 1000;
     if (m.mode === 'watch') {
+        $('#live-watch').classList.toggle('full', m.phone === false);
+        $('#lw-hint').textContent = m.phone === false ? 'Space 휴대폰 화면 · Enter 채팅 · Backspace 나가기' : 'Space 전체 화면 · Enter 채팅 · Backspace 나가기';
         $('#lw-title').textContent = m.title || '';
         $('#lw-name').textContent = (m.name || '') + ' 기자';
         $('#lw-v').textContent = `시청 ${m.viewers || 1}`;
@@ -1257,6 +1276,21 @@ function onLive(m) {
     tick();
     LV.timer = setInterval(tick, 1000);
 }
+
+function liveChatAdd(c) {
+    if (!c) return;
+    const html = `<div class="lc-m${c.host ? ' host' : ''}"><b>${esc(c.name)}${c.host ? ' 기자' : ''}</b>${esc(c.text)}</div>`;
+    $$('.lchat .lc-list').forEach(list => {
+        list.insertAdjacentHTML('beforeend', html);
+        while (list.children.length > 40) list.firstElementChild.remove();
+    });
+}
+document.addEventListener('keydown', e => {
+    const inp = e.target && e.target.closest && e.target.closest('.lc-in input');
+    if (!inp) return;
+    if (e.key === 'Enter') { e.preventDefault(); post('liveChatSend', { text: inp.value.trim() }); inp.value = ''; }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); post('liveChatClose', {}); }
+}, true);
 
 async function newsArticle(id) {
     const r = await rpc('news.article', { id });
