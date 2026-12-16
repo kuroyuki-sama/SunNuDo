@@ -47,7 +47,7 @@ Config.Jobs = {
         vehicle = 'trash', deposit = 0,      -- 차 보증금 (0 = 없음)
         minDist = 400, maxDist = 1200,
         bags = { 2, 4 },                        -- 한 곳에서 실을 봉투 수
-        pay = { 90000, 140000 }, distanceBonus = 20,
+        pay = { 200000, 250000 }, distanceBonus = 0,   -- 한 곳(건)마다 20~25만원 · 차를 반납할 때 한꺼번에 정산 (일 화면엔 건수만)
     },
     logging = {
         label = '벌목', type = 'gather', order = 4,

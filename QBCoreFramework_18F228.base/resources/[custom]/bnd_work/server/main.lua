@@ -450,7 +450,7 @@ RegisterNetEvent('bnd_work:server:routeStart', function(jobId)
     end
     Routes[src] = { job = jobId, stops = 0, earned = 0, last = { x = place.hub.x, y = place.hub.y }, lastAt = os.time() }
     TriggerClientEvent('bnd_work:client:routeBegin', src, jobId)
-    notify(src, '번 돈은 쌓였다가 일 차를 회사에 반납하면 한꺼번에 받아요.', 'primary', 7000)
+    notify(src, '수거한 건수는 왼쪽 일 화면에 쌓여요. 일 차를 센터에 반납하면 한꺼번에 정산해 드려요.', 'primary', 7000)
     if job.deposit > 0 then notify(src, ('보증금 %d원을 냈어요. 차를 반납하면 돌려받아요.'):format(job.deposit), 'primary', 7000) end
 end)
 
@@ -524,8 +524,8 @@ RegisterNetEvent('bnd_work:server:routeStop', function(coords)
     r.earned = r.earned + amount
     r.last = { x = coords.x, y = coords.y }
     r.lastAt = os.time()
-    notify(src, ('%s %d건째 완료 · +%d원 쌓임 (차 반납하면 %d원)'):format(job.label, r.stops, amount, r.earned), 'success', 5000)
-    TriggerClientEvent('bnd_work:client:routeStats', src, r.stops, r.earned, amount)
+    notify(src, ('%s %d건째 완료! 센터에 차를 반납하면 정산해 드려요.'):format(job.label, r.stops), 'success', 5000)
+    TriggerClientEvent('bnd_work:client:routeStats', src, r.stops, 0, 0)   -- 일 화면엔 건수만 (돈은 반납할 때)
     TriggerClientEvent('bnd_work:client:routeNext', src)
 end)
 
@@ -550,9 +550,9 @@ RegisterNetEvent('bnd_work:server:routeEnd', function(netId)
     if refund and P then
         if r.earned > 0 then P.Functions.AddMoney('cash', r.earned, 'bnd-work-' .. r.job) end
         if job.deposit > 0 then P.Functions.AddMoney('cash', job.deposit, 'bnd-work-deposit') end
-        notify(src, ('수고했어요! %d건 · %d원 받았어요.%s'):format(r.stops, r.earned, job.deposit > 0 and (' 보증금 %d원도 돌려받았어요.'):format(job.deposit) or ''), 'success', 9000)
+        notify(src, ('차를 반납했어요. %d건 정산: %d원 받았어요.%s'):format(r.stops, r.earned, job.deposit > 0 and (' 보증금 %d원도 돌려받았어요.'):format(job.deposit) or ''), 'success', 9000)
     else
-        notify(src, ('일 차를 회사 앞에 가져오지 않아서 쌓인 %d원%s을 못 받았어요.'):format(r.earned, job.deposit > 0 and ' · 보증금' or ''), 'error', 9000)
+        notify(src, ('일 차를 센터 앞에 가져오지 않아서 %d건을 정산받지 못했어요.%s'):format(r.stops, job.deposit > 0 and ' (보증금도 못 돌려받아요)' or ''), 'error', 9000)
     end
     TriggerClientEvent('bnd_work:client:routeClear', src)
 end)
@@ -566,7 +566,7 @@ RegisterNetEvent('bnd_work:server:routeQuit', function(netId)
     local veh = routeVeh(r, netId)
     if veh then DeleteEntity(veh) end
     takeKeys(src, r)
-    notify(src, ('일을 그만뒀어요. 차를 반납하지 않아서 쌓인 %d원%s은 못 받아요.'):format(r.earned, Config.Jobs[r.job].deposit > 0 and ' · 보증금' or ''), 'error', 9000)
+    notify(src, ('일을 그만뒀어요. 차를 반납하지 않아서 %d건은 정산되지 않아요.%s'):format(r.stops, Config.Jobs[r.job].deposit > 0 and ' (보증금도 못 돌려받아요)' or ''), 'error', 9000)
     TriggerClientEvent('bnd_work:client:routeClear', src)
 end)
 
