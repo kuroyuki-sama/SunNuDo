@@ -731,6 +731,15 @@ RegisterNUICallback('speaker', function(d, cb)
     TriggerServerEvent('bnd_phone:server:speaker', type(d) == 'table' and d or {})
 end)
 
+RegisterNUICallback('speakerVol', function(d, cb)
+    cb('ok')
+    TriggerServerEvent('bnd_phone:server:speakerVol', type(d) == 'table' and tonumber(d.vol) or nil)
+end)
+RegisterNetEvent('bnd_phone:client:speakerVol', function(id, vol)
+    if id == GetPlayerServerId(PlayerId()) then return end
+    SendNUIMessage({ action = 'spkOwnerVol', id = id, vol = vol })
+end)
+
 RegisterNetEvent('bnd_phone:client:speaker', function(id, data)
     if id == GetPlayerServerId(PlayerId()) then return end   -- 내 음악은 내 휴대폰에서 이미 들려요
     speakers[id] = data and true or nil

@@ -1338,12 +1338,9 @@ function spkAt(sp) { return Math.max(0, (performance.now() - sp.t0) / 1000); }
 function spkKill(sp) { if (sp && sp.audio) { mediaKill(sp.audio); sp.audio = null; } }
 function onSpk(m) {
     const id = String(m.id);
-    const old = SPK[id];
-    // 같은 곡이면 소리 크기만 바꿔요 (다시 불러오지 않게)
-    if (old && m.data && old.url === m.data.url) { old.own = m.data.vol ?? 0.5; old.title = m.data.title || old.title; onSpkVol({ vols: { [id]: old.vol } }); return; }
-    spkKill(old);
+    spkKill(SPK[id]);
     if (!m.data) { delete SPK[id]; spkPill(); return; }
-    SPK[id] = { url: m.data.url, title: m.data.title || '음악', name: m.data.name || '', t0: performance.now() - (+m.data.elapsed || 0) * 1000, audio: null, vol: 0, idle: 0, own: m.data.vol ?? 0.5 };
+    SPK[id] = { url: m.data.url, title: m.data.title || '음악', name: m.data.name || '', t0: performance.now() - (+m.data.elapsed || 0) * 1000, audio: null, vol: 0, idle: 0, owner: m.data.vol ?? 0.85 };
     onSpkVol({ vols: { [id]: (SPK[id] && SPK[id].vol) || 0 } });
 }
 function onSpkVol(m) {
@@ -1362,13 +1359,27 @@ function onSpkVol(m) {
                 sp.audio = a;
                 a.play().catch(() => { });
             }
-            sp.audio.volume = Math.min(1, sp.vol * 0.85 * sp.own * 2);   // 트는 사람 휴대폰 음악 소리를 따라요 (50% = 예전 크기)
+            sp.audio.volume = Math.max(0, Math.min(1, sp.vol * (sp.owner ?? 0.85)));   // 거리 × 트는 사람이 정한 소리 크기
         } else if (sp.audio) {
             sp.audio.volume = 0;
             if (++sp.idle > 50) spkKill(sp);   // 10초 넘게 안 들리면 끊어요
         }
     }
     spkPill();
+}
+// 트는 사람이 소리 크기를 바꿨어요
+function onSpkOwnerVol(m) {
+    const sp = SPK[String(m.id)];
+    if (!sp) return;
+    sp.owner = Math.max(0, Math.min(1, +m.vol || 0));
+    if (sp.audio && sp.vol > 0.001) sp.audio.volume = Math.min(1, sp.vol * sp.owner);
+}
+// 내가 소리 크기를 바꾸면 → 주변에 틀고 있을 때 듣는 사람도 같이
+let spkVolTimer = null;
+function spkVolSend() {
+    if (!M.speaker) return;
+    clearTimeout(spkVolTimer);
+    spkVolTimer = setTimeout(() => post('speakerVol', { vol: musicVolume() }), 200);
 }
 function spkPill() {
     let best = null;
@@ -1689,9 +1700,8 @@ function spkSend() {
         const t = M.q[M.index];
         const on = M.speaker && t && !M.audio.paused && !M.loading;
         const url = on && M.audio.isYt ? M.audio.nowUrl : (t && t.url);   // 유튜브 재생목록은 지금 나오는 영상 하나
-        const key = on ? url + '|' + Math.round(M.audio.currentTime || 0) + '|' + musicVolume() : '';
+        const key = on ? url + '|' + Math.round(M.audio.currentTime || 0) : '';
         if (!on && spkLast === '') return;
-        if (key === spkLast) return;
         spkLast = key;
         post('speaker', on ? { url, title: (M.audio.ytTitle || t.title).slice(0, 40), pos: M.audio.currentTime || 0, vol: musicVolume() } : {});
     }, 450);
@@ -1815,13 +1825,15 @@ function appMusic(startTab = 'radio') {
             const lr = await rpc('music.lib', {}, true);
             if (lr && lr.ok && Array.isArray(lr.list)) {
                 const cur = M.src === 'lib' && M.index >= 0 ? (S.library[M.index] || {}).url : null;
-                S.library = lr.list.map(t => ({ title: String(t.title || t.file), artist: String(t.artist || ''), ok: t.ok !== false, url: 'music/' + String(t.file).split('/').map(encodeURIComponent).join('/') }));
+                S.library = lr.list.map(t => ({ title: String(t.title || t.file), artist: String(t.artist || ''), ok: t.ok !== false, bad: !!t.bad, url: 'music/' + String(t.file).split('/').map(encodeURIComponent).join('/') }));
                 if (M.src === 'lib') { M.q = S.library; if (cur) M.index = S.library.findIndex(x => x.url === cur); }
             }
             const L = S.library;
             body.innerHTML = `<div class="mhero">선누도 음악</div><div class="note" style="color:#aaa">서버에 들어 있는 곡이에요. 누구나 틀 수 있어요.${S.speakerOn ? ' 아래 재생 막대의 📢 를 누르면 주변 사람도 같이 들어요.' : ''}</div>` +
-                (L.length ? `<div class="card">${L.map((t, i) => `<div class="row mrow ${M.src === 'lib' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'lib' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${t.ok === false ? '⚠️ 서버에 곡 파일이 없어요' : esc(t.artist || '선누도')}</div></div>${t.ok === false ? '' : `<div class="r" data-ring="${i}" style="font-size:18px;padding:4px">⋯</div>`}</div>`).join('')}</div>`
+                `<div class="mvol"><span>🔈</span><input type="range" min="0" max="100" value="${S.settings.musicVol ?? 50}" id="m-vol"><span>🔊</span></div>` +
+                (L.length ? `<div class="card">${L.map((t, i) => `<div class="row mrow ${M.src === 'lib' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'lib' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${t.ok === false ? '⚠️ 서버에 곡 파일이 없어요' : t.bad ? '⚠️ 파일 이름에 띄어쓰기가 있어 재생이 안 될 수 있어요' : esc(t.artist || '선누도')}</div></div>${t.ok === false ? '' : `<div class="r" data-ring="${i}" style="font-size:18px;padding:4px">⋯</div>`}</div>`).join('')}</div>`
                     : '<div class="empty" style="color:#aaa">아직 서버에 넣은 곡이 없어요.</div>');
+            { const vr = $('#m-vol', body); vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); spkVolSend(); }; vr.onchange = saveSettings; }
             $$('.mrow', body).forEach(r => r.onclick = e => { if (e.target.dataset.ring !== undefined) return; const i = +r.dataset.i; (M.src === 'lib' && M.index === i) ? musicToggle() : musicPlayFrom('lib', i); });
             $$('[data-ring]', body).forEach(d => d.onclick = async () => { const t = L[+d.dataset.ring]; if (await choose(t.title, [{ k: 'ring', label: '🔔 벨소리로 설정' }]) === 'ring') setRingtone(t); });
         } else {
@@ -1833,7 +1845,7 @@ function appMusic(startTab = 'radio') {
                     : '<div class="empty" style="color:#aaa">저장한 곡이 없어요.<br>오른쪽 위 + 로 음악 파일 주소를 추가해 보세요.</div>') +
                 `<div class="note" style="color:#888">mp3 · ogg 음악 파일 주소나 유튜브 영상 · 재생목록 주소를 넣을 수 있어요.<br>퍼가기가 막힌 유튜브 영상은 안 나와요.</div>`;
             const vr = $('#m-vol', body);
-            vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); spkSend(); };   // 📢 듣는 사람 소리도 같이
+            vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); spkVolSend(); };
             vr.onchange = saveSettings;
             $$('.mrow', body).forEach(r => r.onclick = e => {
                 if (e.target.dataset.del !== undefined) return;
@@ -2253,6 +2265,7 @@ window.addEventListener('message', e => {
             break;
         case 'live': onLive(m); break;
         case 'spk': onSpk(m); break;
+        case 'spkOwnerVol': onSpkOwnerVol(m); break;
         case 'spkVol': onSpkVol(m); break;
         case 'liveState': { const tv = topView(); if (tv && tv.isNews && tv.refresh) tv.refresh(); break; }
         case 'camTalk': camTalk(m.on); break;
