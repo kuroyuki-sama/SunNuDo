@@ -107,11 +107,12 @@ local PAGE = [[<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta 
 label{display:block;font-size:13px;color:#b9b9c0;margin:14px 0 6px}input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #3a3a3e;background:#111;color:#fff;font-size:16px}
 #code{letter-spacing:6px;font-size:22px;text-align:center}button{width:100%;margin-top:20px;padding:14px;border:0;border-radius:12px;background:#8e44ff;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 button:disabled{opacity:.5}.bar{height:8px;background:#2a2a2e;border-radius:4px;margin-top:16px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#8e44ff;transition:width .2s}
-#msg{margin-top:12px;font-size:14px;min-height:20px}.ok{color:#30d158}.err{color:#ff453a}</style></head><body><div class="c">
+.lk{margin-top:10px;font-size:13px;color:#9a9aa0}.lk a{color:#b98cff;margin:0 2px}#msg{margin-top:12px;font-size:14px;min-height:20px}.ok{color:#30d158}.err{color:#ff453a}</style></head><body><div class="c">
 <h1>🎵 선포티파이 음악 올리기</h1><p>휴대폰 › 선포티파이 › 내 음악 › + › <b>내 PC 에서 올리기</b> 에 나온 6자리 코드를 넣어요. 올린 곡은 내 음악에 바로 들어가요.</p>
 <label>코드 (6자리)</label><input id="code" maxlength="6" inputmode="numeric" autocomplete="off">
 <label>곡 이름</label><input id="title" maxlength="40" placeholder="예) 드라이브 음악">
 <label>음악 파일 (mp3 · ogg · m4a, %MAX%MB 까지)</label><input id="file" type="file" accept=".mp3,.ogg,.m4a,audio/*">
+<div class="lk">mp3 가 없으면: <a href="https://y2-mate.sc/" target="_blank" rel="noopener noreferrer">유튜브 → .mp3</a> · <a href="https://spotmate.online/en1" target="_blank" rel="noopener noreferrer">스포티파이 → .mp3</a></div>
 <button id="go">올리기</button><div class="bar"><i id="pg"></i></div><div id="msg"></div></div>
 <script>
 const $=id=>document.getElementById(id),MAX=%MAX%*1024*1024,CH=%CHUNK%;
