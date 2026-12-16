@@ -122,7 +122,7 @@ Object.assign(APP_ICON, {
     phone: '<svg viewBox="0 0 64 64"><path fill="#fff" d="M23.3 14.5c-1-1.6-3.1-2-4.6-1l-3.4 2.3c-2.3 1.6-3.3 4.5-2.4 7.2 3.6 11 11.9 19.6 22.6 23.6 2.7 1 5.6.1 7.3-2.1l2.4-3.2c1.1-1.5.8-3.6-.7-4.7l-5.3-3.8c-1.4-1-3.4-.8-4.5.5l-1.9 2.2c-4.6-2.2-8.3-6-10.4-10.7l2.3-1.8c1.4-1.1 1.7-3 .8-4.5z"/></svg>',
     sms: '<svg viewBox="0 0 64 64"><path fill="#fff" d="M32 13c11.6 0 21 7.6 21 17s-9.4 17-21 17c-2.1 0-4.2-.3-6.1-.8-2.4 2.2-5.6 3.6-9.4 3.8 1.6-1.8 2.6-3.8 2.9-6C14.4 40.9 11 35.8 11 30c0-9.4 9.4-17 21-17z"/></svg>',
     camera: '<svg viewBox="0 0 64 64"><path fill="#2c2c2e" d="M14 22h7l3.5-5h15L43 22h7a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3V25a3 3 0 0 1 3-3z"/><circle cx="32" cy="34" r="9" fill="#e9e9ee"/><circle cx="32" cy="34" r="6" fill="#2c2c2e"/><circle cx="46" cy="27.5" r="1.6" fill="#e9e9ee"/></svg>',
-    talk: '<svg viewBox="0 0 64 64"><path fill="#fff" d="M32 14c11 0 20 7 20 15.8S43 45.5 32 45.5c-1.5 0-3-.1-4.4-.4L19 50l2.3-7.4C15.6 39.8 12 35.1 12 29.8 12 21 21 14 32 14z"/><circle cx="24" cy="30" r="2.6" fill="#13a594"/><circle cx="32" cy="30" r="2.6" fill="#13a594"/><circle cx="40" cy="30" r="2.6" fill="#13a594"/></svg>',
+    talk: '<svg viewBox="0 0 64 64"><path fill="#3C1E1E" d="M32 14c11 0 20 7 20 15.8S43 45.5 32 45.5c-1.5 0-3-.1-4.4-.4L19 50l2.3-7.4C15.6 39.8 12 35.1 12 29.8 12 21 21 14 32 14z"/><circle cx="24" cy="30" r="2.6" fill="#FEE500"/><circle cx="32" cy="30" r="2.6" fill="#FEE500"/><circle cx="40" cy="30" r="2.6" fill="#FEE500"/></svg>',
     bank: '<svg viewBox="0 0 64 64"><rect x="12" y="16" width="40" height="27" rx="5" fill="#ffb340"/><rect x="12" y="21" width="40" height="27" rx="5" fill="#30d158"/><rect x="12" y="26" width="40" height="24" rx="5" fill="#0a84ff"/><path d="M12 36h40" stroke="#000" stroke-opacity=".18" stroke-width="2"/><path fill="#fff" d="M38 42.5h8v2h-8z"/></svg>',
     news: '<svg viewBox="0 0 64 64"><rect x="14" y="15" width="30" height="35" rx="4" fill="#fff"/><path d="M44 24h5a2 2 0 0 1 2 2v19.5a4.5 4.5 0 0 1-9 0V24z" fill="#fff" opacity=".7"/><rect x="19" y="21" width="20" height="9" rx="1.5" fill="#e2152a"/><path d="M19 35h20M19 40h20M19 45h13" stroke="#e2152a" stroke-width="2.4" stroke-linecap="round" opacity=".55"/></svg>',
     music: '<svg viewBox="0 0 64 64"><path fill="#fff" d="M26 17.5l20-4.3v25.3a5.6 5.6 0 1 1-3.4-5.2V21.4l-13.2 2.8v19.4a5.6 5.6 0 1 1-3.4-5.2z"/></svg>',
@@ -304,18 +304,24 @@ function peekShow(item) {
     const av = person ? `<div class="pk-av">${initial(item.title)}</div>` : `<div class="pk-av ic i-${item.app}">${APP_ICON[item.app] || ''}</div>`;
     const w = S.wallpapers.find(x => x.id === S.settings.wallpaper) || S.wallpapers[0];
     $('.pk-screen', el).style.background = w ? w.css : '#3fa86b';
+    const oncall = item.ring === 'call';   // 통화 중에 휴대폰을 내리면: 작은 통화 카드
     $('.pk-pill', el).innerHTML = av +
-        `<div class="pk-txt"><div class="pk-app">${esc(a ? a.label : '알림')}</div><div class="pk-t">${esc(item.title)}</div>${item.body && !item.ring ? `<div class="pk-b">${esc(item.body)}</div>` : ''}</div>` +
-        (item.ring ? `<div class="pk-btn no">${ICON.phoneFill}</div><div class="pk-btn yes">${ICON.phoneFill}</div>` : '');
-    $('.pk-hint', el).textContent = item.ring ? 'M 키로 휴대폰을 열어 받기' : '';
-    $('.pk-pill', el).classList.toggle('ring', !!item.ring);
+        `<div class="pk-txt"><div class="pk-app">${oncall ? '통화 중' : esc(a ? a.label : '알림')}</div><div class="pk-t">${esc(item.title)}</div>${oncall ? `<div class="pk-b pk-timer">${callClock()}</div>` : (item.body && !item.ring ? `<div class="pk-b">${esc(item.body)}</div>` : '')}</div>` +
+        (oncall ? `<div class="pk-btn no">${ICON.phoneFill}</div>` : item.ring ? `<div class="pk-btn no">${ICON.phoneFill}</div><div class="pk-btn yes">${ICON.phoneFill}</div>` : '');
+    $('.pk-hint', el).textContent = oncall ? 'M 키로 휴대폰 열기 · 걸어 다닐 수 있어요' : item.ring ? 'M 키로 휴대폰을 열어 받기' : '';
+    $('.pk-pill', el).classList.toggle('ring', item.ring === true);
+    clearInterval(PEEK.tick);
+    if (oncall) PEEK.tick = setInterval(() => { const t = $('#peek .pk-timer'); if (t) t.textContent = callClock(); }, 1000);
     const d = new Date();
     $('.pk-clock', el).textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
     el.classList.remove('hidden');
     el.classList.remove('up'); void el.offsetWidth; el.classList.add('up');
     PEEK.cur = item;
 }
+function callClock() { return S.call && S.call.state === 'talking' ? mmss((Date.now() - S.call.started) / 1000) : '연결 중…'; }
+function callPeek() { if (!S.open && S.call && S.call.state !== 'ringing') S.ringToast = toast('phone', S.call.agency || nameOf(S.call.number), '', 'call'); }
 function peekHide() {
+    clearInterval(PEEK.tick);
     const el = $('#peek');
     el.classList.remove('up');
     PEEK.cur = null;
@@ -512,9 +518,20 @@ async function startCall(number) {
 function renderCall() {
     const el = $('#call');
     clearInterval(callTimer);
-    if (!S.call) { el.classList.add('hidden'); syncBars(); return; }
-    el.classList.remove('hidden');
+    const pill = $('#callpill');
+    if (!S.call) { S.callMin = false; el.classList.add('hidden'); pill.classList.add('hidden'); syncBars(); return; }
     const c = S.call;
+    // 홈 바로 내리면 통화 화면 대신 다이내믹 아일랜드 (누르면 다시 통화 화면)
+    const min = S.callMin && c.state !== 'ringing';
+    el.classList.toggle('hidden', min);
+    pill.classList.toggle('hidden', !min);
+    pill.innerHTML = `<span class="cp-ic">${ICON.phoneFill}</span><span class="cp-t" id="cp-t">${c.state === 'talking' ? mmss((Date.now() - c.started) / 1000) : '연결 중'}</span>`;
+    pill.onclick = () => { S.callMin = false; renderCall(); };
+    if (min) {
+        if (c.state === 'talking') callTimer = setInterval(() => { const t = $('#cp-t'); if (t && S.call) t.textContent = mmss((Date.now() - S.call.started) / 1000); }, 1000);
+        syncBars();
+        return;
+    }
     const name = c.agency || nameOf(c.number);
     const stateText = c.state === 'ringing' ? '전화가 왔어요' : c.state === 'calling' ? '연결 중…' : mmss((Date.now() - c.started) / 1000);
     const hang = `<div><button class="callbtn red" id="cl-end">${ICON.phoneFill}</button>${c.state === 'ringing' ? '거절' : '종료'}</div>`;
@@ -616,12 +633,27 @@ function appTalk() {
         const r = await rpc('talk.groups');
         const list = r.list || [];
         S.badges.talk = list.reduce((a, g) => a + (g.unread || 0), 0);
-        body.innerHTML = list.length ? `<div class="card">${list.map((g, i) => `<div class="row" data-i="${i}"><div class="avatar" style="background:linear-gradient(160deg,#3ad6c2,#13a594);border-radius:15px">${initial(g.name)}</div><div class="main"><div class="t">${esc(g.name)} <span style="color:#8a8a8e;font-weight:500">${g.members}</span></div><div class="s">${esc(g.last || '대화를 시작해 보세요')}</div></div><div class="r">${ago(g.at)}${g.unread ? `<br><span class="dot">${g.unread}</span>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">아직 들어간 방이 없어요.<br>오른쪽 위 + 로 멤버를 초대해서<br>그룹 채팅방을 만들어 보세요.</div>';
-        $$('.row', body).forEach(rw => rw.onclick = () => talkRoom(list[+rw.dataset.i].id));
+        body.innerHTML = list.length ? `<div class="kt-list">${list.map((g, i) => `<div class="kt-room" data-i="${i}"><div class="kt-av" style="background:${ktColor(g.name)}">${initial(g.name)}</div><div class="main"><div class="t">${esc(g.name)} <span>${g.members}</span></div><div class="s">${esc(g.last || '대화를 시작해 보세요')}</div></div><div class="r"><div>${ktTime(g.at, true)}</div>${g.unread ? `<b>${g.unread > 999 ? '999+' : g.unread}</b>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">아직 들어간 방이 없어요.<br>오른쪽 위 + 로 멤버를 초대해서<br>그룹 채팅방을 만들어 보세요.</div>';
+        $$('.kt-room', body).forEach(rw => rw.onclick = () => talkRoom(list[+rw.dataset.i].id));
     };
+    v.classList.add('kt-home');
     v.refresh = draw;
     draw();
 }
+
+// 톡톡 (카톡 모양): 사람마다 정해진 프로필 색 · 시간 표시
+const KT_COLORS = ['#7EB6E8', '#F4A3A3', '#9BD3A8', '#C9A7E8', '#F6C177', '#8FCFD1', '#E8A0C8', '#A8B3E8'];
+function ktColor(key) { let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return KT_COLORS[h % KT_COLORS.length]; }
+function ktTime(ts, list = false) {
+    const d = new Date((Number(ts) || 0) * 1000);
+    const hm = `${d.getHours() < 12 ? '오전' : '오후'} ${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+    if (!list) return hm;
+    const n = new Date();
+    if (d.toDateString() === n.toDateString()) return hm;
+    const y = new Date(n); y.setDate(n.getDate() - 1);
+    return d.toDateString() === y.toDateString() ? '어제' : `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+function ktDay(ts) { const d = new Date((Number(ts) || 0) * 1000); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`; }
 
 async function talkCreate() {
     const v = view({ title: '새 채팅방' });
@@ -629,8 +661,8 @@ async function talkCreate() {
     let people = [];
     const draw = () => {
         body.innerHTML = `<div class="label">방 이름</div><input class="field" id="tc-name" maxlength="20" placeholder="예) 우리 갱단">` +
-            `<div class="label">초대할 멤버 (${people.length}명)</div><div class="card">${people.map(n => `<div class="row" style="cursor:default"><div class="main"><div class="t">${esc(nameOf(n))}</div></div><div class="r" data-n="${esc(n)}" style="color:#ff3b30;cursor:pointer">빼기</div></div>`).join('')}<div class="row" id="tc-pick" style="color:#13a594;font-weight:700">+ 멤버 고르기</div></div>` +
-            `<button class="big" id="tc-ok" style="background:#13a594;margin-top:14px">방 만들기</button>`;
+            `<div class="label">초대할 멤버 (${people.length}명)</div><div class="card">${people.map(n => `<div class="row" style="cursor:default"><div class="main"><div class="t">${esc(nameOf(n))}</div></div><div class="r" data-n="${esc(n)}" style="color:#ff3b30;cursor:pointer">빼기</div></div>`).join('')}<div class="row" id="tc-pick" style="color:var(--text);font-weight:700">+ 멤버 고르기</div></div>` +
+            `<button class="big" id="tc-ok" style="background:#FEE500;color:#191919;margin-top:14px">방 만들기</button>`;
         $('#tc-pick', body).onclick = async () => {
             const name = $('#tc-name', body).value;
             const r = await pickContacts({ title: '멤버 초대', exclude: people });
@@ -660,14 +692,25 @@ function talkRoom(id) {
     const draw = async () => {
         const r = await rpc('talk.messages', { id });
         if (!r.ok) { back(); return; }
-        $('h1', v).innerHTML = `${esc(r.name)} <span style="color:#6e6e73;font-weight:500;font-size:15px">${(r.members || []).length}</span>`;
-        let prev = null;
-        chat.innerHTML = (r.list || []).map(m => {
-            if (m.sender === 'system') { prev = null; return `<div class="sys">${esc(nameify(m.body))}</div>`; }
-            const head = !m.mine && prev !== m.sender ? `<div class="sender">${esc(nameOf(m.sender))}</div>` : '';
-            prev = m.sender;
-            return `${head}<div class="msg ${m.mine ? 'me' : 'them'}">${esc(m.body)}</div>`;
-        }).join('') || '<div class="empty">첫 메시지를 보내 보세요.</div>';
+        $('h1', v).innerHTML = `${esc(r.name)} <span class="kt-cnt">${(r.members || []).length}</span>`;
+        // 카톡처럼: 같은 사람이 같은 분에 보낸 말은 한 묶음 (프로필 · 이름은 처음, 시간은 마지막에만)
+        const list = r.list || [];
+        const minute = m => Math.floor((Number(m.at) || 0) / 60);
+        let html = '', day = '';
+        list.forEach((m, i) => {
+            const dd = ktDay(m.at);
+            if (dd !== day) { day = dd; html += `<div class="kt-day">${dd}</div>`; }
+            if (m.sender === 'system') { html += `<div class="sys">${esc(nameify(m.body))}</div>`; return; }
+            const p = list[i - 1], n = list[i + 1];
+            const first = !p || p.sender !== m.sender || minute(p) !== minute(m) || ktDay(p.at) !== dd;
+            const last = !n || n.sender !== m.sender || minute(n) !== minute(m);
+            const time = last ? `<span class="kt-time">${ktTime(m.at)}</span>` : '';
+            const bub = `<div class="msg ${m.mine ? 'me' : 'them'}${first ? ' tail' : ''}">${esc(m.body)}</div>`;
+            if (m.mine) html += `<div class="kt-row me${first ? ' first' : ''}"><div class="kt-line">${time}${bub}</div></div>`;
+            else html += `<div class="kt-row them${first ? ' first' : ''}">${first ? `<div class="kt-av" style="background:${ktColor(m.sender)}">${initial(nameOf(m.sender))}</div>` : '<div class="kt-av sp"></div>'}` +
+                `<div class="kt-col">${first ? `<div class="kt-name">${esc(nameOf(m.sender))}</div>` : ''}<div class="kt-line">${bub}${time}</div></div></div>`;
+        });
+        chat.innerHTML = html || '<div class="empty">첫 메시지를 보내 보세요.</div>';
         chat.scrollTop = chat.scrollHeight;
     };
     v.refresh = draw;
@@ -682,7 +725,7 @@ async function talkInfo(id) {
         if (!r.ok) return;
         const members = r.members || [];
         body.innerHTML = `<div class="section-title">방 이름</div><div class="card"><div class="row" id="ti-name"><div class="main"><div class="t">${esc(r.name)}</div></div><div class="r">바꾸기 ›</div></div></div>` +
-            `<div class="section-title">멤버 ${members.length}명</div><div class="card"><div class="row" id="ti-inv" style="color:#13a594;font-weight:700">+ 멤버 초대하기</div>` +
+            `<div class="section-title">멤버 ${members.length}명</div><div class="card"><div class="row" id="ti-inv" style="color:var(--text);font-weight:700">+ 멤버 초대하기</div>` +
             members.map(n => `<div class="row" data-n="${esc(n)}"><div class="avatar" style="width:34px;height:34px;font-size:14px">${initial(nameOf(n))}</div><div class="main"><div class="t">${esc(nameOf(n))}</div><div class="s">${n === S.phone ? '나' : (contactOf(n) ? fmtNum(n) : '연락처에 없는 번호')}</div></div></div>`).join('') + `</div>` +
             `<button class="big gray" id="ti-leave" style="margin-top:20px;color:#ff3b30">채팅방 나가기</button>`;
         $('#ti-name', body).onclick = async () => {
@@ -1978,6 +2021,7 @@ function onPush(kind, d) {
             if (S.call) { S.call.state = 'talking'; S.call.started = Date.now(); S.call.id = d.id; }
             if (S.ringToast) { S.ringToast.remove(); S.ringToast = null; }
             renderCall();
+            callPeek();
             break;
         case 'callEnded': {
             if (d.id) ENDED.add(d.id);
@@ -2068,6 +2112,7 @@ window.addEventListener('message', e => {
             closeOverlays();
             $('#phone').classList.add('hidden');
             if (S.call && S.call.state === 'ringing') S.ringToast = toast('phone', nameOf(S.call.number), '전화가 왔어요 · M 키로 휴대폰을 열어 받기', true);
+            else callPeek();
             break;
         case 'time': $('#clock').textContent = m.time; break;
         case 'nowPlaying':
@@ -2373,7 +2418,10 @@ $('#cp-thumb').onclick = e => { e.stopPropagation(); post('camAction', { act: 'g
 $$('#camphone .cp-modes span').forEach(e => e.onclick = () => { if (e.dataset.m !== CAM.mode) camKey('mode'); });
 window.addEventListener('resize', camSize);
 
-$('#homebar').onclick = goHome;
+$('#homebar').onclick = () => {
+    if (S.call && S.call.state !== 'ringing' && !S.callMin) { S.callMin = true; renderCall(); return; }   // 통화 중: 통화 화면만 내려요
+    goHome();
+};
 renderHome();
 
 // 글자 칠 때는 게임 입력을 막아 달라고 알려요 (걸으면서 휴대폰 쓰기)
