@@ -272,3 +272,6 @@ body.dark-ui .kt-day { background: rgba(255,255,255,.08); color: rgba(255,255,25
 
 /* 유튜브 재생기는 화면 밖 (소리만) */
 .ytbox { position: fixed; left: -10000px; top: 0; width: 320px; height: 180px; pointer-events: none; opacity: 0; }
+
+/* 선포티파이 섬: 시계 · 신호 아이콘을 안 가리게 (그 사이 폭만) */
+.island.np { width: 122px; padding: 0 10px 0 6px; gap: 6px; }

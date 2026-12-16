@@ -6,7 +6,10 @@
 -- 게임 안에서 /gpsmode 로 바꿔 볼 수 있어요: 1 = 점만, 2 = 사용자 경로만, 3 = 둘 다, 0 = 끄기
 
 local Cfg = {
-    Mode = 2,            -- 처음 방식: 2 = 사용자 경로(선)만 — 게임에서 확인해 보니 이게 그림 위로 잘 보여요
+    Mode = 4,            -- 처음 방식: 4 = 목표 지점 방식 (트럭 운송 · 습격 목적지처럼 굵은 길 + 목표 표시 · 보라색)
+                         --            2 = 사용자 경로(선)만 (예전 방식)
+    TargetColour = 27,   -- 4번 방식: 목표 지점 · 길 색 (27 = 보라 · 트럭 운송은 5 노랑 · 습격은 1 빨강)
+    TargetSprite = 1,    -- 4번 방식: 목표 지점 모양 (1 = 동그라미, 미션 목적지와 같은 모양)
     Step = 6.0,          -- 점 간격 (m) — 작을수록 선처럼 보여요
     Range = 480.0,       -- 내 앞으로 몇 m 까지 그릴지
     Scale = 0.38,        -- 점 크기
@@ -134,9 +137,36 @@ local function draw(pts)
     end
 end
 
+-- 4번 방식: 웨이포인트 자리에 미션처럼 '길 안내 블립' 을 하나 세워요 (GTA 가 굵은 길로 그려 줘요)
+local targetBlip, targetAt = nil, nil
+local function clearTarget()
+    if targetBlip and DoesBlipExist(targetBlip) then SetBlipRoute(targetBlip, false) RemoveBlip(targetBlip) end
+    targetBlip, targetAt = nil, nil
+end
+local function updateTarget()
+    if Cfg.Mode ~= 4 or not IsWaypointActive() then return clearTarget() end
+    local wb = GetFirstBlipInfoId(8)
+    if not DoesBlipExist(wb) then return clearTarget() end
+    local c = GetBlipInfoIdCoord(wb)
+    if targetBlip and DoesBlipExist(targetBlip) and targetAt and #(vector2(c.x, c.y) - vector2(targetAt.x, targetAt.y)) < 1.0 then return end
+    clearTarget()
+    local b = AddBlipForCoord(c.x, c.y, c.z)
+    SetBlipSprite(b, Cfg.TargetSprite)
+    SetBlipColour(b, Cfg.TargetColour)
+    SetBlipScale(b, 0.9)
+    SetBlipAsShortRange(b, false)
+    SetBlipRoute(b, true)
+    SetBlipRouteColour(b, Cfg.TargetColour)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentSubstringPlayerName('목적지')
+    EndTextCommandSetBlipName(b)
+    targetBlip, targetAt = b, c
+end
+
 CreateThread(function()
     while true do
-        local pts = (Cfg.Mode ~= 0 and IsWaypointActive()) and samplePoints() or nil
+        updateTarget()
+        local pts = (Cfg.Mode ~= 0 and Cfg.Mode ~= 4 and IsWaypointActive()) and samplePoints() or nil
         if pts and #pts > 1 then
             draw(pts)
         else
@@ -149,12 +179,13 @@ end)
 
 RegisterCommand('gpsmode', function(_, args)
     local m = tonumber(args[1])
-    if not m or m < 0 or m > 3 then
-        TriggerEvent('chat:addMessage', { args = { '선누도', '/gpsmode 1 = 점, 2 = 사용자 경로, 3 = 둘 다, 0 = 끄기 (지금: ' .. Cfg.Mode .. ')' } })
+    if not m or m < 0 or m > 4 then
+        TriggerEvent('chat:addMessage', { args = { '선누도', '/gpsmode 4 = 목표 지점 (미션처럼), 1 = 점, 2 = 사용자 경로, 3 = 둘 다, 0 = 끄기 (지금: ' .. Cfg.Mode .. ')' } })
         return
     end
     Cfg.Mode = m
-    TriggerEvent('chat:addMessage', { args = { '선누도', 'GPS 길 표시 방식: ' .. ({ [0] = '끄기', '점', '사용자 경로', '둘 다' })[m] } })
+    if m ~= 4 then clearTarget() end
+    TriggerEvent('chat:addMessage', { args = { '선누도', 'GPS 길 표시 방식: ' .. ({ [0] = '끄기', '점', '사용자 경로', '둘 다', '목표 지점 (미션처럼)' })[m] } })
 end, false)
 
 RegisterCommand('gpsdot', function(_, args)
@@ -171,6 +202,7 @@ AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     for _, b in ipairs(Dots) do if DoesBlipExist(b) then RemoveBlip(b) end end
     clearCustom()
+    clearTarget()
 end)
 
 
