@@ -100,15 +100,8 @@ QBCore.Functions.CreateCallback('bnd_mechanic:server:quote', function(src, cb, n
     local payer = findPayer(src, ent, Config.PayerRange)
     local plate = (GetVehicleNumberPlateText(ent) or ''):gsub('^%s+', ''):gsub('%s+$', '')
     Quotes[net] = { mech = src, total = q.total, payer = payer and payer.PlayerData.source or nil, at = os.time(), plate = plate }
-    if payer then
-        q.customer = nameOf(payer)
-        local psrc = payer.PlayerData.source
-        local body = ('[수리 견적서] 차량 %s\n엔진 %s · 차체 %s · 타이어 %d개 %s · 출장비 %s\n합계 %s\n담당 기사 %s (%s)\n수리가 끝나면 기사에게 송금해 주세요.'):format(
-            plate, won(q.engine), won(q.body), q.tires, won(q.tire), won(q.base), won(q.total), nameOf(P), fmtPhone(phoneOf(P)))
-        local num = phoneOf(payer)
-        if num ~= '' and GetResourceState('bnd_phone') == 'started' then pcall(function() exports.bnd_phone:SendMessage('교통정비공사', num, body) end) end
-        notify(psrc, ('수리 견적 %s이 나왔어요. (문자로 견적서를 보냈어요)'):format(won(q.total)), 'primary')
-    end
+    -- 견적은 기사만 봐요 (손님에게 금액을 어떻게 말할지는 기사 몫 · RP)
+    if payer then q.customer = nameOf(payer) end
     cb(true, q)
 end)
 
@@ -122,16 +115,16 @@ QBCore.Functions.CreateCallback('bnd_mechanic:server:repair', function(src, cb, 
     if not ent then return cb(false, err) end
     local q = Quotes[net]
     if not q or q.mech ~= src or os.time() - q.at > (Config.QuoteMinutes or 15) * 60 then
-        return cb(false, '먼저 견적을 내 주세요. (차 옆에서 E)')
+        return cb(false, '먼저 견적 스캐너로 견적을 내 주세요.')
     end
     Quotes[net] = nil
     local total = q.total
     local payer = q.payer and QBCore.Functions.GetPlayer(q.payer)
     if payer then
-        local body = ('[수리 완료] 차량 %s 수리가 끝났어요.\n견적 금액 %s 을 담당 기사 %s 에게 송금해 주세요.\n휴대폰 은행 › 송금 › %s'):format(q.plate, won(total), nameOf(P), fmtPhone(phoneOf(P)))
+        local body = ('[수리 완료] 차량 %s 수리가 끝났어요.\n수리비는 담당 기사 %s 에게 송금해 주세요.\n휴대폰 은행 › 송금 › %s'):format(q.plate, nameOf(P), fmtPhone(phoneOf(P)))
         local num = phoneOf(payer)
         if num ~= '' and GetResourceState('bnd_phone') == 'started' then pcall(function() exports.bnd_phone:SendMessage('교통정비공사', num, body) end) end
-        notify(q.payer, ('수리가 끝났어요. 기사 %s 님에게 %s을 송금해 주세요. (%s)'):format(nameOf(P), won(total), fmtPhone(phoneOf(P))), 'primary', 10000)
+        notify(q.payer, ('수리가 끝났어요. 기사 %s 님에게 수리비를 송금해 주세요. (%s)'):format(nameOf(P), fmtPhone(phoneOf(P))), 'primary', 10000)
     end
     -- 교통정비공사 MDT 업무 기록 (수리 · 타이어 · 수익 = 견적 금액)
     if GetResourceState('bnd_phone') == 'started' then
@@ -152,4 +145,12 @@ end)
 AddEventHandler('playerDropped', function()
     local src = source
     for net, q in pairs(Quotes) do if q.mech == src then Quotes[net] = nil end end
+end)
+
+-- 견적 스캐너 (교통정비공사 출근 장비 · bnd_traffic Config.DutyItems): 가방에서 사용 → 가까운 차 견적 (기사만 봐요)
+QBCore.Functions.CreateUseableItem('repair_scanner', function(source)
+    if not isMechanic(QBCore.Functions.GetPlayer(source), Config.NeedDuty) then
+        return notify(source, '출근한 교통정비공사 직원만 쓸 수 있어요.', 'error')
+    end
+    TriggerClientEvent('bnd_mechanic:client:scan', source)
 end)

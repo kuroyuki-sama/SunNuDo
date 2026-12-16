@@ -358,6 +358,7 @@ QBCore.Shared.Items = {
 
     -- Cops Tools
     armor                        = { name = 'armor', label = 'Armor', weight = 5000, type = 'item', image = 'armor.png', unique = false, useable = true, shouldClose = true, description = 'Some protection won\'t hurt... right?' },
+    repair_scanner               = { name = 'repair_scanner', label = '견적 스캐너', weight = 500, type = 'item', image = 'tablet.png', unique = false, useable = true, shouldClose = true, description = '교통정비공사: 가까운 차를 스캔해서 수리 견적을 봐요 (견적은 기사만 봐요)' },
     bulletvest                   = { name = 'bulletvest', label = '방탄복', weight = 3000, type = 'item', image = 'armor.png', unique = false, useable = true, shouldClose = true, description = '입으면 방탄 게이지가 가득 차요. 총에 맞으면 체력보다 먼저 깎여요.' },
     heavyarmor                   = { name = 'heavyarmor', label = 'Heavy Armor', weight = 5000, type = 'item', image = 'armor.png', unique = false, useable = true, shouldClose = true, description = 'Some protection won\'t hurt... right?' },
     handcuffs                    = { name = 'handcuffs', label = 'Handcuffs', weight = 100, type = 'item', image = 'handcuffs.png', unique = false, useable = true, shouldClose = true, description = 'Comes in handy when people misbehave. Maybe it can be used for something else?' },

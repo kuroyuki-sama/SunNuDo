@@ -128,10 +128,10 @@ local function openQuote(veh)
             ('출장비  %s'):format(won(q.base)),
             '',
             ('합계  %s'):format(won(q.total)),
-            q.customer and ('손님: %s (견적서를 문자로 보냈어요)'):format(q.customer) or '손님 없음 · 수리해도 수리비를 받을 사람이 없어요',
-            '수리가 끝나면 손님이 휴대폰 은행으로 송금해요.',
+            q.customer and ('손님: %s · 견적은 나만 봐요 (금액은 직접 안내)'):format(q.customer) or '손님 없음 · 수리해도 수리비를 받을 사람이 없어요',
+            '수리가 끝나면 손님에게 송금 안내 문자가 가요. (금액은 안 적혀요)',
         }
-        exports.bnd_npc:Talk({ name = '수리 견적서', text = table.concat(lines, '\n'), options = {
+        exports.bnd_npc:Talk({ name = '견적 스캐너', text = table.concat(lines, '\n'), options = {
             { id = 'fix', label = '이 견적으로 수리하기', icon = 'job' },
             { id = 'exit', label = '닫기', icon = 'exit' },
         } }, function(id)
@@ -154,7 +154,7 @@ CreateThread(function()
         end
         target, targetCost = t, c
         if t then
-            showText('repair', ('[E] 수리 견적 내기 (예상 %s)'):format(won(c)))
+            showText('repair', '수리할 차 · 가방에서 견적 스캐너를 사용하세요')
         else
             hideText('repair')
         end
@@ -162,16 +162,11 @@ CreateThread(function()
     end
 end)
 
--- 빠른 검사: 수리할 차가 있을 때만 키를 확인해요
-CreateThread(function()
-    while true do
-        if target and not busy then
-            if IsControlJustReleased(0, Config.RepairControl) and not exports.bnd_npc:IsTalking() then openQuote(target) end
-            Wait(0)
-        else
-            Wait(300)
-        end
-    end
+-- 견적 스캐너 사용 (E 대신): 가까운 수리할 차 견적
+RegisterNetEvent('bnd_mechanic:client:scan', function()
+    if busy or IsPedInAnyVehicle(PlayerPedId(), false) then return end
+    if not target then return QBCore.Functions.Notify('스캔할 차가 없어요. 고장 난 차 옆에서 써 주세요.', 'error') end
+    openQuote(target)
 end)
 
 AddEventHandler('onResourceStop', function(r)

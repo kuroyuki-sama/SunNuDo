@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #e9edf0; user-select: none; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+  .box { width: 980px; max-height: 86vh; display: flex; flex-direction: column; background: rgba(20,23,24,.96); border: 1px solid rgba(255,255,255,.07);
+    clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .top { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .top h1 { margin: 0; font-size: 19px; font-weight: 800; flex: 1; }
+  .top h1 small { font-size: 13px; color: #8a9396; font-weight: 600; margin-left: 8px; }
+  .x { background: rgba(255,255,255,.06); border: 0; color: #e9edf0; width: 34px; height: 34px; font-size: 16px; cursor: pointer; }
+  .x:hover { background: #a33; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: rgba(255,255,255,.06); flex: 1; min-height: 0; }
+  .col { background: #15181a; padding: 14px 18px; display: flex; flex-direction: column; min-height: 0; }
+  .col h2 { margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .pill { font-size: 11px; padding: 2px 8px; background: rgba(255,255,255,.07); color: #8a9396; font-weight: 700; }
+  .pill.lock { background: rgba(255,210,90,.15); color: #ffd25a; } .pill.ok { background: rgba(61,220,132,.15); color: #3ddc84; }
+  .offer { min-height: 150px; background: rgba(255,255,255,.025); border: 1px dashed rgba(255,255,255,.08); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; background: rgba(255,255,255,.04); font-size: 13px; }
+  .row img { width: 30px; height: 30px; object-fit: contain; }
+  .row .n { flex: 1; } .row .a { color: #3ddc84; font-weight: 800; }
+  .row button { background: transparent; border: 0; color: #8a9396; cursor: pointer; font-size: 14px; }
+  .row button:hover { color: #ff7070; }
+  .empty { color: #5d6568; font-size: 12px; text-align: center; padding: 26px 0; }
+  .sec { margin-top: 12px; font-size: 12px; color: #8a9396; font-weight: 700; }
+  .bag { margin-top: 6px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-height: 172px; overflow-y: auto; }
+  .slot { background: rgba(255,255,255,.04); border: 1px solid transparent; padding: 4px; text-align: center; cursor: pointer; position: relative; height: 64px; }
+  .slot:hover { border-color: rgba(61,220,132,.5); }
+  .slot img { width: 34px; height: 34px; object-fit: contain; margin-top: 4px; }
+  .slot .c { position: absolute; right: 4px; top: 2px; font-size: 10px; color: #cfd6d8; }
+  .slot .l { font-size: 10px; color: #aab3b6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .line { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+  .line label { width: 62px; font-size: 12px; color: #aab3b6; }
+  input, select { flex: 1; background: #0f1112; border: 1px solid rgba(255,255,255,.1); color: #fff; padding: 7px 9px; font: inherit; font-size: 13px; outline: none; }
+  input:focus, select:focus { border-color: #3ddc84; }
+  .btn { background: rgba(255,255,255,.08); border: 0; color: #fff; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .btn:hover { background: rgba(255,255,255,.14); }
+  .btn.g { background: #2f9e62; } .btn.g:hover { background: #3ab873; } .btn.y { background: #b08a1e; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .bottom { display: flex; gap: 10px; align-items: center; padding: 14px 22px; border-top: 1px solid rgba(255,255,255,.06); }
+  .bottom .hint { flex: 1; font-size: 12px; color: #8a9396; }
+  #ask { display: none; margin-top: 8px; padding: 8px; background: rgba(61,220,132,.08); }
+  #cd { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; font-size: 120px; font-weight: 900; color: #3ddc84; text-shadow: 0 6px 30px rgba(0,0,0,.7); }
+  #inv { position: fixed; top: 12%; left: 50%; transform: translateX(-50%); display: none; background: rgba(20,23,24,.95); padding: 14px 22px; font-size: 15px;
+    border-left: 4px solid #3ddc84; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  #inv kbd { background: #e9edf0; color: #111; padding: 1px 7px; font-weight: 800; margin: 0 3px; }
+</style></head>
+<body>
+<div id="inv"></div>
+<div id="cd"></div>
+<div id="wrap"><div class="box">
+  <div class="top"><h1>거래<small id="who"></small></h1><button class="x" id="x">✕</button></div>
+  <div class="cols">
+    <div class="col">
+      <h2>내가 주는 것 <span class="pill" id="myS">고르는 중</span></h2>
+      <div class="offer" id="myO"></div>
+      <div class="sec">내 가방 (누르면 추가)</div>
+      <div class="bag" id="bag"></div>
+      <div id="ask"><div class="line"><label id="askL"></label><input id="askN" type="number" min="1"><button class="btn g" id="askOk">넣기</button><button class="btn" id="askNo">취소</button></div></div>
+      <div class="line"><label>현금</label><input id="cash" type="number" min="0" placeholder="0"><button class="btn" data-m="cash">넣기</button></div>
+      <div class="line"><label>은행 이체</label><input id="bank" type="number" min="0" placeholder="0"><button class="btn" data-m="bank">넣기</button></div>
+      <div class="line"><label>차</label><select id="car"></select></div>
+    </div>
+    <div class="col">
+      <h2>받는 것 <span class="pill" id="themS">고르는 중</span></h2>
+      <div class="offer" id="themO"></div>
+      <div class="sec" style="margin-top:16px">안내</div>
+      <div style="font-size:12px;color:#8a9396;line-height:1.7;margin-top:4px">
+        · 둘 다 <b style="color:#ffd25a">잠금</b> → 둘 다 <b style="color:#3ddc84">거래 확정</b> → 3초 뒤 한꺼번에 바뀌어요.<br>
+        · 무엇이든 바꾸면 둘 다 잠금이 풀려요.<br>
+        · 은행 이체는 거래가 끝날 때 계좌에서 계좌로 옮겨요.<br>
+        · 차는 차고에 있거나, 내 근처(20m)에 사람 없이 세워져 있어야 해요. 열쇠도 넘어가요.<br>
+        · 멀어지거나 차에 타면 취소돼요.
+      </div>
+    </div>
+  </div>
+  <div class="bottom"><div class="hint" id="hint"></div><button class="btn y" id="lock">잠금</button><button class="btn g" id="ok" disabled>거래 확정</button></div>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+const post = (n, d) => fetch(`https://${GetParentResourceName()}/${n}`, { method: 'POST', body: JSON.stringify(d || {}) }).catch(() => {});
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => String(Math.floor(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const img = n => n ? `<img src="nui://qb-inventory/html/images/${esc(n)}" onerror="this.style.visibility='hidden'">` : '';
+let S = null, mine = { items: [], cars: [] }, pick = null;
+
+function offerHtml(o, mineSide) {
+  const rows = [];
+  (o.items || []).forEach(it => rows.push(`<div class="row">${img(it.image)}<span class="n">${esc(it.label)}</span><span class="a">×${num(it.amount)}</span>${mineSide ? `<button data-rm="${it.slot}">✕</button>` : ''}</div>`));
+  if (o.cash > 0) rows.push(`<div class="row"><span style="font-size:20px">💵</span><span class="n">현금</span><span class="a">${num(o.cash)}원</span>${mineSide ? '<button data-rmm="cash">✕</button>' : ''}</div>`);
+  if (o.bank > 0) rows.push(`<div class="row"><span style="font-size:20px">🏦</span><span class="n">은행 이체</span><span class="a">${num(o.bank)}원</span>${mineSide ? '<button data-rmm="bank">✕</button>' : ''}</div>`);
+  if (o.car) rows.push(`<div class="row"><span style="font-size:20px">🚗</span><span class="n">${esc(o.car.label)} · ${esc(o.car.plate)}</span>${mineSide ? '<button data-rmc>✕</button>' : ''}</div>`);
+  return rows.join('') || '<div class="empty">아직 없어요</div>';
+}
+function status(s) { return s.confirmed ? ['ok', '확정'] : s.locked ? ['lock', '잠금'] : ['', '고르는 중']; }
+
+function render() {
+  if (!S) return;
+  $('who').textContent = '· ' + S.otherName;
+  $('myO').innerHTML = offerHtml(S.me.offer, true);
+  $('themO').innerHTML = offerHtml(S.them.offer, false);
+  const [mc, mt] = status(S.me), [tc, tt] = status(S.them);
+  $('myS').className = 'pill ' + mc; $('myS').textContent = mt;
+  $('themS').className = 'pill ' + tc; $('themS').textContent = tt;
+  const both = S.me.locked && S.them.locked;
+  $('lock').textContent = S.me.locked ? '잠금 풀기' : '잠금';
+  $('ok').disabled = !both || S.me.confirmed;
+  $('hint').textContent = S.me.confirmed ? '상대의 확정을 기다려요…' : both ? '둘 다 잠갔어요. 거래 확정을 누르세요.' : S.me.locked ? '상대가 잠그기를 기다려요…' : '줄 것을 고르고 잠금을 누르세요.';
+  ['cash', 'bank', 'car'].forEach(k => $(k).disabled = S.me.locked);
+  $('myO').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => post('set', { kind: 'item', a: +b.dataset.rm, b: 0 }));
+  $('myO').querySelectorAll('[data-rmm]').forEach(b => b.onclick = () => post('set', { kind: b.dataset.rmm, a: 0 }));
+  $('myO').querySelectorAll('[data-rmc]').forEach(b => b.onclick = () => post('set', { kind: 'car', a: '' }));
+  const cd = S.countdown;
+  $('cd').style.display = cd != null ? 'flex' : 'none';
+  $('cd').textContent = cd != null ? (cd > 0 ? cd : '거래!') : '';
+  const sel = $('car'), cur = S.me.offer.car ? S.me.offer.car.plate : '';
+  sel.innerHTML = '<option value="">차 없음</option>' + (mine.cars || []).map(c => `<option value="${esc(c.plate)}"${c.plate === cur ? ' selected' : ''}>${esc(c.label)} · ${esc(c.plate)} (${esc(c.where)})</option>`).join('');
+}
+
+function renderBag() {
+  $('bag').innerHTML = (mine.items || []).map((it, i) => `<div class="slot" data-i="${i}">${img(it.image)}<div class="c">${num(it.amount)}</div><div class="l">${esc(it.label)}</div></div>`).join('') || '<div class="empty" style="grid-column:1/-1">거래할 수 있는 물건이 없어요</div>';
+  $('bag').querySelectorAll('.slot').forEach(el => el.onclick = () => {
+    if (S && S.me.locked) return;
+    pick = mine.items[+el.dataset.i];
+    if (pick.amount <= 1) { post('set', { kind: 'item', a: pick.slot, b: 1 }); return; }
+    $('askL').textContent = pick.label; $('askN').value = pick.amount; $('askN').max = pick.amount;
+    $('ask').style.display = 'block'; $('askN').focus(); $('askN').select();
+  });
+  render();
+}
+
+$('askOk').onclick = () => { if (pick) post('set', { kind: 'item', a: pick.slot, b: Math.max(1, Math.min(pick.amount, +$('askN').value || 1)) }); $('ask').style.display = 'none'; };
+$('askNo').onclick = () => { $('ask').style.display = 'none'; };
+$('askN').onkeydown = e => { if (e.key === 'Enter') $('askOk').click(); };
+document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const k = b.dataset.m; post('set', { kind: k, a: Math.max(0, Math.floor(+$(k).value || 0)) }); $(k).value = ''; });
+$('car').onchange = () => post('set', { kind: 'car', a: $('car').value });
+$('lock').onclick = () => post('lock', { on: !(S && S.me.locked) });
+$('ok').onclick = () => post('confirm');
+$('x').onclick = () => post('cancel');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') post('cancel'); });
+
+let invT = null;
+window.addEventListener('message', e => {
+  const m = e.data || {};
+  if (m.action === 'open') { S = null; $('wrap').style.display = 'flex'; $('ask').style.display = 'none'; }
+  else if (m.action === 'close') { $('wrap').style.display = 'none'; $('cd').style.display = 'none'; S = null; }
+  else if (m.action === 'state') { S = m.data; render(); }
+  else if (m.action === 'mine') { mine = m.data || mine; renderBag(); }
+  else if (m.action === 'invite') {
+    let left = m.seconds; const draw = () => $('inv').innerHTML = `🤝 <b>${esc(m.name)}</b> 님이 거래를 요청했어요 · <kbd>Y</kbd>수락 <kbd>N</kbd>거절 (${left})`;
+    draw(); $('inv').style.display = 'block'; clearInterval(invT); invT = setInterval(() => { left--; if (left <= 0) clearInterval(invT); draw(); }, 1000);
+  } else if (m.action === 'inviteHide') { $('inv').style.display = 'none'; clearInterval(invT); }
+});
+</script></body></html>

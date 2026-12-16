@@ -284,6 +284,9 @@ local function citizenMenu()
     if started('bnd_phone') then
         items[#items + 1] = { label = '휴대폰 열기', icon = 'phone', run = function() ExecuteCommand('phone') end }
     end
+    if started('bnd_trade') then   -- 가까운 사람(3m)에게 1:1 거래 요청
+        items[#items + 1] = { label = '거래하기', icon = 'trade', run = function() exports.bnd_trade:Request() end }
+    end
     return items
 end
 
