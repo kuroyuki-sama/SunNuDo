@@ -1,5 +1,6 @@
 -- bnd_work 서버 테스트
 json = dofile('tests/lib_json.lua')
+function CreateThread() end
 local NOW = 1000
 os.time = function() return NOW end
 math.randomseed(3)
@@ -110,4 +111,15 @@ fire('bnd_work:server:done', 1, 'logging', c)
 check(Inv[1].wood == w0, '찍은 자리가 있으면 다른 곳은 안 됨')
 Commands['workspot'](1, { '벌목', 'clear' })
 check(WorkOverrides.logging.spots == nil, '자리 모두 지우기')
+-- 일 피로: 스트레스 100 이면 일 못 함
+P.PlayerData.metadata.stress = 100
+NOW = NOW + 10
+local w1 = Inv[1].wood
+at(1, c)
+fire('bnd_work:server:done', 1, 'logging', c)
+check(Inv[1].wood == w1 and notified(1, '너무 지쳤어요'), '지치면 벌목 못 함')
+P.PlayerData.metadata.stress = 40
+NOW = NOW + 10
+fire('bnd_work:server:done', 1, 'logging', c)
+check(Inv[1].wood > w1, '쉬고 나면 다시 됨')
 print(('logging: %d passed, %d failed'):format(pass, fail))
