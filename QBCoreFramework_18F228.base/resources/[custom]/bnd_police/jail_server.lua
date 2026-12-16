@@ -83,10 +83,37 @@ RegisterNetEvent('bnd_police:server:jail', function(target, minutes, reason)
     end
     setMeta(T, 'bnd_jail', { untilT = r.untilT, cell = r.cell, reason = r.reason, officer = r.officer, minutes = minutes })
     setMeta(T, 'ishandcuffed', false)
-    -- 무기 압수
+    -- 무기 · 범죄 도구 압수 → 구금한 경찰 가방으로 (경찰서 데스크에서 팔 수 있어요 · 가방이 꽉 차면 사라져요)
     if J.TakeWeapons then
+        local extra = {}
+        for _, n in ipairs(J.SeizeItems or {}) do extra[n] = true end
+        local moved = 0
         for _, it in pairs(T.PlayerData.items or {}) do
-            if it and it.type == 'weapon' then pcall(function() exports['qb-inventory']:RemoveItem(target, it.name, it.amount or 1, it.slot, 'bnd_police jail') end) end
+            if it and (it.type == 'weapon' or extra[it.name]) then
+                local n = it.amount or 1
+                local ok, removed = pcall(function() return exports['qb-inventory']:RemoveItem(target, it.name, n, it.slot, 'bnd_police jail') end)
+                if ok and removed ~= false then
+                    local info = type(it.info) == 'table' and it.info or {}
+                    info.bnd_duty = nil
+                    info.seized = true
+                    local added = pcall(function() exports['qb-inventory']:AddItem(src, it.name, n, false, info, 'bnd_police seized') end)
+                    if added then moved = moved + n end
+                end
+            end
+        end
+        if moved > 0 then notify(src, ('압수품 %d개를 가방에 넣었어요. 경찰서 데스크에서 팔 수 있어요.'):format(moved), 'primary') end
+    end
+    -- 포상금 (같은 사람은 BountyCooldown 분에 한 번)
+    if (J.Bounty or 0) > 0 then
+        BountyAt = BountyAt or {}
+        local tcid = T.PlayerData.citizenid
+        local last = BountyAt[tcid]
+        if not last or os.time() - last >= (J.BountyCooldown or 60) * 60 then
+            BountyAt[tcid] = os.time()
+            P.Functions.AddMoney('bank', J.Bounty, 'police-jail-bounty')
+            notify(src, ('범죄자를 구금해서 포상금 %s원을 받았어요.'):format((tostring(J.Bounty):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', ''))), 'success')
+        else
+            notify(src, '이 사람은 최근에 구금돼서 이번엔 포상금이 없어요.', 'primary')
         end
     end
     TriggerClientEvent('police:client:ForceUncuff', target)

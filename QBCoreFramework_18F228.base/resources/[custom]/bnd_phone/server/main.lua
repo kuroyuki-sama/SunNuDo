@@ -1531,13 +1531,79 @@ H['police.fine'] = function(src, P, d)
         deliverSms('선누도 경찰청', tnum, ('[벌금 고지] %s\n금액 %s원 · 계좌에서 빠졌어요.\n담당 %s'):format(reason, wonStr(amount), charName(P)))
     end
     TriggerClientEvent('QBCore:Notify', target, ('경찰에게 벌금 %s원을 받았어요. (%s)'):format(wonStr(amount), reason), 'error', 9000)
-    return { ok = true, message = ('%s 님에게 벌금 %s원을 물렸어요.%s'):format(charName(T), wonStr(amount), cut > 0 and (' (수당 ' .. wonStr(cut) .. '원)') or '') }
+    return { ok = true, message = ('%s 님에게 벌금 %s원을 물렸어요.%s'):format(charName(T), wonStr(amount), cut > 0 and (' (징수한 %s원이 내 계좌로)'):format(wonStr(cut)) or '') }
 end
 
 -- 운전면허 취소 · 되돌리기 (가까이 있는 사람, 근무 중 경찰)
+-- 이름으로 면허 찾기 (접속 중이면 거리 상관없이 · 접속 안 한 사람도)
+local function licOf(md)
+    md = type(md) == 'table' and md or {}
+    if type(md.licences) == 'table' and md.licences.driver == true then return 'has' end
+    return md.bnd_lic == 'revoked' and 'revoked' or 'none'
+end
+H['police.licSearch'] = function(src, P, d)
+    if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
+    local q = (trim(d.q):gsub('%s', ''))
+    if ulen(q) < 2 then return fail('이름을 2글자 이상 적어 주세요.') end
+    local list, seen = {}, {}
+    for _, OP in pairs(QBCore.Functions.GetQBPlayers()) do
+        local nm = charName(OP)
+        if nm:find(q, 1, true) and OP.PlayerData.source ~= src then
+            seen[OP.PlayerData.citizenid] = true
+            list[#list + 1] = { cid = OP.PlayerData.citizenid, name = nm, online = true, lic = licOf(OP.PlayerData.metadata) }
+        end
+    end
+    local rows = MySQL.query.await([[SELECT citizenid, charinfo, metadata FROM players WHERE JSON_VALID(charinfo)
+        AND CONCAT(IFNULL(JSON_UNQUOTE(JSON_EXTRACT(charinfo, '$.lastname')), ''), IFNULL(JSON_UNQUOTE(JSON_EXTRACT(charinfo, '$.firstname')), '')) LIKE ? LIMIT 20]], { '%' .. q .. '%' }) or {}
+    for _, r in ipairs(rows) do
+        if not seen[r.citizenid] and r.citizenid ~= P.PlayerData.citizenid then
+            local ci = json.decode(r.charinfo or '{}') or {}
+            local okM, md = pcall(json.decode, r.metadata or '{}')
+            list[#list + 1] = { cid = r.citizenid, name = (ci.lastname or '') .. (ci.firstname or ''), online = false, lic = licOf(okM and md or {}) }
+        end
+    end
+    return { ok = true, list = list }
+end
+
+-- 접속 안 한 사람 면허: DB 에서 바로 바꿔요 (취소 · 경찰이 취소한 것만 되돌리기)
+local function licOffline(cid, on)
+    local raw = MySQL.scalar.await('SELECT metadata FROM players WHERE citizenid = ? LIMIT 1', { cid })
+    if not raw then return false, '그 사람을 찾을 수 없어요.' end
+    local okM, md = pcall(json.decode, raw)
+    if not okM or type(md) ~= 'table' then return false, '그 사람 정보를 읽지 못했어요.' end
+    md.licences = type(md.licences) == 'table' and md.licences or {}
+    if on then
+        if md.licences.driver == true then return false, '이미 면허가 있어요.' end
+        if md.bnd_lic ~= 'revoked' then return false, '경찰이 취소한 면허만 되돌릴 수 있어요. (시험을 안 본 사람)' end
+        md.licences.driver, md.bnd_lic, md.bnd_lic_date = true, 'passed', os.date('%Y.%m.%d')
+    else
+        if md.licences.driver ~= true then return false, '이미 면허가 없어요.' end
+        md.licences.driver, md.bnd_lic, md.bnd_lic_date = false, 'revoked', ''
+    end
+    MySQL.update.await('UPDATE players SET metadata = ? WHERE citizenid = ?', { json.encode(md), cid })
+    return true, on and '운전면허를 되돌렸어요. (접속 안 한 사람)' or '운전면허를 취소했어요. 다음에 접속하면 면허가 없어요.'
+end
+
 H['police.license'] = function(src, P, d)
     if not isPolice(P) then return fail('경찰만 쓸 수 있어요.') end
     if (P.PlayerData.job or {}).onduty == false then return fail('출근한 뒤에 쓸 수 있어요.') end
+    -- 이름으로 찾은 사람 (거리 상관없음)
+    if d.cid then
+        local cid = tostring(d.cid)
+        if cid == P.PlayerData.citizenid then return fail('자기 면허는 바꿀 수 없어요.') end
+        if GetResourceState('bnd_license') ~= 'started' then return fail('운전면허 모드(bnd_license)가 꺼져 있어요.') end
+        local T = onlineByCid(cid)
+        local ok, msg
+        if T then
+            local okC
+            okC, ok, msg = pcall(function() return exports['bnd_license']:PoliceSetLicense(T.PlayerData.source, d.on == true) end)
+            if not okC then return fail('면허를 바꾸지 못했어요.') end
+        else
+            ok, msg = licOffline(cid, d.on == true)
+        end
+        if not ok then return fail(msg or '면허를 바꾸지 못했어요.') end
+        return { ok = true, message = msg }
+    end
     local target = tonumber(d.target)
     if not target or target == src or not QBCore.Functions.GetPlayer(target) then return fail('대상을 골라 주세요.') end
     if #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(GetPlayerPed(target))) > fineCfg().Range + 2.0 then

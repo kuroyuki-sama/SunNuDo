@@ -20,8 +20,9 @@ Config.Jobs = {
     police = {
         label = '경찰', type = 'leo', defaultDuty = true, offDutyPay = false,
         grades = {
-            ['0'] = { name = '순경', payment = 60000 },
-            ['1'] = { name = '청장', isboss = true, payment = 150000 },
+            -- payment 0: QBCore 10분 월급 대신 아래 Config.DaySalary (GTA 하루마다) 로 받아요
+            ['0'] = { name = '순경', payment = 0 },
+            ['1'] = { name = '청장', isboss = true, payment = 0 },
         },
     },
     -- EMS: 병원장(1명) · 의사
@@ -105,4 +106,15 @@ Config.Gangs = {
             ['3'] = { name = '소장', isboss = true },
         },
     },
+}
+
+--------------------------------------------------------------------------------
+-- GTA 하루 월급: 출근 상태로 GTA 하루(현실 48분)를 채울 때마다 은행으로 들어가요
+--   퇴근하거나 나가도 채운 시간은 남아 있다가 다음 출근 때 이어져요
+--   여기 넣은 직업은 위 grades 의 payment 를 0 으로 두세요 (10분마다 또 받지 않게)
+--   [직업] = { [등급 번호] = 금액 }  · 방송국 월급은 bnd_press 의 Config.Salary
+--------------------------------------------------------------------------------
+Config.DaySalaryMinutes = 48
+Config.DaySalary = {
+    police = { ['0'] = 4000000, ['1'] = 10000000 },   -- 순경 400만원 · 청장 1000만원
 }

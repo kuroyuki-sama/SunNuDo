@@ -99,7 +99,10 @@ Config.Jail = {
     MinMinutes = 1,
     MaxMinutes = 60,
     BringRange = 4.0,        -- 접수 데스크에서 이 거리 안에 있는 수갑 찬 사람만 구금할 수 있어요
-    TakeWeapons = true,      -- 구금할 때 무기를 압수해요 (가방에서 빼서 경찰이 받는 건 아니고 사라져요)
+    TakeWeapons = true,      -- 구금할 때 무기(총 · 쇠지렛대 등)를 압수해요 → 구금한 경찰 가방으로 (경찰서 데스크에서 팔 수 있어요)
+    SeizeItems = { 'drill', 'lockpick', 'advancedlockpick' },   -- 무기 말고도 같이 압수할 범죄 도구
+    Bounty = 2000000,        -- 범죄자를 구금하면 구금한 경찰에게 포상금 (은행)
+    BountyCooldown = 60,     -- 같은 사람을 다시 구금해서 포상금을 받으려면 이 시간(분)이 지나야 해요 (짜고 치기 방지)
     UseUniform = true,       -- 구금되면 죄수복, 풀려나면 원래 옷
     Uniform = {              -- 죄수복 (qb-clothing 옷 형식, qb-prison 값)
         male = {
@@ -120,4 +123,27 @@ Config.Wanted = {
     Minutes = { 10, 30, 60, 120 },   -- 고를 수 있는 수배 시간 (분)
     ChiefGrade = 4,                  -- 이 계급 이상(또는 boss)이 청장: 승인 · 거절 · 해제
     RequestExpire = 30,              -- 승인 안 된 요청이 사라지는 시간 (분)
+}
+
+--------------------------------------------------------------------------------
+-- 압수품 판매 (경찰서 데스크 › 압수품 판매 · 출근한 경찰만 · 판 돈은 판 경찰 은행으로)
+--   출근 장비로 받은 물건은 못 팔아요. 가게에서 사서 되팔아 돈 버는 걸 막으려고 가게 값의 절반 정도예요
+--------------------------------------------------------------------------------
+Config.SeizedSell = {
+    weapon_crowbar = 75000,          -- 쇠지렛대
+    drill = 150000,                  -- 드릴
+    lockpick = 40000,                -- 락픽
+    advancedlockpick = 20000,        -- 고급 락픽
+    weapon_knife = 30000,
+    weapon_bat = 30000,
+    weapon_pistol = 2000000,         -- 권총
+    weapon_combatpistol = 2000000,   -- 컴뱃 권총
+    weapon_microsmg = 4000000,
+    weapon_smg = 5000000,            -- 기관단총
+    weapon_compactrifle = 10000000,  -- 소형 소총
+    weapon_carbinerifle = 17500000,  -- 카빈 소총
+    weapon_pumpshotgun = 5000000,
+    pistol_ammo = 50000,
+    smg_ammo = 100000,
+    rifle_ammo = 150000,
 }

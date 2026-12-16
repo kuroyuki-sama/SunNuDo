@@ -78,12 +78,29 @@ local function teleport(from, to)
     end, from, to)
 end
 
+-- 압수품 판매: 가방에 있는 압수품과 값을 보여 주고 한꺼번에 팔아요
+local function seizedMenu(hid)
+    QBCore.Functions.TriggerCallback('bnd_police:server:seizedList', function(ok, list, total)
+        if not ok then return notify(list or '지금은 팔 수 없어요.', 'error') end
+        if not list or #list == 0 then return notify('가방에 팔 수 있는 압수품이 없어요. (출근 장비는 못 팔아요)', 'error') end
+        local won = function(n) return (tostring(math.floor(n)):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')) end
+        local lines = {}
+        for _, it in ipairs(list) do lines[#lines + 1] = ('%s ×%d · %s원'):format(it.label, it.amount, won(it.price * it.amount)) end
+        exports.bnd_npc:Talk({ name = Config.Stations[hid].name .. ' · 압수품 판매',
+            text = table.concat(lines, '\n') .. ('\n\n모두 팔면 %s원 (내 계좌로)'):format(won(total)),
+            options = { { id = 'sell', label = '모두 팔기', icon = 'store' }, { id = 'exit', label = '닫기', icon = 'exit' } } }, function(id)
+            if id == 'sell' then TriggerServerEvent('bnd_police:server:seizedSell', hid) end
+        end)
+    end, hid)
+end
+
 local function deskMenu(hid)
     local opts = {}
     for i, h in ipairs(Config.Stations) do
         if i ~= hid then opts[#opts + 1] = { id = 'tp' .. i, label = h.name .. '로 이동', icon = 'car' } end
     end
     if onDuty() then opts[#opts + 1] = { id = 'ammo', label = '탄약 · 장비 보급받기', icon = 'store' } end
+    if onDuty() then opts[#opts + 1] = { id = 'seized', label = '압수품 판매', icon = 'store' } end
     opts[#opts + 1] = { id = 'duty', label = onDuty() and '퇴근하기' or '출근하기', icon = 'job' }
     opts[#opts + 1] = { id = 'exit', label = '닫기', icon = 'exit' }
     local text = onDuty() and '근무 중이에요. 어느 경찰서로 갈까요?' or '아직 출근 전이에요. 출근하면 호출을 받고 경찰차를 받을 수 있어요.'
@@ -91,6 +108,7 @@ local function deskMenu(hid)
         if not id then return end
         if id == 'duty' then return TriggerServerEvent('bnd_police:server:duty', hid) end
         if id == 'ammo' then return TriggerServerEvent('bnd_police:server:resupply', hid) end
+        if id == 'seized' then return seizedMenu(hid) end
         local to = tonumber(id:match('^tp(%d+)$') or '')
         if to then teleport(hid, to) end
     end)

@@ -295,13 +295,22 @@ async function polFine(seq=state.renderSeq, role=state.role, tab=state.tab){
     <div class="label">사유</div><input id="fReason" class="input" maxlength="60" placeholder="예: 신호 위반">
     <div class="label">금액 (최대 ${money(f.max)})</div><input id="fAmount" class="input" type="number" min="1000" max="${f.max}" step="1000" placeholder="예: 100000">
     <div class="call-actions" style="margin-top:12px"><button class="btn danger" id="fIssue" ${near.length?'':'disabled'}>벌금 물리기</button></div>
-    <div class="muted" style="margin-top:8px">대상 계좌에서 바로 빠지고, 문자로 고지돼요.${f.cut?` 물린 경찰에게 ${f.cut}% 수당이 들어가요.`:''}</div>
+    <div class="muted" style="margin-top:8px">대상 계좌에서 바로 빠지고, 문자로 고지돼요.${f.cut>=100?' 벌금은 전부 징수한 경찰(나)의 계좌로 들어와요.':f.cut?` 물린 경찰에게 ${f.cut}% 수당이 들어가요.`:''}</div>
   </div>
   <div class="card"><div class="label">운전면허 (${f.range||15}m 안)</div>
     ${near.length?near.map(p=>`<div class="call" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="call-title">${esc(p.name)} · PID ${p.id}</div><div class="call-sub">${p.lic==='has'?'면허 있음':p.lic==='revoked'?'경찰이 취소함':'면허 없음'}</div></div>${p.lic==='has'?`<button class="btn danger" data-lic="${p.id}" data-on="0">면허 취소</button>`:p.lic==='revoked'?`<button class="btn" data-lic="${p.id}" data-on="1">되돌리기</button>`:''}</div>`).join(''):'<div class="notice">가까이 있는 사람이 없어요.</div>'}
   </div>
+  <div class="card"><div class="label">운전면허 조회 · 취소 (이름으로 · 거리 상관없음 · 접속 안 한 사람도)</div>
+    <div style="display:flex;gap:8px"><input id="licQ" class="input" maxlength="20" placeholder="이름 (예: 김철수)" value="${esc(state.cache.licQ||'')}"><button class="btn" id="licFind">조회</button></div>
+    <div id="licRes" style="margin-top:8px">${(state.cache.licRes||[]).map((p,i)=>`<div class="call" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="call-title">${esc(p.name)}</div><div class="call-sub">${p.online?'접속 중':'미접속'} · ${p.lic==='has'?'면허 있음':p.lic==='revoked'?'경찰이 취소함':'면허 없음'}</div></div>${p.lic==='has'?`<button class="btn danger" data-licr="${i}" data-on="0">면허 취소</button>`:p.lic==='revoked'?`<button class="btn" data-licr="${i}" data-on="1">되돌리기</button>`:''}</div>`).join('')}</div>
+  </div>
   <div class="section"><div class="section-head"><b>최근 벌금</b><span>${(f.recent||[]).length}건</span></div>${(f.recent||[]).map(x=>`<div class="call"><div class="call-title">${esc(x.name)} · ${money(x.amount)}</div><div class="call-sub">${esc(x.reason)} · 담당 ${esc(x.officer)} · ${fmtDate(x.created)}</div></div>`).join('')||'<div class="empty">아직 기록이 없어요.</div>'}</div></div>`;
   $('#fineRefresh').onclick=()=>render();
+  const licFind=async()=>{const q=$('#licQ').value.trim();state.cache.licQ=q;const x=await phoneRpc('police.licSearch',{q});if(x.ok){state.cache.licRes=x.list||[];if(!x.list.length)toast('찾는 사람이 없어요.',true);render();}};
+  $('#licFind').onclick=licFind; $('#licQ').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();licFind();}};
+  $$('[data-licr]',content).forEach(b=>b.onclick=async()=>{const on=b.dataset.on==='1',p=(state.cache.licRes||[])[Number(b.dataset.licr)];if(!p)return;
+    if(!await ask(on?`${p.name} 님의 운전면허를 되돌릴까요?`:`${p.name} 님의 운전면허를 취소할까요?\n다시 따려면 시험을 봐야 해요.`))return;
+    const x=await phoneRpc('police.license',{cid:p.cid,on});if(x.ok){toast(x.message);p.lic=on?'has':'revoked';render();}});
   $$('[data-lic]',content).forEach(b=>b.onclick=async()=>{const on=b.dataset.on==='1',p=near.find(x=>x.id===Number(b.dataset.lic));if(!p)return;
     if(!await ask(on?`${p.name} 님의 운전면허를 되돌릴까요?`:`${p.name} 님의 운전면허를 취소할까요?\n다시 따려면 시험을 봐야 해요.`))return;
     const x=await phoneRpc('police.license',{target:p.id,on});if(x.ok){toast(x.message);render();}});

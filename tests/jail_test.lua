@@ -6,11 +6,13 @@ local EV, CB, CMD, sent, now = {}, {}, {}, {}, 1000
 os.time = function() return now end
 local pos = { [1] = vector3(461, -989, 24.9), [2] = vector3(462, -989, 24.9), [3] = vector3(0, 0, 0) }
 local function mk(id, job, cuffed) local P = { PlayerData = { source = id, citizenid = 'C' .. id, job = job, charinfo = { firstname = '수' .. id, lastname = '김' }, metadata = { ishandcuffed = cuffed }, items = { { name = 'weapon_pistol', type = 'weapon', amount = 1, slot = 1 } } } }
-  P.Functions = { SetMetaData = function(k, v) P.PlayerData.metadata[k] = v end } return P end
+  P.PlayerData.money = { bank = 0 }
+  P.Functions = { SetMetaData = function(k, v) P.PlayerData.metadata[k] = v end, AddMoney = function(_, a) P.PlayerData.money.bank = P.PlayerData.money.bank + a end } return P end
 local Ps = { [1] = mk(1, { name = 'police', onduty = true }), [2] = mk(2, { name = 'unemployed' }, true), [3] = mk(3, { name = 'unemployed' }, true) }
 local removed = 0
+Added = {}
 local QB = { Functions = { GetPlayer = function(s) return Ps[s] end, GetQBPlayers = function() return Ps end, CreateCallback = function(n, f) CB[n] = f end }, Commands = { Add = function(n, _, _, _, f) CMD[n] = f end } }
-exports = setmetatable({}, { __index = function(_, r) if r == 'qb-core' then return { GetCoreObject = function() return QB end } end if r == 'qb-inventory' then return { RemoveItem = function() removed = removed + 1 return true end } end end, __call = function() end })
+exports = setmetatable({}, { __index = function(_, r) if r == 'qb-core' then return { GetCoreObject = function() return QB end } end if r == 'qb-inventory' then return { RemoveItem = function() removed = removed + 1 return true end, AddItem = function(_, s, n) Added[#Added + 1] = { s = s, n = n } return true end } end end, __call = function() end })
 function RegisterNetEvent(n, f) EV[n] = f end
 local handlers = {}
 function AddEventHandler(n, f) handlers[n] = f end
@@ -31,6 +33,8 @@ _G.source = 1; EV['bnd_police:server:jail'](2, 999, '음주운전')
 check(Ps[2].PlayerData.metadata.bnd_jail and Ps[2].PlayerData.metadata.bnd_jail.minutes == 60, '최대 60분으로 맞춤')
 check(Ps[2].PlayerData.metadata.ishandcuffed == false, '수갑 풀림')
 check(removed == 1, '무기 압수')
+check(#Added == 1 and Added[1].s == 1 and Added[1].n == 'weapon_pistol', '압수한 무기는 구금한 경찰 가방으로')
+check(Ps[1].PlayerData.money.bank == 2000000, '구금 포상금 200만원')
 for _, f in ipairs(timers) do f() end
 local gotJail = false for _, m in ipairs(sent) do if m.n == 'bnd_police:client:jail' and m.s == 2 then gotJail = m.a.left == 3600 end end
 check(gotJail, '유치장으로 보냄 · 남은 3600초')
@@ -56,6 +60,7 @@ timers = {}; sent = {}; _G.source = 1; EV['bnd_police:server:jail'](4, 10, '샌�
 for _, f in ipairs(timers) do f() end
 local toMR = false for _, m in ipairs(sent) do if m.n == 'bnd_police:client:jail' and m.s == 4 then toMR = Config.Jail.Cells[m.a.cell] ~= nil end end
 check(Ps[4].PlayerData.metadata.bnd_jail and toMR, '샌디에서 구금해도 미션로우 유치장 칸으로')
+check(Ps[1].PlayerData.money.bank == 4000000, '다른 사람 구금 → 포상금 또')
 pos[1] = vector3(1000, 1000, 0)
 CB['bnd_police:server:jailCandidates'](1, function(r) res = r end)
 check(not res.ok, '접수 자리가 아니면 못 함')
