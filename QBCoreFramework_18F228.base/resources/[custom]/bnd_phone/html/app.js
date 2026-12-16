@@ -1343,11 +1343,18 @@ function onSpk(m) {
     SPK[id] = { url: m.data.url, title: m.data.title || '음악', name: m.data.name || '', t0: performance.now() - (+m.data.elapsed || 0) * 1000, audio: null, vol: 0, idle: 0, owner: m.data.vol ?? 0.85 };
     onSpkVol({ vols: { [id]: (SPK[id] && SPK[id].vol) || 0 } });
 }
+// 주변 사람 음악 끄기: 바로 조용히 (게임 쪽도 2초 안에 소리 계산을 멈춰요)
+function spkMuteApply() {
+    if (S.settings.hearOthers !== false) return;
+    for (const sp of Object.values(SPK)) { sp.vol = 0; spkKill(sp); }
+    spkPill();
+}
 function onSpkVol(m) {
+    const muted = S.settings.hearOthers === false;
     for (const [id, v] of Object.entries(m.vols || {})) {
         const sp = SPK[id];
         if (!sp) continue;
-        sp.vol = +v || 0;
+        sp.vol = muted ? 0 : (+v || 0);
         if (sp.vol > 0.001) {
             sp.idle = 0;
             if (!sp.audio) {   // 들리는 거리에 들어왔을 때만 불러와요
@@ -1834,7 +1841,16 @@ function appMusic(startTab = 'radio') {
     const tabs = document.createElement('div');
     tabs.className = 'tabs mtabs';
     tabs.innerHTML = '<button data-t="radio">📻<span>GTA 라디오</span></button><button data-t="lib">🏙️<span>선누도 음악</span></button><button data-t="mine">🎵<span>내 음악</span></button>';
-    v.append(body, bar, tabs);
+    // 다른 사람이 📢 로 트는 음악 끄기 (설정 앱의 '주변 사람 음악 듣기' 와 같은 설정)
+    const hear = document.createElement('div');
+    hear.className = 'mhear';
+    const drawHear = () => {
+        const on = S.settings.hearOthers !== false;
+        hear.innerHTML = `<span>${on ? '🔊' : '🔇'}</span><div class="main"><div class="t">주변 사람 음악</div><div class="s">${on ? '다른 사람이 📢 로 트는 음악이 들려요' : '꺼짐 · 다른 사람 음악이 안 들려요'}</div></div><div class="switch ${on ? 'on' : ''}"></div>`;
+    };
+    hear.onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); spkMuteApply(); drawHear(); };
+    drawHear();
+    v.append(body, hear, bar, tabs);
     let tab = startTab;
     const plusBtn = $('.act', v);
 
@@ -2140,7 +2156,7 @@ function appSettings() {
             else if (k === 'def') { setRingtone(null); draw(); }
             else if (k === 'pick') appMusic('mine');
         };
-        $('#st-hear', body).onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); draw(); };
+        $('#st-hear', body).onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); spkMuteApply(); draw(); };
         $('#st-num', body).onclick = () => {
             const t = document.createElement('textarea');
             t.value = S.phone; document.body.appendChild(t); t.select();
