@@ -150,9 +150,26 @@ local function progress(label, payload)
     }, {}, {}, {}, function() finishTraining(true, payload) end, function() finishTraining(false) end)
 end
 
+-- 운동 동작이 캐릭터를 순간이동시키면 게임이 '건물 안 방'을 잊어서 실내(헬스장 맵)가 안 보여요
+--   → 운동 시작 전 방을 기억해 두고 운동하는 동안 그 방에 다시 넣어 줘요
+local function keepRoom()
+    local ped = PlayerPedId()
+    local int, room = GetInteriorFromEntity(ped), GetRoomKeyFromEntity(ped)
+    if int == 0 or room == 0 then return end
+    CreateThread(function()
+        local untilAt = GetGameTimer() + 1500
+        while Busy and GetGameTimer() < untilAt do
+            ForceRoomForEntity(ped, int, room)
+            ForceRoomForGameViewport(int, room)
+            Wait(100)
+        end
+    end)
+end
+
 -- 맵에 원래 있는 기구 (머슬 비치 등)
 local function trainEquipment(eq, pos)
     Busy = true
+    keepRoom()
     TaskUseNearestScenarioToCoordWarp(PlayerPedId(), pos.x, pos.y, pos.z, 2.0, 0)
     progress(eq.label, { eq.stat, 'equipment' })
 end
@@ -161,6 +178,7 @@ end
 local function trainStation(c)
     Busy = true
     local p = c.pos
+    keepRoom()
     TaskStartScenarioAtPosition(PlayerPedId(), c.def.scenario, p.x, p.y, p.z, p.w, 0, false, true)
     progress(c.def.label, { c.def.stat, 'station', c.gi, c.si })
 end
