@@ -107,17 +107,18 @@ local PAGE = [[<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta 
 label{display:block;font-size:13px;color:#b9b9c0;margin:14px 0 6px}input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #3a3a3e;background:#111;color:#fff;font-size:16px}
 #code{letter-spacing:6px;font-size:22px;text-align:center}button{width:100%;margin-top:20px;padding:14px;border:0;border-radius:12px;background:#8e44ff;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 button:disabled{opacity:.5}.bar{height:8px;background:#2a2a2e;border-radius:4px;margin-top:16px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#8e44ff;transition:width .2s}
-#msg{margin-top:12px;font-size:14px;min-height:20px}.ok{color:#30d158}.err{color:#ff453a}</style></head><body><div class="c">
+.lk{margin-top:10px;font-size:13px;color:#9a9aa0}.lk a{color:#b98cff;margin:0 2px}#msg{margin-top:12px;font-size:14px;min-height:20px}.ok{color:#30d158}.err{color:#ff453a}</style></head><body><div class="c">
 <h1>🎵 선포티파이 음악 올리기</h1><p>휴대폰 › 선포티파이 › 내 음악 › + › <b>내 PC 에서 올리기</b> 에 나온 6자리 코드를 넣어요. 올린 곡은 내 음악에 바로 들어가요.</p>
 <label>코드 (6자리)</label><input id="code" maxlength="6" inputmode="numeric" autocomplete="off">
 <label>곡 이름</label><input id="title" maxlength="40" placeholder="예) 드라이브 음악">
 <label>음악 파일 (mp3 · ogg · m4a, %MAX%MB 까지)</label><input id="file" type="file" accept=".mp3,.ogg,.m4a,audio/*">
+<div class="lk">mp3 가 없으면: <a href="https://y2-mate.sc/" target="_blank" rel="noopener noreferrer">유튜브 → .mp3</a> · <a href="https://spotmate.online/en1" target="_blank" rel="noopener noreferrer">스포티파이 → .mp3</a></div>
 <button id="go">올리기</button><div class="bar"><i id="pg"></i></div><div id="msg"></div></div>
 <script>
 const $=id=>document.getElementById(id),MAX=%MAX%*1024*1024,CH=%CHUNK%;
 $('file').onchange=()=>{const f=$('file').files[0];if(f&&!$('title').value)$('title').value=f.name.replace(/\.[^.]+$/,'').slice(0,40);};
 const msg=(t,c)=>{$('msg').textContent=t;$('msg').className=c||'';};
-async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'text/plain'},body:b});return r.json();}
+async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'text/plain'},body:b,signal:AbortSignal.timeout(60000)});return r.json();}
 function b64(buf){let s='';const a=new Uint8Array(buf);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));return btoa(s);}
 $('go').onclick=async()=>{const f=$('file').files[0],code=$('code').value.trim(),title=$('title').value.trim();
  if(!/^\d{6}$/.test(code))return msg('코드 6자리를 넣어 주세요.','err');if(!title)return msg('곡 이름을 넣어 주세요.','err');if(!f)return msg('파일을 골라 주세요.','err');
@@ -125,7 +126,7 @@ $('go').onclick=async()=>{const f=$('file').files[0],code=$('code').value.trim()
  $('go').disabled=true;msg('올리는 중…');
  try{const s=await post('upload/start',JSON.stringify({code,title,size:f.size}));if(!s.ok)throw s.error;
   const n=Math.ceil(f.size/CH);for(let i=0;i<n;i++){const part=await f.slice(i*CH,(i+1)*CH).arrayBuffer();const r=await post('upload/chunk?t='+s.token+'&i='+(i+1),b64(part));if(!r.ok)throw r.error;$('pg').style.width=((i+1)/n*100)+'%';}
-  const d=await post('upload/finish?t='+s.token,'');if(!d.ok)throw d.error;msg('✓ 올렸어요! 휴대폰 내 음악을 확인하세요. (코드가 살아 있는 동안 더 올릴 수 있어요)','ok');$('file').value='';$('title').value='';}
+  const d=await post('upload/finish?t='+s.token,'{}');if(!d.ok)throw d.error;msg('✓ 올렸어요! 휴대폰 내 음악을 확인하세요. (코드가 살아 있는 동안 더 올릴 수 있어요)','ok');$('file').value='';$('title').value='';}
  catch(e){msg(typeof e==='string'?e:'올리지 못했어요. 다시 해 주세요.','err');}
  $('go').disabled=false;};
 </script></body></html>]]
@@ -135,8 +136,18 @@ local function reply(res, t)
     res.send(json.encode(t))
 end
 
-local function readBody(req, cb)
-    if req.setDataHandler then req.setDataHandler(function(body) cb(body or '') end) else cb('') end
+-- 본문을 받으면 스레드 안에서 처리 (DB .await 때문에) · 에러가 나도 페이지가 멈추지 않게 꼭 답해요
+local function readBody(req, res, cb)
+    local function run(body)
+        CreateThread(function()
+            local ok, err = pcall(cb, body or '')
+            if not ok then
+                print(('^1[bnd_phone] 음악 올리기 에러: %s^7'):format(tostring(err)))
+                pcall(reply, res, { ok = false, error = '서버 에러가 났어요. 다시 해 주세요.' })
+            end
+        end)
+    end
+    if req.setDataHandler then req.setDataHandler(run) else run('') end
 end
 
 local function cleanJobs()
@@ -161,7 +172,7 @@ SetHttpHandler(function(req, res)
     if req.method ~= 'POST' or U.Enabled == false then res.writeHead(404) return res.send('') end
 
     if path == '/upload/start' then
-        return readBody(req, function(body)
+        return readBody(req, res, function(body)
             local ok, d = pcall(json.decode, body)
             if not ok or type(d) ~= 'table' then return reply(res, { ok = false, error = '잘못된 요청이에요.' }) end
             local c = Codes[tostring(d.code or '')]
@@ -183,7 +194,7 @@ SetHttpHandler(function(req, res)
 
     local job = Jobs[q.t or '']
     if path == '/upload/chunk' then
-        return readBody(req, function(body)
+        return readBody(req, res, function(body)
             local i = math.floor(tonumber(q.i) or 0)
             if not job or i < 1 or i > math.ceil(job.size / CHUNK) then return reply(res, { ok = false, error = '올리기가 끊겼어요. 다시 해 주세요.' }) end
             local bytes = UploadB64(body)
@@ -197,7 +208,7 @@ SetHttpHandler(function(req, res)
     end
 
     if path == '/upload/finish' then
-        return readBody(req, function()
+        return readBody(req, res, function()
             if not job then return reply(res, { ok = false, error = '올리기가 끊겼어요. 다시 해 주세요.' }) end
             Jobs[q.t] = nil
             local data = table.concat(job.parts)

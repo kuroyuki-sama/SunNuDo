@@ -26,6 +26,7 @@ local function call(method, path, body, headers)
   local out = {}
   handler({ method = method, path = path, headers = headers or {}, setDataHandler = function(cb) cb(body or '') end },
     { writeHead = function(st, h) out.status = st out.h = h end, send = function(b) out.body = b end })
+  local t = THREADS THREADS = {} for _, f in ipairs(t) do f() end
   return out
 end
 -- base64 (lua 쪽 확인용 인코더)
@@ -47,23 +48,31 @@ for i = 1, math.ceil(#data / CH) do
   local c = json.decode(call('POST', ('/upload/chunk?t=%s&i=%d'):format(st.token, i), enc(data:sub((i - 1) * CH + 1, i * CH))).body)
   check(c.ok == true, '조각 ' .. i)
 end
-local fin = json.decode(call('POST', '/upload/finish?t=' .. st.token, '').body)
+local fin = json.decode(call('POST', '/upload/finish?t=' .. st.token, '{}').body)
 check(fin.ok == true and #rows == 1 and rows[1].title == '드라이브' and rows[1].url:match('^up:%x+%.mp3$'), '저장 + DB')
 check(sent[1] and sent[1].k == 'musicUploaded', '휴대폰에 알림')
 local name = rows[1].url:sub(4)
+do   -- 서버 안에서 에러가 나도 페이지에 답이 가요 (멈춤 방지)
+  local st2 = json.decode(call('POST', '/upload/start', ('{"code":"%s","title":"x","size":%d}'):format(r.code, #data)).body)
+  for i = 1, 2 do call('POST', ('/upload/chunk?t=%s&i=%d'):format(st2.token, i), enc(data:sub((i - 1) * CH + 1, i * CH))) end
+  local old = MySQL.insert.await MySQL.insert.await = function() error('db down') end
+  local e = call('POST', '/upload/finish?t=' .. st2.token, '{}')
+  MySQL.insert.await = old
+  check(e.body and json.decode(e.body).ok == false, '에러가 나도 답함')
+end
 -- 듣기: 게임 연결로 조각 보내기
 check(UploadName('up:' .. name) == name and UploadName('up:nope.mp3') == nil and UploadName('https://x/y.mp3') == nil, '올린 곡 이름 확인')
 local got, n = {}, 0
 TriggerLatentClientEvent = function(ev, s, bps, nm, i, total, piece) if ev == 'bnd_phone:client:upPart' then got[i] = piece n = total end end
 GetPlayerName = function() return 'p' end
 _G.source = 1; NET['bnd_phone:server:upGet'](name)
-for _, f in ipairs(THREADS) do f() end
+do local t = THREADS THREADS = {} for _, f in ipairs(t) do f() end end
 check(n == math.ceil(#data / (256 * 1024)) and table.concat(got) == data, '게임 연결로 곡 보내기 (조각 합치면 같은 파일)')
 sent = {}; NET['bnd_phone:server:upGet']('../../server.cfg')
 check(sent[1] and sent[1].n == 'bnd_phone:client:upFail', '이상한 이름은 거절')
 local bad = json.decode(call('POST', '/upload/start', ('{"code":"%s","title":"x","size":2000}'):format(r.code)).body)
 call('POST', ('/upload/chunk?t=%s&i=1'):format(bad.token), enc('<html>' .. ('x'):rep(1994)))
-check(json.decode(call('POST', '/upload/finish?t=' .. bad.token, '').body).ok == false, '음악 파일 아니면 거절')
+check(json.decode(call('POST', '/upload/finish?t=' .. bad.token, '{}').body).ok == false, '음악 파일 아니면 거절')
 rows[1].citizenid = 'OTHER'; UploadForget(rows[1].url)   -- 아직 DB 에 있으면 안 지워요
 check(io.open(ROOT .. '/uploads/' .. name, 'rb') ~= nil, '누가 갖고 있으면 파일 남김')
 table.remove(rows, 1); UploadForget('up:' .. name)
