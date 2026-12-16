@@ -26,6 +26,13 @@ Config.Rep = {
     },
 }
 
+-- 평판 변화 크기 (다른 모드도 이 값을 써요)
+Config.RepStep = {
+    Small = 20,   -- 소폭 하락 (감옥에 들어갈 때 · 일반 기사)
+    Big = 40,     -- 대폭 하락 (특종 기사)
+    Kill = 5,     -- 사람을 죽였을 때 (근무 중 경찰 · EMS 는 빼요)
+}
+
 -- 평판 값으로 등급 찾기 (서버·클라이언트 공용)
 function Config.RankOf(rep)
     rep = math.floor(tonumber(rep) or 0)

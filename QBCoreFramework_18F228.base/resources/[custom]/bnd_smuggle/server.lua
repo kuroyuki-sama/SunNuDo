@@ -246,17 +246,33 @@ local function endRun(reason, ok, noRep)
     if reason then crewSay(run, reason, ok and 'success' or 'error', 9000) end
     if not ok and not noRep then for s in pairs(run.crew) do addRep(s, -Config.FailRepLoss) end end
     for s in pairs(run.crew) do stopTrack(s) end
-    ReadyAt = os.time() + Config.Cooldown
+    ReadyAt = os.time() + (Config.Cooldown or 0)
+    -- 끝나면 (성공 · 실패 · 중단) 그 크루 모두 개인 대기 시간
+    for _, cid in pairs(run.cids or {}) do PlayerReady[cid] = os.time() + (Config.PlayerCooldown or 0) end
     print(('[bnd_smuggle] 작전 #%d 끝 (%s)'):format(run.id, ok and '성공' or tostring(reason)))
 end
 
 --------------------------------------------------------------------------------
 -- 시작: 거점 작전관(강실장)이 계약을 넘겨줘요  exports.bnd_smuggle:AssignHeistContract(src)
 --------------------------------------------------------------------------------
+
+-- 평판 조건: 파티장 평판이 이 값 이하여야 (bnd_underground)
+local function repOf(src)
+    if GetResourceState('bnd_underground') ~= 'started' then return nil end
+    local ok, r = pcall(function() return exports['bnd_underground']:GetRep(src) end)
+    return ok and tonumber(r) or nil
+end
+local function repOk(src)
+    if not Config.MaxRep then return true end
+    local r = repOf(src)
+    return r == nil or r <= Config.MaxRep
+end
+
 local function assign(src)
     local P = QBCore.Functions.GetPlayer(src)
     if not P then return false, '플레이어 정보를 찾을 수 없어요.' end
     if Run then return false, '지금 다른 크루가 밀수 작전 중이에요.' end
+    if not repOk(src) then return false, ('파티장 평판이 %d 이하여야 해요.'):format(Config.MaxRep) end
     local now = os.time()
     if now < ReadyAt then return false, ('항구 경계가 삼엄해요. %d분 뒤에 다시 열려요.'):format(math.ceil((ReadyAt - now) / 60)) end
     if countPolice() < Config.MinPolice then return false, ('출근한 경찰이 %d명 이상 있어야 해요.'):format(Config.MinPolice) end
@@ -300,7 +316,6 @@ local function assign(src)
     local C = Config.Ship.center
     Run.area = { x = C.x + math.cos(a) * off, y = C.y + math.sin(a) * off, z = C.z, r = Config.Scout.areaRadius }
     for m in pairs(crew) do
-        PlayerReady[cids[m]] = now + Config.PlayerCooldown
         TriggerClientEvent('bnd_smuggle:client:brief', m, Run.area, Config.Name)
         notify(m, ('[%s] 밑작업: 남부 항구에 정박한 목표 화물선을 찾으세요. 지도에 표시된 구역을 둘러보세요. (크루 %d명)'):format(Config.Name, #crewList(Run)), 'success', 10000)
     end
@@ -320,7 +335,13 @@ exports('ContractStatus', function(src)
         if ok and type(list) == 'table' and #list > 0 then members = list end
     end
     rows[#rows + 1] = { label = '다른 크루가 작전 중이 아님', ok = Run == nil, text = Run and '진행 중' or nil }
-    rows[#rows + 1] = { label = '작전 대기 시간', ok = now >= ReadyAt, text = now < ReadyAt and (math.ceil((ReadyAt - now) / 60) .. '분 뒤') or nil }
+    if Config.MaxRep then
+        local r = repOf(src)
+        rows[#rows + 1] = { label = ('파티장 평판 %d 이하'):format(Config.MaxRep), ok = r == nil or r <= Config.MaxRep, text = (r and r > Config.MaxRep) and '평판 부족' or nil }
+    end
+    if (Config.Cooldown or 0) > 0 then
+        rows[#rows + 1] = { label = '작전 대기 시간', ok = now >= ReadyAt, text = now < ReadyAt and (math.ceil((ReadyAt - now) / 60) .. '분 뒤') or nil }
+    end
     local cops = countPolice()
     if (Config.MinPolice or 0) > 0 then
         rows[#rows + 1] = { label = ('출근한 경찰 %d명 이상'):format(Config.MinPolice), ok = cops >= Config.MinPolice, text = cops < Config.MinPolice and ('지금 %d명'):format(cops) or nil }
@@ -555,7 +576,7 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
     -- 운반 성공: 평판 대폭 하락 (악명 ↑)
     for _, s in ipairs(list) do
         addRep(s, -(Config.DeliverRepLoss or 200))
-        notify(s, ('마약 운반 성공! 뒷세계에 이름이 퍼졌어요. 평판 -%d'):format(Config.DeliverRepLoss or 200), 'error', 8000)
+        notify(s, '마약 운반 성공! 뒷세계에 이름이 퍼졌어요.', 'error', 8000)
     end
     -- 도주 차량: 크루가 처음에 타고 온 차를 목표 지점 앞으로 (없으면 새 차)
     TriggerClientEvent('bnd_smuggle:client:getawaySpot', src, run.id, run.drop)

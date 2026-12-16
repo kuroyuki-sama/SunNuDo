@@ -42,10 +42,25 @@ end
 --------------------------------------------------------------------------------
 -- 기절하기
 --------------------------------------------------------------------------------
+-- 누가 나를 쓰러뜨렸는지 (사람이면 그 사람 서버 번호) · 평판 '살인' 하락용
+local function killerId(ped)
+    local k = GetPedSourceOfDeath(ped)
+    if k and k ~= 0 and k ~= ped and DoesEntityExist(k) and IsEntityAPed(k) and IsPedAPlayer(k) then
+        local pl = NetworkGetPlayerIndexFromPed(k)
+        if pl and pl ~= -1 then return GetPlayerServerId(pl) end
+    end
+    -- 총기 밸런스(bnd_combat)가 체력을 직접 0 으로 만들면 GTA 가 범인을 모를 수 있어서, 마지막으로 쏜 사람을 봐요
+    local last = LocalPlayer.state.bnd_lastHitBy
+    if type(last) == 'table' and last.id and GetGameTimer() - (last.t or 0) < 10000 then return last.id end
+    return nil
+end
+
 local function goDown()
     if downed then return end
     downed = true
     local ped = PlayerPedId()
+    local killer = killerId(ped)
+    if killer then TriggerServerEvent('bnd_death:server:killedBy', killer) end
     Wait(1200)
     local c = GetEntityCoords(ped)
     local h = GetEntityHeading(ped)

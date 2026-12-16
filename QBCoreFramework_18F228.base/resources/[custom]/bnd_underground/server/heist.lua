@@ -457,7 +457,7 @@ local function finishHeist()
         if P then
             local before = BND.GetRep(P)
             local after = BND.AddRep(m, -tier.repLoss) or before
-            TriggerClientEvent('bnd_ug:client:heistEnd', m, true, ('습격 성공! 평판 %d → %d(%s). 지금부터 %d분 동안 경찰에게 쫓겨요!'):format(before, after, Config.RankOf(after).name, Config.Heist.ChaseMinutes))
+            TriggerClientEvent('bnd_ug:client:heistEnd', m, true, ('습격 성공! 평판이 %s 하락했습니다. 지금부터 %d분 동안 경찰에게 쫓겨요!'):format(BND.RepWord(after - before), Config.Heist.ChaseMinutes))
         end
     end
     startChase(members, h.tier, spotCoords)

@@ -116,7 +116,12 @@ local function publicState(run)
         lootTaken = (function() local n = 0 for i in pairs(run.taken) do if i ~= laptopIndex() then n = n + 1 end end return n end)(),
     }
 end
-local function pushState(run) toCrew(run, 'bnd_raid:client:state', publicState(run)) end
+local function pushState(run)
+    local st = publicState(run)
+    for _, s in ipairs(crewList(run)) do
+        if not (run.caught and run.caught[s]) then TriggerClientEvent('bnd_raid:client:state', s, st) end   -- 잡힌 사람은 작전 화면이 끝나요
+    end
+end
 
 -- 실패하면 이번에 챙긴 장물 · USB 를 거둬 가요 (가방에 남은 만큼)
 local function takeBack(run)
@@ -148,13 +153,28 @@ local function endRun(reason, ok, noRep)
     toCrew(run, 'bnd_raid:client:ended', ok == true)
     if reason then crewSay(run, reason, ok and 'success' or 'error', 9000) end
     for s in pairs(run.crew) do stopTrack(s) end
-    ReadyAt = os.time() + Config.Cooldown
+    ReadyAt = os.time() + (Config.Cooldown or 0)
+    -- 끝나면 (성공 · 실패 · 중단) 그 크루 모두 개인 대기 시간
+    for _, cid in pairs(run.cids or {}) do PlayerReady[cid] = os.time() + (Config.PlayerCooldown or 0) end
     print(('[bnd_raid] 습격 #%d 끝 (%s)'):format(run.id, ok and '성공' or tostring(reason)))
 end
 
 --------------------------------------------------------------------------------
 -- 시작: 거점 작전관이 계약을 넘겨줘요  exports.bnd_raid:AssignHeistContract(src)
 --------------------------------------------------------------------------------
+
+-- 평판 조건: 파티장 평판이 이 값 이하여야 (bnd_underground)
+local function repOf(src)
+    if GetResourceState('bnd_underground') ~= 'started' then return nil end
+    local ok, r = pcall(function() return exports['bnd_underground']:GetRep(src) end)
+    return ok and tonumber(r) or nil
+end
+local function repOk(src)
+    if not Config.MaxRep then return true end
+    local r = repOf(src)
+    return r == nil or r <= Config.MaxRep
+end
+
 local function partyOf(src)
     local members = { src }
     if GetResourceState('bnd_party') == 'started' then
@@ -168,6 +188,7 @@ local function assign(src)
     local P = QBCore.Functions.GetPlayer(src)
     if not P then return false, '플레이어 정보를 찾을 수 없어요.' end
     if Run then return false, '지금 다른 크루가 작전 중이에요.' end
+    if not repOk(src) then return false, ('파티장 평판이 %d 이하여야 해요.'):format(Config.MaxRep) end
     local now = os.time()
     if now < ReadyAt then return false, ('경비가 강화돼서 %d분 뒤에 다시 열려요.'):format(math.ceil((ReadyAt - now) / 60)) end
     if countPolice() < Config.MinPolice then return false, ('출근한 경찰이 %d명 이상 있어야 해요.'):format(Config.MinPolice) end
@@ -197,7 +218,6 @@ local function assign(src)
     SetRoutingBucketPopulationEnabled(Run.bucket, false)
     SetRoutingBucketEntityLockdownMode(Run.bucket, 'inactive')   -- 'relaxed' 는 스크립트가 만든 경비 · 차량을 막아요 (자연 생성은 위에서 꺼요)
     for m in pairs(crew) do
-        PlayerReady[cids[m]] = now + Config.PlayerCooldown
         TriggerClientEvent('bnd_raid:client:brief', m, Points.street, Config.Name)
         notify(m, ('[%s] 작전 시작! 지도에 찍힌 건물 앞 초록 원으로 가서 잠입하세요. (크루 %d명)'):format(Config.Name, #crewList(Run)), 'success', 9000)
     end
@@ -213,7 +233,13 @@ exports('ContractStatus', function(src)
     local rows = {}
     local members = partyOf(src)
     rows[#rows + 1] = { label = '다른 크루가 작전 중이 아님', ok = Run == nil, text = Run and '진행 중' or nil }
-    rows[#rows + 1] = { label = '작전 대기 시간', ok = now >= ReadyAt, text = now < ReadyAt and (math.ceil((ReadyAt - now) / 60) .. '분 뒤') or nil }
+    if (Config.Cooldown or 0) > 0 then
+        rows[#rows + 1] = { label = '작전 대기 시간', ok = now >= ReadyAt, text = now < ReadyAt and (math.ceil((ReadyAt - now) / 60) .. '분 뒤') or nil }
+    end
+    if Config.MaxRep then
+        local r = repOf(src)
+        rows[#rows + 1] = { label = ('파티장 평판 %d 이하'):format(Config.MaxRep), ok = r == nil or r <= Config.MaxRep, text = (r and r > Config.MaxRep) and '평판 부족' or nil }
+    end
     local cops = countPolice()
     if (Config.MinPolice or 0) > 0 then
         rows[#rows + 1] = { label = ('출근한 경찰 %d명 이상'):format(Config.MinPolice), ok = cops >= Config.MinPolice, text = cops < Config.MinPolice and ('지금 %d명'):format(cops) or nil }
@@ -311,6 +337,8 @@ RegisterNetEvent('bnd_raid:server:enter', function()
     if not near(src, Points.street, 6.0) then return notify(src, '건물 앞에서 잠입하세요.', 'error') end
     if GetVehiclePedIsIn(GetPlayerPed(src), false) ~= 0 then return notify(src, '차에서 내려서 들어가요.', 'error') end
     if not Run.endsAt then Run.endsAt = os.time() + Config.TimeLimit end
+    Run.entered = Run.entered or {}
+    Run.entered[src] = true   -- 실제로 들어온 사람 (추격전에서 '남은 사람' 으로 세요)
     Run.stage = 2
     SetPlayerRoutingBucket(src, Run.bucket)
     teleport(src, Points.garage)   -- 잠입하면 지하에서 시작
@@ -497,7 +525,7 @@ RegisterNetEvent('bnd_raid:server:deliver', function()
         celebrate(s, { title = '전달 성공', top = '습격', big = '성공', ranks = ranks(run) })
         track(s, '에이전시 본부 침입 · 기밀 유출', '에이전시 본부에서 기밀을 빼돌린 일당이 도주 중이에요', Config.PursuitSeconds)
     end
-    crewSay(run, ('에이전트에게 기밀 USB 를 넘겼어요! 평판 -%d · 경찰이 쫓아와요. %d분 동안 잡히지 마세요!'):format(Config.RepLoss, math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
+    crewSay(run, ('에이전트에게 기밀 USB 를 넘겼어요! 경찰이 쫓아와요. %d분 동안 잡히지 마세요!'):format(math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
     pushState(run)
 end)
 
@@ -580,13 +608,19 @@ local function tick()
         if now >= run.pursuitEnds then return finishPursuit(run) end
         -- 한 번 잡히거나 쓰러지면 그 사람은 '잡힘' (풀려나도 그대로) · 잡히는 순간 장물 압수
         local free = 0
+        local anyEntered = run.entered and next(run.entered) ~= nil
         for s in pairs(run.crew) do
             if not run.caught[s] and not freeNow(s) then
                 run.caught[s] = true
                 crewSay(run, ('%s 님이 경찰에게 잡혔어요!'):format(nameOf(s)), 'error', 8000)
                 autoSeize(s)
+                -- 잡힌 사람은 여기서 작전 끝 (마약 밀수와 같아요): 경찰 추적 · 작전 화면 끄기
+                stopTrack(s)
+                TriggerClientEvent('bnd_raid:client:ended', s, false)
+                notify(s, '경찰에게 잡혀서 작전에서 빠졌어요. 장물은 압수됐고 보상도 없어요.', 'error', 10000)
             end
-            if not run.caught[s] then free = free + 1 end
+            -- 남은 사람: 안 잡혔고, 실제로 건물에 들어왔던 크루 (파티만 같이 하고 안 온 사람은 빼요)
+            if not run.caught[s] and (not anyEntered or run.entered[s]) then free = free + 1 end
         end
         if free == 0 then return endRun('크루 모두 경찰에게 잡히거나 쓰러졌어요. 작전 실패.', false) end
     elseif run.stage == 3 then

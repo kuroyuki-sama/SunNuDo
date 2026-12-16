@@ -5,8 +5,8 @@ Config.MaxCrew = 4                 -- 크루 최대 인원 (파티 기준, 파�
 Config.MinPolice = 0               -- 시작에 필요한 출근 경찰 수 (테스트 땐 0)
 Config.PoliceJobs = { 'police' }
 Config.TimeLimit = 30 * 60         -- 작전 제한 시간 (초). 넘으면 실패
-Config.Cooldown = 45 * 60          -- 한 번 끝나면 다시 열릴 때까지 (초)
-Config.PlayerCooldown = 60 * 60    -- 같은 사람이 다시 할 수 있을 때까지 (초)
+Config.Cooldown = 0                -- 작전이 끝나고 다시 열릴 때까지 (초) · 0 = 아무도 안 하고 있으면 바로
+Config.PlayerCooldown = 45 * 60    -- 작전을 끝내면(성공 · 실패 · 중단) 그 크루 모두 다시 할 수 있을 때까지 (초)
 
 --------------------------------------------------------------------------------
 -- 1단계: 항구 화물선 수색
@@ -122,6 +122,7 @@ Config.Celebrate = { Enabled = true, Seconds = 11 }
 --   다 쓴 뒤 누가 또 쓰러지면 게임 오버 (작전 실패 · 쓰러진 사람은 일으켜 세워 원래 세계로)
 --   3단계 경찰 추격전은 해당 없어요 (쓰러지면 그 사람은 돈을 못 받아요)
 Config.Lives = { Count = 2, ReviveDelay = 3 }
+Config.MaxRep = -450            -- 파티장 평판이 이 값 이하여야 받을 수 있어요
 Config.DeliverRepLoss = 200     -- 밴 운반에 성공하면 크루 모두 평판이 크게 떨어져요 (악명 ↑ · 습격 3~4단계 수준)
 Config.RepLoss = 25             -- 추격전까지 버티면 한 번 더 떨어져요
 Config.FailRepLoss = 5          -- 실패하면
