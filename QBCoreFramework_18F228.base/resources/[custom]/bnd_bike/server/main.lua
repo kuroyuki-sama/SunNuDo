@@ -16,7 +16,7 @@ RegisterNetEvent('QBCore:Server:UpdateObject', function()
 end)
 
 local Stations = {}  -- { label, x, y, z, h }
-local Rentals = {}   -- [citizenid] = { src, netId, model, deposit }
+local Rentals = {}   -- [citizenid] = { src, netId, model, label, rate, at (빌린 시각) }
 
 local function notify(src, msg, nType, length)
     msg = commas(msg)
@@ -82,39 +82,66 @@ QBCore.Commands.Add('bikedel', '가장 가까운 자전거 대여소 지우기 (
 end, 'admin')
 
 --------------------------------------------------------------------------------
--- 빌리기 / 반납
+-- 빌리기 / 반납 (따릉이처럼 탄 시간만큼 반납할 때 계좌에서)
 --------------------------------------------------------------------------------
+-- 요금: 처음 Unit 분도 한 번 · MaxMinutes 까지만
+function BikeCost(rate, seconds)
+    local minutes = math.max(1, math.ceil((tonumber(seconds) or 0) / 60))
+    local billed = math.min(minutes, Config.MaxMinutes or 240)
+    return math.ceil(billed / (Config.Unit or 10)) * (tonumber(rate) or 0), minutes
+end
+
 local function bikeExists(r)
     if not r or not r.netId then return false end
     local veh = NetworkGetEntityFromNetworkId(r.netId)
     return veh ~= nil and veh ~= 0 and DoesEntityExist(veh), veh
 end
 
-RegisterNetEvent('bnd_bike:server:rent', function(bikeIndex)
-    local src = source
+-- 계좌에서 빼요 (마이너스 가능). 접속이 끊겼으면 다음 접속 때
+local function charge(P, cid, amount, why)
+    if amount <= 0 then return end
+    if P then
+        P.Functions.RemoveMoney('bank', amount, why)
+    else
+        SetResourceKvpInt('owed:' .. cid, (GetResourceKvpInt('owed:' .. cid) or 0) + amount)
+    end
+end
+
+-- 대여 끝내기: lost = true 면 분실 요금까지. 돌려줘요: 낸 돈, 탄 분
+local function finish(cid, P, lost)
+    local r = Rentals[cid]
+    if not r then return 0, 0 end
+    Rentals[cid] = nil
+    local exists, veh = bikeExists(r)
+    if exists then DeleteEntity(veh) end
+    local fee, minutes = BikeCost(r.rate, os.time() - r.at)
+    if lost then fee = fee + (Config.LostFee or 0) end
+    charge(P, cid, fee, lost and 'bnd-bike-lost' or 'bnd-bike-ride')
+    return fee, minutes
+end
+
+local function rent(src, bikeIndex)
     local P = QBCore.Functions.GetPlayer(src)
     local bike = Config.Bikes[tonumber(bikeIndex) or 0]
-    if not P or not bike then return end
+    if not P or not bike then return false end
     local station = nearestStation(playerPos(src), 4.0)
-    if not station then return end
-
+    if not station then return false, '자전거 대여소 앞에서 빌릴 수 있어요.' end
     local cid = P.PlayerData.citizenid
     local old = Rentals[cid]
     if old then
-        if bikeExists(old) then
-            return notify(src, '이미 빌린 자전거가 있어요. 먼저 반납해 주세요.', 'error')
-        end
-        Rentals[cid] = nil
-        notify(src, '전에 빌린 자전거를 잃어버려서 그 보증금은 못 돌려받아요.', 'error', 7000)
+        if bikeExists(old) then return false, '이미 빌린 자전거가 있어요. 먼저 반납해 주세요.' end
+        local fee = finish(cid, P, true)
+        notify(src, ('전에 빌린 자전거를 잃어버려서 이용 요금 + 분실 요금 %d원이 계좌에서 빠졌어요.'):format(fee), 'error', 8000)
     end
-
-    local total = bike.fee + Config.Deposit
-    if not P.Functions.RemoveMoney('cash', total, 'bnd-bike-rent') and not P.Functions.RemoveMoney('bank', total, 'bnd-bike-rent') then
-        return notify(src, ('%d원 (이용료 %d원 + 보증금 %d원)이 필요해요.'):format(total, bike.fee, Config.Deposit), 'error')
-    end
-    Rentals[cid] = { src = src, model = bike.model, deposit = Config.Deposit }
+    Rentals[cid] = { src = src, model = bike.model, label = bike.label, rate = bike.rate, at = os.time() }
     TriggerClientEvent('bnd_bike:client:spawn', src, bike.model, Stations[station])
-    notify(src, ('%s 대여! 이용료 %d원 · 보증금 %d원 (아무 대여소에 반납하면 돌려받아요)'):format(bike.label, bike.fee, Config.Deposit), 'success', 8000)
+    return true, ('%s 대여! %d분마다 %d원, 아무 대여소에 반납하면 탄 시간만큼 계좌에서 빠져요.'):format(bike.label, Config.Unit or 10, bike.rate)
+end
+
+RegisterNetEvent('bnd_bike:server:rent', function(bikeIndex)
+    local src = source
+    local ok, msg = rent(src, bikeIndex)
+    if msg then notify(src, msg, ok and 'success' or 'error', 8000) end
 end)
 
 RegisterNetEvent('bnd_bike:server:spawned', function(netId)
@@ -136,19 +163,58 @@ RegisterNetEvent('bnd_bike:server:return', function()
     if not exists or dist(GetEntityCoords(veh), pos) > 8.0 or GetEntityModel(veh) ~= GetHashKey(r.model) then
         return notify(src, '빌린 자전거를 가지고 와야 반납할 수 있어요.', 'error')
     end
-    DeleteEntity(veh)
-    Rentals[cid] = nil
-    P.Functions.AddMoney('cash', r.deposit, 'bnd-bike-deposit')
-    notify(src, ('반납 완료! 보증금 %d원을 돌려받았어요.'):format(r.deposit), 'success')
+    local fee, minutes = finish(cid, P, false)
+    notify(src, ('반납 완료! %d분 탔어요 · 이용 요금 %d원이 계좌에서 빠졌어요.'):format(minutes, fee), 'success', 8000)
 end)
 
+-- 나가면 자전거는 치우고, 그때까지 탄 요금은 다음 접속 때 빠져요
 AddEventHandler('playerDropped', function()
     local src = source
     for cid, r in pairs(Rentals) do
-        if r.src == src then
-            local exists, veh = bikeExists(r)
-            if exists then DeleteEntity(veh) end
-            Rentals[cid] = nil
-        end
+        if r.src == src then finish(cid, nil, false) end
     end
+end)
+
+AddEventHandler('QBCore:Server:PlayerLoaded', function(P)
+    local cid = P and P.PlayerData.citizenid
+    local owed = cid and GetResourceKvpInt('owed:' .. cid) or 0
+    if owed > 0 then
+        DeleteResourceKvp('owed:' .. cid)
+        P.Functions.RemoveMoney('bank', owed, 'bnd-bike-ride')
+        notify(P.PlayerData.source, ('지난번 자전거 이용 요금 %d원이 계좌에서 빠졌어요.'):format(owed), 'primary', 8000)
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 휴대폰 자전거 앱 (bnd_phone 'bike.*')
+--------------------------------------------------------------------------------
+exports('PhoneStatus', function(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return { ok = false, error = '플레이어를 찾을 수 없어요.' } end
+    local pos = playerPos(src)
+    local list = {}
+    for _, st in ipairs(Stations) do list[#list + 1] = { label = st.label, x = st.x, y = st.y, dist = math.floor(dist(pos, st)) } end
+    table.sort(list, function(a, b) return a.dist < b.dist end)
+    local bikes = {}
+    for i, b in ipairs(Config.Bikes) do bikes[i] = { label = b.label, rate = b.rate } end
+    local r = Rentals[P.PlayerData.citizenid]
+    local renting = nil
+    if r then
+        local fee, minutes = BikeCost(r.rate, os.time() - r.at)
+        renting = { label = r.label, rate = r.rate, at = r.at, now = os.time(), minutes = minutes, fee = fee, here = (bikeExists(r)) }
+    end
+    return { ok = true, renting = renting, stations = list, bikes = bikes, unit = Config.Unit or 10, maxMinutes = Config.MaxMinutes or 240,
+        lostFee = Config.LostFee or 0, atStation = list[1] and list[1].dist <= 4 and list[1].label or nil }
+end)
+
+exports('PhoneRent', function(src, idx)
+    local ok, msg = rent(src, idx)
+    return { ok = ok, message = ok and msg or nil, error = (not ok) and (msg or '빌리지 못했어요.') or nil }
+end)
+
+exports('PhoneLost', function(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P or not Rentals[P.PlayerData.citizenid] then return { ok = false, error = '빌린 자전거가 없어요.' } end
+    local fee = finish(P.PlayerData.citizenid, P, true)
+    return { ok = true, message = ('분실 신고로 대여를 끝냈어요. %d원(분실 요금 포함)이 계좌에서 빠졌어요.'):format(fee) }
 end)

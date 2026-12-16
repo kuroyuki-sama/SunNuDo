@@ -64,11 +64,11 @@ RegisterNetEvent('bnd_bike:client:pick', function(index)
 end)
 
 local function openMenu(station)
-    local menu = { { header = '자전거 대여소 · ' .. (station.label or ''), txt = commas(('보증금 %d원은 아무 대여소에 반납하면 돌려받아요.'):format(Config.Deposit)), isMenuHeader = true } }
+    local menu = { { header = '자전거 대여소 · ' .. (station.label or ''), txt = ('지금은 돈을 안 내요. 반납할 때 탄 시간만큼 계좌에서 빠져요 (%d분마다).'):format(Config.Unit or 10), isMenuHeader = true } }
     for i, b in ipairs(Config.Bikes) do
         menu[#menu + 1] = {
             header = b.label,
-            txt = commas(('이용료 %d원 + 보증금 %d원'):format(b.fee, Config.Deposit)),
+            txt = commas(('%d분마다 %d원'):format(Config.Unit or 10, b.rate)),
             params = { event = 'bnd_bike:client:pick', args = i },
         }
     end
@@ -154,7 +154,7 @@ CreateThread(function()
             if not found then
                 local veh = GetVehiclePedIsIn(ped, false)
                 if veh ~= 0 and veh == MyBike and d < 6.0 then
-                    found = { prompt = '[E] 자전거 반납 (보증금 돌려받기)', run = function()
+                    found = { prompt = '[E] 자전거 반납 (탄 시간만큼 계좌에서)', run = function()
                         TaskLeaveVehicle(ped, veh, 0)
                         Wait(1200)
                         TriggerServerEvent('bnd_bike:server:return')
