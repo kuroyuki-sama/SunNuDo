@@ -1888,16 +1888,60 @@ H['music.share'] = function(src, P, d)
 end
 
 -- 선누도 음악: 서버 폴더(html/music)에 곡 파일이 실제로 있는지 확인해요 (켤 때 서버 콘솔에도 알려요)
-local LibState = {}
+local LibState, LibFile = {}, {}
+-- html/music 폴더에 실제로 있는 파일 이름들 (서버 PC 에서 읽기 · 안 되면 빈 목록)
+local function musicFolder()
+    local out = {}
+    pcall(function()
+        local dir = GetResourcePath(GetCurrentResourceName()) .. '/html/music'
+        local win = package.config:sub(1, 1) == '\\'
+        local cmd = win and ('dir /b "' .. dir:gsub('/', '\\') .. '"') or ('ls -1 "' .. dir .. '"')
+        local h = io.popen and io.popen(cmd)
+        if not h then return end
+        for line in h:lines() do
+            line = line:gsub('[\r\n]', '')
+            if line:lower():match('%.mp3$') or line:lower():match('%.ogg$') or line:lower():match('%.m4a$') then out[#out + 1] = line end
+        end
+        h:close()
+    end)
+    return out
+end
+local function squash(x) return (tostring(x or ''):lower():gsub('%.%w+$', ''):gsub('[^%w]', '')) end
 local function checkLibrary()
+    local folder = musicFolder()
     local res = GetCurrentResourceName()
     local lines, okN = {}, 0
     for i, t in ipairs(Config.Music.Library or {}) do
         if type(t) == 'table' and t.file then
-            local ok = LoadResourceFile(res, 'html/music/' .. t.file) ~= nil
+            -- file 이 없으면 alt 이름 · 흔한 변형(.mp3 두 번 등)도 찾아봐요
+            local cands = { t.file }
+            for _, a in ipairs(type(t.alt) == 'table' and t.alt or {}) do cands[#cands + 1] = a end
+            cands[#cands + 1] = t.file .. '.mp3'
+            local found
+            for _, f in ipairs(cands) do
+                if LoadResourceFile(res, 'html/music/' .. f) ~= nil then found = f break end
+            end
+            -- 그래도 없으면 폴더 안 파일 중 이름이 비슷한 것 (대소문자 · 띄어쓰기 · 기호 무시, 곡 제목 · 가수 이름으로도)
+            if not found then
+                local keys = { squash(t.file), squash((t.artist or '') .. (t.title or '')), squash((t.title or '') .. (t.artist or '')) }
+                for _, f in ipairs(folder) do
+                    local sf = squash(f)
+                    for _, k in ipairs(keys) do
+                        if k ~= '' and (sf == k or (#k >= 6 and sf:find(k, 1, true))) then found = f break end
+                    end
+                    if found then break end
+                end
+                if not found and t.title then
+                    local st = squash(t.title)
+                    for _, f in ipairs(folder) do if #st >= 4 and squash(f):find(st, 1, true) then found = f break end end
+                end
+                if found and LoadResourceFile(GetCurrentResourceName(), 'html/music/' .. found) == nil then found = nil end
+            end
+            local ok = found ~= nil
             LibState[i] = ok
+            LibFile[i] = found or t.file
             if ok then okN = okN + 1 end
-            lines[#lines + 1] = ('  %s %s  (%s)'):format(ok and '[있음]' or '[없음]', tostring(t.file), tostring(t.title or ''))
+            lines[#lines + 1] = ('  %s %s  (%s)'):format(ok and '[있음]' or '[없음]', tostring(found or t.file), tostring(t.title or ''))
         end
     end
     if #lines > 0 then
@@ -1911,7 +1955,7 @@ CreateThread(function() Wait(4000) checkLibrary() end)   -- 게임 안 설정(F9
 H['music.lib'] = function()
     local list = {}
     for i, t in ipairs(Config.Music.Library or {}) do
-        if type(t) == 'table' and t.file then list[#list + 1] = { title = t.title, artist = t.artist, file = t.file, ok = LibState[i] ~= false } end
+        if type(t) == 'table' and t.file then list[#list + 1] = { title = t.title, artist = t.artist, file = LibFile[i] or t.file, ok = LibState[i] ~= false } end
     end
     return { ok = true, list = list }
 end
@@ -1922,8 +1966,8 @@ local Speakers, SpeakerAt = {}, {}
 local function libUrl(u)
     if type(u) ~= 'string' then return nil end
     local plain = u:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)
-    for _, t in ipairs(Config.Music.Library or {}) do
-        if type(t) == 'table' and t.file and ('music/' .. t.file) == plain then return u end
+    for i, t in ipairs(Config.Music.Library or {}) do
+        if type(t) == 'table' and t.file and (('music/' .. t.file) == plain or ('music/' .. (LibFile[i] or '')) == plain) then return u end
     end
 end
 
