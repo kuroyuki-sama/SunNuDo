@@ -26,16 +26,6 @@ end
 --------------------------------------------------------------------------------
 -- 수리  ·  수리비 계산은 price.lua 의 BndMechanicCost, 금액은 config.lua 의 Config.Cost
 --------------------------------------------------------------------------------
--- 현금 먼저, 부족하면 통장에서 (bnd_taxi · bnd_metro 와 같은 방식)
-local function charge(P, amount)
-    if (P.PlayerData.money.cash or 0) >= amount then
-        return P.Functions.RemoveMoney('cash', amount, 'bnd_mechanic-repair')
-    end
-    if (P.PlayerData.money.bank or 0) >= amount then
-        return P.Functions.RemoveMoney('bank', amount, 'bnd_mechanic-repair')
-    end
-    return false
-end
 
 -- 수리비를 낼 손님 (수리기사 본인 제외)
 --   0) 나에게 배정된 '차량 수리' 호출을 한 사람  1) 그 차에 타 있는 사람 (운전석 먼저)  2) 차 주인 (접속 중, 근처에 있으면)
@@ -85,51 +75,81 @@ local function findPayer(mechSrc, ent, range)
     return nil
 end
 
+-- 견적서: [Net ID] = { mech = 기사 src, total, payer = 손님 src, at }
+local Quotes = {}
+local function phoneOf(P) local ci = P and P.PlayerData.charinfo or {} return tostring(ci.phone or ''):gsub('%D', '') end
+local function nameOf(P) local ci = P and P.PlayerData.charinfo or {} return (ci.lastname or '') .. (ci.firstname or '') end
+local function fmtPhone(n) n = tostring(n or '') if #n == 10 then return n:sub(1, 3) .. '-' .. n:sub(4, 6) .. '-' .. n:sub(7) end if #n == 11 then return n:sub(1, 3) .. '-' .. n:sub(4, 7) .. '-' .. n:sub(8) end return n end
+
+local function nearCar(src, net)
+    local ent = type(net) == 'number' and NetworkGetEntityFromNetworkId(net) or 0
+    if not ent or ent == 0 or not DoesEntityExist(ent) then return nil, '수리할 차를 찾지 못했어요.' end
+    local mp = GetPlayerPed(src)
+    if mp == 0 or #(GetEntityCoords(mp) - GetEntityCoords(ent)) > Config.RepairRange + 4.0 then return nil, '차에서 너무 멀어요.' end
+    return ent
+end
+
+-- 1) 견적 내기 (손님에게도 문자로 보내요)
+QBCore.Functions.CreateCallback('bnd_mechanic:server:quote', function(src, cb, net, tires)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not isMechanic(P, Config.NeedDuty) then return cb(false, '출근한 교통정비공사 직원만 견적을 낼 수 있어요.') end
+    local ent, err = nearCar(src, net)
+    if not ent then return cb(false, err) end
+    local q = BndMechanicQuote(GetVehicleEngineHealth(ent), GetVehicleBodyHealth(ent), tires, GetEntityModel(ent))
+    if not q then return cb(false, '고칠 곳이 없는 차예요.') end
+    local payer = findPayer(src, ent, Config.PayerRange)
+    local plate = (GetVehicleNumberPlateText(ent) or ''):gsub('^%s+', ''):gsub('%s+$', '')
+    Quotes[net] = { mech = src, total = q.total, payer = payer and payer.PlayerData.source or nil, at = os.time(), plate = plate }
+    if payer then
+        q.customer = nameOf(payer)
+        local psrc = payer.PlayerData.source
+        local body = ('[수리 견적서] 차량 %s\n엔진 %s · 차체 %s · 타이어 %d개 %s · 출장비 %s\n합계 %s\n담당 기사 %s (%s)\n수리가 끝나면 기사에게 송금해 주세요.'):format(
+            plate, won(q.engine), won(q.body), q.tires, won(q.tire), won(q.base), won(q.total), nameOf(P), fmtPhone(phoneOf(P)))
+        local num = phoneOf(payer)
+        if num ~= '' and GetResourceState('bnd_phone') == 'started' then pcall(function() exports.bnd_phone:SendMessage('교통정비공사', num, body) end) end
+        notify(psrc, ('수리 견적 %s이 나왔어요. (문자로 견적서를 보냈어요)'):format(won(q.total)), 'primary')
+    end
+    cb(true, q)
+end)
+
+-- 2) 견적대로 수리 (돈은 자동으로 안 빠져요 · 손님이 기사에게 송금)
 QBCore.Functions.CreateCallback('bnd_mechanic:server:repair', function(src, cb, net, tires)
     local P = QBCore.Functions.GetPlayer(src)
     if not isMechanic(P, Config.NeedDuty) then
         return cb(false, '출근한 교통정비공사 직원만 수리할 수 있어요.')
     end
-    local ent = type(net) == 'number' and NetworkGetEntityFromNetworkId(net) or 0
-    if not ent or ent == 0 or not DoesEntityExist(ent) then
-        return cb(false, '수리할 차를 찾지 못했어요.')
+    local ent, err = nearCar(src, net)
+    if not ent then return cb(false, err) end
+    local q = Quotes[net]
+    if not q or q.mech ~= src or os.time() - q.at > (Config.QuoteMinutes or 15) * 60 then
+        return cb(false, '먼저 견적을 내 주세요. (차 옆에서 E)')
     end
-    local mp = GetPlayerPed(src)
-    if mp == 0 or #(GetEntityCoords(mp) - GetEntityCoords(ent)) > Config.RepairRange + 4.0 then
-        return cb(false, '차에서 너무 멀어요.')
+    Quotes[net] = nil
+    local total = q.total
+    local payer = q.payer and QBCore.Functions.GetPlayer(q.payer)
+    if payer then
+        local body = ('[수리 완료] 차량 %s 수리가 끝났어요.\n견적 금액 %s 을 담당 기사 %s 에게 송금해 주세요.\n휴대폰 은행 › 송금 › %s'):format(q.plate, won(total), nameOf(P), fmtPhone(phoneOf(P)))
+        local num = phoneOf(payer)
+        if num ~= '' and GetResourceState('bnd_phone') == 'started' then pcall(function() exports.bnd_phone:SendMessage('교통정비공사', num, body) end) end
+        notify(q.payer, ('수리가 끝났어요. 기사 %s 님에게 %s을 송금해 주세요. (%s)'):format(nameOf(P), won(total), fmtPhone(phoneOf(P))), 'primary', 10000)
     end
-
-    -- 엔진 · 차체 체력은 서버가 직접 읽어서 계산해요 (타이어 수만 클라이언트가 알려줘요)
-    local cost = BndMechanicCost(GetVehicleEngineHealth(ent), GetVehicleBodyHealth(ent), tires, GetEntityModel(ent))
-    if cost <= 0 then return cb(false, '고칠 곳이 없는 차예요.') end
-
-    local payer, call = findPayer(src, ent)
-    if not payer then
-        if not Config.FreeIfNoPayer then return cb(false, '수리비를 낼 손님이 차 근처에 없어요.') end
-        return cb(true, 0, 0)    -- 손님이 없으면 무료 수리
-    end
-
-    local psrc = payer.PlayerData.source
-    if not charge(payer, cost) then
-        notify(psrc, ('수리비 %s이 부족해요.'):format(won(cost)), 'error')
-        return cb(false, ('손님이 수리비 %s을 낼 수 없어요.'):format(won(cost)))
-    end
-    notify(psrc, ('차량 수리비 %s을 냈어요.'):format(won(cost)), 'success')
-
-    local pay = math.floor(cost * Config.MechanicShare)
-    if pay > 0 then P.Functions.AddMoney('cash', pay, 'bnd_mechanic-repair') end
-    -- 교통정비공사 MDT 업무 기록 (수리 · 타이어 · 수익)
+    -- 교통정비공사 MDT 업무 기록 (수리 · 타이어 · 수익 = 견적 금액)
     if GetResourceState('bnd_phone') == 'started' then
         pcall(function()
             exports.bnd_phone:TrafficStat(src, 'repair', 1)
             if (tonumber(tires) or 0) > 0 then exports.bnd_phone:TrafficStat(src, 'tires', math.min(4, math.floor(tonumber(tires)))) end
-            if pay > 0 then exports.bnd_phone:TrafficStat(src, 'income', pay) end
+            if payer then exports.bnd_phone:TrafficStat(src, 'income', total) end
         end)
     end
     -- 서비스 호출로 온 수리면 호출을 완료로
+    local call = assignedCall(src)
     if call and GetResourceState('bnd_phone') == 'started' then
-        pcall(function() exports.bnd_phone:FinishRequest(call.id, '차량 수리가 끝났어요. 이용해 주셔서 고마워요.') end)
+        pcall(function() exports.bnd_phone:FinishRequest(call.id, '차량 수리가 끝났어요. 견적 금액을 기사에게 송금해 주세요.') end)
     end
-    cb(true, cost, pay)
+    cb(true, total, payer and nameOf(payer) or nil)
 end)
 
+AddEventHandler('playerDropped', function()
+    local src = source
+    for net, q in pairs(Quotes) do if q.mech == src then Quotes[net] = nil end end
+end)

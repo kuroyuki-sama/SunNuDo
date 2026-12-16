@@ -45,8 +45,8 @@ Config.Jobs = {
     traffic = {
         label = '교통정비공사', defaultDuty = true, offDutyPay = false,
         grades = {
-            ['0'] = { name = '기사', payment = 50000 },
-            ['1'] = { name = '대표', isboss = true, payment = 120000 },
+            ['0'] = { name = '기사', payment = 0 },      -- 월급은 아래 Config.DaySalary (GTA 하루마다)
+            ['1'] = { name = '대표', isboss = true, payment = 0 },
         },
     },
     -- 방송국(reporter)은 신문 모드(bnd_press)가 등급(0 수습기자 ~ 3 편집국장)을 만들어요
@@ -118,4 +118,5 @@ Config.DaySalaryMinutes = 48
 Config.DaySalary = {
     police = { ['0'] = 4000000, ['1'] = 10000000 },   -- 순경 400만원 · 청장 1000만원
     ambulance = { ['0'] = 6000000, ['1'] = 10000000 },   -- 의사 600만원 · 병원장 1000만원
+    traffic = { ['0'] = 4000000, ['1'] = 10000000 },     -- 교통정비공사 기사 400만원 · 대표 1000만원
 }
