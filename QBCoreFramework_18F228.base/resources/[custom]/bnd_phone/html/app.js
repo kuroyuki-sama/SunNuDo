@@ -1841,16 +1841,7 @@ function appMusic(startTab = 'radio') {
     const tabs = document.createElement('div');
     tabs.className = 'tabs mtabs';
     tabs.innerHTML = '<button data-t="radio">📻<span>GTA 라디오</span></button><button data-t="lib">🏙️<span>선누도 음악</span></button><button data-t="mine">🎵<span>내 음악</span></button>';
-    // 다른 사람이 📢 로 트는 음악 끄기 (설정 앱의 '주변 사람 음악 듣기' 와 같은 설정)
-    const hear = document.createElement('div');
-    hear.className = 'mhear';
-    const drawHear = () => {
-        const on = S.settings.hearOthers !== false;
-        hear.innerHTML = `<span>${on ? '🔊' : '🔇'}</span><div class="main"><div class="t">주변 사람 음악</div><div class="s">${on ? '다른 사람이 📢 로 트는 음악이 들려요' : '꺼짐 · 다른 사람 음악이 안 들려요'}</div></div><div class="switch ${on ? 'on' : ''}"></div>`;
-    };
-    hear.onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); spkMuteApply(); drawHear(); };
-    drawHear();
-    v.append(body, hear, bar, tabs);
+    v.append(body, bar, tabs);
     let tab = startTab;
     const plusBtn = $('.act', v);
 
@@ -1909,12 +1900,15 @@ function appMusic(startTab = 'radio') {
             const vol = S.settings.musicVol ?? 50;
             body.innerHTML = `<div class="mhero">내 음악</div>` +
                 `<div class="mvol"><span>🔈</span><input type="range" min="0" max="100" value="${vol}" id="m-vol"><span>🔊</span></div>` +
+                // 다른 사람이 📢 로 트는 음악 끄기 (설정 앱의 '주변 사람 음악 듣기' 와 같은 설정)
+                `<div class="mhear" id="m-hear"><span>${S.settings.hearOthers !== false ? '🔊' : '🔇'}</span><div class="main"><div class="t">주변 사람 음악</div><div class="s">${S.settings.hearOthers !== false ? '다른 사람이 📢 로 트는 음악이 들려요' : '꺼짐 · 다른 사람 음악이 안 들려요'}</div></div><div class="switch ${S.settings.hearOthers !== false ? 'on' : ''}"></div></div>` +
                 (M.list.length ? `<div class="card">${M.list.map((t, i) => `<div class="row mrow ${M.src === 'mine' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'mine' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${isYt(t.url) ? (ytParse(t.url).list ? '▶ 유튜브 재생목록' : '▶ 유튜브') : esc(t.url.replace(/^https:\/\//, ''))}</div></div><div class="r" data-del="${i}" style="font-size:18px;padding:4px">⋯</div></div>`).join('')}</div>`
                     : '<div class="empty" style="color:#aaa">저장한 곡이 없어요.<br>오른쪽 위 + 로 음악 파일 주소를 추가해 보세요.</div>') +
                 `<div class="note" style="color:#888">mp3 · ogg 음악 파일 주소나 유튜브 영상 · 재생목록 주소를 넣을 수 있어요.<br>퍼가기가 막힌 유튜브 영상은 안 나와요.</div>`;
             const vr = $('#m-vol', body);
             vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); spkVolSend(); };
             vr.onchange = saveSettings;
+            $('#m-hear', body).onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); spkMuteApply(); draw(); };
             $$('.mrow', body).forEach(r => r.onclick = e => {
                 if (e.target.dataset.del !== undefined) return;
                 const i = +r.dataset.i; (M.src === 'mine' && M.index === i) ? musicToggle() : musicPlayFrom('mine', i);
