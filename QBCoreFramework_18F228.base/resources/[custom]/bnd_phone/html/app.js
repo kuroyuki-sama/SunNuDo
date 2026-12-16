@@ -1722,7 +1722,59 @@ M.audio.addEventListener('playing', () => { M.loading = false; musicRefresh(); s
 M.audio.addEventListener('pause', () => { musicRefresh(); spkSend(); });
 
 function musicVolume() { return Math.max(0, Math.min(1, (S.settings.musicVol ?? 50) / 100)); }
-function musicRefresh() { const t = topView(); if (t && t.dataset.music) t.refresh(); else if (!t && S.open) renderHome(); }
+function musicRefresh() { const t = topView(); if (t && t.dataset.music) t.refresh(); else if (!t && S.open) renderHome(); npUpdate(); }
+
+// 지금 재생 중 (곡 · 라디오) → 작은 창 · 위쪽 섬
+function npNow() {
+    if (M.radio) {
+        const st = (S.radio || []).find(s => s.id === M.radio) || { label: M.radio };
+        return { t: M.now && M.now.song ? M.now.song : st.label, s: M.now && M.now.artist ? `${M.now.artist} · ${st.label}` : '📻 라디오', playing: true };
+    }
+    if (M.index >= 0 && M.q && M.q[M.index]) {
+        const t = M.q[M.index];
+        return { t: M.audio.ytTitle || t.title, s: M.loading ? '불러오는 중…' : (M.speaker ? '📢 주변에 트는 중' : (t.artist || (M.src === 'lib' ? '선누도 음악' : '내 음악'))), playing: !M.audio.paused };
+    }
+    return null;
+}
+function npUpdate() {
+    const n = npNow();
+    // 휴대폰을 닫았을 때: 화면 오른쪽 아래 작은 창
+    const mini = $('#np-mini');
+    if (mini) {
+        const show = !!n && !S.open && (n.playing || M.callPaused);
+        mini.classList.toggle('hidden', !show);
+        if (show) {
+            $('.np-t', mini).textContent = n.t;
+            $('.np-s', mini).textContent = M.callPaused ? '📞 통화 중이라 잠깐 멈췄어요' : (n.playing ? n.s : '⏸ 일시정지');
+            mini.classList.toggle('paused', !n.playing);
+        }
+    }
+    // 휴대폰 안 · 선포티파이 밖: 위쪽 섬이 늘어나서 곡 이름 (누르면 선포티파이)
+    const isl = $('#phone .statusbar .island');
+    if (isl) {
+        const tv = topView();
+        const show = !!n && S.open && !(tv && tv.dataset.music) && !S.call;
+        isl.classList.toggle('np', show);
+        if (show) {
+            isl.innerHTML = `<span class="np-dot"><span class="eq"><i></i><i></i><i></i></span></span><span class="np-x">${esc(n.t)}</span>`;
+            isl.onclick = () => { if (!(topView() && topView().dataset.music)) APPS.music.open(); };
+        } else if (isl.innerHTML) { isl.innerHTML = ''; isl.onclick = null; }
+    }
+}
+// 전화가 오거나 걸면 음악 · 라디오를 멈추고, 통화가 끝나면 다시 틀어요
+function callMusicGuard() {
+    if (S.call && !M.callPaused) {
+        if (M.radio) { M.callPaused = { kind: 'radio', id: M.radio }; radioStop(true); }
+        else if (M.index >= 0 && !M.audio.paused) { M.callPaused = { kind: 'music' }; M.audio.pause(); }
+        if (M.callPaused) npUpdate();
+    } else if (!S.call && M.callPaused) {
+        const p = M.callPaused; M.callPaused = null;
+        if (p.kind === 'radio') radioPlay(p.id);
+        else if (M.index >= 0) M.audio.play().catch(() => { });
+        npUpdate();
+    }
+}
+setInterval(() => { callMusicGuard(); npUpdate(); }, 500);
 
 function musicPlayFrom(src, i) {
     M.src = src;
@@ -2121,6 +2173,7 @@ function onPush(kind, d) {
             break;
         case 'incoming':
             S.call = { id: d.id, number: d.from, state: 'ringing' };
+            callMusicGuard();
             ringStart();
             if (S.open) renderCall();
             else S.ringToast = toast('phone', nameOf(d.from), '전화가 왔어요 · M 키로 받기 · X 거절', true);
