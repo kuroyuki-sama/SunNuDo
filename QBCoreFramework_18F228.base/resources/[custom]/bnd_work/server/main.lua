@@ -163,6 +163,41 @@ QBCore.Commands.Add('worksetcar', '일 차 나오는 곳 설정', { { name = '�
     setPlace(source, args, 'car')
 end, 'admin')
 
+-- 작업 자리 찍기 (벌목 나무 · 채광 바위): 서 있는 자리에 하나씩
+--   /workspot 벌목 add   /workspot 벌목 del (가장 가까운 것)   /workspot 벌목 list   /workspot 벌목 clear (무작위로 되돌림)
+QBCore.Commands.Add('workspot', '작업 자리 찍기 (예: /workspot 벌목 add · del · list · clear)', { { name = '직업', help = '예: 벌목' }, { name = '할 일', help = 'add · del · list · clear' } }, true, function(src, args)
+    local jobId = WorkFindJob(args[1])
+    local job = jobId and Config.Jobs[jobId]
+    if not job or not job.radius or job.stations or job.water then return notify(src, '자리를 찍을 수 있는 일은 벌목 · 채광이에요. (예: /workspot 벌목 add)', 'error') end
+    local what = tostring(args[2] or 'add'):lower()
+    WorkOverrides[jobId] = WorkOverrides[jobId] or {}
+    local o = WorkOverrides[jobId]
+    o.spots = type(o.spots) == 'table' and o.spots or {}
+    local c = GetEntityCoords(GetPlayerPed(src))
+    if what == 'add' then
+        for _, s in ipairs(o.spots) do
+            if dist2d(s, c) < 3.0 then return notify(src, '바로 옆에 이미 자리가 있어요. (3m 이상 떨어뜨려 주세요)', 'error') end
+        end
+        o.spots[#o.spots + 1] = { x = c.x, y = c.y, z = c.z }
+        savePlaces()
+        notify(src, ('%s 자리 %d번을 찍었어요. (모두 %d곳)'):format(job.label, #o.spots, #o.spots), 'success')
+    elseif what == 'del' then
+        local bi, bd = nil, 8.0
+        for i, s in ipairs(o.spots) do local d = dist2d(s, c) if d < bd then bi, bd = i, d end end
+        if not bi then return notify(src, '8m 안에 찍은 자리가 없어요.', 'error') end
+        table.remove(o.spots, bi)
+        savePlaces()
+        notify(src, ('가장 가까운 자리를 지웠어요. (남은 %d곳)'):format(#o.spots), 'success')
+    elseif what == 'clear' then
+        o.spots = nil
+        savePlaces()
+        notify(src, ('%s 찍은 자리를 모두 지웠어요. 이제 일터 둘레에 무작위로 생겨요.'):format(job.label), 'success')
+    else
+        notify(src, ('%s 찍은 자리 %d곳 · 지도에 잠깐 표시할게요.'):format(job.label, #o.spots), 'primary')
+        TriggerClientEvent('bnd_work:client:showSpots', src, o.spots)
+    end
+end, 'admin')
+
 QBCore.Commands.Add('workreset', '옮긴 직업 위치를 처음 위치로 되돌리기 (관리자)', { { name = '직업', help = '예: 채광' } }, true, function(source, args)
     local jobId = WorkFindJob(args[1])
     if not jobId then return notify(source, '직업 이름을 확인해 주세요.', 'error') end
@@ -178,6 +213,10 @@ local function inWorkArea(jobId, job, coords)
     -- 낚시: 물 확인은 서버에서 못 해서(물 높이 함수가 클라이언트 전용) 미니게임 시작 기록 · 시간 · 낚싯대로 확인해요
     if job.water then return true end
     local place = WorkPlace(jobId)
+    if place.spots then
+        for _, s in ipairs(place.spots) do if dist2d(s, coords) <= 6.0 then return true end end
+        return false
+    end
     if job.stations then
         return place.hub ~= nil and dist2d(place.hub, coords) <= 12.0
     end
@@ -204,7 +243,26 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
         if not giveItem(src, pick.item, amount, 'bnd-work-' .. jobId) then
             return notify(src, '가방이 가득 찼어요. 판매소에 팔고 오세요.', 'error', 3000)
         end
-        return notify(src, ('%s +%d'):format(pick.name, amount), 'success', 3000)
+        notify(src, ('%s +%d'):format(pick.name, amount), 'success', 3000)
+        -- 덤 (벌목: 사과 · 벌집 · 벌이 든 벌집) · 한 번 굴려서 하나만
+        if job.extras then
+            local roll, acc = math.random() * 100, 0
+            for _, e in ipairs(job.extras) do
+                acc = acc + (e.chance or 0)
+                if roll < acc then
+                    if giveItem(src, e.item, 1, 'bnd-work-' .. jobId .. '-extra') then
+                        if e.sting then
+                            notify(src, '벌집에 벌이 들어있었다...앗 따가워!', 'error', 6000)
+                            TriggerClientEvent('bnd_work:client:sting', src)
+                        else
+                            notify(src, ('%s 도 나왔어요! +1'):format(e.name), 'success', 3500)
+                        end
+                    end
+                    break
+                end
+            end
+        end
+        return
     end
 
     if job.type == 'task' then
