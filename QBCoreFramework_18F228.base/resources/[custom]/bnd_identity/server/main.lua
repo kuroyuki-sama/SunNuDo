@@ -50,6 +50,14 @@ local function badgeOf(P)
             if tag.emoji then b.t = tag.emoji .. ' ' .. b.t end
         end
     end
+    -- 사업체 직원이면 시민 이름표 대신 '사업체 이름 · 직급' (색은 시민 색 그대로 · 갱단 · 근무 중 직업이 먼저)
+    if b.t == Config.CivilianTag.text and GetResourceState('bnd_group') == 'started' then
+        local ok, tag = pcall(function() return exports.bnd_group:BusinessTag(P.PlayerData.source) end)
+        if ok and type(tag) == 'table' and tag.label then
+            b.t = (tag.rank and tag.rank ~= '') and (tag.label .. ' · ' .. tag.rank) or tag.label
+            if tag.emoji then b.t = tag.emoji .. ' ' .. b.t end
+        end
+    end
     return b
 end
 
@@ -119,6 +127,7 @@ local function sendKnownList(src)
         if osrc ~= src and mine[OP.PlayerData.citizenid] then list[tostring(osrc)] = { name = nameOf(OP), badge = badgeOf(OP) } end
     end
     TriggerClientEvent('bnd_id:client:knownList', src, list)
+    TriggerClientEvent('bnd_id:client:myBadge', src, badgeOf(P))
 end
 
 --------------------------------------------------------------------------------
@@ -215,6 +224,7 @@ end, 'user')
 local function onBadgeChange(src)
     local P = QBCore.Functions.GetPlayer(src)
     if not P then return end
+    TriggerClientEvent('bnd_id:client:myBadge', src, badgeOf(P))   -- 내 머리 위 이름표도
     for osrc, OP in pairs(QBCore.Functions.GetQBPlayers()) do
         if osrc ~= src and knownOf(OP.PlayerData.citizenid)[P.PlayerData.citizenid] then
             TriggerClientEvent('bnd_id:client:known', osrc, src, nameOf(P), badgeOf(P))
@@ -224,7 +234,8 @@ end
 AddEventHandler('QBCore:Server:OnJobUpdate', function(src) onBadgeChange(src) end)
 AddEventHandler('QBCore:Server:OnGangUpdate', function(src) onBadgeChange(src) end)
 -- 그룹 이모지가 바뀌면 모든 갱단원 배지를 다시 보내요 (bnd_group)
-AddEventHandler('bnd_id:server:refreshBadges', function()
+AddEventHandler('bnd_id:server:refreshBadges', function(only)
+    if only then return onBadgeChange(only) end
     for osrc in pairs(QBCore.Functions.GetQBPlayers()) do onBadgeChange(osrc) end
 end)
 

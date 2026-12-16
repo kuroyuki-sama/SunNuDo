@@ -19,6 +19,12 @@ end)
 local function civ() return Config.TagFor(nil, nil) end
 local function asTag(b) if type(b) == 'table' then return b end return civ() end
 
+-- 내 이름표 (서버가 정한 것: 그룹 계급 · 사업체 이름 등) · 직업 · 갱이 바뀌면 다시 와요
+local MyBadge = nil
+RegisterNetEvent('bnd_id:client:myBadge', function(b) MyBadge = type(b) == 'table' and b or nil end)
+RegisterNetEvent('QBCore:Client:OnJobUpdate', function() MyBadge = nil end)
+RegisterNetEvent('QBCore:Client:OnGangUpdate', function() MyBadge = nil end)
+
 RegisterNetEvent('bnd_id:client:knownList', function(list)
     Known = {}
     for id, v in pairs(list or {}) do
@@ -233,7 +239,7 @@ CreateThread(function()
                         -- 내 이름표 (내 이름 · 소속은 늘 알고 있으니까)
                         local pd = QBCore.Functions.GetPlayerData() or {}
                         local ci = pd.charinfo or {}
-                        k = { name = (ci.lastname or '') .. (ci.firstname or ''), badge = Config.TagFor(pd.job, pd.gang) }
+                        k = { name = (ci.lastname or '') .. (ci.firstname or ''), badge = MyBadge or Config.TagFor(pd.job, pd.gang) }
                     end
                     local cardOn = ActiveCards[sid] and ActiveCards[sid] > now
                     if ActiveCards[sid] and not cardOn then ActiveCards[sid] = nil end
