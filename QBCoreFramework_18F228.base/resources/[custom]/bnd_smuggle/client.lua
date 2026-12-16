@@ -477,19 +477,26 @@ end)
 --------------------------------------------------------------------------------
 -- 화면 · 상호작용
 --------------------------------------------------------------------------------
-local function draw3D(x, y, z, text)
-    SetTextScale(0.35, 0.35)
-    SetTextFont(4)
-    SetTextProportional(true)
-    SetTextColour(255, 255, 255, 230)
-    SetTextOutline()
-    SetTextCentre(true)
-    SetDrawOrigin(x, y, z, 0)
-    BeginTextCommandDisplayText('STRING')
-    AddTextComponentSubstringPlayerName(text)
-    EndTextCommandDisplayText(0.0, 0.0)
-    ClearDrawOrigin()
+-- [E] 안내: 시청 NPC 처럼 화면 왼쪽 qb-core 안내창으로 (머리 위 글자 대신)
+--   그리는 곳에서 매 프레임 hint(글자) 를 부르면, 안 부르게 되면 알아서 사라져요
+local HintText, HintAt, HintShown = nil, 0, nil
+local function hint(text)
+    HintText = tostring(text or ''):gsub('~n~', ' · ')
+    HintAt = GetGameTimer()
 end
+CreateThread(function()
+    while true do
+        local want = (HintText and GetGameTimer() - HintAt < 250) and HintText or nil
+        if want and GetResourceState('bnd_npc') == 'started' and (exports.bnd_npc:IsTalking() or exports.bnd_npc:IsPanelOpen()) then want = nil end   -- 대화 중엔 숨겨요
+        if want ~= HintShown then
+            if want then exports['qb-core']:DrawText(want, 'left') else exports['qb-core']:HideText() end
+            HintShown = want
+        end
+        Wait(100)
+    end
+end)
+AddEventHandler('onResourceStop', function(r) if r == GetCurrentResourceName() and HintShown then exports['qb-core']:HideText() end end)
+local function draw3D(x, y, z, text) hint(text) end   -- 예전 이름 그대로 (GTA 글꼴은 한글이 깨져서 안내창으로)
 
 -- 미니맵 위 진행표 (트럭 운송과 같은 모양)
 local lastPanel, panelAt = '', 0

@@ -30,6 +30,8 @@ exports = setmetatable({}, { __call = function() end, __index = function(_, r)
   if r == 'qb-core' then return { GetCoreObject = function() return QB end } end
   if r == 'bnd_group' then return {
     BusinessInfo = function(_, id) if id == 'rest_2' then return { label = '선재타코', count = 1, balance = 0 } end end,
+    AccountEnabled = function() return _G.ACC ~= false end,
+    BusinessPerm = function(_, s) return s == 1, 'rest_2' end,
     BusinessDeposit = function(_, id, a) _G.BIZDEP = (_G.BIZDEP or 0) + a return true end } end
   if r == 'qb-inventory' then return {
     GetItemCount = function(_, s, it) return inv[s][it] or 0 end,
@@ -125,6 +127,14 @@ as(2) EV['bnd_cook:server:buyFood'](4, 'steak')
 check(info4(1).safe == 10000, '손님 구매 → 금고')
 as(1) EV['bnd_cook:server:collect'](4)
 check(_G.BIZDEP == 10000 and info4(1).safe == 0, '금고 → 사업체 공용 계좌')
+-- 공용 계좌 꺼짐: 사장만 금고를 내 은행으로
+_G.ACC = false
+inv[1].steak = 2
+as(1) EV['bnd_cook:server:stock'](4, 'steak', 1, 7000)
+as(2) EV['bnd_cook:server:buyFood'](4, 'steak')
+local b1 = Ps[1].PlayerData.money.bank
+as(1) EV['bnd_cook:server:collect'](4)
+check(Ps[1].PlayerData.money.bank == b1 + 7000 and _G.BIZDEP == 10000, '계좌 꺼짐: 사장이 금고 → 내 은행')
 as(1) EV['bnd_cook:server:sellPlace'](4)
 check(info4(1).owned, '사업체 가게는 카운터에서 못 팔아요')
 
