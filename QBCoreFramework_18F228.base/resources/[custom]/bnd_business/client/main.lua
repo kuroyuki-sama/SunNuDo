@@ -41,15 +41,16 @@ local function won(n) return (tostring(math.floor(n or 0)):reverse():gsub('(%d%d
 local function openBuy(s)
     QBCore.Functions.TriggerCallback('bnd_business:server:check', function(d)
         if not d then return end
+        local who = #d.founders > 0 and ('창업 멤버: 나 · ' .. table.concat(d.founders, ' · ')) or '창업 멤버: 나 혼자'
         exports.bnd_npc:Panel({
-            title = ('사업장 인수 · %s'):format(s.label), icon = 'store',
-            desc = ('이 사업장을 인수하면 사장이 돼요. (최대 8명)\n직원 고용 · 계급 · 공지 · 채팅 · 공용 계좌는 휴대폰 [사업체] 앱에서 관리해요.'),
-            section = '인수 조건', rows = d.rows,
-            info = ('인수 비용 %s 은 현금 → 계좌 순서로 빠져요. 폐업하면 사업장은 다시 매물로 나와요.'):format(won(d.cost)),
-            input = { label = ('사업체 이름 (%d~%d글자 · 비우면 "%s")'):format(d.nameMin, d.nameMax, s.label), placeholder = s.label, max = d.nameMax, required = false },
-            buttons = { { id = 'buy', label = ('%s 에 인수'):format(won(d.cost)), primary = true }, { id = 'cancel', label = '취소' } },
+            title = '사업체 설립', icon = 'store',
+            desc = ('%s 사업장을 인수해서 합법 사업체를 세워요. (최대 8명)\n세운 뒤 직원 고용 · 직급 · 공지 · 공용 계좌는 휴대폰 [사업체] 앱(MDT)에서 관리해요.'):format(s.label),
+            section = '사업체 설립 조건', rows = d.rows,
+            info = who .. '\n' .. (d.party and ('함께할 사람은 파티에 넣고 관리인 근처로 데려오세요. 인수하면 파티원이 바로 직원이 돼요.') or ('함께할 사람을 관리인 근처로 데려오세요. 인수하면 바로 직원이 돼요.')) .. ('\n인수 비용 %s 은 현금 → 계좌 순서로 빠져요.'):format(won(d.cost)),
+            input = { label = ('사업체 이름 (%d~%d글자)'):format(d.nameMin, d.nameMax), placeholder = '사업체 이름을 적어 주세요', max = d.nameMax },
+            buttons = { { id = 'buy', label = '사업체 설립', primary = true }, { id = 'cancel', label = '취소' } },
         }, function(b, r)
-            if b == 'buy' then TriggerServerEvent('bnd_business:server:buy', s.id, r and r.input or '') end
+            if b == 'buy' and r and r.input and r.input ~= '' then TriggerServerEvent('bnd_business:server:buy', s.id, r.input) end
         end)
     end, s.id)
 end
@@ -83,8 +84,19 @@ CreateThread(function()
                 local t = GetGameTimer() + 4000
                 while not HasModelLoaded(h) and GetGameTimer() < t do Wait(10) end
                 if HasModelLoaded(h) then
-                    local p = CreatePed(4, h, s.hub.x, s.hub.y, s.hub.z - 1.0, s.hub.w or 0.0, false, true)
+                    -- 바닥 높이를 찾아서 세워요 (자리 z 가 바닥이든 서 있는 사람 높이든 땅에 묻히지 않게)
+                    RequestCollisionAtCoord(s.hub.x, s.hub.y, s.hub.z)
+                    local found, gz = false, 0.0
+                    for _ = 1, 20 do
+                        found, gz = GetGroundZFor_3dCoord(s.hub.x, s.hub.y, s.hub.z + 1.5, false)
+                        if found then break end
+                        Wait(50)
+                    end
+                    local z = (found and math.abs(gz - s.hub.z) < 3.0) and gz or (s.hub.z - 1.0)
+                    local p = CreatePed(4, h, s.hub.x, s.hub.y, z, s.hub.w or 0.0, false, true)
+                    SetEntityHeading(p, s.hub.w or 0.0)
                     FreezeEntityPosition(p, true) SetEntityInvincible(p, true) SetBlockingOfNonTemporaryEvents(p, true)
+                    TaskStartScenarioInPlace(p, 'WORLD_HUMAN_CLIPBOARD', 0, true)
                     SetModelAsNoLongerNeeded(h)
                     Peds[s.id] = p
                 end

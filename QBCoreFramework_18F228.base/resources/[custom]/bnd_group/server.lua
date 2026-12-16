@@ -636,7 +636,7 @@ exports('IsOnDuty', function(cid) return Duty[cid] == true end)
 
 -- 사업체 (bnd_business)
 -- 새 사업체: 산 사람이 사장 · 키 'biz:'..id
-exports('CreateBusiness', function(src, id, label)
+exports('CreateBusiness', function(src, id, label, partners)
     local P = QBCore.Functions.GetPlayer(src)
     if not P or not id then return false, '잘못된 요청이에요.' end
     if bizOf(P) then return false, '이미 다니는 사업체가 있어요. 먼저 퇴사하세요.' end
@@ -649,6 +649,17 @@ exports('CreateBusiness', function(src, id, label)
     G[key].members[P.PlayerData.citizenid] = { rank = ranks[1].id, name = charName(P), joined = now() }
     P.Functions.SetMetaData('business', tostring(id))
     addLog(G[key], ('%s 님이 %s 을(를) 열었어요.'):format(charName(P), G[key].label))
+    -- 함께 창업한 사람 (가장 낮은 직급 · 사장이 MDT 에서 직급을 바꿔요)
+    for _, s in ipairs(partners or {}) do
+        local T = QBCore.Functions.GetPlayer(s)
+        if T and s ~= src and not bizOf(T) then
+            G[key].members[T.PlayerData.citizenid] = { rank = lowestRank(G[key]).id, name = charName(T), joined = now() }
+            T.Functions.SetMetaData('business', tostring(id))
+            addLog(G[key], ('%s 님이 창업 멤버로 들어왔어요.'):format(charName(T)))
+            TriggerClientEvent('QBCore:Notify', s, ('%s 창업 멤버가 됐어요! 휴대폰 [사업체] 앱을 열어 보세요.'):format(G[key].label), 'success', 9000)
+        end
+    end
+    save()
     return true
 end)
 exports('BusinessInfo', function(id) local g = G[bizKey(id)] if not g then return nil end return { label = g.label, count = (function() local n = 0 for _ in pairs(g.members) do n = n + 1 end return n end)(), balance = g.balance } end)
