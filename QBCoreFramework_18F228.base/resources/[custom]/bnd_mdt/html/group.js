@@ -11,7 +11,7 @@ function bizHeader(title, actions = '') {
   const g = state.cache.group, ctx = state.ctx || {};
   const name = ctx.name || '직원';
   const duty = !!(g && g.me && g.me.duty);
-  const stats = g ? [['직원', `${g.count}/${g.max}`], ['근무중', String(g.members.filter(m => m.duty).length)], ['접속', String(g.members.filter(m => m.online).length)], ['공용 계좌', money(g.balance)]] : [];
+  const stats = g ? [['직원', `${g.count}/${g.max}`], ['근무중', String(g.members.filter(m => m.duty).length)], ['접속', String(g.members.filter(m => m.online).length)]].concat(g.account ? [['공용 계좌', money(g.balance)]] : []) : [];
   appHeader.innerHTML = `<div class="tp-bar">
     <div class="tp-me"><div class="tp-face">${esc(name.slice(0, 1))}</div><div><b>${esc(name)}</b><span class="${duty ? 'on' : ''}">● ${g ? esc(g.me.rankName || '') + ' · ' : ''}${duty ? '근무중' : '근무 아님'}</span></div></div>
     <div class="tp-title">${esc(title || '')}</div>
@@ -42,9 +42,10 @@ async function grpLoad(seq, role, force) {
   return r.ok ? r : null;
 }
 function grpNavAllowed(tab) {
-  const g = state.cache.group; if (!g) return tab !== 'hr' && tab !== 'admin';
+  const g = state.cache.group; if (!g) return tab !== 'hr' && tab !== 'admin' && tab !== 'account';
   if (tab === 'hr') return g.perms.hire || g.perms.fire || g.perms.rank;
   if (tab === 'admin') return g.perms.admin;
+  if (tab === 'account') return g.account !== false;
   return true;
 }
 function grpOnUpdate(kind) {
@@ -64,7 +65,7 @@ function grpRail(g) {
       ${grpHasDuty(g) ? `<div class="card"><div class="stat">${duty}</div><div class="muted">근무 중</div></div>` : ''}
       <div class="card"><div class="stat" style="font-size:16px">${g.rate}%</div><div class="muted">수익 입금</div></div>
     </div>
-    <div class="card" style="margin-top:8px"><div class="muted">공용 계좌</div><div class="stat" style="font-size:19px">${money(g.balance)}</div></div>
+    ${g.account ? `<div class="card" style="margin-top:8px"><div class="muted">공용 계좌</div><div class="stat" style="font-size:19px">${money(g.balance)}</div></div>` : ''}
     <div class="notice" style="margin-top:10px">권한은 화면이 아니라 서버에서 다시 확인해요. 내 권한: ${Object.keys(g.perms).filter(k => g.perms[k] && g.permLabels[k]).map(k => g.permLabels[k]).join(' · ') || '일반 구성원'}</div>`;
 }
 const memberPill = m => (m.duty && grpHasDuty(state.cache.group)) ? '<span class="pill good">근무 중</span>' : m.online ? '<span class="pill blue">접속</span>' : '<span class="pill">미접속</span>';
@@ -80,14 +81,14 @@ async function grpHome(seq = state.renderSeq, role = state.role, tab = state.tab
     <div class="grid three" style="margin-top:12px">
       <div class="card"><div class="muted">내 계급</div><div style="font-size:15px;font-weight:800;margin-top:5px">${esc(g.me.rankName)}</div></div>
       <div class="card"><div class="muted">구성원</div><div class="stat">${g.count}<span class="muted"> / ${g.max}</span></div></div>
-      <div class="card"><div class="muted">공용 계좌</div><div style="font-size:16px;font-weight:800;margin-top:5px">${money(g.balance)}</div></div>
+      ${g.account ? `<div class="card"><div class="muted">공용 계좌</div><div style="font-size:16px;font-weight:800;margin-top:5px">${money(g.balance)}</div></div>` : `<div class="card"><div class="muted">접속 중</div><div class="stat">${g.members.filter(m => m.online).length}</div></div>`}
     </div>
     <div class="section"><div class="section-head"><b>최근 공지</b><span><button class="mini" data-go="notice">전체 보기</button></span></div>
       ${n.length ? n.map(x => `<div class="call"><div class="call-title">📢 ${esc(x.title)}</div><div class="call-sub">${esc(x.by)} · ${ago(x.at)}</div><div class="call-body">${esc(x.body)}</div></div>`).join('') : '<div class="empty">아직 공지가 없어요.</div>'}</div>
     <div class="section"><div class="section-head"><b>${grpHasDuty(g) ? '지금 근무 중' : '지금 접속 중'}</b><span>${grpHasDuty(g) ? g.members.filter(m => m.duty).length : g.members.filter(m => m.online).length}명</span></div>
       <div class="grid">${g.members.filter(m => m.online).map(m => `<div class="card"><b>${esc(m.name)}</b><div class="muted">${esc(m.rankName)}</div><div style="margin-top:6px">${memberPill(m)}</div></div>`).join('') || '<div class="empty" style="grid-column:1/-1">접속한 구성원이 없어요.</div>'}</div></div>
     ${g.me.rankName && !g.perms.boss ? `<div class="section"><button class="btn danger" id="gLeave">${g.type === 'business' ? '퇴사하기' : '그룹 나가기'}</button></div>` : ''}
-    ${g.type === 'business' && g.perms.boss ? '<div class="section"><button class="btn danger" id="gClose">폐업하기</button><div class="muted" style="margin-top:6px">직원이 모두 빠지고 사업장이 다시 매물로 나와요. 공용 계좌 잔액은 사장 계좌로 옮겨져요.</div></div>' : ''}`;
+    ${g.type === 'business' && g.perms.boss ? `<div class="section"><button class="btn danger" id="gClose">폐업하기</button><div class="muted" style="margin-top:6px">직원이 모두 빠지고 사업장이 다시 매물로 나와요.${g.balance > 0 ? ' 공용 계좌 잔액은 사장 계좌로 옮겨져요.' : ''}</div></div>` : ''}`;
   if ($('#gDuty')) $('#gDuty').onclick = async () => { const r = await groupRpc('duty'); if (r.ok) { toast(r.duty ? '근무를 시작했어요.' : '근무를 끝냈어요.'); state.cache.group = null; render(); } };
   $$('[data-go]', content).forEach(b => b.onclick = () => { state.tab = b.dataset.go; render(); });
   const cl = $('#gClose'); if (cl) cl.onclick = async () => { if (!await ask(`${g.label}을(를) 폐업할까요? 되돌릴 수 없어요.`)) return; const r = await groupRpc('dissolve'); if (r.ok) { toast('폐업했어요.'); close(); } };
@@ -172,7 +173,7 @@ async function grpChat(seq = state.renderSeq, role = state.role, tab = state.tab
 async function grpAccount(seq = state.renderSeq, role = state.role, tab = state.tab) {
   const g = await grpLoad(seq, role); if (!g || !viewActive(seq, role, tab)) return;
   const r = await groupRpc('account', {}, true); if (!viewActive(seq, role, tab) || !r.ok) return;
-  header('공용 계좌', `구성원이 번 돈의 ${r.rate}%가 자동으로 들어와요. 현금 · 예금 모두 입금할 수 있어요.`);
+  header('공용 계좌', r.disabled ? '공용 계좌 기능은 꺼졌어요. 남은 잔액만 출금할 수 있어요.' : `구성원이 번 돈의 ${r.rate}%가 자동으로 들어와요. 현금 · 예금 모두 입금할 수 있어요.`);
   const kind = { in: ['입금', 'good'], out: ['출금', 'red'], auto: ['자동 입금', 'blue'] };
   content.innerHTML = `<div class="hero"><div><h2>잔액</h2><p>수익 자동 입금 비율 <b>${r.rate}%</b> · ${r.canManage ? '비율 변경 · 출금을 할 수 있어요.' : '비율 변경 · 출금은 사장(권한자)만 해요.'}</p></div><div class="big">${money(r.balance)}</div></div>
     <div class="grid" style="margin-top:12px">
@@ -231,7 +232,7 @@ async function grpAdmin(seq = state.renderSeq, role = state.role, tab = state.ta
       <div class="call-actions"><button class="btn" id="gAdd" ${ranks.length >= 8 ? 'disabled' : ''}>계급 추가</button><span class="muted" style="margin-left:auto">지운 계급에 있던 사람은 가장 낮은 계급으로 옮겨져요.</span></div></div>
       <div class="grid" style="margin-top:12px">
         <div class="card"><h3>이름표 이모지</h3><p>구성원 이름표 앞에 붙어요. (예: 🐉 🦂 💀) 비우면 없어요.</p><div class="call-actions"><input class="input" id="gEmo" value="${esc(g.emoji)}" maxlength="4" style="width:90px;font-size:18px;text-align:center"><button class="btn primary" id="gEmoGo">저장</button></div></div>
-        <div class="card"><h3>그룹 정보</h3><div class="kv"><span>종류</span><b>${grpType(g)}</b></div><div class="kv"><span>구성원</span><b>${g.count} / ${g.max}</b></div><div class="kv"><span>공용 계좌</span><b>${money(g.balance)}</b></div></div>
+        <div class="card"><h3>그룹 정보</h3><div class="kv"><span>종류</span><b>${grpType(g)}</b></div><div class="kv"><span>구성원</span><b>${g.count} / ${g.max}</b></div>${g.account ? `<div class="kv"><span>공용 계좌</span><b>${money(g.balance)}</b></div>` : ''}</div>
       </div>
       <div class="section"><div class="section-head"><b>소속 · 계급 변경 기록</b><span>최근 ${(lg.list || []).length}건</span></div>
       ${(lg.list || []).map(l => `<div class="kv"><span>${fmtDate(l.at)}</span><b style="font-weight:500">${esc(l.text)}</b></div>`).join('') || '<div class="empty">기록이 없어요.</div>'}</div>`;
