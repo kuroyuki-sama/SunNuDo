@@ -64,6 +64,7 @@ Config.Jobs = {
         stationProp = 'prop_bbq_1',
         action = { prompt = '[E] 요리하기 (재료 5,000원)', label = '요리하는 중...', seconds = 20, scenario = 'PROP_HUMAN_BBQ' },
         cost = 5000, gain = { 1, 1 }, capacity = 10, unit = '요리', price = { 15000, 25000 },
+        skill = 'cook', xp = 12,
     },
     construction = {
         label = '노가다', type = 'task', order = 7,

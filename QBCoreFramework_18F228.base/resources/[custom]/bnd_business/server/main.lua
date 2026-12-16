@@ -70,6 +70,30 @@ local function founders(src, b)
 end
 local function charName(P) local ci = P and P.PlayerData.charinfo or {} local n = (ci.lastname or '') .. (ci.firstname or '') return n ~= '' and n or '시민' end
 
+local function cookLevel(src)
+    if GetResourceState('bnd_skill') ~= 'started' then return 0 end
+    local ok, i = pcall(function() return exports['bnd_skill']:Get(src, 'cook') end)
+    return (ok and type(i) == 'table' and i.level) or 0
+end
+
+-- 요리 전문성이 모자란 사람 (인수하는 사람 + 창업 멤버)
+local function lowCook(src, fs)
+    local min, low = Config.MinCookLevel or 3, {}
+    local all = { src }
+    for _, s in ipairs(fs) do all[#all + 1] = s end
+    for _, s in ipairs(all) do
+        local lv = cookLevel(s)
+        if lv < min then low[#low + 1] = ('%s(%d레벨)'):format(charName(QBCore.Functions.GetPlayer(s)), lv) end
+    end
+    return low
+end
+
+local function cookLevel(src)
+    if GetResourceState('bnd_skill') ~= 'started' then return 0 end
+    local ok, i = pcall(function() return exports['bnd_skill']:Get(src, 'cook') end)
+    return (ok and type(i) == 'table' and i.level) or 0
+end
+
 -- 인수 창에 보여 줄 조건
 QBCore.Functions.CreateCallback('bnd_business:server:check', function(src, cb, id)
     local P = QBCore.Functions.GetPlayer(src)
@@ -78,6 +102,7 @@ QBCore.Functions.CreateCallback('bnd_business:server:check', function(src, cb, i
     local money = (P.PlayerData.money.cash or 0) + (P.PlayerData.money.bank or 0)
     local mine = P.PlayerData.metadata and P.PlayerData.metadata.business
     local fs, leaderOk = founders(src, b)
+    local low = lowCook(src, fs)
     local need = (Config.MinFounders or 2)
     local names = {}
     for _, s in ipairs(fs) do names[#names + 1] = charName(QBCore.Functions.GetPlayer(s)) end
@@ -87,6 +112,8 @@ QBCore.Functions.CreateCallback('bnd_business:server:check', function(src, cb, i
         rows = {
             { label = '아직 주인이 없는 사업장', ok = infoOf(id) == nil, text = infoOf(id) and '주인 있음' or nil },
             { label = '다니는 사업체 없음', ok = not (mine and mine ~= ''), text = (mine and mine ~= '') and '먼저 퇴사' or nil },
+            { label = ('창업 멤버 전원 요리 전문성 %d레벨 이상'):format(Config.MinCookLevel or 3), ok = #low == 0, text = #low > 0 and table.concat(low, ', ') or nil },
+            { label = ('요리 전문성 %d레벨 이상'):format(Config.MinCookLevel), ok = cookLevel(src) >= Config.MinCookLevel, text = ('지금 %d레벨'):format(cookLevel(src)) },
             { label = ('인수 비용 %s (현금 + 계좌)'):format(won(Config.BusinessCost)), ok = money >= Config.BusinessCost, text = money < Config.BusinessCost and '돈 부족' or nil },
             { label = ('창업 인원 %d명 이상 (나 포함)'):format(need), ok = #fs + 1 >= need, text = ('지금 %d명'):format(#fs + 1) },
             partyOn() and { label = '파티장이 인수', ok = leaderOk, text = not leaderOk and '파티장만' or nil } or nil,
@@ -104,12 +131,19 @@ RegisterNetEvent('bnd_business:server:buy', function(id, name)
     local hub = vector3(b.hub.x, b.hub.y, b.hub.z)
     if #(GetEntityCoords(GetPlayerPed(src)) - hub) > 6.0 then return end
     if infoOf(id) then return notify(src, '이미 주인이 있는 사업장이에요.', 'error') end
+    if cookLevel(src) < Config.MinCookLevel then
+        return notify(src, ('요리 전문성 %d레벨 이상이어야 인수할 수 있어요. (지금 %d레벨)'):format(Config.MinCookLevel, cookLevel(src)), 'error', 9000)
+    end
     name = tostring(name or ''):gsub('[%c<>]', ''):gsub('^%s+', ''):gsub('%s+$', '')
     if name == '' then return notify(src, '사업체 이름을 정해 주세요.', 'error') end
     local fs, leaderOk = founders(src, b)
     if not leaderOk then return notify(src, '파티장만 사업장을 인수할 수 있어요.', 'error') end
     if #fs + 1 < (Config.MinFounders or 2) then
         return notify(src, ('창업 인원이 %d명 이상 필요해요. (지금 %d명)%s'):format(Config.MinFounders or 2, #fs + 1, partyOn() and ' 함께할 사람을 파티에 넣고 가게 앞으로 데려오세요.' or ' 함께할 사람을 가게 앞으로 데려오세요.'), 'error', 9000)
+    end
+    local low = lowCook(src, fs)
+    if #low > 0 then
+        return notify(src, ('요리 전문성 %d레벨이 모자란 사람이 있어요: %s'):format(Config.MinCookLevel or 3, table.concat(low, ', ')), 'error', 9000)
     end
     local len = utf8 and utf8.len(name) or #name
     if (len or 0) < Config.NameMin or (len or 0) > Config.NameMax then return notify(src, ('사업체 이름은 %d~%d글자예요.'):format(Config.NameMin, Config.NameMax), 'error') end
