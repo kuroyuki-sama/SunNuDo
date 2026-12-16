@@ -239,11 +239,18 @@ end)
 --------------------------------------------------------------------------------
 -- 쓰레기통 뒤지기: 잔돈 · 가끔 장물아비 쪽지
 --------------------------------------------------------------------------------
+-- 환경미화 (bnd_work garbage) 일 하는 중이면 쓰레기통 뒤지기 막아요
+local function onGarbageJob(src)
+    if GetResourceState('bnd_work') ~= 'started' then return false end
+    local ok, job = pcall(function() return exports['bnd_work']:RouteJobOf(src) end)
+    return ok and job == 'garbage'
+end
 RegisterNetEvent('bnd_crime:server:trash', function(coords)
     local src = source
     local cfg = Config.Trash or {}
     local P = QBCore.Functions.GetPlayer(src)
     if cfg.Enabled == false or not P or not near(src, coords, 3.0) then return end
+    if onGarbageJob(src) then return notify(src, '환경미화 일 하는 중에는 쓰레기통을 뒤질 수 없어요.', 'error') end
     local left = cdLeft(src, 'trash')
     if left > 0 then return notify(src, ('조금 쉬었다 뒤지세요. (%d초)'):format(left), 'error') end
     local key = 'trash:' .. keyOf(coords)

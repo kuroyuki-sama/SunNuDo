@@ -17,6 +17,8 @@ end)
 
 local Last = {}    -- [citizenid][직업] = 마지막으로 일한 시각 (너무 빠른 반복 막기)
 local Routes = {}  -- [플레이어] = { job, stops, earned, last = {x,y}, lastAt }
+-- 지금 하는 route 일 (예: 'garbage'). bnd_crime 이 환경미화 중 쓰레기통 뒤지기를 막을 때 써요
+exports('RouteJobOf', function(src) local r = Routes[tonumber(src)] return r and r.job or nil end)
 
 --------------------------------------------------------------------------------
 -- 도우미
