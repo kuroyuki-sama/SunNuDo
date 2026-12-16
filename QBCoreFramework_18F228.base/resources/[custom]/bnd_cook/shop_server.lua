@@ -28,7 +28,26 @@ local function atCounter(src, r)
     return #(GetEntityCoords(ped) - vector3(c.x, c.y, c.z)) <= Config.CounterDistance + 1.5
 end
 
+-- 사업체 식당 (Config.Restaurants[i].business = 사업장 id)
+local function bizId(ri) local r = Config.Restaurants[tonumber(ri) or 0] return r and r.business end
+local function bizInfo(id)
+    if not id or GetResourceState('bnd_group') ~= 'started' then return nil end
+    local ok, i = pcall(function() return exports.bnd_group:BusinessInfo(id) end)
+    return ok and i or nil
+end
+local function bizMember(src, id)
+    local P = QBCore.Functions.GetPlayer(src)
+    local b = P and P.PlayerData.metadata and P.PlayerData.metadata.business
+    return b ~= nil and tostring(b) == tostring(id) and bizInfo(id) ~= nil
+end
+local function slot(ri)   -- 진열 · 금고 칸 (사업체 식당은 처음 쓸 때 만들어요)
+    local k = key(ri)
+    if not Data[k] and bizId(ri) then Data[k] = { safe = 0, stock = {} } end
+    return Data[k]
+end
+
 local function isOwner(src, ri)
+    if bizId(ri) then return bizMember(src, bizId(ri)) end
     local d, P = Data[key(ri)], QBCore.Functions.GetPlayer(src)
     return d ~= nil and P ~= nil and d.owner == P.PlayerData.citizenid
 end
@@ -61,13 +80,20 @@ QBCore.Functions.CreateCallback('bnd_cook:server:counter', function(src, cb, ri)
     if not r or not atCounter(src, r) then return cb(nil) end
     local d = Data[key(ri)]
     local out = { label = r.label, price = r.price, owned = d ~= nil, mine = isOwner(src, ri), ownerName = d and d.ownerName, stock = {} }
+    if bizId(ri) then
+        local info = bizInfo(bizId(ri))
+        out.business = true
+        out.owned = info ~= nil
+        out.ownerName = info and info.label or nil
+        out.label = info and info.label or r.label
+    end
     for item, s in pairs(d and d.stock or {}) do
         if s.count > 0 then out.stock[#out.stock + 1] = { item = item, label = label(item), count = s.count, price = s.price } end
     end
     table.sort(out.stock, function(a, b) return a.label < b.label end)
     if out.mine then
-        out.safe = d.safe or 0
-        out.sellBack = math.floor((d.paid or r.price) * Config.SellBackRate)
+        out.safe = d and d.safe or 0
+        out.sellBack = math.floor(((d and d.paid) or r.price) * Config.SellBackRate)
         out.have = {}
         for item in pairs(sellable()) do
             local n = count(src, item)
@@ -82,6 +108,7 @@ RegisterNetEvent('bnd_cook:server:buyPlace', function(ri)
     local src = source
     local r, P = place(ri), QBCore.Functions.GetPlayer(src)
     if not r or not P or not atCounter(src, r) then return end
+    if bizId(ri) then return notify(src, '이 가게는 가게 앞 관리인에게 사업장으로 인수해요.', 'error') end
     if Data[key(ri)] then return notify(src, '이미 주인이 있는 식당이에요.', 'error') end
     if not pay(P, r.price, 'bnd-cook-buy-restaurant') then return notify(src, ('돈이 모자라요. (%s 필요)'):format(won(r.price)), 'error') end
     Data[key(ri)] = { owner = P.PlayerData.citizenid, ownerName = nameOf(P), paid = r.price, safe = 0, stock = {} }
@@ -95,6 +122,7 @@ RegisterNetEvent('bnd_cook:server:sellPlace', function(ri)
     local src = source
     local r, P = place(ri), QBCore.Functions.GetPlayer(src)
     if not r or not P or not atCounter(src, r) or not isOwner(src, ri) then return end
+    if bizId(ri) then return notify(src, '사업체 가게는 휴대폰 [사업체] 앱에서 폐업해요.', 'error') end
     local d = Data[key(ri)]
     for _, s in pairs(d.stock or {}) do if s.count > 0 then return notify(src, '진열한 음식을 먼저 빼 주세요.', 'error') end end
     local money = math.floor((d.paid or r.price) * Config.SellBackRate) + (d.safe or 0)
@@ -109,9 +137,16 @@ RegisterNetEvent('bnd_cook:server:collect', function(ri)
     local src = source
     local r, P = place(ri), QBCore.Functions.GetPlayer(src)
     if not r or not P or not atCounter(src, r) or not isOwner(src, ri) then return end
-    local d = Data[key(ri)]
-    local money = d.safe or 0
+    local d = slot(ri)
+    local money = d and d.safe or 0
     if money <= 0 then return notify(src, '금고가 비어 있어요.', 'error') end
+    if bizId(ri) then
+        -- 사업체 가게: 금고 → 사업체 공용 계좌
+        d.safe = 0
+        save()
+        exports.bnd_group:BusinessDeposit(bizId(ri), money, nameOf(P), '가게 매출 (카운터 금고)')
+        return notify(src, ('금고 %s을 사업체 공용 계좌로 옮겼어요.'):format(won(money)), 'success')
+    end
     d.safe = 0
     save()
     P.Functions.AddMoney('bank', money, 'bnd-cook-safe')
@@ -126,7 +161,7 @@ RegisterNetEvent('bnd_cook:server:stock', function(ri, item, n, price)
     item, n, price = tostring(item or ''), math.floor(tonumber(n) or 0), math.floor(tonumber(price) or -1)
     if not sellable()[item] then return notify(src, '이 식당에서 만든 음식만 진열할 수 있어요.', 'error') end
     if price < 0 or price > Config.MaxFoodPrice then return notify(src, ('값은 0~%s 사이로 정해 주세요.'):format(won(Config.MaxFoodPrice)), 'error') end
-    local d = Data[key(ri)]
+    local d = slot(ri)
     d.stock = d.stock or {}
     local s = d.stock[item] or { count = 0, price = price }
     if n < 1 or s.count + n > Config.MaxStock then return notify(src, ('한 음식은 %d개까지 진열할 수 있어요.'):format(Config.MaxStock), 'error') end
@@ -143,7 +178,7 @@ RegisterNetEvent('bnd_cook:server:unstock', function(ri, item)
     local r = place(ri)
     if not r or not atCounter(src, r) or not isOwner(src, ri) then return end
     local d = Data[key(ri)]
-    local s = d.stock and d.stock[tostring(item or '')]
+    local s = d and d.stock and d.stock[tostring(item or '')]
     if not s or s.count < 1 then return end
     if not exports['qb-inventory']:AddItem(src, item, s.count, false, nil, 'bnd_cook:unstock') then return notify(src, '가방이 꽉 찼어요.', 'error') end
     notify(src, ('%s %d개를 뺐어요.'):format(label(item), s.count), 'success')
@@ -193,6 +228,41 @@ RegisterNetEvent('bnd_cook:server:buyNpc', function(ri, i)
 end)
 
 exports('GetRestaurantOwner', function(ri) local d = Data[key(ri)] return d and d.owner, d and d.ownerName end)
+-- 예전 방식(카운터에서 산) 주인을 떼어내요 → bnd_business 가 그 사람에게 사업체를 만들어 줘요 (진열 · 금고는 그대로)
+exports('TakeLegacyOwner', function(ri)
+    local d = Data[key(ri)]
+    if not d or not d.owner then return nil end
+    local cid, name = d.owner, d.ownerName
+    d.owner, d.ownerName, d.paid = nil, nil, nil
+    save()
+    return cid, name
+end)
+
+-- 자리 옮기기 (관리자 명령어 · bnd_business 사장 명령어가 같이 써요)
+local function setCounter(ri, v)
+    local r = Config.Restaurants[ri]
+    if not r then return false end
+    if GetResourceState('bnd_dev') == 'started' then
+        exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), ('Restaurants.%d.counter'):format(ri), v)
+    else
+        r.counter = vector4(v.x, v.y, v.z, v.w)
+        TriggerClientEvent('bnd_cook:client:counter', -1, ri, r.counter)
+    end
+    return true
+end
+exports('SetCounter', setCounter)
+exports('SetStation', function(ri, si, v)
+    local r = Config.Restaurants[ri]
+    if not r or r.npc or not si or si < 1 or si > #(r.stations or {}) + 1 then return false end
+    if GetResourceState('bnd_dev') == 'started' then
+        exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), ('Restaurants.%d.stations.%d'):format(ri, si), v)
+    else
+        r.stations[si] = vector4(v.x, v.y, v.z, v.w)
+        TriggerClientEvent('bnd_cook:client:stations', -1, ri, r.stations)
+    end
+    return true
+end)
+exports('Restaurant', function(ri) local r = Config.Restaurants[ri] return r and { counter = r.counter, stations = r.stations, label = r.label } end)
 
 -- 관리자: 주인 없애기  /restaurantowner 번호 off   (진열한 음식 · 금고도 같이 사라져요)
 QBCore.Commands.Add('restaurantowner', '식당 주인 보기 · 없애기 (관리자)', { { name = '식당', help = '번호' }, { name = 'off', help = 'off 면 주인 없애기' } }, true, function(src, args)
@@ -214,11 +284,6 @@ QBCore.Commands.Add('cookcounter', '식당 카운터를 지금 자리로 (관리
     local ped = GetPlayerPed(src)
     local c = GetEntityCoords(ped)
     local v = { x = c.x, y = c.y, z = c.z, w = GetEntityHeading(ped) }
-    if GetResourceState('bnd_dev') == 'started' then
-        exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), ('Restaurants.%d.counter'):format(ri), v)
-    else
-        r.counter = vector4(v.x, v.y, v.z, v.w)
-        TriggerClientEvent('bnd_cook:client:counter', -1, ri, r.counter)
-    end
+    setCounter(ri, v)
     notify(src, ('%s 카운터를 옮겼어요.'):format(r.label), 'success')
 end, 'admin')

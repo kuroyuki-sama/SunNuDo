@@ -652,6 +652,23 @@ exports('CreateBusiness', function(src, id, label)
     return true
 end)
 exports('BusinessInfo', function(id) local g = G[bizKey(id)] if not g then return nil end return { label = g.label, count = (function() local n = 0 for _ in pairs(g.members) do n = n + 1 end return n end)(), balance = g.balance } end)
+-- 사업체 공용 계좌에 넣기 (식당 금고 등)
+exports('BusinessDeposit', function(id, amount, by, note)
+    local g = G[bizKey(id)]
+    amount = math.floor(tonumber(amount) or 0)
+    if not g or amount <= 0 then return false end
+    g.balance = (g.balance or 0) + amount
+    ledger(g, 'in', amount, by or '시스템', note or '입금')
+    save()
+    return true
+end)
+-- 이 사람이 다니는 사업체에서 이 권한이 있는지 ('boss' · 'admin' · 'account' ...)
+exports('BusinessPerm', function(src, perm)
+    local P = QBCore.Functions.GetPlayer(src)
+    local g, m = P and groupOf(P, 'business')
+    if not g then return false end
+    return permsOf(g, m)[perm or 'boss'] == true, g.key:sub(5)
+end)
 exports('BusinessOf', function(src) local P = QBCore.Functions.GetPlayer(src) return bizOf(P) end)
 exports('CloseBusiness', function(id, why) local g = G[bizKey(id)] if g then dissolveBusiness(g, why) return true end return false end)
 
