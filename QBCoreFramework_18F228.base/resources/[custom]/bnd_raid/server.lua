@@ -313,9 +313,9 @@ RegisterNetEvent('bnd_raid:server:enter', function()
     if not Run.endsAt then Run.endsAt = os.time() + Config.TimeLimit end
     Run.stage = 2
     SetPlayerRoutingBucket(src, Run.bucket)
-    teleport(src, Points.inside)
-    enterZone(src, 'office')
-    notify(src, ('잠입 성공! 우리 크루만 있는 공간이에요. 노트북을 해킹해 기밀 USB 를 챙기세요. (%d분)'):format(math.floor(Config.TimeLimit / 60)), 'primary', 8000)
+    teleport(src, Points.garage)   -- 잠입하면 지하에서 시작
+    enterZone(src, 'garage')
+    notify(src, ('잠입 성공! 지하로 들어왔어요. 엘리베이터로 사무실에 올라가 노트북을 해킹해 기밀 USB 를 챙기세요. 나갈 땐 이 자리로 돌아와요. (%d분)'):format(math.floor(Config.TimeLimit / 60)), 'primary', 9000)
 end)
 
 RegisterNetEvent('bnd_raid:server:move', function(to)
@@ -323,7 +323,7 @@ RegisterNetEvent('bnd_raid:server:move', function(to)
     local zone = insideRun(src)
     if not zone then return end
     if to == 'garage' and zone == 'office' and near(src, Points.down, 3.0) then
-        teleport(src, Points.garage) enterZone(src, 'garage')
+        teleport(src, Points.below or Points.up or Points.garage) enterZone(src, 'garage')   -- 지하 엘리베이터에 도착
     elseif to == 'office' and zone == 'garage' and near(src, Points.up, 3.0) then
         teleport(src, Points.inside) enterZone(src, 'office')
     end
@@ -331,7 +331,7 @@ end)
 
 RegisterNetEvent('bnd_raid:server:exit', function()
     local src = source
-    if insideRun(src) ~= 'office' or not near(src, Points.inside, 3.0) then return end
+    if insideRun(src) ~= 'garage' or not near(src, Points.garage, 3.0) then return end   -- 들어온 지하 자리로 나가요
     Run.inside[src] = nil
     SetPlayerRoutingBucket(src, 0)
     teleport(src, Points.street)
@@ -639,9 +639,9 @@ end)
 --------------------------------------------------------------------------------
 -- 관리자: 자리 정하기  /raidpoint 종류
 --------------------------------------------------------------------------------
-local SINGLE = { street = true, inside = true, down = true, garage = true, up = true, vault = true }
-QBCore.Commands.Add('raidpoint', '습격 자리 저장 (관리자): street · inside · down · garage · up · vault · loot [quest] · guard · agent [이름] · clear loot|guard|agent · undo loot|guard|agent', {
-    { name = '종류', help = 'street · inside · down · garage · up · vault · loot · guard · agent · clear · undo' },
+local SINGLE = { street = true, inside = true, down = true, garage = true, up = true, below = true, vault = true }
+QBCore.Commands.Add('raidpoint', '습격 자리 저장 (관리자): street · garage(지하 시작·나가기) · up(지하 엘리베이터) · inside(사무실 엘리베이터 도착) · down(사무실 다른 엘리베이터) · below(지하 도착) · vault · loot [quest] · guard · agent [이름] · clear · undo', {
+    { name = '종류', help = 'street · garage · up · inside · down · below · vault · loot · guard · agent · clear · undo' },
     { name = '옵션', help = 'loot quest (노트북 자리) · agent 뒤에 장소 이름 · clear/undo 뒤에 loot · guard · agent' },
 }, false, function(src, args)
     local kind, opt = tostring(args[1] or ''), tostring(args[2] or '')

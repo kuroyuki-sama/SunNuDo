@@ -357,13 +357,13 @@ CreateThread(function()
                 elseif zone ~= 'garage' and VaultObj then
                     deleteVault()
                 end
-                if zone == 'office' then ring(Points.inside, 0.9, 61, 220, 132, 90) end
+                if zone == 'garage' then ring(Points.garage, 0.9, 61, 220, 132, 90) end   -- 나가는 곳 (들어온 자리)
                 if zone == 'office' and Points.down then ring(Points.down, 0.9, 240, 194, 75, 90) end
                 if zone == 'garage' and Points.up then ring(Points.up, 0.9, 240, 194, 75, 90) end
                 local li = State.laptop
-                if zone == 'office' and at(Points.inside, 1.6) then text, action = '[E] 건물 밖으로 나가기', function() TriggerServerEvent('bnd_raid:server:exit') end
-                elseif zone == 'office' and at(Points.down, 1.6) then text, action = '[E] 지하로 내려가기', function() TriggerServerEvent('bnd_raid:server:move', 'garage') end
-                elseif zone == 'garage' and at(Points.up, 1.6) then text, action = '[E] 위층으로 올라가기', function() TriggerServerEvent('bnd_raid:server:move', 'office') end
+                if zone == 'garage' and at(Points.garage, 1.6) then text, action = '[E] 건물 밖으로 나가기', function() TriggerServerEvent('bnd_raid:server:exit') end
+                elseif zone == 'office' and at(Points.down, 1.6) then text, action = '[E] 엘리베이터 타고 지하로', function() TriggerServerEvent('bnd_raid:server:move', 'garage') end
+                elseif zone == 'garage' and at(Points.up, 1.6) then text, action = '[E] 엘리베이터 타고 사무실로', function() TriggerServerEvent('bnd_raid:server:move', 'office') end
                 elseif zone == 'garage' and at(Points.vault, 2.0) and not State.vaultTaken then
                     text = State.vaultOpen and '[E] 금고 비우기' or ('[E] 금고 문 열기' .. (Config.VaultItem ~= '' and ' (드릴 필요)' or ''))
                     action = function() TriggerServerEvent('bnd_raid:server:begin', 'vault') end
