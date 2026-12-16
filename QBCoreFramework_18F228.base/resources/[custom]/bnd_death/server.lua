@@ -75,8 +75,7 @@ RegisterNetEvent('bnd_death:server:killedBy', function(killer)
     if job.onduty and (job.type == 'leo' or job.name == 'police' or job.name == 'ambulance' or job.type == 'ems') then return end
     if #(GetEntityCoords(GetPlayerPed(killer)) - GetEntityCoords(GetPlayerPed(src))) > 300.0 then return end
     if GetResourceState('bnd_underground') ~= 'started' then return end
-    local ok, _, n = pcall(function() return exports['bnd_underground']:RepDrop(killer, 'kill') end)
-    if ok and n then TriggerClientEvent('QBCore:Notify', killer, ('사람을 쓰러뜨려서 평판이 %d 떨어졌어요.'):format(n), 'error', 5000) end
+    pcall(function() exports['bnd_underground']:RepDrop(killer, 'kill') end)   -- 알림은 '평판이 소폭 하락했습니다' (bnd_underground)
 end)
 AddEventHandler('playerDropped', function() KillSeen[source] = nil end)
 

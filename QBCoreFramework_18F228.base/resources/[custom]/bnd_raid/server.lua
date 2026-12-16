@@ -504,7 +504,7 @@ RegisterNetEvent('bnd_raid:server:deliver', function()
         celebrate(s, { title = '전달 성공', top = '습격', big = '성공', ranks = ranks(run) })
         track(s, '에이전시 본부 침입 · 기밀 유출', '에이전시 본부에서 기밀을 빼돌린 일당이 도주 중이에요', Config.PursuitSeconds)
     end
-    crewSay(run, ('에이전트에게 기밀 USB 를 넘겼어요! 평판 -%d · 경찰이 쫓아와요. %d분 동안 잡히지 마세요!'):format(Config.RepLoss, math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
+    crewSay(run, ('에이전트에게 기밀 USB 를 넘겼어요! 경찰이 쫓아와요. %d분 동안 잡히지 마세요!'):format(math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
     pushState(run)
 end)
 

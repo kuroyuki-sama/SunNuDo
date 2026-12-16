@@ -118,10 +118,24 @@ function BND.SetRep(src, value)
     return value
 end
 
+-- 평판 변화 알림: 숫자 없이 '소폭 · 대폭' 만 (Config.RepStep.Small 보다 크면 대폭)
+function BND.RepWord(delta)
+    local small = (Config.RepStep and Config.RepStep.Small) or 20
+    return math.abs(delta) > small and '대폭' or '소폭'
+end
+function BND.RepNotice(src, delta)
+    if not delta or delta == 0 then return end
+    BND.Notify(src, ('평판이 %s %s했습니다.'):format(BND.RepWord(delta), delta < 0 and '하락' or '상승'), delta < 0 and 'error' or 'success', 6000)
+end
+exports('RepWord', function(delta) return BND.RepWord(tonumber(delta) or 0) end)
+
 function BND.AddRep(src, delta)
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return nil end
-    return BND.SetRep(src, BND.GetRep(Player) + delta)
+    local before = BND.GetRep(Player)
+    local after = BND.SetRep(src, before + delta)
+    if after and after ~= before then BND.RepNotice(src, after - before) end
+    return after
 end
 
 -- 접속하지 않은 캐릭터 평판 (DB의 players.metadata 에서 읽고 씀)
@@ -155,6 +169,7 @@ function BND.AddRepByCitizenId(citizenid, delta)
     if P then
         local old = BND.GetRep(P)
         local new = BND.SetRep(P.PlayerData.source, old + delta)
+        if new and new ~= old then BND.RepNotice(P.PlayerData.source, new - old) end
         return { old = old, new = new, online = true }
     end
     local meta = offlineMeta(citizenid)
