@@ -24,14 +24,22 @@ local function sndGaragePos(id)
     return vector3(p.x, p.y, p.z)
 end
 
--- 요금: 기본 + km 당 요금 (최대 넘지 않게). 차를 못 찾으면 기본 요금만 (어디 있는지 모르는 차)
-local function sndQuote(plate, garageId)
+-- 차량 가치 (차 값 + 튜닝 · bnd_tuning) · 없으면 nil
+local function sndValue(plate)
+    if GetResourceState('bnd_tuning') ~= 'started' then return nil end
+    local ok, v = pcall(function() return exports.bnd_tuning:VehicleValue(plate) end)
+    return ok and v or nil
+end
+
+-- 요금: 기본 + km 당 요금 + 차량 가치 × ValueRate (최대 = Max + 가치 × MaxValueRate). 차를 못 찾으면 거리 요금 없이
+local function sndQuote(plate, garageId, value)
     local cfg = Config.SndRemotePark
     local veh = sndFindVehicle(plate)
     local at = sndGaragePos(garageId)
-    if not veh or not at then return cfg.Base, nil, veh end
-    local km = #(GetEntityCoords(veh) - at) / 1000.0
-    local fee = math.floor(math.min(cfg.Max, cfg.Base + km * cfg.PerKm) / 100 + 0.5) * 100
+    local total = (value or sndValue(plate) or {}).total or 0
+    local km = (veh and at) and #(GetEntityCoords(veh) - at) / 1000.0 or nil
+    local raw = cfg.Base + (km or 0) * cfg.PerKm + total * (cfg.ValueRate or 0)
+    local fee = math.floor(math.min(cfg.Max + total * (cfg.MaxValueRate or 0), raw) / 100 + 0.5) * 100
     return fee, km, veh
 end
 
@@ -131,14 +139,14 @@ QBCore.Functions.CreateCallback('qb-garages:server:GetGarageVehicles', function(
         cb(nil)
         return
     end
-    -- 선누도: 꺼내 둔 차에 원격 주차 요금 붙이기
-    if type == 'public' and Config.SndRemotePark and Config.SndRemotePark.Enabled then
-        for _, v in ipairs(vehicles) do
-            if v.state == 0 and (tonumber(v.depotprice) or 0) == 0 then
-                local fee, km = sndQuote(v.plate, garage)
-                v.remoteFee = fee
-                v.remoteKm = km and (math.floor(km * 10 + 0.5) / 10) or nil
-            end
+    -- 선누도: 차량 가치 (차 값 + 튜닝) · 꺼내 둔 차에 원격 주차 요금 붙이기
+    for _, v in ipairs(vehicles) do
+        local val = sndValue(v.plate)
+        if val then v.sndValue, v.sndTuning = val.total, val.tuning end
+        if type == 'public' and Config.SndRemotePark and Config.SndRemotePark.Enabled and v.state == 0 and (tonumber(v.depotprice) or 0) == 0 then
+            local fee, km = sndQuote(v.plate, garage, val)
+            v.remoteFee = fee
+            v.remoteKm = km and (math.floor(km * 10 + 0.5) / 10) or nil
         end
     end
     if Config.ClassSystem then

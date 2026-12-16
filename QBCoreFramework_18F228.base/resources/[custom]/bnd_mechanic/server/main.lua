@@ -95,10 +95,15 @@ QBCore.Functions.CreateCallback('bnd_mechanic:server:quote', function(src, cb, n
     if not isMechanic(P, Config.NeedDuty) then return cb(false, '출근한 교통정비공사 직원만 견적을 낼 수 있어요.') end
     local ent, err = nearCar(src, net)
     if not ent then return cb(false, err) end
-    local q = BndMechanicQuote(GetVehicleEngineHealth(ent), GetVehicleBodyHealth(ent), tires, GetEntityModel(ent))
+    local plate = (GetVehicleNumberPlateText(ent) or ''):gsub('^%s+', ''):gsub('%s+$', '')
+    local tuning = 0   -- 튜닝 가치도 차 값에 넣어서 계산 (주인 있는 차만)
+    if GetResourceState('bnd_tuning') == 'started' then
+        local okV, v = pcall(function() return exports.bnd_tuning:VehicleValue(plate) end)
+        if okV and v then tuning = v.tuning end
+    end
+    local q = BndMechanicQuote(GetVehicleEngineHealth(ent), GetVehicleBodyHealth(ent), tires, GetEntityModel(ent), tuning)
     if not q then return cb(false, '고칠 곳이 없는 차예요.') end
     local payer = findPayer(src, ent, Config.PayerRange)
-    local plate = (GetVehicleNumberPlateText(ent) or ''):gsub('^%s+', ''):gsub('%s+$', '')
     Quotes[net] = { mech = src, total = q.total, payer = payer and payer.PlayerData.source or nil, at = os.time(), plate = plate }
     -- 견적은 기사만 봐요 (손님에게 금액을 어떻게 말할지는 기사 몫 · RP)
     if payer then q.customer = nameOf(payer) end
@@ -139,6 +144,9 @@ QBCore.Functions.CreateCallback('bnd_mechanic:server:repair', function(src, cb, 
     if call and GetResourceState('bnd_phone') == 'started' then
         pcall(function() exports.bnd_phone:FinishRequest(call.id, '차량 수리가 끝났어요. 견적 금액을 기사에게 송금해 주세요.') end)
     end
+    -- 차를 가진 사람(보통 운전자) 게임이 고쳐야 차체 · 찌그러짐 · 내구도가 모두에게 바뀌어요 (기사 게임만 고치면 덮어써져요)
+    local owner = NetworkGetEntityOwner(ent)
+    if owner and owner > 0 and owner ~= src then TriggerClientEvent('bnd_mechanic:client:fix', owner, net) end
     cb(true, total, payer and nameOf(payer) or nil)
 end)
 

@@ -52,6 +52,7 @@ local function OpenGarageMenu(data)
                 index = data.indexgarage,
                 depotPrice = v.depotprice or 0,
                 remoteFee = v.remoteFee, remoteKm = v.remoteKm,   -- 원격 주차 요금 · 거리
+                value = v.sndValue, tuning = v.sndTuning,          -- 차량 가치 (차 값 + 튜닝)
                 balance = v.balance or 0
             }
         end

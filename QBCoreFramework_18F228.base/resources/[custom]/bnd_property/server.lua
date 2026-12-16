@@ -462,6 +462,48 @@ local function takeCar(src, plate)
 end
 AddEventHandler('playerDropped', function() TakeBusy[source] = nil end)
 
+-- 차 넣기: 집 앞(ParkCarRange)에 세운 내 빈 차를 차고로 (모양 · 기름 · 상태 저장 · qb-garages 공영 주차장에서 다시 꺼내요)
+local function parkCar(src)
+    local id, property, P = ownHouseOf(src)
+    if not id or not property then return { ok = false, error = '내 집이 있어야 차를 넣을 수 있어요.' } end
+    if Inside[src] then return { ok = false, error = '집 밖에서 넣어 주세요.' } end
+    local e = property.entrance
+    if #(GetEntityCoords(GetPlayerPed(src)) - vector3(e.x, e.y, e.z)) > Config.TakeCarRange then
+        return { ok = false, error = ('집 근처(%dm 안)에서 넣을 수 있어요.'):format(math.floor(Config.TakeCarRange)) }
+    end
+    local plates = {}
+    for _, r in ipairs(MySQL.query.await('SELECT plate FROM player_vehicles WHERE citizenid = ? AND state = 0 AND depotprice = 0', { P.PlayerData.citizenid }) or {}) do plates[#plates + 1] = r.plate end
+    if #plates == 0 then return { ok = false, error = '밖에 나와 있는 내 차가 없어요.' } end
+    TriggerClientEvent('bnd_property:client:parkCar', src, plates, { x = e.x, y = e.y, z = e.z })
+    return { ok = true, message = '집 앞에 세운 내 차를 차고에 넣는 중이에요.' }
+end
+
+RegisterNetEvent('bnd_property:server:parkCar', function(net, props, fuel, engine, body)
+    local src = source
+    local id, property, P = ownHouseOf(src)
+    if not id or not property or Inside[src] then return end
+    local veh = NetworkGetEntityFromNetworkId(tonumber(net) or -1)
+    if not veh or veh == 0 or not DoesEntityExist(veh) or GetEntityType(veh) ~= 2 then return end
+    local e = property.entrance
+    if #(GetEntityCoords(veh) - vector3(e.x, e.y, e.z)) > Config.ParkCarRange + 2.0 then
+        return TriggerClientEvent('QBCore:Notify', src, ('차를 집 앞(%dm 안)에 세워 주세요.'):format(math.floor(Config.ParkCarRange)), 'error')
+    end
+    for seat = -1, 6 do if GetPedInVehicleSeat(veh, seat) ~= 0 then return TriggerClientEvent('QBCore:Notify', src, '차에서 모두 내린 다음 넣어 주세요.', 'error') end end
+    local plate = (GetVehicleNumberPlateText(veh) or ''):gsub('^%s+', ''):gsub('%s+$', '')
+    local row = MySQL.single.await('SELECT state, depotprice FROM player_vehicles WHERE plate = ? AND citizenid = ? LIMIT 1', { plate, P.PlayerData.citizenid })
+    if not row or tonumber(row.state) ~= 0 or (tonumber(row.depotprice) or 0) > 0 then return TriggerClientEvent('QBCore:Notify', src, '내 차가 아니에요.', 'error') end
+    local mods
+    if type(props) == 'table' and (props.plate == nil or props.plate == plate) then
+        local okJ, txt = pcall(json.encode, props)
+        if okJ and txt and #txt <= 60000 then mods = txt end
+    end
+    MySQL.update.await('UPDATE player_vehicles SET state = 1, fuel = ?, engine = ?, body = ?' .. (mods and ', mods = ?' or '') .. ' WHERE plate = ? AND citizenid = ?',
+        mods and { math.floor(tonumber(fuel) or 100), math.floor(tonumber(engine) or 1000), math.floor(tonumber(body) or 1000), mods, plate, P.PlayerData.citizenid }
+        or { math.floor(tonumber(fuel) or 100), math.floor(tonumber(engine) or 1000), math.floor(tonumber(body) or 1000), plate, P.PlayerData.citizenid })
+    DeleteEntity(veh)
+    TriggerClientEvent('QBCore:Notify', src, ('%s 차를 차고에 넣었어요. (공영 주차장 · 집 차 꺼내기에서 다시 꺼내요)'):format(plate), 'success')
+end)
+
 QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, name, data)
     if type(name) ~= 'string' then return cb({ ok = false, error = '잘못된 요청이에요.' }) end
     data = type(data) == 'table' and data or {}
@@ -498,6 +540,8 @@ QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, nam
         return cb(myCars(src))
     elseif name == 'takeCar' then
         return cb(takeCar(src, data.plate))
+    elseif name == 'parkCar' then
+        return cb(parkCar(src))
     end
 
     return cb({ ok = false, error = '알 수 없는 부동산 요청이에요.' })

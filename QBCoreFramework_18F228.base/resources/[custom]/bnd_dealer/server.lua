@@ -368,6 +368,10 @@ local function ownedNear(src, dealerId, net)
     local info = QBCore.Shared.Vehicles[row.vehicle] or {}
     buildAll()
     local price = ByModel[row.vehicle] and ByModel[row.vehicle].price or tonumber(info.price) or 0   -- 판매소에서 파는 차는 판매소 값 기준
+    if GetResourceState('bnd_tuning') == 'started' then   -- + 튜닝 가치 (같은 SellRate 로 쳐 줘요)
+        local okV, v = pcall(function() return exports.bnd_tuning:VehicleValue(plate) end)
+        if okV and v then price = price + v.tuning end
+    end
     return { veh = veh, plate = plate, model = row.vehicle, name = ((info.brand or '') .. ' ' .. (info.name or row.vehicle)):gsub('^ ', ''), price = price, P = P }
 end
 

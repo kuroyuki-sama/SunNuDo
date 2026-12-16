@@ -72,6 +72,12 @@ local function fixVehicle(veh)
     SetVehicleUndriveable(veh, false)
 end
 
+-- 서버가 '이 차 주인 게임이니 고쳐 줘' 할 때 (수리 기사가 아닌 운전자 쪽)
+RegisterNetEvent('bnd_mechanic:client:fix', function(net)
+    local veh = NetworkDoesNetworkIdExist(net) and NetworkGetEntityFromNetworkId(net) or 0
+    if veh ~= 0 and DoesEntityExist(veh) then fixVehicle(veh) end
+end)
+
 local function startRepair(veh, total, customer)
     if busy then return end
     busy = true

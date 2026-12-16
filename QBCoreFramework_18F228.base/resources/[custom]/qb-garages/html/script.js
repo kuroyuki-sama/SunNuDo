@@ -100,6 +100,14 @@ function populateVehicleList(garageLabel, vehicles) {
             vehicleInfo.appendChild(at);
         }
 
+        // 차량 가치 (차 값 + 튜닝) · 원격 주차 · 견인소 요금이 이 가치에 따라 올라요
+        if (v.value) {
+            const val = document.createElement("span");
+            val.classList.add("stored-at");
+            val.textContent = `차량 가치 ${Number(v.value).toLocaleString()}원` + (v.tuning > 0 ? ` (튜닝 ${Number(v.tuning).toLocaleString()}원 포함)` : "");
+            vehicleInfo.appendChild(val);
+        }
+
         vehicleItem.appendChild(vehicleInfo);
 
         // Finance Info
