@@ -181,5 +181,6 @@ Config.Live = {
     Prop = 'prop_v_cam_01',    -- 기자가 어깨에 메는 방송 카메라
     AnimDict = 'missfinale_c2mcs_1', Anim = 'fin_c2_mcs_1_camman',
     PhoneFrame = true,         -- 시청 화면을 가로로 눕힌 휴대폰 안에 보여줘요 (Space 로 전체 화면 ↔ 휴대폰)
-    PhoneWidth = 0.72,         -- 가로 휴대폰 너비 (화면 너비 비율) · html/style.css 의 --lwp 와 같게
+    PhoneWidth = 0.72,
+    Chat = { Enabled = true, MaxLength = 80, Cooldown = 1500, Keep = 40 },   -- 실시간 댓글 (Enter 로 쓰기) · 글자 수 · 연속 작성 간격(ms) · 화면에 남는 개수         -- 가로 휴대폰 너비 (화면 너비 비율) · html/style.css 의 --lwp 와 같게
 }

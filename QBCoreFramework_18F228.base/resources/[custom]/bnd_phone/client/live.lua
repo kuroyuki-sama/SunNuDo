@@ -22,6 +22,29 @@ local function loadDict(d)
     return HasAnimDictLoaded(d)
 end
 
+-- 실시간 댓글 입력창 (Enter) · 열려 있는 동안만 NUI 포커스
+local chatTyping = false
+local function openChatInput()
+    if chatTyping or (L.Chat and L.Chat.Enabled == false) then return end
+    chatTyping = true
+    SetNuiFocus(true, false)
+    SendNUIMessage({ action = 'live', mode = 'chatInput', on = true })
+end
+local function closeChatInput()
+    if not chatTyping then return end
+    chatTyping = false
+    SetNuiFocus(false, false)
+    SendNUIMessage({ action = 'live', mode = 'chatInput', on = false })
+end
+RegisterNUICallback('liveChatSend', function(d, cb)
+    cb('ok')
+    local t = d and tostring(d.text or '') or ''
+    if t:gsub('%s', '') ~= '' then TriggerServerEvent('bnd_phone:server:liveChat', t) end
+    closeChatInput()
+end)
+RegisterNUICallback('liveChatClose', function(_, cb) cb('ok') closeChatInput() end)
+RegisterNetEvent('bnd_phone:client:liveChat', function(m) if type(m) == 'table' then SendNUIMessage({ action = 'live', mode = 'chat', msg = m }) end end)
+
 local function phoneOpen()
     local ok, v = pcall(function() return exports[GetCurrentResourceName()]:IsOpen() end)
     return ok and v
@@ -86,6 +109,7 @@ end
 local function stopHosting()
     if not hosting then return end
     hosting = false
+    closeChatInput()
     viewfinder(false)
     dropProp()
     local ped = PlayerPedId()
@@ -119,6 +143,7 @@ local function startHosting(info)
                     if IsDisabledControlJustPressed(0, 15) then liveFov = math.max(15.0, liveFov - 5.0) zoomed = true end   -- 휠 위: 당겨 찍기
                     if IsDisabledControlJustPressed(0, 14) then liveFov = math.min(70.0, liveFov + 5.0) zoomed = true end   -- 휠 아래: 넓게
                     if IsDisabledControlJustPressed(0, 25) then viewfinder(not vfCam) end                                   -- 우클릭: 송출 화면 보기
+                    if not chatTyping and IsControlJustPressed(0, 191) then openChatInput() end                            -- Enter: 댓글 쓰기
                     if zoomed and vfCam then SendNUIMessage({ action = 'live', mode = 'vf', on = true, fov = liveFov }) end
                 elseif vfCam then
                     viewfinder(false)
@@ -196,6 +221,7 @@ end
 local function stopWatching(reason, tellServer)
     if not watching then return end
     watching = false
+    closeChatInput()
     if tellServer then TriggerServerEvent('bnd_phone:server:liveLeave') end
     if listenCh then MumbleRemoveVoiceChannelListen(listenCh) end
     if hostSid then MumbleSetVolumeOverrideByServerId(hostSid, -1.0) end
@@ -216,7 +242,7 @@ local function startWatching(info)
     target = info.cam
     pcall(function() exports[GetCurrentResourceName()]:Close() end)
     local phoneView = L.PhoneFrame ~= false
-    SendNUIMessage({ action = 'live', mode = 'watch', title = info.title, name = info.name, elapsed = info.elapsed or 0, viewers = info.viewers or 1, phone = phoneView })
+    SendNUIMessage({ action = 'live', mode = 'watch', title = info.title, name = info.name, elapsed = info.elapsed or 0, viewers = info.viewers or 1, phone = phoneView, chat = info.chat or {} })
     -- 가로 휴대폰 칸은 화면 가운데만 보여요 → 그만큼 화각을 넓혀서 기자 화면이 칸에 다 들어오게 해요
     local function viewFov(f)
         if not phoneView then return f end
@@ -280,6 +306,7 @@ local function startWatching(info)
             DisableAllControlActions(0)
             EnableControlAction(0, 245, true)   -- 채팅
             EnableControlAction(0, 249, true)   -- 말하기
+            if IsDisabledControlJustPressed(0, 191) then openChatInput() end   -- Enter: 댓글 쓰기
             if IsDisabledControlJustPressed(0, 22) then   -- Space: 휴대폰 ↔ 전체 화면
                 phoneView = not phoneView
                 SendNUIMessage({ action = 'live', mode = 'frame', phone = phoneView })

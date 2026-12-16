@@ -882,7 +882,7 @@ H['live.start'] = function(src, P, d)
     end
     local title = text(d.title, 40)
     if not title then return fail('라이브 제목을 1~40자로 적어 주세요.') end
-    Live = { src = src, cid = P.PlayerData.citizenid, name = charName(P), title = title, at = now(), viewers = {} }
+    Live = { src = src, cid = P.PlayerData.citizenid, name = charName(P), title = title, at = now(), viewers = {}, chat = {}, chatAt = {} }
     TriggerClientEvent('bnd_phone:client:liveHost', src, true, livePublic())
     TriggerClientEvent('bnd_phone:client:liveNotify', -1, livePublic())
     return { ok = true, live = livePublic(), mine = true }
@@ -901,6 +901,7 @@ H['live.watch'] = function(src)
     setCull(src, Config.Live.CullRadius or 5000.0)
     local info = livePublic()
     info.cam = Live.cam
+    info.chat = Live.chat
     TriggerClientEvent('bnd_phone:client:liveWatch', src, info)
     liveCountPush()
     return { ok = true }
@@ -921,6 +922,29 @@ RegisterNetEvent('bnd_phone:server:liveCam', function(c)
     end
     Live.cam = cam
     for v in pairs(Live.viewers) do TriggerClientEvent('bnd_phone:client:liveCam', v, cam) end
+end)
+
+-- 실시간 댓글 (시청자 · 기자) → 기자와 시청자 모두에게
+RegisterNetEvent('bnd_phone:server:liveChat', function(text)
+    local src = source
+    if not Live or (Live.src ~= src and not Live.viewers[src]) then return end
+    local C = Config.Live.Chat or {}
+    if C.Enabled == false then return end
+    text = tostring(text or ''):gsub('[%c<>]', ' '):gsub('^%s+', ''):gsub('%s+$', '')
+    if text == '' then return end
+    local max = C.MaxLength or 80
+    if utf8.len(text) and utf8.len(text) > max then text = text:sub(1, utf8.offset(text, max + 1) - 1) end
+    local t = GetGameTimer()
+    if Live.chatAt[src] and t - Live.chatAt[src] < (C.Cooldown or 1500) then
+        return TriggerClientEvent('QBCore:Notify', src, '댓글은 조금 천천히 써 주세요.', 'error')
+    end
+    Live.chatAt[src] = t
+    local P = QBCore.Functions.GetPlayer(src)
+    local msg = { name = P and charName(P) or ('#' .. src), text = text, host = Live.src == src, at = now() }
+    Live.chat[#Live.chat + 1] = msg
+    while #Live.chat > (C.Keep or 40) do table.remove(Live.chat, 1) end
+    TriggerClientEvent('bnd_phone:client:liveChat', Live.src, msg)
+    for v in pairs(Live.viewers) do TriggerClientEvent('bnd_phone:client:liveChat', v, msg) end
 end)
 
 RegisterNetEvent('bnd_phone:server:liveLeave', function() liveLeave(source) end)
