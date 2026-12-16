@@ -626,7 +626,7 @@ textarea.field { resize: none; height: 110px; line-height: 1.5; }
 .island.np .np-dot .eq { transform: scale(.7); }
 .island.np .np-x { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.mhear { display: flex; align-items: center; gap: 10px; margin: 0 8px 6px; padding: 7px 12px; border-radius: 12px; background: #1c1c1f; color: #eee; cursor: pointer; flex-shrink: 0; }
+.mhear { display: flex; align-items: center; gap: 10px; margin: 0 2px 12px; padding: 7px 12px; border-radius: 12px; background: #1c1c1f; color: #eee; cursor: pointer; flex-shrink: 0; }
 .mhear > span { font-size: 18px; }
 .mhear .main { flex: 1; min-width: 0; }
 .mhear .t { font-size: 13px; font-weight: 700; }
