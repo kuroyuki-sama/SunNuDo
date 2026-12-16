@@ -13,7 +13,7 @@ const roleConfig = {
   group:{ label:'그룹', sub:'구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color:'#8a4fd6', icon:'👥' },
 };
 const navs = {
-  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['chief','청장','▣']],
+  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금 · 면허','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['chief','청장','▣']],
   press:[['home','대시보드','▦'],['_g','보도'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['_g','조직'],['comms','통신','💬'],['desk','편집국 데스크','▣']],
   traffic:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['comms','통신','💬'],['_g','조회'],['blacklist','블랙리스트 조회','⊕']],
   ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬']],
@@ -284,7 +284,7 @@ async function polWanted(seq=state.renderSeq, role=state.role, tab=state.tab){
 async function polFine(seq=state.renderSeq, role=state.role, tab=state.tab){
   const r=await loadPolice(seq, role); if(!viewActive(seq, role, tab) || !r)return;
   const f=await phoneRpc('police.fines',{},true); if(!viewActive(seq, role, tab))return;
-  header('벌금','가까이 있는 사람에게 사유와 금액을 정해 벌금을 물려요.','<button class="btn" id="fineRefresh">주변 새로 찾기</button>');
+  header('벌금 · 면허','가까이 있는 사람에게 벌금을 물리거나 운전면허를 취소 · 되돌려요.','<button class="btn" id="fineRefresh">주변 새로 찾기</button>');
   if(!f.ok){content.innerHTML=`<div class="empty">${esc(f.error||'벌금 정보를 불러오지 못했어요.')}</div>`;return;}
   const near=f.near||[];
   content.innerHTML=`<div class="grid"><div class="card">
@@ -297,8 +297,14 @@ async function polFine(seq=state.renderSeq, role=state.role, tab=state.tab){
     <div class="call-actions" style="margin-top:12px"><button class="btn danger" id="fIssue" ${near.length?'':'disabled'}>벌금 물리기</button></div>
     <div class="muted" style="margin-top:8px">대상 계좌에서 바로 빠지고, 문자로 고지돼요.${f.cut?` 물린 경찰에게 ${f.cut}% 수당이 들어가요.`:''}</div>
   </div>
+  <div class="card"><div class="label">운전면허 (${f.range||15}m 안)</div>
+    ${near.length?near.map(p=>`<div class="call" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="call-title">${esc(p.name)} · PID ${p.id}</div><div class="call-sub">${p.lic==='has'?'면허 있음':p.lic==='revoked'?'경찰이 취소함':'면허 없음'}</div></div>${p.lic==='has'?`<button class="btn danger" data-lic="${p.id}" data-on="0">면허 취소</button>`:p.lic==='revoked'?`<button class="btn" data-lic="${p.id}" data-on="1">되돌리기</button>`:''}</div>`).join(''):'<div class="notice">가까이 있는 사람이 없어요.</div>'}
+  </div>
   <div class="section"><div class="section-head"><b>최근 벌금</b><span>${(f.recent||[]).length}건</span></div>${(f.recent||[]).map(x=>`<div class="call"><div class="call-title">${esc(x.name)} · ${money(x.amount)}</div><div class="call-sub">${esc(x.reason)} · 담당 ${esc(x.officer)} · ${fmtDate(x.created)}</div></div>`).join('')||'<div class="empty">아직 기록이 없어요.</div>'}</div></div>`;
   $('#fineRefresh').onclick=()=>render();
+  $$('[data-lic]',content).forEach(b=>b.onclick=async()=>{const on=b.dataset.on==='1',p=near.find(x=>x.id===Number(b.dataset.lic));if(!p)return;
+    if(!await ask(on?`${p.name} 님의 운전면허를 되돌릴까요?`:`${p.name} 님의 운전면허를 취소할까요?\n다시 따려면 시험을 봐야 해요.`))return;
+    const x=await phoneRpc('police.license',{target:p.id,on});if(x.ok){toast(x.message);render();}});
   $$('#fPresets button').forEach(b=>b.onclick=()=>{const p=f.presets[+b.dataset.i];$('#fReason').value=p.reason;$('#fAmount').value=p.amount;$$('#fPresets button').forEach(x=>x.classList.remove('on'));b.classList.add('on');});
   const go=$('#fIssue'); if(go)go.onclick=async()=>{const target=Number(($('#fTarget')||{}).value),reason=$('#fReason').value.trim(),amount=Number($('#fAmount').value);
     if(!target||!reason||!amount)return toast('대상, 사유, 금액을 모두 정해 주세요.',true);

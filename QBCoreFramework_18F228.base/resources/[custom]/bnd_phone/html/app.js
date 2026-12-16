@@ -75,6 +75,8 @@ const ICON = {
     speaker: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>',
     back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    addPerson: '<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 21c1-4.5 3.8-7 7-7s6 2.5 7 7M19 8v6M16 11h6"/></svg>',
+    info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg>',
     menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
     user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
     send: '<svg viewBox="0 0 24 24"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>',
@@ -115,6 +117,22 @@ const APP_ICON = {
             `<ellipse cx="20" cy="11.5" rx="4.2" ry="8" fill="${c}" opacity=".9" transform="rotate(${i * 45} 20 20)"/>`).join('') + '</svg>',
 };
 
+// iOS 18 톤 아이콘 (흰 글리프 · 64 단위) · 배경은 ios.css
+Object.assign(APP_ICON, {
+    phone: '<svg viewBox="0 0 64 64"><path fill="#fff" d="M23.3 14.5c-1-1.6-3.1-2-4.6-1l-3.4 2.3c-2.3 1.6-3.3 4.5-2.4 7.2 3.6 11 11.9 19.6 22.6 23.6 2.7 1 5.6.1 7.3-2.1l2.4-3.2c1.1-1.5.8-3.6-.7-4.7l-5.3-3.8c-1.4-1-3.4-.8-4.5.5l-1.9 2.2c-4.6-2.2-8.3-6-10.4-10.7l2.3-1.8c1.4-1.1 1.7-3 .8-4.5z"/></svg>',
+    sms: '<svg viewBox="0 0 64 64"><path fill="#fff" d="M32 13c11.6 0 21 7.6 21 17s-9.4 17-21 17c-2.1 0-4.2-.3-6.1-.8-2.4 2.2-5.6 3.6-9.4 3.8 1.6-1.8 2.6-3.8 2.9-6C14.4 40.9 11 35.8 11 30c0-9.4 9.4-17 21-17z"/></svg>',
+    camera: '<svg viewBox="0 0 64 64"><path fill="#2c2c2e" d="M14 22h7l3.5-5h15L43 22h7a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3V25a3 3 0 0 1 3-3z"/><circle cx="32" cy="34" r="9" fill="#e9e9ee"/><circle cx="32" cy="34" r="6" fill="#2c2c2e"/><circle cx="46" cy="27.5" r="1.6" fill="#e9e9ee"/></svg>',
+    talk: '<svg viewBox="0 0 64 64"><path fill="#fff" d="M32 14c11 0 20 7 20 15.8S43 45.5 32 45.5c-1.5 0-3-.1-4.4-.4L19 50l2.3-7.4C15.6 39.8 12 35.1 12 29.8 12 21 21 14 32 14z"/><circle cx="24" cy="30" r="2.6" fill="#13a594"/><circle cx="32" cy="30" r="2.6" fill="#13a594"/><circle cx="40" cy="30" r="2.6" fill="#13a594"/></svg>',
+    bank: '<svg viewBox="0 0 64 64"><rect x="12" y="16" width="40" height="27" rx="5" fill="#ffb340"/><rect x="12" y="21" width="40" height="27" rx="5" fill="#30d158"/><rect x="12" y="26" width="40" height="24" rx="5" fill="#0a84ff"/><path d="M12 36h40" stroke="#000" stroke-opacity=".18" stroke-width="2"/><path fill="#fff" d="M38 42.5h8v2h-8z"/></svg>',
+    news: '<svg viewBox="0 0 64 64"><rect x="14" y="15" width="30" height="35" rx="4" fill="#fff"/><path d="M44 24h5a2 2 0 0 1 2 2v19.5a4.5 4.5 0 0 1-9 0V24z" fill="#fff" opacity=".7"/><rect x="19" y="21" width="20" height="9" rx="1.5" fill="#e2152a"/><path d="M19 35h20M19 40h20M19 45h13" stroke="#e2152a" stroke-width="2.4" stroke-linecap="round" opacity=".55"/></svg>',
+    music: '<svg viewBox="0 0 64 64"><path fill="#fff" d="M26 17.5l20-4.3v25.3a5.6 5.6 0 1 1-3.4-5.2V21.4l-13.2 2.8v19.4a5.6 5.6 0 1 1-3.4-5.2z"/></svg>',
+    memo: '<svg viewBox="0 0 64 64"><rect x="0" y="0" width="64" height="17" fill="#ffd23f"/><path d="M14 28h36M14 37h36M14 46h36" stroke="#c7c7cc" stroke-width="1.6"/></svg>',
+    rec: '<svg viewBox="0 0 64 64"><path d="M12 32h4M19 26v12M24 20v24M29 27v10M34 15v34M39 23v18M44 28v8M49 31v2" stroke="#ff453a" stroke-width="3" stroke-linecap="round"/></svg>',
+    settings: '<svg viewBox="0 0 64 64"><g fill="#fff"><circle cx="32" cy="32" r="17"/>' +
+        Array.from({ length: 12 }, (_, i) => `<rect x="29.5" y="9" width="5" height="9" rx="1.5" transform="rotate(${i * 30} 32 32)"/>`).join('') +
+        '</g><circle cx="32" cy="32" r="11" fill="#7d7d84"/><circle cx="32" cy="32" r="6.5" fill="#fff"/></svg>',
+});
+
 const APPS = {
     insta:    { label: '선스타그램', open: () => appInsta() },
     service:  { label: '서비스', open: () => appService() },
@@ -153,15 +171,49 @@ function appHtml(id) {
     const n = key ? S.badges[key] : 0;
     return `<button class="app" data-app="${id}"><div class="ic i-${id}">${APP_ICON[id]}</div><span class="lb">${a.label}</span>${n > 0 ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
 }
+// ───────── 홈 위젯: 선포티파이 (지금 재생) · 지하철 (가까운 역 다음 열차) ─────────
+const MW = { at: 0, data: null, busy: false };
+function widgetsHtml() {
+    let k = '재생 중인 음악 없음', t = '선포티파이', sub = '눌러서 열기', on = false;
+    if (M.radio) {
+        const st = (S.radio || []).find(x => x.id === M.radio) || { label: M.radio };
+        k = '지금 재생 중'; t = M.now && M.now.song ? M.now.song : st.label; sub = M.now && M.now.artist ? M.now.artist : 'GTA 라디오'; on = true;
+    } else if (M.index >= 0 && M.q[M.index]) {
+        k = M.audio.paused ? '일시 정지' : '지금 재생 중'; t = M.q[M.index].title; sub = M.src === 'lib' ? '선누도 음악' : '내 음악'; on = !M.audio.paused;
+    }
+    const d = MW.data;
+    let metro = '<div class="w-k" style="opacity:1"><span class="w-dim">지하철 정보 없음</span></div>';
+    if (d && d.ok) {
+        const best = [[d.upLabel, d.up], [d.downLabel, d.down]].filter(x => x[1] && x[1][0]).sort((a, b) => a[1][0].sec - b[1][0].sec)[0];
+        const big = best ? (best[1][0].sec <= 15 ? '<div class="w-big now">곧 도착</div>' : `<div class="w-big">${Math.ceil(best[1][0].sec / 60)}<small>분</small></div>`) : '<div class="w-big now" style="color:inherit;font-size:17px">운행 정보 없음</div>';
+        metro = `<div class="w-st"><i></i>${esc(d.name)}역</div><div class="w-k" style="opacity:1"><span class="w-dim">${best ? esc(best[0]) + ' 방면' : ''}</span></div>${big}` +
+            `<div class="w-dim" style="margin-top:2px">${best && best[1][1] ? '다음 ' + esc(etaText(best[1][1])) : ''}</div>`;
+    }
+    return `<div class="wcell" data-w="music"><div class="widget glass"><div class="w-top"><div class="w-art ${on ? 'on' : ''}">♪</div><div class="w-ic i-music">${APP_ICON.music}</div></div>` +
+        `<div class="w-k">${esc(k)}</div><div class="w-t">${esc(t)}</div><div class="w-s">${esc(sub)}</div></div><span class="lb">선포티파이</span></div>` +
+        `<div class="wcell" data-w="metro"><div class="widget light">${metro}</div><span class="lb">지하철</span></div>`;
+}
+async function metroWidgetLoad() {
+    if (MW.busy || Date.now() - MW.at < 15000) return;
+    MW.busy = true;
+    const r = await rpc('metro.near', {}, true);
+    MW.busy = false; MW.at = Date.now(); MW.data = r;
+    if (S.open && !topView()) renderHome();
+}
+
 function renderHome() {
     const jobApp = ({ reporter: 'press', police: 'police', traffic: 'traffic', ambulance: 'ems', cityhall: 'cityhall' })[S.job];
-    $('#grid').innerHTML = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.business ? ['business'] : []).map(appHtml).join('');
+    $('#grid').innerHTML = widgetsHtml() + HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.business ? ['business'] : []).map(appHtml).join('');
     $('#dock').innerHTML = DOCK_APPS.map(appHtml).join('');
     $$('#home .app').forEach(b => b.onclick = () => { const id = b.dataset.app; if (CLEAR_ON_OPEN.includes(id)) S.badges[id] = 0; APPS[id].open(); });
+    $$('#home .wcell').forEach(w => w.onclick = () => w.dataset.w === 'music' ? appMusic(M.radio ? 'radio' : (M.src === 'lib' ? 'lib' : 'mine')) : appMetro());
+    if (S.open) metroWidgetLoad();
 }
 function applyWallpaper() {
+    document.body.classList.toggle('dark-ui', !!S.settings.dark);
     const w = S.wallpapers.find(x => x.id === S.settings.wallpaper) || S.wallpapers[0];
-    $('#screen').style.background = w ? w.css : '#3fa86b';
+    const css = w ? w.css : '#3fa86b';
+    $('#screen').style.background = S.settings.dark ? `linear-gradient(rgba(0,0,0,.3), rgba(0,0,0,.3)), ${css}` : css;   // 다크 모드: 배경화면을 살짝 어둡게
 }
 
 // ───────── 화면 쌓기 ─────────
@@ -196,7 +248,7 @@ function goHome() {
 }
 function syncBars() {
     const t = topView();
-    const darkText = (t && !t.classList.contains('dark')) && $('#call').classList.contains('hidden');
+    const darkText = (t && !t.classList.contains('dark')) && $('#call').classList.contains('hidden') && !document.body.classList.contains('dark-ui');
     $('.statusbar').classList.toggle('dark', !!darkText);
     $('#homebar').classList.toggle('dark', !!darkText);
 }
@@ -379,8 +431,9 @@ function appPhone(startTab = 'keypad') {
             const r = await rpc('call.history');
             if (tab !== 'recent') return;
             const list = r.list || [];
-            body.innerHTML = list.length ? `<div class="card" style="margin-top:6px">${list.map((c, i) => `<div class="row" data-i="${i}"><div class="main"><div class="t" style="${c.status === 'missed' && !c.out ? 'color:#ff3b30' : ''}">${esc(nameOf(c.number))}</div><div class="s">${c.out ? '발신' : (c.status === 'missed' ? '부재중' : '수신')}</div></div><div class="r">${ago(c.at)}</div></div>`).join('')}</div>` : '<div class="empty">통화 기록이 없어요.</div>';
-            $$('.row', body).forEach(rw => rw.onclick = () => startCall(list[+rw.dataset.i].number));
+            body.innerHTML = list.length ? `<div class="card" style="margin-top:6px">${list.map((c, i) => `<div class="row" data-i="${i}"><div class="main"><div class="t" style="${c.status === 'missed' && !c.out ? 'color:#ff3b30' : ''}">${esc(nameOf(c.number))}</div><div class="s">${c.out ? '발신' : (c.status === 'missed' ? '부재중' : '수신')}</div></div><div class="r">${ago(c.at)}</div><button class="info-btn" data-n="${esc(c.number)}" title="정보 · 연락처 추가">${ICON.info}</button></div>`).join('')}</div>` : '<div class="empty">통화 기록이 없어요.</div>';
+            $$('.row', body).forEach(rw => rw.onclick = e => { if (e.target.closest('.info-btn')) return; startCall(list[+rw.dataset.i].number); });
+            $$('.info-btn', body).forEach(b => b.onclick = () => numberInfo(b.dataset.n));
         } else {
             await reloadContacts();
             if (tab !== 'contacts') return;
@@ -409,6 +462,23 @@ function contactDetail(c) {
         const r = await rpc('contacts.delete', { id: c.id });
         if (r.ok) { S.contacts = r.list || []; back(); }
     };
+}
+
+// 연락처에 없는 번호 (최근 기록 · 문자 · 은행 내역에서): 전화 · 문자 · 송금 · 연락처에 추가
+function numberInfo(number) {
+    if (contactOf(number)) return contactDetail(contactOf(number));
+    const v = view({ title: '' });
+    const body = $('.body', v);
+    body.innerHTML = `<div style="text-align:center;padding:10px 0 18px"><div class="avatar" style="width:90px;height:90px;font-size:36px;margin:0 auto 12px">#</div><div style="font-size:24px;font-weight:700">${fmtNum(number)}</div><div style="color:#8a8a8e;margin-top:4px">연락처에 없는 번호</div></div>` +
+        `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">` +
+        [['call', '전화'], ['sms', '문자'], ['pay', '송금']].map(([k, l]) => `<button class="big gray" data-k="${k}" style="margin:0">${l}</button>`).join('') + `</div>` +
+        `<button class="big" id="ni-add" style="margin-top:22px">새 연락처에 추가</button>`;
+    $('[data-k=call]', body).onclick = () => startCall(number);
+    $('[data-k=sms]', body).onclick = () => smsThread(number);
+    $('[data-k=pay]', body).onclick = () => bankTransfer(number);
+    $('#ni-add', body).onclick = () => contactEdit(null, number);
+    // 저장하고 돌아오면 연락처 화면으로 바꿔요
+    v.refresh = () => { const c = contactOf(number); if (c) { back(); contactDetail(c); } };
 }
 
 function contactEdit(c = null, presetNumber = '') {
@@ -453,7 +523,7 @@ function renderCall() {
     const note = c.state === 'talking' && c.otherSpeaker ? `<div class="state" style="font-size:13px">🔊 상대가 스피커폰으로 통화 중 · 옆 사람도 들어요</div>` : '';
     el.innerHTML = `<div class="avatar">${initial(name)}</div><div class="who">${esc(name)}</div><div class="state" id="cl-state">${stateText}</div>` +
         `${contactOf(c.number) ? `<div class="state" style="font-size:13px">${fmtNum(c.number)}</div>` : ''}${note}<div class="acts">${spk}${hang}${accept}</div>`;
-    $('#cl-end', el).onclick = () => { const id = c.id; S.call = null; renderCall(); rpc('call.end', { id }, true); };
+    $('#cl-end', el).onclick = () => { const id = c.id; ringStop(); S.call = null; renderCall(); rpc('call.end', { id }, true); };
     if (spk) $('#cl-spk', el).onclick = async () => {
         const r = await rpc('call.speaker', { on: !c.speaker });
         if (r.ok && S.call) { S.call.speaker = r.on; renderCall(); banner('phone', '스피커폰', r.on ? `켰어요 · 주변 사람도 듣고 말할 수 있어요` : '껐어요'); }
@@ -500,13 +570,16 @@ function chatComposer(v, onSend, onAttach) {
 }
 
 function smsThread(number) {
-    const v = view({ title: nameOf(number), noBody: true, actions: /^\d+$/.test(number) ? [{ html: ICON.phoneFill.replace('<svg', '<svg style="fill:#0a84ff;stroke:none"'), fn: () => startCall(number) }] : [] });
+    const acts = /^\d+$/.test(number) ? [{ html: ICON.phoneFill.replace('<svg', '<svg style="fill:#0a84ff;stroke:none"'), fn: () => startCall(number) }] : [];
+    if (acts.length && !contactOf(number)) acts.unshift({ html: ICON.addPerson, fn: () => contactOf(number) ? contactDetail(contactOf(number)) : contactEdit(null, number) });
+    const v = view({ title: nameOf(number), noBody: true, actions: acts });
     v.dataset.thread = number;
     const chat = document.createElement('div');
     chat.className = 'chat';
     v.appendChild(chat);
     let composer = null;
     const draw = async () => {
+        $('h1', v).textContent = nameOf(number);
         const r = await rpc('sms.thread', { number });
         const list = r.list || [];
         chat.innerHTML = list.length ? list.map(m => {
@@ -1322,8 +1395,9 @@ function appBank() {
         body.innerHTML = `<div class="bank-card"><div class="bn">입출금 통장 · ${esc(r.name)}</div><div class="bb">${money(r.bank)}</div><div class="bc"><span>현금 ${money(r.cash)}</span><span>계좌 ${esc(r.account)}</span></div></div>` +
             `<button class="big" id="bk-send" style="background:#17a673">송금하기</button>` +
             `<div class="section-title">거래 내역</div>` +
-            ((r.log || []).length ? `<div class="card">${r.log.map(l => `<div class="row" style="cursor:default"><div class="main"><div class="t" style="font-weight:500;font-size:14px">${esc(nameify(l.label))}</div><div class="s">${ago(l.created)}</div></div><div class="amount ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '-'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>` : '<div class="empty">휴대폰으로 주고받은 내역이 여기에 나와요.</div>');
+            ((r.log || []).length ? `<div class="card">${r.log.map(l => `<div class="row"${(String(l.label).match(/\d{7,15}/) || [])[0] ? ` data-n="${(String(l.label).match(/\d{7,15}/) || [])[0]}"` : ' style="cursor:default"'}><div class="main"><div class="t" style="font-weight:500;font-size:14px">${esc(nameify(l.label))}</div><div class="s">${ago(l.created)}</div></div><div class="amount ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '-'}${money(Math.abs(l.amount))}</div></div>`).join('')}</div>` : '<div class="empty">휴대폰으로 주고받은 내역이 여기에 나와요.</div>');
         $('#bk-send', body).onclick = () => bankTransfer('');
+        $$('.row[data-n]', body).forEach(rw => rw.onclick = () => numberInfo(rw.dataset.n));
     };
     v.refresh = () => draw();
     draw();
@@ -1549,7 +1623,7 @@ M.audio.addEventListener('playing', () => { M.loading = false; musicRefresh(); s
 M.audio.addEventListener('pause', () => { musicRefresh(); spkSend(); });
 
 function musicVolume() { return Math.max(0, Math.min(1, (S.settings.musicVol ?? 50) / 100)); }
-function musicRefresh() { const t = topView(); if (t && t.dataset.music) t.refresh(); }
+function musicRefresh() { const t = topView(); if (t && t.dataset.music) t.refresh(); else if (!t && S.open) renderHome(); }
 
 function musicPlayFrom(src, i) {
     M.src = src;
@@ -1655,9 +1729,10 @@ function appMusic(startTab = 'radio') {
             }
             const L = S.library;
             body.innerHTML = `<div class="mhero">선누도 음악</div><div class="note" style="color:#aaa">서버에 들어 있는 곡이에요. 누구나 틀 수 있어요.${S.speakerOn ? ' 아래 재생 막대의 📢 를 누르면 주변 사람도 같이 들어요.' : ''}</div>` +
-                (L.length ? `<div class="card">${L.map((t, i) => `<div class="row mrow ${M.src === 'lib' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'lib' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${t.ok === false ? '⚠️ 서버에 곡 파일이 없어요' : esc(t.artist || '선누도')}</div></div></div>`).join('')}</div>`
+                (L.length ? `<div class="card">${L.map((t, i) => `<div class="row mrow ${M.src === 'lib' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'lib' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${t.ok === false ? '⚠️ 서버에 곡 파일이 없어요' : esc(t.artist || '선누도')}</div></div>${t.ok === false ? '' : `<div class="r" data-ring="${i}" style="font-size:18px;padding:4px">⋯</div>`}</div>`).join('')}</div>`
                     : '<div class="empty" style="color:#aaa">아직 서버에 넣은 곡이 없어요.</div>');
-            $$('.mrow', body).forEach(r => r.onclick = () => { const i = +r.dataset.i; (M.src === 'lib' && M.index === i) ? musicToggle() : musicPlayFrom('lib', i); });
+            $$('.mrow', body).forEach(r => r.onclick = e => { if (e.target.dataset.ring !== undefined) return; const i = +r.dataset.i; (M.src === 'lib' && M.index === i) ? musicToggle() : musicPlayFrom('lib', i); });
+            $$('[data-ring]', body).forEach(d => d.onclick = async () => { const t = L[+d.dataset.ring]; if (await choose(t.title, [{ k: 'ring', label: '🔔 벨소리로 설정' }]) === 'ring') setRingtone(t); });
         } else {
             if (!M.loaded) { const r = await rpc('music.list'); M.list = r.list || []; M.loaded = true; if (M.src === 'mine') M.q = M.list; }
             const vol = S.settings.musicVol ?? 50;
@@ -1675,7 +1750,8 @@ function appMusic(startTab = 'radio') {
             });
             $$('[data-del]', body).forEach(d => d.onclick = async () => {
                 const t = M.list[+d.dataset.del];
-                const act = await choose(t.title, [{ k: 'share', label: '📤 다른 사람에게 보내기' }, { k: 'del', label: '🗑 삭제', red: true }]);
+                const act = await choose(t.title, [{ k: 'ring', label: '🔔 벨소리로 설정' }, { k: 'share', label: '📤 다른 사람에게 보내기' }, { k: 'del', label: '🗑 삭제', red: true }]);
+                if (act === 'ring') return setRingtone(t);
                 if (act === 'share') {
                     const num = await sheet({ title: '곡 보내기', sub: `"${t.title}" 을(를) 받을 사람 전화번호`, ok: '보내기', input: { placeholder: '전화번호', max: 15 } });
                     if (!num) return;
@@ -1788,6 +1864,49 @@ function appMetro() {
     timer = setInterval(() => { if (!document.body.contains(v)) { clearInterval(timer); return; } draw(); }, 10000);
 }
 
+// ═════════════════════════════ 벨소리 ═════════════════════════════
+// 기본: 휴대폰 안에서 만든 마림바 소리 (파일 없음) · 선포티파이 곡을 고르면 그 곡을 반복해요
+const RING = { audio: null, ctx: null, timer: null };
+const RING_NOTES = [[0, 1046.5], [0.18, 1568], [0.36, 1318.5], [0.54, 1568], [0.9, 1046.5], [1.08, 1568], [1.26, 1760], [1.44, 1568]];
+function ringSynthOnce() {
+    const ctx = RING.ctx || (RING.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    if (ctx.state === 'suspended') ctx.resume();
+    const t0 = ctx.currentTime + 0.05;
+    for (const [at, f] of RING_NOTES) {
+        for (const [mul, vol] of [[1, 0.32], [4, 0.05]]) {   // 마림바: 기본음 + 높은 배음, 짧게 사라져요
+            const o = ctx.createOscillator(), g = ctx.createGain();
+            o.type = 'sine'; o.frequency.value = f * mul;
+            g.gain.setValueAtTime(0, t0 + at);
+            g.gain.linearRampToValueAtTime(vol, t0 + at + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + (mul === 1 ? 0.55 : 0.12));
+            o.connect(g).connect(ctx.destination);
+            o.start(t0 + at); o.stop(t0 + at + 0.6);
+        }
+    }
+}
+function ringStart(preview = false) {
+    ringStop();
+    if (S.settings.silent && !preview) return;
+    const t = S.settings.ringtone;
+    if (t && t.url) {
+        const a = new Audio(t.url);
+        a.loop = true; a.volume = 0.7;
+        a.play().catch(() => { if (RING.audio === a) { RING.audio = null; ringSynthLoop(); } });
+        RING.audio = a;
+    } else ringSynthLoop();
+    if (preview) RING.preview = setTimeout(ringStop, 6000);
+}
+function ringSynthLoop() { try { ringSynthOnce(); RING.timer = setInterval(ringSynthOnce, 2600); } catch (e) { } }
+function ringStop() {
+    clearInterval(RING.timer); clearTimeout(RING.preview); RING.timer = null;
+    if (RING.audio) { RING.audio.pause(); RING.audio = null; }
+}
+function setRingtone(t) {
+    S.settings.ringtone = t ? { title: t.title, url: t.url } : null;
+    saveSettings();
+    banner('settings', '벨소리', t ? `"${t.title}" 으로 바꿨어요.` : '기본 벨소리로 바꿨어요.');
+}
+
 // ═════════════════════════════ 설정 ═════════════════════════════
 function appSettings() {
     const v = view({ title: '설정' });
@@ -1795,11 +1914,20 @@ function appSettings() {
     const draw = () => {
         body.innerHTML = `<div class="section-title">내 정보</div><div class="card"><div class="row" id="st-num"><div class="main"><div class="t">내 전화번호</div></div><div class="r" style="font-size:14px">${fmtNum(S.phone)}</div></div></div>` +
             `<div class="section-title">배경화면</div><div class="card"><div class="walls">${S.wallpapers.map(w => `<div data-w="${esc(w.id)}" class="${w.id === S.settings.wallpaper ? 'on' : ''}" style="background:${w.css}" title="${esc(w.label)}"></div>`).join('')}</div></div>` +
+            `<div class="section-title">화면</div><div class="card"><div class="row" id="st-dark"><div class="main"><div class="t">다크 모드</div></div><div class="switch ${S.settings.dark ? 'on' : ''}"></div></div></div>` +
             `<div class="section-title">소리</div><div class="card"><div class="row" id="st-silent"><div class="main"><div class="t">무음 모드</div><div class="s">알림음과 벨소리를 꺼요</div></div><div class="switch ${S.settings.silent ? 'on' : ''}"></div></div>` +
+            `<div class="row" id="st-ring"><div class="main"><div class="t">벨소리</div><div class="s">선포티파이 곡의 ⋯ 메뉴에서도 바꿀 수 있어요</div></div><div class="r">${esc(S.settings.ringtone ? S.settings.ringtone.title : '기본')}</div></div>` +
             `<div class="row" id="st-hear"><div class="main"><div class="t">주변 사람 음악 듣기</div><div class="s">다른 사람이 📢 로 트는 음악을 들어요</div></div><div class="switch ${S.settings.hearOthers !== false ? 'on' : ''}"></div></div></div>` +
             `<div class="section-title">정보</div><div class="card"><div class="row" style="cursor:default"><div class="main"><div class="t">기기 이름</div></div><div class="r">선누도폰</div></div><div class="row" style="cursor:default"><div class="main"><div class="t">휴대폰 열기 키</div></div><div class="r">M (키 설정에서 변경)</div></div></div>`;
         $$('[data-w]', body).forEach(d => d.onclick = () => { S.settings.wallpaper = d.dataset.w; applyWallpaper(); saveSettings(); draw(); });
         $('#st-silent', body).onclick = () => { S.settings.silent = !S.settings.silent; saveSettings(); draw(); };
+        $('#st-dark', body).onclick = () => { S.settings.dark = !S.settings.dark; applyWallpaper(); saveSettings(); draw(); };
+        $('#st-ring', body).onclick = async () => {
+            const k = await choose('벨소리', [{ k: 'test', label: '▶ 미리 듣기' }, { k: 'def', label: '기본 벨소리로' }, { k: 'pick', label: '🎵 선포티파이에서 고르기' }]);
+            if (k === 'test') ringStart(true);
+            else if (k === 'def') { setRingtone(null); draw(); }
+            else if (k === 'pick') appMusic('mine');
+        };
         $('#st-hear', body).onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); draw(); };
         $('#st-num', body).onclick = () => {
             const t = document.createElement('textarea');
@@ -1833,6 +1961,7 @@ function onPush(kind, d) {
             break;
         case 'incoming':
             S.call = { id: d.id, number: d.from, state: 'ringing' };
+            ringStart();
             if (S.open) renderCall();
             else S.ringToast = toast('phone', nameOf(d.from), '전화가 왔어요 · M 키로 휴대폰을 열어 받기', true);
             break;
@@ -1845,6 +1974,7 @@ function onPush(kind, d) {
             if (S.call) { S.call.otherSpeaker = !!d.on; renderCall(); }
             break;
         case 'callStarted':
+            ringStop();
             if (S.call) { S.call.state = 'talking'; S.call.started = Date.now(); S.call.id = d.id; }
             if (S.ringToast) { S.ringToast.remove(); S.ringToast = null; }
             renderCall();
@@ -1852,6 +1982,7 @@ function onPush(kind, d) {
         case 'callEnded': {
             if (d.id) ENDED.add(d.id);
             if (S.call && S.call.id && d.id && S.call.id !== d.id) break;   // 다른(새) 통화는 그대로
+            ringStop();
             const wasRinging = S.call && S.call.state === 'ringing' && !d.reason;
             const who = S.call ? S.call.number : null;
             S.call = null;
@@ -1947,7 +2078,7 @@ window.addEventListener('message', e => {
             }
             break;
         case 'stopMusic': musicStop(); M.radio = null; M.now = null; break;
-        case 'push': onPush(m.kind, m.data); break;
+        case 'push': if (m.settings && !S.open) S.settings = Object.assign(S.settings || {}, m.settings); onPush(m.kind, m.data); break;
         case 'camera':
             S.camera = !!m.on;
             $('#camera-hint').classList.toggle('hidden', !m.on);
