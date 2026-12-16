@@ -1336,7 +1336,7 @@ function liveBlock(lv) {
 const SPK = {};   // [id] = { url, title, name, t0, audio, vol, idle }
 function spkAt(sp) { return Math.max(0, (performance.now() - sp.t0) / 1000); }
 function spkKill(sp) { if (sp && sp.audio) { audioKill(sp.audio); sp.audio = null; } }
-function audioKill(a) { if (a) { a.pause(); a.removeAttribute('src'); } }
+function audioKill(a) { if (a) { a._want = null; a.pause(); a.removeAttribute('src'); } }
 function onSpk(m) {
     const id = String(m.id);
     spkKill(SPK[id]);
@@ -1359,13 +1359,13 @@ function onSpkVol(m) {
         if (sp.vol > 0.001) {
             sp.idle = 0;
             if (!sp.audio) {   // 들리는 거리에 들어왔을 때만 불러와요
-                const a = new Audio(sp.url);
+                const a = new Audio();
                 a.preload = 'auto';
                 a.addEventListener('loadedmetadata', () => { const at = spkAt(sp); if (a.duration && at < a.duration) a.currentTime = at; else { spkKill(sp); } });
                 a.addEventListener('ended', () => spkKill(sp));
                 a.addEventListener('error', () => spkKill(sp));
                 sp.audio = a;
-                a.play().catch(() => { });
+                setAudioSrc(a, sp.url);
             }
             sp.audio.volume = Math.max(0, Math.min(1, sp.vol * (sp.owner ?? 0.85)));   // 거리 × 트는 사람이 정한 소리 크기
         } else if (sp.audio) {
@@ -1794,9 +1794,8 @@ function musicPlay(i) {
     if (M.radio) radioStop(true);
     M.index = i;
     M.loading = true;
-    M.audio.src = t.url;
     M.audio.volume = musicVolume();
-    M.audio.play().catch(() => { });
+    setAudioSrc(M.audio, t.url);   // 올린 곡('up:')은 게임 연결로 받아 와서
     musicRefresh();
 }
 function musicToggle() {
@@ -1807,7 +1806,7 @@ function musicToggle() {
 function musicAdvance() { if (M.q.length) musicPlay((M.index + 1) % M.q.length); }
 function musicNext() { musicAdvance(); }
 function musicPrev() { if (M.q.length) musicPlay((M.index - 1 + M.q.length) % M.q.length); }
-function musicStop() { M.audio.pause(); M.audio.removeAttribute('src'); M.index = -1; M.loading = false; spkSend(); }
+function musicStop() { M.audio._want = null; M.audio.pause(); M.audio.removeAttribute('src'); M.index = -1; M.loading = false; spkSend(); }
 
 async function radioPlay(id) {
     if (M.index >= 0) musicStop();
@@ -1942,6 +1941,12 @@ function appMusic(startTab = 'radio') {
     async function musicUpload() {
         const r = await rpc('music.uploadCode');
         if (!r.ok) return;
+        if (!r.url) {   // 웹 주소 설정이 없으면 내가 접속한 서버 IP:포트로
+            const e = await post('endpoint');
+            const ep = e && e.ep ? String(e.ep) : '';
+            if (!ep) return showError('서버 주소를 알 수 없어요. 관리자에게 Config.Music.Upload.BaseUrl 을 부탁해 주세요.');
+            r.url = 'http://' + ep + r.path;
+        }
         const u = view({ title: '내 PC 에서 올리기' });
         const b = $('.body', u);
         u.dataset.upload = '1';
@@ -2086,11 +2091,11 @@ function ringStart(preview = false) {
     if (S.settings.silent && !preview) return;
     const t = S.settings.ringtone;
     if (t && t.url) {
-        const a = new Audio(t.url);
+        const a = new Audio();
         a.loop = true; a.volume = 0.7;
         a.addEventListener('error', () => { if (RING.audio === a) { audioKill(a); RING.audio = null; ringSynthLoop(); } });
-        a.play().catch(() => { if (RING.audio === a) { RING.audio = null; ringSynthLoop(); } });
         RING.audio = a;
+        setAudioSrc(a, t.url);   // 받아 오면 바로 울려요 (실패하면 기본 벨소리)
     } else ringSynthLoop();
     if (preview) RING.preview = setTimeout(ringStop, 6000);
 }
@@ -2347,6 +2352,8 @@ window.addEventListener('message', e => {
             }
             break;
         case 'stopMusic': musicStop(); M.radio = null; M.now = null; break;
+        case 'upChunk': upChunk(m); break;   // 올린 곡 조각 (upmusic.js)
+        case 'upFail': upFail(m); break;
         case 'push': if (m.settings && !S.open) S.settings = Object.assign(S.settings || {}, m.settings); onPush(m.kind, m.data); break;
         case 'camera':
             S.camera = !!m.on;
