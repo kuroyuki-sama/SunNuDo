@@ -289,6 +289,8 @@ QBCore.Shared.Items = {
     rubber                       = { name = 'rubber', label = 'Rubber', weight = 100, type = 'item', image = 'rubber.png', unique = false, useable = false, shouldClose = false, description = 'Rubber, I believe you can make your own rubber ducky with it :D' },
     glass                        = { name = 'glass', label = 'Glass', weight = 100, type = 'item', image = 'glass.png', unique = false, useable = false, shouldClose = false, description = 'It is very fragile, watch out' },
     wood                         = { name = 'wood', label = 'Wood', weight = 500, type = 'item', image = 'wood.png', unique = false, useable = false, shouldClose = true, combinable = nil, description = '단단한 나무 장작입니다.'},
+    apple                        = { name = 'apple', label = '사과', weight = 150, type = 'item', image = 'apple.png', unique = false, useable = false, shouldClose = true, description = '벌목하다 나무에서 떨어진 빨간 사과예요.'},
+    beehive                      = { name = 'beehive', label = '벌집', weight = 400, type = 'item', image = 'beehive.png', unique = false, useable = false, shouldClose = true, description = '나무에서 떼어 낸 벌집이에요. 꿀이 들어 있어요.'},
     stone                        = { name = 'stone', label = '돌멩이', weight = 100, type = 'item', image = 'stone.png', unique = false, useable = false, shouldClose = true, description = '돌이다.'},
     copper_ore                   = { name = 'copper_ore', label = '구리광석', weight = 200, type = 'item', image = 'copper_ore.png', unique = false, useable = false, shouldClose = true, description = '구리다. 매우 구리다.'},
     iron_ore                     = { name = 'iron_ore', label = '철광석', weight = 300, type = 'item', image = 'iron_ore.png', unique = false, useable = false, shouldClose = true, description = '철이 철철 넘쳐!'},
