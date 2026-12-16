@@ -260,6 +260,7 @@ local function overview(src, P, g, m)
     local myRank = rankById(g, m.rank)
     return {
         ok = true, key = g.key, label = g.label, type = g.type, emoji = g.emoji or '', balance = g.balance, rate = g.rate,
+        account = Config.Account ~= false or (g.balance or 0) > 0,
         max = Config.MaxMembers, members = list, count = #list, ranks = ranks, perms = permsOf(g, m), permLabels = Config.PermLabels,
         me = { cid = P.PlayerData.citizenid, name = m.name, rank = m.rank, rankName = myRank and myRank.name or '', duty = Duty[P.PlayerData.citizenid] == true, joined = m.joined },
         notices = { table.unpack(g.notices, math.max(1, #g.notices - 2)) },
@@ -362,7 +363,7 @@ end
 H.account = function(src, P, g, m)
     local out = {}
     for i = #g.ledger, math.max(1, #g.ledger - 60), -1 do out[#out + 1] = g.ledger[i] end
-    return { ok = true, balance = g.balance, rate = g.rate, maxRate = Config.MaxRate, ledger = out, canManage = permsOf(g, m).account == true }
+    return { ok = true, balance = g.balance, rate = g.rate, maxRate = Config.MaxRate, ledger = out, canManage = permsOf(g, m).account == true, disabled = Config.Account == false }
 end
 local function ledger(g, kind, amount, by, note)
     g.ledger[#g.ledger + 1] = { at = now(), kind = kind, amount = amount, by = by, note = note, balance = g.balance }
@@ -370,6 +371,7 @@ local function ledger(g, kind, amount, by, note)
     save()
 end
 H['account.rate'] = function(src, P, g, m, d)
+    if Config.Account == false then return fail('공용 계좌 기능이 꺼져 있어요.') end
     if not permsOf(g, m).account then return fail('공용 계좌는 사장이나 권한 있는 사람만 관리해요.') end
     local r = math.floor(tonumber(d.rate) or -1)
     if r < 0 or r > Config.MaxRate then return fail(('0~%d%% 사이로 정해 주세요.'):format(Config.MaxRate)) end
@@ -390,6 +392,7 @@ H['account.withdraw'] = function(src, P, g, m, d)
     return { ok = true }
 end
 H['account.deposit'] = function(src, P, g, m, d)
+    if Config.Account == false then return fail('공용 계좌 기능이 꺼져 있어요. (남은 잔액 출금만 돼요)') end
     local a = math.floor(tonumber(d.amount) or 0)
     if a <= 0 then return fail('금액을 적어 주세요.') end
     local from = d.from == 'bank' and 'bank' or 'cash'
@@ -596,6 +599,7 @@ local function isLegal(reason)
     return false
 end
 AddEventHandler('QBCore:Server:OnMoneyChange', function(src, mtype, amount, action, reason)
+    if Config.Account == false then return end   -- 공용 계좌 꺼짐: 번 돈은 전부 본인 것
     if action ~= 'add' or not isEarning(reason) then return end
     if mtype ~= 'cash' and mtype ~= 'bank' then return end
     local P = QBCore.Functions.GetPlayer(src)
@@ -679,7 +683,9 @@ exports('CreateBusiness', function(src, id, label, partners)
 end)
 exports('BusinessInfo', function(id) local g = G[bizKey(id)] if not g then return nil end return { label = g.label, count = (function() local n = 0 for _ in pairs(g.members) do n = n + 1 end return n end)(), balance = g.balance } end)
 -- 사업체 공용 계좌에 넣기 (식당 금고 등)
+exports('AccountEnabled', function() return Config.Account ~= false end)
 exports('BusinessDeposit', function(id, amount, by, note)
+    if Config.Account == false then return false end
     local g = G[bizKey(id)]
     amount = math.floor(tonumber(amount) or 0)
     if not g or amount <= 0 then return false end

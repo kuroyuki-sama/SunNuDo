@@ -27,8 +27,9 @@ function RegisterNetEvent(n, f) EV[n] = f end
 function AddEventHandler(n, f) handlers[n] = f end
 function TriggerEvent(n, ...) if handlers[n] then handlers[n](...) end end
 function TriggerClientEvent(n, s, a, b) sent[#sent + 1] = { n = n, s = s, a = a, b = b } end
-dofile('QBCoreFramework_18F228.base/resources/[custom]/bnd_group/config.lua')
-dofile('QBCoreFramework_18F228.base/resources/[custom]/bnd_group/server.lua')
+dofile('sunnudo/QBCoreFramework_18F228.base/resources/[custom]/bnd_group/config.lua')
+Config.Account = true   -- 공용 계좌 시험 (서버 기본값은 꺼짐)
+dofile('sunnudo/QBCoreFramework_18F228.base/resources/[custom]/bnd_group/server.lua')
 local function rpc(src, name, data) local out; CB['bnd_group:server:rpc'](src, function(r) out = r end, name, data or {}) return out end
 local pass, fail = 0, 0
 local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 print('FAIL ' .. l) end end
@@ -73,4 +74,13 @@ check(rpc(1, 'emoji', { emoji = '🐉' }).ok and rpc(1, 'overview').emoji == '�
 check(rpc(1, 'member.fire', { cid = 'C3' }).ok and Ps[3].PlayerData.gang.name == 'none', '해고')
 check(rpc(2, 'member.fire', { cid = 'C1' }).ok == false, '권한 없으면 해고 불가')
 check(#rpc(1, 'log').list >= 5, '변경 기록')
+-- 공용 계좌 꺼짐: 자동 입금 없음 · 입금 막힘 · 남은 잔액 출금은 됨
+Config.Account = false
+local before = Ps[2].PlayerData.money.cash
+Ps[2].Functions.AddMoney('cash', 100000, 'bnd-crime-atm')
+check(Ps[2].PlayerData.money.cash == before + 100000, '계좌 꺼짐: 번 돈 전부 본인')
+check(rpc(1, 'account.deposit', { amount = 100, from = 'cash' }).ok == false, '계좌 꺼짐: 입금 불가')
+local bal = rpc(1, 'account').balance
+check(rpc(1, 'overview').account == (bal > 0), '잔액 있을 때만 메뉴 보임')
+if bal > 0 then check(rpc(1, 'account.withdraw', { amount = bal, to = 'bank' }).ok and rpc(1, 'overview').account == false, '남은 잔액 출금 후 메뉴 사라짐') end
 print(('group: %d passed, %d failed'):format(pass, fail))

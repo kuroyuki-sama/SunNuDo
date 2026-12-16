@@ -140,6 +140,16 @@ RegisterNetEvent('bnd_cook:server:collect', function(ri)
     local d = slot(ri)
     local money = d and d.safe or 0
     if money <= 0 then return notify(src, '금고가 비어 있어요.', 'error') end
+    local accOk, accOn = pcall(function() return exports.bnd_group:AccountEnabled() end)
+    if bizId(ri) and not (accOk and accOn) then
+        -- 공용 계좌가 꺼져 있으면: 사장 · 관리자 권한 직급만 금고를 받아요 (내 계좌로)
+        local okP, can = pcall(function() return exports.bnd_group:BusinessPerm(src, 'admin') end)
+        if not okP or not can then return notify(src, '가게 금고는 사장이나 관리자 권한 직급만 받을 수 있어요.', 'error') end
+        d.safe = 0
+        save()
+        P.Functions.AddMoney('bank', money, 'bnd-business-sales')
+        return notify(src, ('금고에서 %s을 받았어요. (은행)'):format(won(money)), 'success')
+    end
     if bizId(ri) then
         -- 사업체 가게: 금고 → 사업체 공용 계좌
         d.safe = 0
