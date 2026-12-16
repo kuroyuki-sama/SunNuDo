@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; }
+  #game { position: fixed; inset: 0; pointer-events: none; display: none; }
+  .ring { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; }
+  .core { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(10,20,50,.85) 55%, rgba(30,90,220,.9) 56%, rgba(60,150,255,.95) 64%, rgba(20,60,160,.0) 70%);
+    box-shadow: 0 0 22px rgba(70,160,255,.75); }
+  .key { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 5px; background: linear-gradient(#ffe7a3, #e2a93b);
+    color: #5a3a00; font-weight: 800; font-size: 15px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 8px rgba(255,200,80,.8); }
+  .shrink { position: absolute; inset: 0; border-radius: 50%; border: 4px solid #8fd8ff; box-shadow: 0 0 12px #5cc8ff, inset 0 0 10px #5cc8ff; transform: scale(2.4); }
+  .ring.hit .core { box-shadow: 0 0 34px rgba(255,190,60,.95); background: radial-gradient(circle, rgba(10,20,50,.85) 55%, #f0a020 56%, #ffd36b 64%, rgba(0,0,0,0) 70%); }
+  .ring.miss { opacity: .35; filter: grayscale(1); transition: opacity .3s; }
+  .ring.gone { opacity: 0; transition: opacity .25s; }
+  .lbl { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 0 6px #000; white-space: nowrap; }
+  .lbl.perfect { color: #ffd36b; } .lbl.good { color: #8fd8ff; } .lbl.miss { color: #ff8a8a; }
+  #score { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); font-size: 13px; color: #fff; text-shadow: 0 0 6px #000; }
+</style></head><body>
+<div id="game"><div id="score"></div></div>
+<script>
+// 카멘 격돌 스타일: 바깥 고리가 줄어들어 원에 딱 맞을 때 E
+const G = { rings: [], timers: [], hits: 0, perfect: 0, total: 0, on: false };
+const game = document.getElementById('game'), score = document.getElementById('score');
+const post = (n, d) => fetch(`https://${GetParentResourceName()}/${n}`, { method: 'POST', body: JSON.stringify(d || {}) }).catch(() => {});
+
+function stop() {
+  G.timers.forEach(clearTimeout); G.timers = [];
+  G.rings.forEach(r => r.el.remove()); G.rings = []; G.on = false;
+  game.style.display = 'none';
+}
+function drawScore() { score.textContent = `성공 ${G.hits} / ${G.total}  (${G.need}번 이상이면 +2)`; }
+
+function start(m) {
+  stop();
+  Object.assign(G, { hits: 0, perfect: 0, total: m.rounds, need: m.need, on: true, shrink: m.shrink, perfectWin: m.perfect, goodWin: m.good, done: 0 });
+  game.style.display = 'block'; drawScore();
+  let x = 40 + Math.random() * 10, y = 52 + Math.random() * 6;   // 진행 바 위, 가운데에서 옆으로 이어지게
+  for (let i = 0; i < m.rounds; i++) {
+    const at = m.first + i * m.gap, px = x, py = y;
+    G.timers.push(setTimeout(() => spawn(px, py), at));
+    x = Math.min(66, Math.max(34, x + (Math.random() < .5 ? -1 : 1) * (6 + Math.random() * 5)));
+    y = Math.min(62, Math.max(46, y + (Math.random() - .5) * 10));
+  }
+}
+
+function spawn(x, y) {
+  if (!G.on) return;
+  const el = document.createElement('div');
+  el.className = 'ring'; el.style.left = x + 'vw'; el.style.top = y + 'vh';
+  el.innerHTML = '<div class="core"></div><div class="key">E</div><div class="shrink"></div>';
+  game.appendChild(el);
+  const r = { el, born: performance.now(), done: false };
+  G.rings.push(r);
+  // 고리: born → born+shrink 에 원과 딱 맞고 (scale 1), 조금 더 줄어들다 사라져요
+  el.querySelector('.shrink').animate([{ transform: 'scale(2.4)' }, { transform: 'scale(1)', offset: G.shrink / (G.shrink + G.goodWin) }, { transform: 'scale(.8)' }],
+    { duration: G.shrink + G.goodWin, fill: 'forwards' });
+  G.timers.push(setTimeout(() => judge(r, null), G.shrink + G.goodWin + 10));
+}
+
+function judge(r, now) {
+  if (r.done) return;
+  r.done = true;
+  const off = now == null ? Infinity : Math.abs(now - (r.born + G.shrink));
+  const kind = off <= G.perfectWin ? 'perfect' : off <= G.goodWin ? 'good' : 'miss';
+  if (kind !== 'miss') { G.hits++; if (kind === 'perfect') G.perfect++; r.el.classList.add('hit'); } else r.el.classList.add('miss');
+  const l = document.createElement('div'); l.className = 'lbl ' + kind; l.textContent = kind === 'perfect' ? 'Perfect' : kind === 'good' ? 'Good' : 'Miss';
+  r.el.appendChild(l); drawScore();
+  setTimeout(() => { r.el.classList.add('gone'); setTimeout(() => r.el.remove(), 300); }, 500);
+  if (++G.done >= G.total) post('result', { hits: G.hits, perfect: G.perfect });
+}
+
+// E 를 누르면: 아직 판정 안 된 고리 중 가장 먼저 나온 것
+function press() {
+  if (!G.on) return;
+  const r = G.rings.find(x => !x.done);
+  if (r) judge(r, performance.now());
+}
+
+window.addEventListener('message', e => {
+  const m = e.data || {};
+  if (m.action === 'start') start(m);
+  else if (m.action === 'press') press();
+  else if (m.action === 'stop') stop();
+});
+</script></body></html>

@@ -79,7 +79,18 @@
     box-shadow: 0 6px 20px rgba(0, 0, 0, .45); pointer-events: none;
     transition: opacity .25s ease;
   }
-  #quota-panel.quota-hidden { opacity: 0; }
+  #quota-panel.quota-hidden, #route-panel.quota-hidden { opacity: 0; }
+  #route-panel { position: fixed; left: 20px; bottom: 290px; zoom: 2; width: 240px; border-radius: 6px; overflow: hidden;
+    background: rgba(18, 20, 24, .92); color: #e9edf0; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; font-size: 13px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .45); pointer-events: none; transition: opacity .25s ease; }
+  .r-money { font-size: 22px; font-weight: 800; color: #4ad66d; margin: 2px 0 2px; }
+  .r-money.bump { animation: rbump .5s ease; }
+  @keyframes rbump { 0% { transform: scale(1.15); color: #b6ffc8; } 100% { transform: scale(1); } }
+  .r-note { color: #9aa0a8; font-size: 11px; }
+  .r-step { margin-top: 8px; padding: 6px 8px; background: #23262c; border-radius: 4px; }
+  .r-key { margin-top: 8px; color: #9aa0a8; font-size: 12px; }
+  .r-key kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 4px; border-radius: 3px; background: #e9edf0; color: #111; font: 800 11px/18px 'Pretendard', sans-serif; text-align: center; }
+  .r-key.on { color: #ffd25a; }
   .q-head { display: flex; justify-content: space-between; align-items: center;
             padding: 8px 12px; border-bottom: 1px solid #2c3036; font-weight: 800; font-size: 14px; }
   .q-head small { color: #9aa0a8; font-weight: 600; font-size: 12px; }
@@ -96,6 +107,17 @@
   .q-bar { height: 4px; background: #23262c; }
   .q-bar-fill { height: 100%; width: 0; background: #4ad66d; transition: width .3s ease; }
 </style>
+
+<div id="route-panel" class="quota-hidden">
+  <div class="q-head"><span id="r-title">환경미화</span><small id="r-stops">0건 완료</small></div>
+  <div class="q-body">
+    <div class="r-note">쌓인 돈</div>
+    <div class="r-money" id="r-money">0원</div>
+    <div class="r-note">일 차를 회사에 반납하면 받아요</div>
+    <div class="r-step" id="r-step">수거 장소로 가세요</div>
+    <div class="r-key" id="r-key"><kbd id="r-kbd">J</kbd><span id="r-keytext">반납 장소 길안내</span></div>
+  </div>
+</div>
 
 <div id="quota-panel" class="quota-hidden">
   <div class="q-head"><span id="q-title">벽체 시공</span><small id="q-pct">진행도 (0%)</small></div>
@@ -148,6 +170,28 @@
       el.time.textContent = fmt(left);
     } else if (d.action === 'quotaHide') {
       panel.classList.add('quota-hidden');
+    }
+  });
+
+  // 일 차 운행 (환경미화 등)
+  const rp = document.getElementById('route-panel'), rm = document.getElementById('r-money');
+  const won = n => String(Math.floor(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원';
+  let lastEarned = 0;
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.action === 'route') {
+      rp.classList.remove('quota-hidden');
+      document.getElementById('r-title').textContent = d.title || '일';
+      document.getElementById('r-stops').textContent = `${d.stops}건 완료`;
+      rm.textContent = won(d.earned);
+      if (d.earned > lastEarned) { rm.classList.remove('bump'); void rm.offsetWidth; rm.classList.add('bump'); }
+      lastEarned = d.earned;
+      document.getElementById('r-step').textContent = d.step || '';
+      document.getElementById('r-kbd').textContent = d.key || 'J';
+      document.getElementById('r-keytext').textContent = d.toHub ? '다음 장소 길안내로 돌아가기' : '반납 장소 길안내';
+      document.getElementById('r-key').classList.toggle('on', !!d.toHub);
+    } else if (d.action === 'routeHide') {
+      rp.classList.add('quota-hidden'); lastEarned = 0;
     }
   });
 

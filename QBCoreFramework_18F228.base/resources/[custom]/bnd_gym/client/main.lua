@@ -138,13 +138,39 @@ end
 --------------------------------------------------------------------------------
 -- 운동하기
 --------------------------------------------------------------------------------
+-- 미니게임: 화면(html)이 고리를 그리고 판정 · 여기서는 E 를 읽어서 넘겨줘요 (진행 바의 X 취소가 그대로 되게 화면에 포커스 안 줌)
+local Mini = nil   -- { hits } (끝나면) · 운동 중이면 {}
+RegisterNUICallback('result', function(d, cb) if Mini then Mini.hits = tonumber(d.hits) or 0 end cb(1) end)
+
+local function miniStart()
+    local M = Config.Minigame
+    Mini = {}
+    local span = Config.Seconds * 1000 - 1500 - M.ShrinkMs - M.GoodMs   -- 운동 시간 안에 다 끝나게
+    SendNUIMessage({ action = 'start', rounds = M.Rounds, need = M.Need, shrink = M.ShrinkMs, perfect = M.PerfectMs, good = M.GoodMs,
+        first = 1500, gap = math.floor(span / math.max(M.Rounds - 1, 1)) })
+    CreateThread(function()
+        while Busy and Mini do
+            DisableControlAction(0, 38, true)   -- E 가 다른 상호작용을 안 누르게
+            if IsDisabledControlJustPressed(0, 38) then SendNUIMessage({ action = 'press' }) end
+            Wait(0)
+        end
+    end)
+end
+
 local function finishTraining(ok, payload)
     ClearPedTasks(PlayerPedId())
     Busy = false
-    if ok then TriggerServerEvent('bnd_gym:server:train', table.unpack(payload)) end
+    SendNUIMessage({ action = 'stop' })
+    local good = Mini and (Mini.hits or 0) >= Config.Minigame.Need
+    Mini = nil
+    if ok then
+        payload[5] = good   -- (stat, kind, gi, si, good)
+        TriggerServerEvent('bnd_gym:server:train', table.unpack(payload, 1, 5))
+    end
 end
 
 local function progress(label, payload)
+    miniStart()
     QBCore.Functions.Progressbar('bnd_gym', label .. ' 하는 중...', Config.Seconds * 1000, false, true, {
         disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true,
     }, {}, {}, {}, function() finishTraining(true, payload) end, function() finishTraining(false) end)

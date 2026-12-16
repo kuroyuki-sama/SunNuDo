@@ -18,7 +18,7 @@ function BndTuningPartCost(carPrice, key, v)
     carPrice = tonumber(carPrice) or 0
     if carPrice <= 0 then carPrice = Config.UnknownCarPrice end
     local r = math.max(1, Config.Round or 1)
-    local function priced(rate) return math.floor(math.max(p.min or 0, carPrice * rate) / r + 0.5) * r end
+    local function priced(rate) return math.floor(math.min(Config.MaxPartPrice or math.huge, math.max(p.min or 0, carPrice * rate)) / r + 0.5) * r end
     if p.kind == 'level' then
         v = tonumber(v)
         if not v or v ~= math.floor(v) or v < -1 or v > #p.rate - 1 then return nil end

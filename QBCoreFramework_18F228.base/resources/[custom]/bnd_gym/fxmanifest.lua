@@ -9,6 +9,9 @@ version '1.0.0'
 shared_script 'config.lua'
 shared_script '@bnd_dev/cfgsync.lua'   -- 게임 안 설정 (F9 › 설정 탭)
 client_script 'client/main.lua'
+
+ui_page 'html/index.html'
+files { 'html/index.html' }
 server_script 'server/main.lua'
 
 dependency 'qb-core'

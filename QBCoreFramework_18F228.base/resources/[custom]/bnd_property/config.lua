@@ -9,6 +9,7 @@ Config.RemovedRefund = {
 Config.RemovedRefundDefault = 300000   -- 목록에 없는 없앤 매물
 Config.BuyDistance = 3.0
 Config.EnterDistance = 2.5
+Config.TakeCarRange = 150.0   -- MDT '차 꺼내기': 내 집 입구에서 이 거리(m) 안 · 집 밖에 있어야 해요 (차는 입구에서 가장 가까운 도로에 나와요)
 Config.InteriorPromptDistance = 2.2
 Config.MaxFurniture = 80
 Config.BucketBase = 41000

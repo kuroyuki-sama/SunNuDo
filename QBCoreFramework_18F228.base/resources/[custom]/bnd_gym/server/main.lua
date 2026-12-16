@@ -59,7 +59,7 @@ local function atStation(src, stat, gi, si)
     return dx * dx + dy * dy < 3.0 * 3.0
 end
 
-RegisterNetEvent('bnd_gym:server:train', function(stat, kind, gi, si)
+RegisterNetEvent('bnd_gym:server:train', function(stat, kind, gi, si, good)
     local src = source
     local P = QBCore.Functions.GetPlayer(src)
     local def = Config.Stats[stat]
@@ -88,7 +88,9 @@ RegisterNetEvent('bnd_gym:server:train', function(stat, kind, gi, si)
         P.Functions.SetMetaData('bnd_gym', s)
         return notify(src, ('오늘은 %s 운동을 충분히 했어요. 내일 다시 오세요. (하루 +%d까지)'):format(def.label, Config.DailyCap), 'error', 7000)
     end
-    local gain = s[stat] < Config.Gain.highFrom and Config.Gain.low or Config.Gain.high
+    -- shortcut: 미니게임 성공 여부는 게임에서 보낸 값을 믿어요 (+1 / +2 차이 · 하루 한도가 있어서)
+    local gain = kind == 'swim' and (s[stat] < Config.Gain.highFrom and Config.Gain.low or Config.Gain.high)
+        or (good == true and Config.Minigame.Good or Config.Minigame.Bad)
     gain = math.min(gain, Config.DailyCap - today, Config.Max - s[stat])
     s[stat] = s[stat] + gain
     s.gained[stat] = today + gain

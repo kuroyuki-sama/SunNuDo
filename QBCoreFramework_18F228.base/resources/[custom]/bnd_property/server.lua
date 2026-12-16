@@ -415,6 +415,53 @@ QBCore.Functions.CreateCallback('bnd_property:server:buyInfo', function(src, cb,
     })
 end)
 
+--------------------------------------------------------------------------------
+-- MDT 내 집 › 차 꺼내기: 차고에 있는 내 차를 집 앞 도로에 꺼내요 (자리 찾기 · 꺼내기는 게임(client.lua)이 qb-garages 로)
+--------------------------------------------------------------------------------
+local TakeBusy = {}
+local function ownHouseOf(src)
+    local P = getPlayer(src)
+    if not P then return nil end
+    for id, row in pairs(Cache) do
+        if row and row.citizenid == P.PlayerData.citizenid then return id, getProperty(id), P end
+    end
+end
+
+local function myCars(src)
+    local id, property, P = ownHouseOf(src)
+    if not id then return { ok = false, error = '내 집이 있어야 차를 꺼낼 수 있어요.' } end
+    local rows = MySQL.query.await('SELECT plate, vehicle, state, depotprice FROM player_vehicles WHERE citizenid = ?', { P.PlayerData.citizenid }) or {}
+    local list = {}
+    for _, r in ipairs(rows) do
+        local v = QBCore.Shared.Vehicles and QBCore.Shared.Vehicles[r.vehicle] or {}
+        local why = (tonumber(r.depotprice) or 0) > 0 and '견인소에 있어요' or (tonumber(r.state) ~= 1 and '이미 밖에 있어요') or nil
+        list[#list + 1] = { plate = r.plate, name = ((v.brand or '') .. ' ' .. (v.name or r.vehicle)):gsub('^ ', ''), ok = why == nil, why = why }
+    end
+    table.sort(list, function(a, b) if a.ok ~= b.ok then return a.ok end return a.name < b.name end)
+    return { ok = true, cars = list, property = id }
+end
+
+local function takeCar(src, plate)
+    local id, property, P = ownHouseOf(src)
+    if not id or not property then return { ok = false, error = '내 집이 있어야 차를 꺼낼 수 있어요.' } end
+    if Inside[src] then return { ok = false, error = '집 밖에서 꺼내 주세요.' } end
+    local e = property.entrance
+    if #(GetEntityCoords(GetPlayerPed(src)) - vector3(e.x, e.y, e.z)) > Config.TakeCarRange then
+        return { ok = false, error = ('집 근처(%dm 안)에서 꺼낼 수 있어요.'):format(math.floor(Config.TakeCarRange)) }
+    end
+    if TakeBusy[src] and os.time() - TakeBusy[src] < 10 then return { ok = false, error = '차를 꺼내는 중이에요. 잠깐만요.' } end
+    plate = tostring(plate or '')
+    local r = MySQL.single.await('SELECT plate, vehicle, state, depotprice, fuel, engine, body FROM player_vehicles WHERE plate = ? AND citizenid = ? LIMIT 1', { plate, P.PlayerData.citizenid })
+    if not r then return { ok = false, error = '내 차가 아니에요.' } end
+    if (tonumber(r.depotprice) or 0) > 0 then return { ok = false, error = '견인소에 있는 차예요. 견인소에서 찾아 주세요.' } end
+    if tonumber(r.state) ~= 1 then return { ok = false, error = '이미 밖에 나와 있는 차예요.' } end
+    TakeBusy[src] = os.time()
+    TriggerClientEvent('bnd_property:client:takeCar', src, { plate = r.plate, fuel = tonumber(r.fuel) or 100, engine = tonumber(r.engine) or 1000, body = tonumber(r.body) or 1000,
+        entrance = { x = e.x, y = e.y, z = e.z } })
+    return { ok = true, message = '집 앞 도로에 차를 꺼내는 중이에요.' }
+end
+AddEventHandler('playerDropped', function() TakeBusy[source] = nil end)
+
 QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, name, data)
     if type(name) ~= 'string' then return cb({ ok = false, error = '잘못된 요청이에요.' }) end
     data = type(data) == 'table' and data or {}
@@ -447,6 +494,10 @@ QBCore.Functions.CreateCallback('bnd_property:server:mdt', function(src, cb, nam
         return cb(toggleLock(src, tostring(data.id or '')))
     elseif name == 'enter' then
         return cb(enterProperty(src, tostring(data.id or ''), false))
+    elseif name == 'cars' then
+        return cb(myCars(src))
+    elseif name == 'takeCar' then
+        return cb(takeCar(src, data.plate))
     end
 
     return cb({ ok = false, error = '알 수 없는 부동산 요청이에요.' })
