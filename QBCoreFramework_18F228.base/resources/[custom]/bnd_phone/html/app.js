@@ -133,6 +133,8 @@ Object.assign(APP_ICON, {
         '</g><circle cx="32" cy="32" r="11" fill="#7d7d84"/><circle cx="32" cy="32" r="6.5" fill="#fff"/></svg>',
 });
 
+APP_ICON.bike = '<svg viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="40" r="9"/><circle cx="46" cy="40" r="9"/><path d="M18 40l9-15h14l5 15M27 25l7 15h-16M24 19h7M38 25l2-6h5"/></svg>';
+
 const APPS = {
     insta:    { label: '선스타그램', open: () => appInsta() },
     service:  { label: '서비스', open: () => appService() },
@@ -150,6 +152,7 @@ const APPS = {
     rec:      { label: '녹음', open: () => appRec() },
     memo:     { label: '메모', open: () => appMemo() },
     metro:    { label: '지하철', open: () => appMetro() },
+    bike:     { label: '자전거', open: () => appBike() },
     unstuck:  { label: '끼임 탈출', open: () => appUnstuck() },
     music:    { label: '선포티파이', open: () => appMusic() },
     settings: { label: '설정', open: () => appSettings() },
@@ -159,7 +162,7 @@ const APPS = {
     gallery:  { label: '갤러리', open: () => appGallery() },
     business: { label: '사업체', open: () => post('openMdt', { app: 'business' }) },   // 합법 사업체 그룹 MDT (다니는 사업체가 있을 때만 보여요 · 갱단은 /갱단)
 };
-const HOME_APPS = ['insta', 'property', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'stats', 'unstuck', 'settings'];
+const HOME_APPS = ['insta', 'property', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'bike', 'stats', 'unstuck', 'settings'];
 const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
 const BADGE_OF = { phone: 'phone', sms: 'sms', talk: 'talk', news: 'news', insta: 'insta', service: 'service', bank: 'bank', police: 'police' };
 const CLEAR_ON_OPEN = ['insta', 'service', 'bank', 'police'];   // 앱을 열면 빨간 숫자를 지워요
@@ -171,6 +174,37 @@ function appHtml(id) {
     const n = key ? S.badges[key] : 0;
     return `<button class="app" data-app="${id}"><div class="ic i-${id}">${APP_ICON[id]}</div><span class="lb">${a.label}</span>${n > 0 ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
 }
+// ───────── 홈 화면 쪽 넘기기 (마우스로 끌기 · 휠) ─────────
+function homePage(n, anim = true) {
+    S.page = Math.max(0, Math.min((S.pageCount || 1) - 1, n));
+    const t = $('#grid');
+    t.style.transition = anim ? 'transform .32s cubic-bezier(.2,.8,.2,1)' : 'none';
+    t.style.transform = `translateX(${-S.page * 100}%)`;
+    $('#pdots').innerHTML = (S.pageCount || 1) > 1 ? Array.from({ length: S.pageCount }, (_, i) => `<i class="${i === S.page ? 'on' : ''}"></i>`).join('') : '';
+}
+(() => {
+    const box = $('#pages');
+    let sx = null, dx = 0, wheelAt = 0;
+    box.addEventListener('pointerdown', e => { sx = e.clientX; dx = 0; S.swiped = false; });
+    window.addEventListener('pointermove', e => {
+        if (sx === null) return;
+        dx = e.clientX - sx;
+        if (Math.abs(dx) > 8) { S.swiped = true; const t = $('#grid'); t.style.transition = 'none'; t.style.transform = `translateX(calc(${-S.page * 100}% + ${dx}px))`; }
+    });
+    window.addEventListener('pointerup', () => {
+        if (sx === null) return;
+        sx = null;
+        homePage(S.page + (dx < -50 ? 1 : dx > 50 ? -1 : 0));
+    });
+    box.addEventListener('click', e => { if (S.swiped) { e.stopPropagation(); e.preventDefault(); S.swiped = false; } }, true);   // 끌었으면 앱이 안 열려요
+    box.addEventListener('wheel', e => {
+        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (Math.abs(d) < 20 || Date.now() - wheelAt < 400) return;
+        wheelAt = Date.now();
+        homePage(S.page + (d > 0 ? 1 : -1));
+    }, { passive: true });
+})();
+
 // ───────── 홈 위젯: 선포티파이 (지금 재생) · 지하철 (가까운 역 다음 열차) ─────────
 const MW = { at: 0, data: null, busy: false };
 function widgetsHtml() {
@@ -203,7 +237,13 @@ async function metroWidgetLoad() {
 
 function renderHome() {
     const jobApp = ({ reporter: 'press', police: 'police', traffic: 'traffic', ambulance: 'ems', cityhall: 'cityhall' })[S.job];
-    $('#grid').innerHTML = widgetsHtml() + HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.business ? ['business'] : []).map(appHtml).join('');
+    const apps = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.business ? ['business'] : []);
+    // 첫 쪽은 위젯 아래 4줄 (16개), 다음 쪽부터 6줄 (24개)
+    const pages = [apps.slice(0, 16)];
+    for (let i = 16; i < apps.length; i += 24) pages.push(apps.slice(i, i + 24));
+    $('#grid').innerHTML = pages.map((p, i) => `<div class="page grid">${i === 0 ? widgetsHtml() : ''}${p.map(appHtml).join('')}</div>`).join('');
+    S.pageCount = pages.length;
+    homePage(S.page || 0, false);
     $('#dock').innerHTML = DOCK_APPS.map(appHtml).join('');
     $$('#home .app').forEach(b => b.onclick = () => { const id = b.dataset.app; if (CLEAR_ON_OPEN.includes(id)) S.badges[id] = 0; APPS[id].open(); });
     $$('#home .wcell').forEach(w => w.onclick = () => w.dataset.w === 'music' ? appMusic(M.radio ? 'radio' : (M.src === 'lib' ? 'lib' : 'mine')) : appMetro());
@@ -1295,23 +1335,30 @@ function liveBlock(lv) {
 // 📢 다른 사람이 주변에 트는 음악
 const SPK = {};   // [id] = { url, title, name, t0, audio, vol, idle }
 function spkAt(sp) { return Math.max(0, (performance.now() - sp.t0) / 1000); }
-function spkKill(sp) { if (sp && sp.audio) { sp.audio.pause(); sp.audio.removeAttribute('src'); sp.audio = null; } }
+function spkKill(sp) { if (sp && sp.audio) { mediaKill(sp.audio); sp.audio = null; } }
 function onSpk(m) {
     const id = String(m.id);
     spkKill(SPK[id]);
     if (!m.data) { delete SPK[id]; spkPill(); return; }
-    SPK[id] = { url: m.data.url, title: m.data.title || '음악', name: m.data.name || '', t0: performance.now() - (+m.data.elapsed || 0) * 1000, audio: null, vol: 0, idle: 0 };
+    SPK[id] = { url: m.data.url, title: m.data.title || '음악', name: m.data.name || '', t0: performance.now() - (+m.data.elapsed || 0) * 1000, audio: null, vol: 0, idle: 0, owner: m.data.vol ?? 0.85 };
     onSpkVol({ vols: { [id]: (SPK[id] && SPK[id].vol) || 0 } });
 }
+// 주변 사람 음악 끄기: 바로 조용히 (게임 쪽도 2초 안에 소리 계산을 멈춰요)
+function spkMuteApply() {
+    if (S.settings.hearOthers !== false) return;
+    for (const sp of Object.values(SPK)) { sp.vol = 0; spkKill(sp); }
+    spkPill();
+}
 function onSpkVol(m) {
+    const muted = S.settings.hearOthers === false;
     for (const [id, v] of Object.entries(m.vols || {})) {
         const sp = SPK[id];
         if (!sp) continue;
-        sp.vol = +v || 0;
+        sp.vol = muted ? 0 : (+v || 0);
         if (sp.vol > 0.001) {
             sp.idle = 0;
             if (!sp.audio) {   // 들리는 거리에 들어왔을 때만 불러와요
-                const a = new Audio(sp.url);
+                const a = mediaFor(sp.url);   // mp3 · 유튜브
                 a.preload = 'auto';
                 a.addEventListener('loadedmetadata', () => { const at = spkAt(sp); if (a.duration && at < a.duration) a.currentTime = at; else { spkKill(sp); } });
                 a.addEventListener('ended', () => spkKill(sp));
@@ -1319,13 +1366,27 @@ function onSpkVol(m) {
                 sp.audio = a;
                 a.play().catch(() => { });
             }
-            sp.audio.volume = Math.min(1, sp.vol * 0.85);
+            sp.audio.volume = Math.max(0, Math.min(1, sp.vol * (sp.owner ?? 0.85)));   // 거리 × 트는 사람이 정한 소리 크기
         } else if (sp.audio) {
             sp.audio.volume = 0;
             if (++sp.idle > 50) spkKill(sp);   // 10초 넘게 안 들리면 끊어요
         }
     }
     spkPill();
+}
+// 트는 사람이 소리 크기를 바꿨어요
+function onSpkOwnerVol(m) {
+    const sp = SPK[String(m.id)];
+    if (!sp) return;
+    sp.owner = Math.max(0, Math.min(1, +m.vol || 0));
+    if (sp.audio && sp.vol > 0.001) sp.audio.volume = Math.min(1, sp.vol * sp.owner);
+}
+// 내가 소리 크기를 바꾸면 → 주변에 틀고 있을 때 듣는 사람도 같이
+let spkVolTimer = null;
+function spkVolSend() {
+    if (!M.speaker) return;
+    clearTimeout(spkVolTimer);
+    spkVolTimer = setTimeout(() => post('speakerVol', { vol: musicVolume() }), 200);
 }
 function spkPill() {
     let best = null;
@@ -1632,7 +1693,7 @@ function memoEdit(n) {
 
 // ═════════════════════════════ 선포티파이 ═════════════════════════════
 const M = {
-    audio: new Audio(), list: [], index: -1, radio: null, now: null, loading: false,
+    audio: new HybridAudio(), list: [], index: -1, radio: null, now: null, loading: false,
     src: 'mine', q: [], speaker: false,   // src: 지금 트는 목록 ('mine' 내 음악 · 'lib' 선누도 음악), q: 그 목록
 };
 S.library = S.library || [];
@@ -1645,19 +1706,21 @@ function spkSend() {
     spkTimer = setTimeout(() => {
         const t = M.q[M.index];
         const on = M.speaker && t && !M.audio.paused && !M.loading;
-        const key = on ? t.url + '|' + Math.round(M.audio.currentTime || 0) : '';
+        const url = on && M.audio.isYt ? M.audio.nowUrl : (t && t.url);   // 유튜브 재생목록은 지금 나오는 영상 하나
+        const key = on ? url + '|' + Math.round(M.audio.currentTime || 0) : '';
         if (!on && spkLast === '') return;
         spkLast = key;
-        post('speaker', on ? { url: t.url, title: t.title, pos: M.audio.currentTime || 0 } : {});
+        post('speaker', on ? { url, title: (M.audio.ytTitle || t.title).slice(0, 40), pos: M.audio.currentTime || 0, vol: musicVolume() } : {});
     }, 450);
 }
 M.audio.preload = 'auto';
-M.audio.addEventListener('ended', () => musicNext());
+M.audio.addEventListener('ended', () => musicAdvance());   // 곡 (유튜브 재생목록이면 목록 전체) 이 끝나면 다음 곡
 M.audio.addEventListener('error', () => {
     if (M.index < 0) return;
     M.loading = false;
     const t = M.q[M.index];
-    if (M.src === 'lib' && t) showError(`곡 파일을 찾지 못했어요: bnd_phone/html/${t.url} 이 서버에 있는지 확인해 주세요.`);
+    if (M.src === 'lib' && t) showError(/%20|%[0-9A-F]{2}/i.test(t.url) ? `곡 파일을 못 불러왔어요. 파일 이름에 띄어쓰기 · 특수문자가 있으면 게임에서 못 읽어요. bnd_phone/html/music 의 파일 이름을 영어 소문자 · 숫자 · _ 로 바꿔 주세요.` : `곡 파일을 찾지 못했어요: bnd_phone/html/${decodeURIComponent(t.url)} 이 서버에 있는지 확인해 주세요.`);
+    else if (t && isYt(t.url)) showError('재생할 수 없는 유튜브 영상이에요. (퍼가기 금지 · 없는 영상 · 비공개)');
     else showError('재생할 수 없는 주소예요. 음악 파일(mp3 등) 주소인지 확인해 주세요.');
     M.index = -1;
     musicRefresh();
@@ -1666,7 +1729,59 @@ M.audio.addEventListener('playing', () => { M.loading = false; musicRefresh(); s
 M.audio.addEventListener('pause', () => { musicRefresh(); spkSend(); });
 
 function musicVolume() { return Math.max(0, Math.min(1, (S.settings.musicVol ?? 50) / 100)); }
-function musicRefresh() { const t = topView(); if (t && t.dataset.music) t.refresh(); else if (!t && S.open) renderHome(); }
+function musicRefresh() { const t = topView(); if (t && t.dataset.music) t.refresh(); else if (!t && S.open) renderHome(); npUpdate(); }
+
+// 지금 재생 중 (곡 · 라디오) → 작은 창 · 위쪽 섬
+function npNow() {
+    if (M.radio) {
+        const st = (S.radio || []).find(s => s.id === M.radio) || { label: M.radio };
+        return { t: M.now && M.now.song ? M.now.song : st.label, s: M.now && M.now.artist ? `${M.now.artist} · ${st.label}` : '📻 라디오', playing: true };
+    }
+    if (M.index >= 0 && M.q && M.q[M.index]) {
+        const t = M.q[M.index];
+        return { t: M.audio.ytTitle || t.title, s: M.loading ? '불러오는 중…' : (M.speaker ? '📢 주변에 트는 중' : (t.artist || (M.src === 'lib' ? '선누도 음악' : '내 음악'))), playing: !M.audio.paused };
+    }
+    return null;
+}
+function npUpdate() {
+    const n = npNow();
+    // 휴대폰을 닫았을 때: 화면 오른쪽 아래 작은 창
+    const mini = $('#np-mini');
+    if (mini) {
+        const show = !!n && !S.open && (n.playing || M.callPaused);
+        mini.classList.toggle('hidden', !show);
+        if (show) {
+            $('.np-t', mini).textContent = n.t;
+            $('.np-s', mini).textContent = M.callPaused ? '📞 통화 중이라 잠깐 멈췄어요' : (n.playing ? n.s : '⏸ 일시정지');
+            mini.classList.toggle('paused', !n.playing);
+        }
+    }
+    // 휴대폰 안 · 선포티파이 밖: 위쪽 섬이 늘어나서 곡 이름 (누르면 선포티파이)
+    const isl = $('#phone .statusbar .island');
+    if (isl) {
+        const tv = topView();
+        const show = !!n && S.open && !(tv && tv.dataset.music) && !S.call;
+        isl.classList.toggle('np', show);
+        if (show) {
+            isl.innerHTML = `<span class="np-dot"><span class="eq"><i></i><i></i><i></i></span></span><span class="np-x">${esc(n.t)}</span>`;
+            isl.onclick = () => { if (!(topView() && topView().dataset.music)) APPS.music.open(); };
+        } else if (isl.innerHTML) { isl.innerHTML = ''; isl.onclick = null; }
+    }
+}
+// 전화가 오거나 걸면 음악 · 라디오를 멈추고, 통화가 끝나면 다시 틀어요
+function callMusicGuard() {
+    if (S.call && !M.callPaused) {
+        if (M.radio) { M.callPaused = { kind: 'radio', id: M.radio }; radioStop(true); }
+        else if (M.index >= 0 && !M.audio.paused) { M.callPaused = { kind: 'music' }; M.audio.pause(); }
+        if (M.callPaused) npUpdate();
+    } else if (!S.call && M.callPaused) {
+        const p = M.callPaused; M.callPaused = null;
+        if (p.kind === 'radio') radioPlay(p.id);
+        else if (M.index >= 0) M.audio.play().catch(() => { });
+        npUpdate();
+    }
+}
+setInterval(() => { callMusicGuard(); npUpdate(); }, 500);
 
 function musicPlayFrom(src, i) {
     M.src = src;
@@ -1689,8 +1804,10 @@ function musicToggle() {
     if (M.audio.paused) M.audio.play().catch(() => { }); else M.audio.pause();
     musicRefresh();
 }
-function musicNext() { if (M.q.length) musicPlay((M.index + 1) % M.q.length); }
-function musicPrev() { if (M.q.length) musicPlay((M.index - 1 + M.q.length) % M.q.length); }
+function musicAdvance() { if (M.q.length) musicPlay((M.index + 1) % M.q.length); }
+// ⏭ ⏮: 유튜브 재생목록이면 그 목록 안에서 넘겨요
+function musicNext() { if (M.audio.isList) return M.audio.next(); musicAdvance(); }
+function musicPrev() { if (M.audio.isList) return M.audio.prev(); if (M.q.length) musicPlay((M.index - 1 + M.q.length) % M.q.length); }
 function musicStop() { M.audio.pause(); M.audio.removeAttribute('src'); M.index = -1; M.loading = false; spkSend(); }
 
 async function radioPlay(id) {
@@ -1738,7 +1855,7 @@ function appMusic(startTab = 'radio') {
         } else if (M.index >= 0) {
             const t = M.q[M.index];
             kind = 'mine'; playing = !M.audio.paused;
-            title = t ? t.title : ''; sub = M.loading ? '불러오는 중…' : (M.speaker ? '📢 주변에 트는 중' : (M.src === 'lib' ? '선누도 음악' : '내 음악'));
+            title = t ? t.title : ''; sub = M.loading ? '불러오는 중…' : (M.speaker ? '📢 주변에 트는 중' : (M.audio.ytTitle || (M.src === 'lib' ? '선누도 음악' : '내 음악')));
         }
         if (!kind) { bar.innerHTML = ''; bar.classList.add('hidden'); return; }
         bar.classList.remove('hidden');
@@ -1767,13 +1884,15 @@ function appMusic(startTab = 'radio') {
             const lr = await rpc('music.lib', {}, true);
             if (lr && lr.ok && Array.isArray(lr.list)) {
                 const cur = M.src === 'lib' && M.index >= 0 ? (S.library[M.index] || {}).url : null;
-                S.library = lr.list.map(t => ({ title: String(t.title || t.file), artist: String(t.artist || ''), ok: t.ok !== false, url: 'music/' + String(t.file).split('/').map(encodeURIComponent).join('/') }));
+                S.library = lr.list.map(t => ({ title: String(t.title || t.file), artist: String(t.artist || ''), ok: t.ok !== false, bad: !!t.bad, url: 'music/' + String(t.file).split('/').map(encodeURIComponent).join('/') }));
                 if (M.src === 'lib') { M.q = S.library; if (cur) M.index = S.library.findIndex(x => x.url === cur); }
             }
             const L = S.library;
             body.innerHTML = `<div class="mhero">선누도 음악</div><div class="note" style="color:#aaa">서버에 들어 있는 곡이에요. 누구나 틀 수 있어요.${S.speakerOn ? ' 아래 재생 막대의 📢 를 누르면 주변 사람도 같이 들어요.' : ''}</div>` +
-                (L.length ? `<div class="card">${L.map((t, i) => `<div class="row mrow ${M.src === 'lib' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'lib' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${t.ok === false ? '⚠️ 서버에 곡 파일이 없어요' : esc(t.artist || '선누도')}</div></div>${t.ok === false ? '' : `<div class="r" data-ring="${i}" style="font-size:18px;padding:4px">⋯</div>`}</div>`).join('')}</div>`
+                `<div class="mvol"><span>🔈</span><input type="range" min="0" max="100" value="${S.settings.musicVol ?? 50}" id="m-vol"><span>🔊</span></div>` +
+                (L.length ? `<div class="card">${L.map((t, i) => `<div class="row mrow ${M.src === 'lib' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'lib' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${t.ok === false ? '⚠️ 서버에 곡 파일이 없어요' : t.bad ? '⚠️ 파일 이름에 띄어쓰기가 있어 재생이 안 될 수 있어요' : esc(t.artist || '선누도')}</div></div>${t.ok === false ? '' : `<div class="r" data-ring="${i}" style="font-size:18px;padding:4px">⋯</div>`}</div>`).join('')}</div>`
                     : '<div class="empty" style="color:#aaa">아직 서버에 넣은 곡이 없어요.</div>');
+            { const vr = $('#m-vol', body); vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); spkVolSend(); }; vr.onchange = saveSettings; }
             $$('.mrow', body).forEach(r => r.onclick = e => { if (e.target.dataset.ring !== undefined) return; const i = +r.dataset.i; (M.src === 'lib' && M.index === i) ? musicToggle() : musicPlayFrom('lib', i); });
             $$('[data-ring]', body).forEach(d => d.onclick = async () => { const t = L[+d.dataset.ring]; if (await choose(t.title, [{ k: 'ring', label: '🔔 벨소리로 설정' }]) === 'ring') setRingtone(t); });
         } else {
@@ -1781,12 +1900,15 @@ function appMusic(startTab = 'radio') {
             const vol = S.settings.musicVol ?? 50;
             body.innerHTML = `<div class="mhero">내 음악</div>` +
                 `<div class="mvol"><span>🔈</span><input type="range" min="0" max="100" value="${vol}" id="m-vol"><span>🔊</span></div>` +
-                (M.list.length ? `<div class="card">${M.list.map((t, i) => `<div class="row mrow ${M.src === 'mine' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'mine' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.url.replace(/^https:\/\//, ''))}</div></div><div class="r" data-del="${i}" style="font-size:18px;padding:4px">⋯</div></div>`).join('')}</div>`
+                // 다른 사람이 📢 로 트는 음악 끄기 (설정 앱의 '주변 사람 음악 듣기' 와 같은 설정)
+                `<div class="mhear" id="m-hear"><span>${S.settings.hearOthers !== false ? '🔊' : '🔇'}</span><div class="main"><div class="t">주변 사람 음악</div><div class="s">${S.settings.hearOthers !== false ? '다른 사람이 📢 로 트는 음악이 들려요' : '꺼짐 · 다른 사람 음악이 안 들려요'}</div></div><div class="switch ${S.settings.hearOthers !== false ? 'on' : ''}"></div></div>` +
+                (M.list.length ? `<div class="card">${M.list.map((t, i) => `<div class="row mrow ${M.src === 'mine' && M.index === i ? 'on' : ''}" data-i="${i}"><div class="avatar mav">${M.src === 'mine' && M.index === i && !M.audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : i + 1}</div><div class="main"><div class="t">${esc(t.title)}</div><div class="s">${isYt(t.url) ? (ytParse(t.url).list ? '▶ 유튜브 재생목록' : '▶ 유튜브') : esc(t.url.replace(/^https:\/\//, ''))}</div></div><div class="r" data-del="${i}" style="font-size:18px;padding:4px">⋯</div></div>`).join('')}</div>`
                     : '<div class="empty" style="color:#aaa">저장한 곡이 없어요.<br>오른쪽 위 + 로 음악 파일 주소를 추가해 보세요.</div>') +
-                `<div class="note" style="color:#888">mp3 · ogg 같은 음악 파일 주소만 재생돼요. 유튜브 · 멜론 주소는 안 돼요.<br>저작권이 있는 노래는 피하고 무료 음원을 써 주세요.</div>`;
+                `<div class="note" style="color:#888">mp3 · ogg 음악 파일 주소나 유튜브 영상 · 재생목록 주소를 넣을 수 있어요.<br>퍼가기가 막힌 유튜브 영상은 안 나와요.</div>`;
             const vr = $('#m-vol', body);
-            vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); };
+            vr.oninput = () => { S.settings.musicVol = +vr.value; M.audio.volume = musicVolume(); spkVolSend(); };
             vr.onchange = saveSettings;
+            $('#m-hear', body).onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); spkMuteApply(); draw(); };
             $$('.mrow', body).forEach(r => r.onclick = e => {
                 if (e.target.dataset.del !== undefined) return;
                 const i = +r.dataset.i; (M.src === 'mine' && M.index === i) ? musicToggle() : musicPlayFrom('mine', i);
@@ -1821,21 +1943,25 @@ function appMusic(startTab = 'radio') {
         const f = view({ title: '곡 추가' });
         const b = $('.body', f);
         b.innerHTML = `<div class="label">곡 이름</div><input class="field" id="ma-t" maxlength="40" placeholder="예) 드라이브 음악">` +
-            `<div class="label">음악 파일 주소</div><input class="field" id="ma-u" maxlength="400" placeholder="https://…/song.mp3">` +
+            `<div class="label">음악 파일 · 유튜브 주소</div><input class="field" id="ma-u" maxlength="400" placeholder="https://youtu.be/… · 재생목록 · …/song.mp3">` +
             `<button class="big gray" id="ma-test">미리 듣기</button><button class="big" id="ma-ok" style="background:#8e44ff">저장</button>` +
-            `<div class="note">인터넷에 올라가 있는 음악 파일 주소를 넣어요. 주소가 .mp3 · .ogg · .m4a 로 끝나면 대부분 돼요.</div>`;
-        const test = new Audio();
-        f.onLeave = () => test.pause();
+            `<div class="note">유튜브 영상 · 재생목록 주소 (youtube.com/watch?v=… · youtu.be/… · playlist?list=…) 나 .mp3 · .ogg · .m4a 파일 주소를 넣어요. 재생목록은 ⏮ ⏭ 로 목록 안에서 넘겨요.</div>`;
+        let test = null;
+        f.onLeave = () => mediaKill(test);
         $('#ma-test', b).onclick = () => {
             const u = $('#ma-u', b).value.trim();
             if (!/^https:\/\//.test(u)) return showError('https:// 로 시작하는 주소를 넣어 주세요.');
-            test.src = u; test.volume = musicVolume();
-            test.play().then(() => banner('music', '선포티파이', '재생되는 주소예요!')).catch(() => showError('재생할 수 없는 주소예요.'));
-            setTimeout(() => test.pause(), 8000);
+            mediaKill(test);
+            test = mediaFor(u); test.volume = musicVolume();
+            test.addEventListener('playing', () => banner('music', '선포티파이', '재생되는 주소예요!'));
+            test.addEventListener('error', () => showError('재생할 수 없는 주소예요.'));
+            test.play().catch(() => showError('재생할 수 없는 주소예요.'));
+            const mine = test;
+            setTimeout(() => { if (test === mine) { mediaKill(test); test = null; } }, 8000);
         };
         $('#ma-ok', b).onclick = async () => {
             const r = await rpc('music.add', { title: $('#ma-t', b).value, url: $('#ma-u', b).value.trim() });
-            if (r.ok) { test.pause(); f.onLeave = null; M.list = r.list || []; if (M.src === 'mine') M.q = M.list; back(); }
+            if (r.ok) { mediaKill(test); test = null; f.onLeave = null; M.list = r.list || []; if (M.src === 'mine') M.q = M.list; back(); }
         };
     }
     $$('button', tabs).forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
@@ -1932,8 +2058,9 @@ function ringStart(preview = false) {
     if (S.settings.silent && !preview) return;
     const t = S.settings.ringtone;
     if (t && t.url) {
-        const a = new Audio(t.url);
+        const a = mediaFor(t.url);
         a.loop = true; a.volume = 0.7;
+        a.addEventListener('error', () => { if (RING.audio === a) { mediaKill(a); RING.audio = null; ringSynthLoop(); } });
         a.play().catch(() => { if (RING.audio === a) { RING.audio = null; ringSynthLoop(); } });
         RING.audio = a;
     } else ringSynthLoop();
@@ -1942,12 +2069,64 @@ function ringStart(preview = false) {
 function ringSynthLoop() { try { ringSynthOnce(); RING.timer = setInterval(ringSynthOnce, 2600); } catch (e) { } }
 function ringStop() {
     clearInterval(RING.timer); clearTimeout(RING.preview); RING.timer = null;
-    if (RING.audio) { RING.audio.pause(); RING.audio = null; }
+    if (RING.audio) { mediaKill(RING.audio); RING.audio = null; }
 }
 function setRingtone(t) {
     S.settings.ringtone = t ? { title: t.title, url: t.url } : null;
     saveSettings();
     banner('settings', '벨소리', t ? `"${t.title}" 으로 바꿨어요.` : '기본 벨소리로 바꿨어요.');
+}
+
+// ═════════════════════════════ 자전거 (따릉이식: 탄 시간만큼 반납할 때) ═════════════════════════════
+function appBike() {
+    const v = view({ title: '자전거' });
+    const body = $('.body', v);
+    let tick = null, poll = null;
+    v.onLeave = () => { clearInterval(tick); clearInterval(poll); };
+    const km = m => m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${m}m`;
+    const draw = async () => {
+        const r = await rpc('bike.status', {}, true);
+        if (!document.body.contains(v)) return;
+        if (!r.ok) { body.innerHTML = `<div class="empty">${esc(r.error || '불러오지 못했어요.')}</div>`; return; }
+        const R = r.renting, unit = r.unit;
+        let html = '';
+        if (R) {
+            const off = R.now * 1000 - Date.now();   // 서버 시계와 차이
+            html += `<div class="bk-ride"><div class="bk-k">이용 중</div><div class="bk-n">${esc(R.label)}</div>` +
+                `<div class="bk-time" id="bk-t">${mmss(Math.max(0, (Date.now() + off) / 1000 - R.at))}</div>` +
+                `<div class="bk-fee">지금까지 <b>${money(R.fee)}</b> · ${unit}분마다 ${money(R.rate)}</div>` +
+                `<div class="bk-sub">아무 대여소에 반납하면 탄 시간만큼 계좌에서 빠져요 (최대 ${r.maxMinutes}분 요금까지)</div></div>` +
+                `<div class="acts2"><div class="pri" id="bk-go">가까운 대여소 길찾기</div><div id="bk-lost" style="color:var(--red)">분실 신고</div></div>`;
+            clearInterval(tick);
+            tick = setInterval(() => { const t = $('#bk-t', body); if (t) t.textContent = mmss(Math.max(0, (Date.now() + off) / 1000 - R.at)); }, 1000);
+        } else if (r.atStation) {
+            html += `<div class="section-title">📍 ${esc(r.atStation)} 대여소 · 지금은 돈을 안 내요</div><div class="card">` +
+                r.bikes.map((b, i) => `<div class="row" data-rent="${i + 1}"><div class="main"><div class="t">${esc(b.label)}</div><div class="s">${unit}분마다 ${money(b.rate)}</div></div><div class="r" style="color:var(--blue);font-weight:600">빌리기</div></div>`).join('') + `</div>`;
+        } else {
+            html += `<div class="bk-hint">대여소 앞에 가면 여기서 바로 빌릴 수 있어요.<br>빌릴 땐 돈을 안 내고, 반납할 때 탄 시간만큼 계좌에서 빠져요.</div>` +
+                `<div class="section-title">요금 (${unit}분마다)</div><div class="card">${r.bikes.map(b => `<div class="row" style="cursor:default"><div class="main"><div class="t">${esc(b.label)}</div></div><div class="r">${money(b.rate)}</div></div>`).join('')}</div>`;
+        }
+        html += `<div class="section-title">가까운 대여소</div><div class="card">${r.stations.map((st, i) => `<div class="row" data-st="${i}"><div class="main"><div class="t">${esc(st.label)}</div></div><div class="r">${km(st.dist)}</div></div>`).join('') || '<div class="empty">대여소가 없어요.</div>'}</div>` +
+            `<div class="note">${r.lostFee ? `자전거를 잃어버리면 분실 요금 ${money(r.lostFee)}이 더해져요. ` : ''}게임을 나가면 그때까지 탄 요금은 다음 접속 때 빠져요.</div>`;
+        body.innerHTML = html;
+        const wp = st => { post('waypoint', { x: st.x, y: st.y }); };
+        $$('[data-st]', body).forEach(d => d.onclick = () => wp(r.stations[+d.dataset.st]));
+        const go = $('#bk-go', body); if (go && r.stations[0]) go.onclick = () => wp(r.stations[0]);
+        const lost = $('#bk-lost', body);
+        if (lost) lost.onclick = async () => {
+            if (!await sheet({ title: '분실 신고할까요?', sub: `지금까지 요금 ${money(R.fee)} + 분실 요금 ${money(r.lostFee)}이 계좌에서 빠지고 대여가 끝나요.`, ok: '분실 신고', red: true })) return;
+            const x = await rpc('bike.lost'); if (x.ok) { banner('bike', '자전거', x.message); draw(); }
+        };
+        $$('[data-rent]', body).forEach(d => d.onclick = async () => {
+            const b = r.bikes[+d.dataset.rent - 1];
+            if (!await sheet({ title: `${b.label} 빌릴까요?`, sub: `${unit}분마다 ${money(b.rate)} · 반납할 때 계좌에서 빠져요.`, ok: '빌리기' })) return;
+            const x = await rpc('bike.rent', { idx: +d.dataset.rent });
+            if (x.ok) { banner('bike', '자전거', x.message); draw(); }
+        });
+    };
+    v.refresh = draw;
+    draw();
+    poll = setInterval(draw, 15000);
 }
 
 // ═════════════════════════════ 설정 ═════════════════════════════
@@ -1971,7 +2150,7 @@ function appSettings() {
             else if (k === 'def') { setRingtone(null); draw(); }
             else if (k === 'pick') appMusic('mine');
         };
-        $('#st-hear', body).onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); draw(); };
+        $('#st-hear', body).onclick = () => { S.settings.hearOthers = S.settings.hearOthers === false; saveSettings(); spkMuteApply(); draw(); };
         $('#st-num', body).onclick = () => {
             const t = document.createElement('textarea');
             t.value = S.phone; document.body.appendChild(t); t.select();
@@ -2004,6 +2183,7 @@ function onPush(kind, d) {
             break;
         case 'incoming':
             S.call = { id: d.id, number: d.from, state: 'ringing' };
+            callMusicGuard();
             ringStart();
             if (S.open) renderCall();
             else S.ringToast = toast('phone', nameOf(d.from), '전화가 왔어요 · M 키로 받기 · X 거절', true);
@@ -2148,6 +2328,7 @@ window.addEventListener('message', e => {
             break;
         case 'live': onLive(m); break;
         case 'spk': onSpk(m); break;
+        case 'spkOwnerVol': onSpkOwnerVol(m); break;
         case 'spkVol': onSpkVol(m); break;
         case 'liveState': { const tv = topView(); if (tv && tv.isNews && tv.refresh) tv.refresh(); break; }
         case 'camTalk': camTalk(m.on); break;

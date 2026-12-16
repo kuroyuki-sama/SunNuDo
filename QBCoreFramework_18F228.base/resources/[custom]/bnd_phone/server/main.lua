@@ -1889,6 +1889,7 @@ end
 
 -- 선누도 음악: 서버 폴더(html/music)에 곡 파일이 실제로 있는지 확인해요 (켤 때 서버 콘솔에도 알려요)
 local LibState, LibFile = {}, {}
+local LibExtra, LibScanAt = {}, 0   -- config 에 안 적었지만 html/music 폴더에 있는 곡 (자동으로 목록에 넣어요)
 -- html/music 폴더에 실제로 있는 파일 이름들 (서버 PC 에서 읽기 · 안 되면 빈 목록)
 local function musicFolder()
     local out = {}
@@ -1910,9 +1911,10 @@ local function squash(x) return (tostring(x or ''):lower():gsub('%.%w+$', ''):gs
 local function checkLibrary()
     local folder = musicFolder()
     local res = GetCurrentResourceName()
-    local lines, okN = {}, 0
+    local lines, okN, total = {}, 0, 0
     for i, t in ipairs(Config.Music.Library or {}) do
         if type(t) == 'table' and t.file then
+            total = total + 1
             -- file 이 없으면 alt 이름 · 흔한 변형(.mp3 두 번 등)도 찾아봐요
             local cands = { t.file }
             for _, a in ipairs(type(t.alt) == 'table' and t.alt or {}) do cands[#cands + 1] = a end
@@ -1942,21 +1944,51 @@ local function checkLibrary()
             LibFile[i] = found or t.file
             if ok then okN = okN + 1 end
             lines[#lines + 1] = ('  %s %s  (%s)'):format(ok and '[있음]' or '[없음]', tostring(found or t.file), tostring(t.title or ''))
+            if found and found:find('[^%w%._%-]') then
+                lines[#lines + 1] = '      ^3↑ 파일 이름에 띄어쓰기 · 특수문자가 있어요. 게임(휴대폰 화면)에서는 못 불러올 수 있으니 영어 소문자 · 숫자 · _ 로 바꿔 주세요 (예: ' .. squash(found) .. '.mp3)^7'
+            end
         end
     end
     if #lines > 0 then
-        print(('[bnd_phone] 선누도 음악 %d곡 중 %d곡 파일 있음 · 폴더: resources/[custom]/%s/html/music'):format(#lines, okN, res))
+        print(('[bnd_phone] 선누도 음악 %d곡 중 %d곡 파일 있음 · 폴더: resources/[custom]/%s/html/music'):format(total, okN, res))
         for _, l in ipairs(lines) do print(l) end
-        if okN < #lines then print('[bnd_phone] [없음] 곡은 위 이름 그대로 html/music 폴더에 넣고 ensure ' .. res .. ' 해 주세요. (윈도우에서 .mp3.mp3 가 되지 않았는지 확인)') end
+        if okN < total then print('[bnd_phone] [없음] 곡은 위 이름 그대로 html/music 폴더에 넣고 ensure ' .. res .. ' 해 주세요. (윈도우에서 .mp3.mp3 가 되지 않았는지 확인)') end
     end
 end
-CreateThread(function() Wait(4000) checkLibrary() end)   -- 게임 안 설정(F9)으로 바뀐 이름까지 반영된 뒤에 확인
+-- 폴더에 넣기만 한 곡: 파일 이름이 곡 이름 ('가수 - 제목.mp3' 면 나눠서)
+local function scanExtras()
+    LibScanAt = GetGameTimer()
+    local used = {}
+    for i, t in ipairs(Config.Music.Library or {}) do
+        if type(t) == 'table' then
+            if LibFile[i] then used[LibFile[i]:lower()] = true end
+            if t.file then used[tostring(t.file):lower()] = true end
+        end
+    end
+    local out = {}
+    for _, f in ipairs(musicFolder()) do
+        if not used[f:lower()] and LoadResourceFile(GetCurrentResourceName(), 'html/music/' .. f) ~= nil then
+            local name = f:gsub('%.%w+$', ''):gsub('_', ' ')
+            local artist, title = name:match('^(.-)%s+%-%s+(.+)$')
+            out[#out + 1] = { title = title or name, artist = artist or '', file = f, bad = f:find('[^%w%._%-]') ~= nil }
+        end
+    end
+    table.sort(out, function(a, b) return a.file:lower() < b.file:lower() end)
+    LibExtra = out
+    if #out > 0 then
+        print(('[bnd_phone] 선포티파이: config 에 없는 곡 %d개를 폴더에서 찾아 목록에 넣었어요.'):format(#out))
+        for _, e in ipairs(out) do print(('  [자동] %s%s'):format(e.file, e.bad and '   ^3← 띄어쓰기 · 특수문자: 영어 소문자 · 숫자 · _ 로 이름을 바꿔야 재생돼요^7' or '')) end
+    end
+end
+CreateThread(function() Wait(4000) checkLibrary() scanExtras() end)   -- 게임 안 설정(F9)으로 바뀐 이름까지 반영된 뒤에 확인
 
 H['music.lib'] = function()
     local list = {}
     for i, t in ipairs(Config.Music.Library or {}) do
-        if type(t) == 'table' and t.file then list[#list + 1] = { title = t.title, artist = t.artist, file = LibFile[i] or t.file, ok = LibState[i] ~= false } end
+        if type(t) == 'table' and t.file then list[#list + 1] = { title = t.title, artist = t.artist, file = LibFile[i] or t.file, ok = LibState[i] ~= false, bad = (LibFile[i] or t.file):find('[^%w%._%-/]') ~= nil } end
     end
+    if GetGameTimer() - LibScanAt > 60000 then scanExtras() end   -- 1분마다 폴더 다시 보기
+    for _, e in ipairs(LibExtra) do list[#list + 1] = { title = e.title, artist = e.artist, file = e.file, ok = true, bad = e.bad } end
     return { ok = true, list = list }
 end
 
@@ -1969,10 +2001,11 @@ local function libUrl(u)
     for i, t in ipairs(Config.Music.Library or {}) do
         if type(t) == 'table' and t.file and (('music/' .. t.file) == plain or ('music/' .. (LibFile[i] or '')) == plain) then return u end
     end
+    for _, e in ipairs(LibExtra) do if ('music/' .. e.file) == plain then return u end end
 end
 
 local function speakerOut(s)
-    return { url = s.url, title = s.title, name = s.name, elapsed = s.pos + (GetGameTimer() - s.startMs) / 1000 }
+    return { url = s.url, title = s.title, name = s.name, elapsed = s.pos + (GetGameTimer() - s.startMs) / 1000, vol = s.vol }
 end
 
 RegisterNetEvent('bnd_phone:server:speaker', function(d)
@@ -1992,8 +2025,25 @@ RegisterNetEvent('bnd_phone:server:speaker', function(d)
     if not P then return end
     local pos = tonumber(d.pos) or 0
     if pos ~= pos or pos < 0 or pos > 36000 then pos = 0 end
-    Speakers[src] = { url = url, title = text(d.title, 40) or '음악', name = charName(P), pos = pos, startMs = t }
+    local vol = tonumber(d.vol) or 0.85
+    if vol ~= vol then vol = 0.85 end
+    Speakers[src] = { url = url, title = text(d.title, 40) or '음악', name = charName(P), pos = pos, startMs = t, vol = math.max(0, math.min(1, vol)) }
     TriggerClientEvent('bnd_phone:client:speaker', -1, src, speakerOut(Speakers[src]))
+end)
+
+-- 트는 사람이 소리를 줄이고 키우면 → 듣는 사람 소리도 같이 (곡은 끊지 않고 크기만)
+local SpkVolAt = {}
+RegisterNetEvent('bnd_phone:server:speakerVol', function(v)
+    local src = source
+    local s = Speakers[src]
+    if not s then return end
+    local t = GetGameTimer()
+    if SpkVolAt[src] and t - SpkVolAt[src] < 150 then return end
+    SpkVolAt[src] = t
+    v = tonumber(v)
+    if not v or v ~= v then return end
+    s.vol = math.max(0, math.min(1, v))
+    TriggerClientEvent('bnd_phone:client:speakerVol', -1, src, s.vol)
 end)
 
 -- 새로 들어온 사람에게 지금 틀고 있는 곡들 알려 주기
@@ -2034,6 +2084,18 @@ H['metro.near'] = function(src)
     if not a.ok then return a end
     return { ok = true, name = best.name, upLabel = st.upLabel, downLabel = st.downLabel, up = a.upStop and a.up or nil, down = a.downStop and a.down or nil }
 end
+
+------------------------------------------------------------------ 자전거 (bnd_bike, 따릉이식)
+local function bikeApi(fn, ...)
+    if GetResourceState('bnd_bike') ~= 'started' then return fail('자전거 모드(bnd_bike)가 켜져 있지 않아요.') end
+    local args = { ... }
+    local ok, res = pcall(function() return exports['bnd_bike'][fn](exports['bnd_bike'], table.unpack(args)) end)
+    if not ok or type(res) ~= 'table' then return fail('자전거 정보를 불러오지 못했어요.') end
+    return res
+end
+H['bike.status'] = function(src) return bikeApi('PhoneStatus', src) end
+H['bike.rent'] = function(src, _, d) return bikeApi('PhoneRent', src, tonumber(d.idx) or 0) end
+H['bike.lost'] = function(src) return bikeApi('PhoneLost', src) end
 
 ------------------------------------------------------------------ 끼임 탈출
 local Unstuck = {}   -- [citizenid] = 마지막으로 쓴 시각

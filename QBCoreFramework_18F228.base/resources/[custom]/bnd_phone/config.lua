@@ -124,8 +124,8 @@ Config.Music = {
         -- 음원 파일은 GitHub 에 올라가지 않아요 (.gitignore). 서버 PC 의 html/music 폴더에 직접 넣어 두세요.
         --   file 은 html/music 폴더에 있는 파일 이름과 똑같이 (띄어쓰기 · 대소문자 포함) 적어요
         --   alt = { ... } 에 다른 이름을 더 적어 두면, file 이 없을 때 그 이름들도 찾아봐요
-        { title = 'All I Want for Christmas Is You', artist = 'Toad', file = 'All I want for Christmas is you - Toad.mp3', alt = { 'toad_christmas.mp3' } },
-        { title = 'Sunshine', artist = 'OneRepublic', file = 'OneRepublic - Sunshine.mp3', alt = { 'onerepublic_sunshine.mp3' } },
+        { title = 'All I Want for Christmas Is You', artist = 'Toad', file = 'toad_christmas.mp3', alt = { 'All I want for Christmas is you - Toad.mp3' } },
+        { title = 'Sunshine', artist = 'OneRepublic', file = 'onerepublic_sunshine.mp3', alt = { 'OneRepublic - Sunshine.mp3' } },
     },
 }
 
