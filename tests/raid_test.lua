@@ -67,7 +67,7 @@ local QB = { Functions = {
 exports = setmetatable({}, { __index = function(_, r)
     if r == 'qb-core' then return { GetCoreObject = function() return QB end } end
     if r == 'bnd_dirtymoney' then return { AddDirtyMoney = function(_, s, a) Dirty[s] = (Dirty[s] or 0) + a return true end } end
-    if r == 'bnd_underground' then return { AddRep = function(_, s, d) Rep[s] = (Rep[s] or 0) + d end } end
+    if r == 'bnd_underground' then return { AddRep = function(_, s, d) Rep[s] = (Rep[s] or 0) + d end, GetRep = function(_, s) return RepNow and RepNow[s] end } end
     if r == 'bnd_death' then return { Revive = function(_, s) Revived[s] = (Revived[s] or 0) + 1 return true end } end
     if r == 'bnd_police' then return { TrackSuspect = function(_, s) Tracked[s] = true end, StopTrack = function(_, s) Tracked[s] = nil end } end
     if r == 'qb-inventory' then return {
@@ -176,6 +176,9 @@ check(sent('bnd_raid:client:celebrate', 1) == 2, '작전 완료 화면')
 NOW = NOW + 999999
 for k in pairs(Party) do Party[k] = nil end
 mk(11) Bag[11] = { rolex = 2 }
+RepNow = { [11] = 0 }
+check(Exported.AssignHeistContract(11) == false, '평판이 -250 보다 높으면 못 받음')
+RepNow = nil
 check(Exported.AssignHeistContract(11) == true, '다시 배정')
 at(11, P0.street) fire('bnd_raid:server:enter', 11)
 at(11, P0.up) fire('bnd_raid:server:move', 11, 'office')
@@ -217,4 +220,16 @@ RunTimeouts = false
 at(9, { x = 10, y = 20, z = 30 }) Commands['raidentry'](9)
 check(Saved:find('"street"') and Saved:find('10'), '잠입 위치 저장')
 check(Config.TimeLimit == 20 * 60, '시간 제한 20분')
+-- 끝나면 크루 모두 30분 대기 · 다른 크루는 바로
+do
+    for k in pairs(Party) do Party[k] = nil end
+    Commands['raidstop'](9)
+    mk(31) mk(32)
+    check(Exported.AssignHeistContract(31) == true, '끝나자마자 다른 사람은 바로 (전체 대기 없음)')
+    Commands['raidstop'](9)
+    local ok, err = Exported.AssignHeistContract(31)
+    check(ok == false and tostring(err):find('분 뒤'), '끝낸 크루는 30분 대기')
+    check(Exported.AssignHeistContract(32) == true, '다른 사람은 바로')
+    Commands['raidstop'](9)
+end
 print(('raid tests: %d passed, %d failed'):format(pass, fail))

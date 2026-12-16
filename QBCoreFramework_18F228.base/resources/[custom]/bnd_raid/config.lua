@@ -13,8 +13,9 @@ Config.Lives = { Count = 2, ReviveDelay = 3 }
 -- 털 자리에 놓을 작은 상자 · 노트북 자리에 놓을 노트북 (앞에서부터 있는 걸로)
 Config.LootModels = { 'hei_prop_heist_box', 'prop_cs_cardbox_01', 'prop_box_wood05a' }
 Config.LaptopModels = { 'prop_laptop_01a', 'hei_prop_hst_laptop' }
-Config.Cooldown = 60 * 60          -- 한 번 털리면 다시 열릴 때까지 (초)
-Config.PlayerCooldown = 60 * 60    -- 같은 사람이 다시 할 수 있을 때까지 (초)
+Config.Cooldown = 0                -- 습격이 끝나고 다시 열릴 때까지 (초) · 0 = 아무도 안 하고 있으면 바로
+Config.PlayerCooldown = 30 * 60    -- 습격을 끝내거나(성공 · 실패 · 중단) 나면 그 크루 모두 다시 할 수 있을 때까지 (초)
+Config.MaxRep = -250               -- 파티장 평판이 이 값 이하여야 받을 수 있어요
 Config.BucketBase = 6000           -- 크루 전용 인스턴스(라우팅 버킷) 번호 시작
 
 -- 털기 시간 (초)

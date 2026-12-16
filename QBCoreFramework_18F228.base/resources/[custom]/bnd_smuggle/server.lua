@@ -253,10 +253,24 @@ end
 --------------------------------------------------------------------------------
 -- 시작: 거점 작전관(강실장)이 계약을 넘겨줘요  exports.bnd_smuggle:AssignHeistContract(src)
 --------------------------------------------------------------------------------
+
+-- 평판 조건: 파티장 평판이 이 값 이하여야 (bnd_underground)
+local function repOf(src)
+    if GetResourceState('bnd_underground') ~= 'started' then return nil end
+    local ok, r = pcall(function() return exports['bnd_underground']:GetRep(src) end)
+    return ok and tonumber(r) or nil
+end
+local function repOk(src)
+    if not Config.MaxRep then return true end
+    local r = repOf(src)
+    return r == nil or r <= Config.MaxRep
+end
+
 local function assign(src)
     local P = QBCore.Functions.GetPlayer(src)
     if not P then return false, '플레이어 정보를 찾을 수 없어요.' end
     if Run then return false, '지금 다른 크루가 밀수 작전 중이에요.' end
+    if not repOk(src) then return false, ('파티장 평판이 %d 이하여야 해요.'):format(Config.MaxRep) end
     local now = os.time()
     if now < ReadyAt then return false, ('항구 경계가 삼엄해요. %d분 뒤에 다시 열려요.'):format(math.ceil((ReadyAt - now) / 60)) end
     if countPolice() < Config.MinPolice then return false, ('출근한 경찰이 %d명 이상 있어야 해요.'):format(Config.MinPolice) end
@@ -320,6 +334,10 @@ exports('ContractStatus', function(src)
         if ok and type(list) == 'table' and #list > 0 then members = list end
     end
     rows[#rows + 1] = { label = '다른 크루가 작전 중이 아님', ok = Run == nil, text = Run and '진행 중' or nil }
+    if Config.MaxRep then
+        local r = repOf(src)
+        rows[#rows + 1] = { label = ('파티장 평판 %d 이하'):format(Config.MaxRep), ok = r == nil or r <= Config.MaxRep, text = (r and r > Config.MaxRep) and '평판 부족' or nil }
+    end
     rows[#rows + 1] = { label = '작전 대기 시간', ok = now >= ReadyAt, text = now < ReadyAt and (math.ceil((ReadyAt - now) / 60) .. '분 뒤') or nil }
     local cops = countPolice()
     if (Config.MinPolice or 0) > 0 then
