@@ -1,14 +1,13 @@
 Config = {}
 
--- 사업체 설립 비용 (원화 기준, 달러 단위의 1000배)
--- 예: 5000 = 500만원 (5000 * 1000원)
-Config.BusinessCost = 5000
+-- 사업체 = 합법적인 사업체 그룹 (bnd_group 이 구성원 · 계급 · 공지 · 채팅 · 공용 계좌 · 인사를 관리해요)
+--   사업장(아래 목록) 앞 직원 NPC 에게 말을 걸어 인수해요 → 산 사람이 사장
+--   직원 고용 · 해고 · 계급 · 폐업은 휴대폰 [사업체] 앱 (그룹 MDT)에서 해요
+Config.BusinessCost = 5000000      -- 사업장 인수 비용 (원 · 현금 또는 계좌)
+Config.PayFrom = { 'cash', 'bank' } -- 이 순서로 빠져요
+Config.NameMin, Config.NameMax = 2, 16   -- 사업체 이름 (인수할 때 정해요 · 비우면 사업장 이름)
 
--- 인원 제한
-Config.MaxMembers = 8
-Config.MinMembers = 2
-
--- 사업체 슬롯 (선누도 서버에 있는 음식점 2곳)
+-- 사업장 (선누도 서버에 있는 음식점 2곳)
 Config.Businesses = {
     {
         id = 'rest_1',

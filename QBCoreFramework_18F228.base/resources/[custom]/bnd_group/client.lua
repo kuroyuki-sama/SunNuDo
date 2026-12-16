@@ -23,7 +23,7 @@ RegisterNetEvent('bnd_group:client:update', function(kind, data)
     if kind == 'chat' and data and not data.mine then
         -- 휴대폰 앱 알림 (휴대폰이 닫혀 있으면 오른쪽 아래에서 쏙 올라와요)
         if GetResourceState('bnd_phone') == 'started' then
-            exports.bnd_phone:AppNotify('group', ('💬 %s'):format(data.label or '그룹 채팅'), ('%s: %s'):format(data.name or '', data.text or ''))
+            exports.bnd_phone:AppNotify(data.biz and 'business' or 'group', ('💬 %s'):format(data.label or '그룹 채팅'), ('%s: %s'):format(data.name or '', data.text or ''))
         else
             QBCore.Functions.Notify(('💬 %s: %s'):format(data.name or '', data.text or ''), 'primary', 4000)
         end

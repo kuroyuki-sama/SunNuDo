@@ -11,10 +11,12 @@ Config.DefaultRate = 10
 Config.MaxRate = 50
 -- 이런 이유로 들어온 돈만 "번 돈"으로 쳐요 (QBCore AddMoney 의 reason 앞부분)
 Config.EarnReasons = {
-    'bnd-work-', 'bnd-crime-', 'bnd-heist-', 'bnd_pve:', 'bnd-underground-fence', 'bnd-hideout-launder',
+    'bnd-cook', 'bnd-shop', 'bnd-business', 'bnd-work-', 'bnd-crime-', 'bnd-heist-', 'bnd_pve:', 'bnd-underground-fence', 'bnd-hideout-launder',
     'bnd_dirtymoney:wash_payout', 'bnd-logi-', 'bnd-truck-run', 'bnd-taxi', 'bnd-mechanic',
 }
 Config.SkipWords = { 'refund', 'deposit' }   -- 이 단어가 들어간 건 환불이라 빼요
+-- 이 중 합법적인 벌이 → 사업체에 다니면 사업체 공용 계좌로 (아니면 갱단으로)
+Config.BusinessEarnReasons = { 'bnd-work-', 'bnd-logi-', 'bnd-truck-run', 'bnd-taxi', 'bnd-mechanic', 'bnd-cook', 'bnd-shop', 'bnd-business' }
 
 -- 처음 만들어지는 계급 (위에서부터 높은 계급). boss = 두목 · 사장 (모든 권한, 1명)
 --   권한: notice 공지 쓰기 · hire 고용 · fire 해고 · rank 직급 변경 · account 공용 계좌 관리 · admin 관리자(계급 · 이모지 · 기록)

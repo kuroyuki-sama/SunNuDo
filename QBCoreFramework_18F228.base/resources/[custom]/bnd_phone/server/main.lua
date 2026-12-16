@@ -204,6 +204,7 @@ H.init = function(src, P)
         badges = { sms = tonumber(unreadSms) or 0, talk = tonumber(unreadTalk) or 0, phone = tonumber(missed) or 0 },
         job = jobName,
         gang = (P.PlayerData.gang and P.PlayerData.gang.name ~= 'none') and P.PlayerData.gang.name or '',
+        business = (P.PlayerData.metadata and P.PlayerData.metadata.business and P.PlayerData.metadata.business ~= '') and tostring(P.PlayerData.metadata.business) or '',
         camera = Config.Camera.Provider ~= '',
     }
 end
@@ -2056,7 +2057,10 @@ end)
 -- 사업체 정보 조회
 H['biz.info'] = function(src, P)
     local cid = P.PlayerData.citizenid
-    local res = exports['bnd_business']:GetBizInfo(cid)
+    -- 이제 사업체는 그룹 MDT (bnd_group) 로 관리해요. 예전 화면이 부르면 기본 정보만 돌려줘요
+    local bizId = P.PlayerData.metadata and P.PlayerData.metadata.business
+    local okI, info = pcall(function() return bizId and exports['bnd_group']:BusinessInfo(bizId) end)
+    local res = (okI and info) and { ok = true, business = { id = bizId, label = info.label, count = info.count, balance = info.balance } } or { ok = false, error = '다니는 사업체가 없어요.' }
     if not res.ok then
         return { ok = false, error = res.error or '사업체 정보를 불러오지 못했어요.' }
     end
@@ -2074,7 +2078,7 @@ H['biz.invite'] = function(src, P, data)
         return { ok = false, error = '서버 ID를 입력해 주세요.' }
     end
     local ok, res = pcall(function()
-        return exports['bnd_business']:InviteMember(bizId, targetServerId)
+        return { ok = false, error = '직원 고용은 [사업체] 앱 → 인사에서 해요.' }
     end)
     if not ok then
         print(('^1[bnd_phone] biz.invite 오류: %s^7'):format(tostring(res)))
@@ -2091,7 +2095,7 @@ H['biz.kick'] = function(src, P, data)
         return { ok = false, error = '사업체 소속이 아니에요.' }
     end
     local ok, res = pcall(function()
-        return exports['bnd_business']:KickMember(bizId, citizenId)
+        return { ok = false, error = '해고는 [사업체] 앱 → 인사에서 해요.' }
     end)
     if not ok then
         print(('^1[bnd_phone] biz.kick 오류: %s^7'):format(tostring(res)))
