@@ -325,6 +325,9 @@ RegisterNetEvent('bnd_raid:server:move', function(to)
     if to == 'garage' and zone == 'office' and near(src, Points.down, 3.0) then
         teleport(src, Points.below or Points.up or Points.garage) enterZone(src, 'garage')   -- 지하 엘리베이터에 도착
     elseif to == 'office' and zone == 'garage' and near(src, Points.up, 3.0) then
+        if Points.inside and Points.inside.z < 20.0 then
+            print('[bnd_raid] 사무실 도착 자리(inside)가 지하에 저장돼 있어요. 관리자: /raidgo office 로 사무실에 가서 엘리베이터 자리에서 /raidpoint inside (또는 /raidpoint reset inside)')
+        end
         teleport(src, Points.inside) enterZone(src, 'office')
     end
 end)
@@ -694,7 +697,15 @@ QBCore.Commands.Add('raidpoint', '습격 자리 저장 (관리자): street · ga
         if key == 'agents' and #Points.agents == 0 then Points.agents = Config.Agents end
         return notify(src, ('%s 자리를 %s. (남은 %d개%s)'):format(NAME[opt], kind == 'clear' and '모두 지웠어요' or '하나 지웠어요', #Points[key], key == 'agents' and Points.agents == Config.Agents and ' · 기본 자리 사용' or ''), 'success')
     end
+    -- 한 자리를 처음 값으로 되돌리기: /raidpoint reset inside (사무실 도착 자리를 지하에 잘못 찍었을 때 등)
+    if kind == 'reset' and SINGLE[opt] then
+        Points[opt] = Config.DefaultPoints[opt]
+        savePoints()
+        return notify(src, ('%s 자리를 처음 값으로 되돌렸어요.'):format(opt), 'success')
+    end
     if kind == 'list' then
+        local function zs(p) return p and (p.z < 20.0 and '지하' or '사무실 층') or '없음' end
+        notify(src, ('garage %s · up %s · inside %s · down %s · below %s'):format(zs(Points.garage), zs(Points.up), zs(Points.inside), zs(Points.down), Points.below and zs(Points.below) or 'up 과 같음'), 'primary', 12000)
         return notify(src, ('털 자리 %d개 (노트북 %s) · 경비 %d명 · 에이전트 %d곳 · 금고 %s'):format(#Points.loot, laptopIndex() and ('#' .. laptopIndex()) or '없음', #Points.guards, #Points.agents, Points.vault and '있음' or '없음'), 'primary', 9000)
     end
     notify(src, '예: /raidpoint street · /raidpoint loot quest · /raidpoint guard · /raidpoint agent 레기온 광장 · /raidpoint undo agent', 'primary', 9000)
@@ -714,7 +725,7 @@ QBCore.Commands.Add('raidshow', '습격 자리 표시 켜고 끄기 (관리자)'
 end, 'admin')
 QBCore.Commands.Add('raidgo', '습격 자리로 이동 (관리자): inside · garage · street · agent', { { name = '자리', help = 'inside · garage · street · agent' } }, false, function(src, args)
     local k = tostring(args[1] or 'inside')
-    local p = k == 'agent' and Points.agents[1] or Points[k]
+    local p = k == 'agent' and Points.agents[1] or (k == 'office' and Config.DefaultPoints.inside) or Points[k]   -- office = 원래 고층 사무실 (처음 값)
     if not p then return notify(src, '예: /raidgo inside · /raidgo garage · /raidgo agent', 'primary') end
     teleport(src, p)
 end, 'admin')
