@@ -70,9 +70,11 @@ Config.GuardArmor = 50
 Config.GuardAccuracy = 30
 
 -- 자리 (게임 안에서 /raidpoint 로 저장하면 points.json 이 이 값보다 먼저예요)
---   street  : 건물 앞 길 (잠입 · 나오는 곳)            inside : 사무실 층 도착 자리 (나가는 문)
---   down    : 사무실에서 지하로 내려가는 곳              garage : 지하 주차장 도착 자리
---   up      : 지하에서 사무실로 올라가는 곳              vault  : 지하 금고
+--   street  : 건물 앞 길 (잠입 · 나오는 곳)
+--   garage  : 잠입하면 시작하는 지하 자리 · 나갈 때도 여기로 (초록 원)
+--   up      : 지하 엘리베이터 (사무실로 올라가요)        inside : 올라갔을 때 도착하는 사무실 엘리베이터
+--   down    : 사무실의 다른 엘리베이터 칸 (지하로)        below  : 내려갔을 때 도착하는 지하 자리 (안 정하면 up 자리)
+--   vault   : 지하 금고
 --   agents  : 에이전트 자리 목록 (/raidpoint agent [이름])
 -- 에이전시 본부(록포드 힐스) 사무실 층 -1021.86, -427.75, 68.96 · 지하 주차장 -1071.83, -77.96, -95.0 (bob74_ipl)
 Config.DefaultPoints = {
