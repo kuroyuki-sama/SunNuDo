@@ -866,3 +866,49 @@ RegisterNetEvent('bnd_property:client:setupWipe', function(args)
 end)
 
 RegisterCommand('housesetup', function() TriggerEvent('bnd_property:client:setupMain') end, false)
+
+
+--------------------------------------------------------------------------------
+-- MDT 내 집 › 차 꺼내기: 입구에서 가까운 도로 자리 중 사람 · 차가 없는 곳에 꺼내요 (qb-garages 로 꺼내서 튜닝 · 열쇠 · 상태 그대로)
+--------------------------------------------------------------------------------
+local function clearSpot(pos)
+    if IsAnyVehicleNearPoint(pos.x, pos.y, pos.z, 3.5) then return false end
+    for _, pl in ipairs(GetActivePlayers()) do
+        if #(GetEntityCoords(GetPlayerPed(pl)) - pos) < 6.0 then return false end
+    end
+    return true
+end
+
+local function roadSpot(e)
+    for n = 1, 20 do
+        local found, pos, heading = GetNthClosestVehicleNodeWithHeading(e.x, e.y, e.z, n, 1, 3.0, 2.5)
+        if not found then break end
+        if #(pos - vector3(e.x, e.y, e.z)) > 80.0 then break end   -- 너무 먼 도로는 '집 앞' 이 아니에요
+        if clearSpot(pos) then return vector4(pos.x, pos.y, pos.z + 0.5, heading) end
+    end
+end
+
+RegisterNetEvent('bnd_property:client:takeCar', function(d)
+    local spot = roadSpot(d.entrance)
+    if not spot then return notify('집 앞 도로에 빈자리가 없어요. 잠시 후 다시 해 주세요.', 'error') end
+    QBCore.Functions.TriggerCallback('qb-garages:server:IsSpawnOk', function(okSpawn)
+        if not okSpawn then return notify('이미 밖에 나와 있는 차예요.', 'error') end
+        QBCore.Functions.TriggerCallback('qb-garages:server:spawnvehicle', function(netId, props, plate)
+            if not netId then return notify('차를 꺼내지 못했어요.', 'error') end
+            local t = GetGameTimer() + 5000
+            while not NetworkDoesNetworkIdExist(netId) and GetGameTimer() < t do Wait(10) end
+            local veh = NetworkGetEntityFromNetworkId(netId)
+            if not veh or veh == 0 then return notify('차를 꺼내지 못했어요.', 'error') end
+            SetVehicleNumberPlateText(veh, plate)
+            QBCore.Functions.SetVehicleProperties(veh, props or {})
+            SetVehicleEngineHealth(veh, d.engine + 0.0)
+            SetVehicleBodyHealth(veh, d.body + 0.0)
+            pcall(function() exports['bnd_fuel']:SetFuel(veh, d.fuel) end)
+            SetVehicleOnGroundProperly(veh)
+            TriggerServerEvent('qb-garages:server:updateVehicleState', 0, plate)
+            TriggerEvent('vehiclekeys:client:SetOwner', plate)
+            SetNewWaypoint(spot.x, spot.y)
+            notify(('%s 차를 집 앞 도로에 꺼냈어요. (지도에 표시)'):format(plate), 'success')
+        end, d.plate, nil, spot, true)
+    end, d.plate, 'public')
+end)

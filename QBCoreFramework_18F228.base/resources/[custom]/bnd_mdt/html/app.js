@@ -393,10 +393,17 @@ async function propertyMy(seq=state.renderSeq, role=state.role, tab=state.tab){
   header('내 집','문 잠금 · 내 집 관리');
   if(!r.property){content.innerHTML='<div class="empty">아직 소유한 집이 없어요. 매물에서 집을 구매해 보세요.</div>';rail.innerHTML='<div class="rail-title">내 집</div><div class="notice" style="margin-top:10px">1인 1채만 소유할 수 있어요.</div>';return;}
   const x=r.property; state.cache.propertySelected=x.id;
-  content.innerHTML=propertyMoney(r.money)+`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="font-size:16px">${esc(x.label)}</h3><div class="muted">${esc(x.district)} · ${esc(propertyTier(x.tier))}</div></div><span class="pill ${x.locked?'red':'good'}">${x.locked?'문 잠김':'문 열림'}</span></div>${propertyPhotoGrid(x.photos,true)}<div class="call-actions" style="margin-top:10px"><button class="mini" id="pMap">지도에서 위치</button><button class="mini" id="pLock">${x.locked?'문 열기':'문 잠그기'}</button><button class="mini" id="pEnter">집 들어가기</button><button class="mini" id="pSell">집 판매</button></div></div><div class="card" style="margin-top:10px"><h3>문 잠금 안내</h3><p>문이 잠겨 있으면 집주인만 잠금을 해제할 수 있어요. 문이 열려 있으면 누구나 집에 들어갈 수 있어요.</p></div>`;
+  content.innerHTML=propertyMoney(r.money)+`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3 style="font-size:16px">${esc(x.label)}</h3><div class="muted">${esc(x.district)} · ${esc(propertyTier(x.tier))}</div></div><span class="pill ${x.locked?'red':'good'}">${x.locked?'문 잠김':'문 열림'}</span></div>${propertyPhotoGrid(x.photos,true)}<div class="call-actions" style="margin-top:10px"><button class="mini" id="pMap">지도에서 위치</button><button class="mini" id="pLock">${x.locked?'문 열기':'문 잠그기'}</button><button class="mini" id="pEnter">집 들어가기</button><button class="mini" id="pCar">차 꺼내기</button><button class="mini" id="pSell">집 판매</button></div></div><div id="pCars"></div><div class="card" style="margin-top:10px"><h3>문 잠금 안내</h3><p>문이 잠겨 있으면 집주인만 잠금을 해제할 수 있어요. 문이 열려 있으면 누구나 집에 들어갈 수 있어요.</p></div>`;
   const map=$('#pMap'); if(map) map.onclick=()=>propertyWaypoint(x);
   const lock=$('#pLock'); if(lock) lock.onclick=async()=>{const z=await propertyRpc('lock',{id:x.id});if(z.ok){toast(z.message||'문 상태를 바꿨어요.');render();}};
   const enter=$('#pEnter'); if(enter) enter.onclick=async()=>{const z=await propertyRpc('enter',{id:x.id});if(!z.ok)toast(z.error||'집에 들어갈 수 없어요.',true);};
+  // 차 꺼내기: 차고에 있는 내 차 → 집 앞 도로 (집 근처 · 집 밖에서)
+  const car=$('#pCar'); if(car) car.onclick=async()=>{
+    const box=$('#pCars'); const z=await propertyRpc('cars'); if(!z.ok||!viewActive(seq,role,tab))return;
+    const cars=z.cars||[];
+    box.innerHTML=`<div class="card" style="margin-top:10px"><h3>차 꺼내기</h3><p class="muted">차고에 있는 내 차를 집 앞 가장 가까운 도로에 꺼내요. 집 근처 · 집 밖에서 쓸 수 있어요.</p>${cars.map(c=>`<div class="kv"><span>${esc(c.name)} <span class="muted">${esc(c.plate)}</span></span>${c.ok?`<button class="mini" data-take="${esc(c.plate)}">꺼내기</button>`:`<b class="muted">${esc(c.why||'')}</b>`}</div>`).join('')||'<div class="empty">내 차가 없어요.</div>'}</div>`;
+    $$('[data-take]',box).forEach(b=>b.onclick=async()=>{b.disabled=true;const t=await propertyRpc('takeCar',{plate:b.dataset.take});if(t.ok){toast(t.message||'차를 꺼내는 중이에요.');box.innerHTML='';}else b.disabled=false;});
+  };
   const sell=$('#pSell'); if(sell) sell.onclick=async()=>{if(!await ask(`정말 ${x.label}을 판매할까요?`))return;const z=await propertyRpc('sell',{id:x.id});if(z.ok){toast(z.message||'판매했어요.');state.tab='home';render();}};
   rail.innerHTML=`<div class="rail-title">문 상태</div><div class="notice blue" style="margin-top:10px">문: ${x.locked?'잠김':'열림'}</div><div class="notice" style="margin-top:10px">집주인만 현관에서 문을 잠그거나 열 수 있어요.</div>`;
 }
