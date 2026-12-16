@@ -121,6 +121,8 @@ window.addEventListener('message', (event) => {
     if (data.action === 'open') {
         applyPayload(data.payload);
         switchTab(data.tab || 'gang');
+        // NPC 마다 자기 화면만: 다른 탭 버튼은 숨겨요
+        document.querySelector('.tab-nav').style.display = 'none';
         document.getElementById('app').classList.remove('hidden');
     } else if (data.action === 'sync') {
         applyPayload(data.payload);

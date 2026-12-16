@@ -11,10 +11,26 @@ local isUiOpen = false
 
 -- 3D 텍스트: GTA 글꼴에는 한글이 없어서 깨져요 → bnd_label (Pretendard) 로 그려요 (개발 규칙 6)
 -- 설정의 '~n~' 줄바꿈은 ' · ' 로 바꿔서 한 줄로 보여요
-local function DrawText3D(x, y, z, text)
-    local t = tostring(text or ''):gsub('~n~', ' · ')
-    exports.bnd_label:Text3D(vector3(x, y, z), t, 0.35)
+-- [E] 안내: 시청 NPC 처럼 화면 왼쪽 qb-core 안내창으로 (머리 위 글자 대신)
+--   그리는 곳에서 매 프레임 hint(글자) 를 부르면, 안 부르게 되면 알아서 사라져요
+local HintText, HintAt, HintShown = nil, 0, nil
+local function hint(text)
+    HintText = tostring(text or ''):gsub('~n~', ' · ')
+    HintAt = GetGameTimer()
 end
+CreateThread(function()
+    while true do
+        local want = (HintText and GetGameTimer() - HintAt < 250) and HintText or nil
+        if want and GetResourceState('bnd_npc') == 'started' and (exports.bnd_npc:IsTalking() or exports.bnd_npc:IsPanelOpen()) then want = nil end   -- 대화 중엔 숨겨요
+        if want ~= HintShown then
+            if want then exports['qb-core']:DrawText(want, 'left') else exports['qb-core']:HideText() end
+            HintShown = want
+        end
+        Wait(100)
+    end
+end)
+AddEventHandler('onResourceStop', function(r) if r == GetCurrentResourceName() and HintShown then exports['qb-core']:HideText() end end)
+local function DrawText3D(x, y, z, text) hint(text) end   -- 예전 이름 그대로 (이제 머리 위 글자 대신 안내창)
 
 --------------------------------------------------------------------------------
 -- 지도 표시: 갱단 조직원에게만 보여요 (갱단이 없으면 지도에 안 나와요)
@@ -430,6 +446,7 @@ CreateThread(function()
                             if distNpc < 2.3 then
                                 DrawText3D(pt.x, pt.y, pt.z + 1.05, npcCfg.prompt)
                                 if IsControlJustReleased(0, 38) then -- E
+                                    HintText = nil
                                     TalkToHideoutNpc(npcCfg, pedByKey[npcCfg.key])
                                 end
                             end

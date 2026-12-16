@@ -359,6 +359,20 @@ local function trackSuspect(src, title, msg, seconds)
     return found
 end
 exports('TrackSuspect', trackSuspect)
+
+-- 장소 신고 (사람은 추적 안 해요): 경찰청 앱 출동 목록에만 올리고 폰 알림
+--   exports.bnd_police:ReportPlace(제목, 내용, {x,y,z}) → 출동 번호
+exports('ReportPlace', function(title, msg, c)
+    if type(c) ~= 'table' or not c.x then return false end
+    NextTrack = NextTrack + 1
+    local id = NextTrack
+    title = tostring(title or '신고')
+    Incidents[id] = { id = id, title = title, msg = tostring(msg or ''), x = c.x + 0.0, y = c.y + 0.0, z = (c.z or 0) + 0.0, at = os.time(), status = 'open', responders = {} }
+    for _, cop in ipairs(dutyCops()) do
+        TriggerClientEvent('bnd_phone:client:push', cop, 'policeNew', { id = id, title = title, msg = tostring(msg or '') })
+    end
+    return id
+end)
 exports('StopTrack', function(src)
     for id, t in pairs(Tracks) do if t.src == tonumber(src) then Tracks[id] = nil end end
 end)
@@ -430,6 +444,27 @@ exports('CloseIncident', function(id, cop, force)
     Tracks[i.id] = nil
     if _G.BND_WantedByTrack then _G.BND_WantedByTrack(i.id, i.closedBy) end   -- 수배 출동을 종결하면 수배도 해제
     return true
+end)
+
+-- 추격 포기: 같은 사건(같은 제목)으로 쫓던 용의자 추적을 모두 끝내요
+--   다른 모드(밀수 · 에이전시 털기)는 'bnd_police:server:pursuitGivenUp' 을 받아 바로 도주 성공 처리해요
+exports('GiveUpPursuit', function(id, cop)
+    local i = Incidents[tonumber(id) or 0]
+    if not i or i.status ~= 'open' then return false, '이미 종결된 출동이에요.' end
+    if not Tracks[i.id] then return false, '지금 추격 중인 용의자가 아니에요.' end
+    local who = officerName(cop)
+    local srcs, now = {}, os.time()
+    for oid, o in pairs(Incidents) do
+        if o.status == 'open' and o.title == i.title and Tracks[oid] then
+            srcs[#srcs + 1] = Tracks[oid].src
+            Tracks[oid] = nil
+            o.status = 'closed'
+            o.closedBy = who .. ' (추격 포기)'
+            o.closedAt = now
+        end
+    end
+    TriggerEvent('bnd_police:server:pursuitGivenUp', srcs, who, i.title)
+    return true, #srcs, i.title
 end)
 
 -- 이 경찰이 지금 맡은 출동 제목

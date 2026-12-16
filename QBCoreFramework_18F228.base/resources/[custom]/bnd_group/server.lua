@@ -1,5 +1,7 @@
 -- 선누도 그룹 시스템 (봉누도2식 그룹 MDT 서버)
---  · 지금은 QBCore 갱단(PlayerData.gang)을 그룹으로 써요. 소속은 QBCore 가 기준, 계급 · 게시판 · 계좌는 여기서 관리해요.
+--  · 갱단: QBCore 갱단(PlayerData.gang)이 소속 기준 · 키 = 갱 이름
+--  · 사업체(합법): 플레이어 metadata.business = 사업체 id 가 소속 기준 · 키 = 'biz:' .. id (bnd_business 가 만들어요)
+--  · 한 사람이 갱단 하나 + 사업체 하나에 같이 있을 수 있어요. MDT 요청마다 data._kind ('gang' | 'business') 로 골라요
 --  · 저장: bnd_group/groups.json
 local QBCore = exports['qb-core']:GetCoreObject()
 local RES = GetCurrentResourceName()
@@ -41,6 +43,13 @@ local function charName(P)
 end
 local function trim(list, n) while #list > n do table.remove(list, 1) end end
 local function gangOf(P) local g = P and P.PlayerData.gang or {} return (g.name and g.name ~= 'none') and g.name or nil end
+local function bizOf(P) local b = P and P.PlayerData.metadata and P.PlayerData.metadata.business return (b and b ~= '' and b ~= false) and tostring(b) or nil end
+local function bizKey(id) return 'biz:' .. tostring(id) end
+-- 이 그룹에 지금 소속인지 (갱단은 갱 이름 · 사업체는 metadata.business)
+local function belongs(g, P)
+    if g.type == 'business' then return bizOf(P) ~= nil and bizKey(bizOf(P)) == g.key end
+    return gangOf(P) == g.key
+end
 -- 갱단 이름: 언더그라운드에서 새로 만든 갱단(ug…)은 이 모드가 처음 받은 QBCore 사본에 없어서
 -- 이름 대신 키(ug9707419552)가 보였어요 → qb-core 에서 최신 목록을 다시 받아요 (찾으면 기억)
 local LabelCache = {}
@@ -102,7 +111,26 @@ local function gradeForRank(g, rankId)
 end
 
 -- 이 사람의 그룹 (없으면 만들고, 처음 보면 구성원으로 넣어요)
-local function groupOf(P)
+--   kind: 'gang'(기본) · 'business'
+local function groupOf(P, kind)
+    if kind == 'business' then
+        local id = bizOf(P)
+        local g = id and G[bizKey(id)]
+        if not g then
+            if id then P.Functions.SetMetaData('business', nil) end   -- 없어진 사업체 (폐업 · 예전 방식) 소속은 지워요
+            return nil
+        end
+        local cid = P.PlayerData.citizenid
+        local m = g.members[cid]
+        if not m then
+            g.members[cid] = { rank = lowestRank(g).id, name = charName(P), joined = now() }
+            m = g.members[cid]
+            save()
+        end
+        if not rankById(g, m.rank) then m.rank = lowestRank(g).id end
+        m.name = charName(P)
+        return g, m
+    end
     local key = gangOf(P)
     if not key then return nil end
     local g = G[key] or newGroup(key, P)
@@ -138,6 +166,13 @@ end
 
 -- QBCore 기준으로 구성원 목록 맞추기 (나간 사람 정리 · 접속 안 한 사람 포함)
 local function syncMembers(g)
+    if g.type == 'business' then
+        -- 사업체: 구성원 목록이 기준 · 접속한 사람의 metadata 가 다르면 (다른 곳으로 옮겼거나 해산) 빼요
+        for cid, o in pairs(onlineByCid()) do
+            if g.members[cid] and not belongs(g, o.P) then g.members[cid] = nil Duty[cid] = nil save() end
+        end
+        return
+    end
     local rows = MySQL.query.await("SELECT citizenid, charinfo FROM players WHERE JSON_VALID(gang) AND JSON_UNQUOTE(JSON_EXTRACT(gang, '$.name')) = ?", { g.key }) or {}
     local inDb = {}
     for _, row in ipairs(rows) do
@@ -159,7 +194,7 @@ local function memberCount(g) local n = 0 for _ in pairs(g.members) do n = n + 1
 
 local function pushMembers(g, kind, data, exceptCid)
     for cid, o in pairs(onlineByCid()) do
-        if g.members[cid] and gangOf(o.P) == g.key and cid ~= exceptCid then
+        if g.members[cid] and belongs(g, o.P) and cid ~= exceptCid then
             TriggerClientEvent('bnd_group:client:update', o.src, kind, data)
         end
     end
@@ -176,6 +211,25 @@ local function setGang(cid, key, grade)
         if gd then gang.grade.name = gd.name gang.isboss = gd.isboss == true gang.grade.isboss = gd.isboss == true end
     end
     MySQL.update.await('UPDATE players SET gang = ? WHERE citizenid = ?', { json.encode(gang), cid })
+end
+
+-- 사업체 소속 바꾸기 (온라인 · 오프라인) · id = nil 이면 빼요
+local function badgeRefresh(src)
+    if GetResourceState('bnd_identity') == 'started' then SetTimeout(300, function() TriggerEvent('bnd_id:server:refreshBadges', src) end) end
+end
+local function setBiz(cid, id)
+    local o = onlineByCid()[cid]
+    if o then o.P.Functions.SetMetaData('business', id or nil) badgeRefresh(o.src) return end
+    if id then
+        MySQL.update.await("UPDATE players SET metadata = JSON_SET(metadata, '$.business', ?) WHERE citizenid = ?", { id, cid })
+    else
+        MySQL.update.await("UPDATE players SET metadata = JSON_REMOVE(metadata, '$.business') WHERE citizenid = ? AND JSON_VALID(metadata)", { cid })
+    end
+end
+-- 그룹 종류에 맞게 소속 정하기 / 빼기
+local function setMembership(g, cid, rankId)
+    if g.type == 'business' then setBiz(cid, rankId and g.key:sub(5) or nil) return end
+    if rankId then setGang(cid, g.key, gradeForRank(g, rankId)) else setGang(cid, 'none', 0) end
 end
 
 local function fail(msg) return { ok = false, error = msg } end
@@ -206,6 +260,7 @@ local function overview(src, P, g, m)
     local myRank = rankById(g, m.rank)
     return {
         ok = true, key = g.key, label = g.label, type = g.type, emoji = g.emoji or '', balance = g.balance, rate = g.rate,
+        account = Config.Account ~= false or (g.balance or 0) > 0,
         max = Config.MaxMembers, members = list, count = #list, ranks = ranks, perms = permsOf(g, m), permLabels = Config.PermLabels,
         me = { cid = P.PlayerData.citizenid, name = m.name, rank = m.rank, rankName = myRank and myRank.name or '', duty = Duty[P.PlayerData.citizenid] == true, joined = m.joined },
         notices = { table.unpack(g.notices, math.max(1, #g.notices - 2)) },
@@ -300,7 +355,7 @@ H['chat.send'] = function(src, P, g, m, d)
     g.chat[#g.chat + 1] = c
     trim(g.chat, Config.KeepChat)
     save()
-    pushMembers(g, 'chat', { name = m.name, text = text, label = g.label }, P.PlayerData.citizenid)
+    pushMembers(g, 'chat', { name = m.name, text = text, label = g.label, biz = g.type == 'business' }, P.PlayerData.citizenid)
     return { ok = true }
 end
 
@@ -308,7 +363,7 @@ end
 H.account = function(src, P, g, m)
     local out = {}
     for i = #g.ledger, math.max(1, #g.ledger - 60), -1 do out[#out + 1] = g.ledger[i] end
-    return { ok = true, balance = g.balance, rate = g.rate, maxRate = Config.MaxRate, ledger = out, canManage = permsOf(g, m).account == true }
+    return { ok = true, balance = g.balance, rate = g.rate, maxRate = Config.MaxRate, ledger = out, canManage = permsOf(g, m).account == true, disabled = Config.Account == false }
 end
 local function ledger(g, kind, amount, by, note)
     g.ledger[#g.ledger + 1] = { at = now(), kind = kind, amount = amount, by = by, note = note, balance = g.balance }
@@ -316,6 +371,7 @@ local function ledger(g, kind, amount, by, note)
     save()
 end
 H['account.rate'] = function(src, P, g, m, d)
+    if Config.Account == false then return fail('공용 계좌 기능이 꺼져 있어요.') end
     if not permsOf(g, m).account then return fail('공용 계좌는 사장이나 권한 있는 사람만 관리해요.') end
     local r = math.floor(tonumber(d.rate) or -1)
     if r < 0 or r > Config.MaxRate then return fail(('0~%d%% 사이로 정해 주세요.'):format(Config.MaxRate)) end
@@ -336,6 +392,7 @@ H['account.withdraw'] = function(src, P, g, m, d)
     return { ok = true }
 end
 H['account.deposit'] = function(src, P, g, m, d)
+    if Config.Account == false then return fail('공용 계좌 기능이 꺼져 있어요. (남은 잔액 출금만 돼요)') end
     local a = math.floor(tonumber(d.amount) or 0)
     if a <= 0 then return fail('금액을 적어 주세요.') end
     local from = d.from == 'bank' and 'bank' or 'cash'
@@ -351,7 +408,8 @@ H.players = function(src, P, g, m)
     if not permsOf(g, m).hire then return fail('고용 권한이 없어요.') end
     local list = {}
     for s, OP in pairs(QBCore.Functions.GetQBPlayers()) do
-        if not gangOf(OP) and s ~= src then list[#list + 1] = { id = s, name = charName(OP) } end
+        local free = g.type == 'business' and not bizOf(OP) or (g.type ~= 'business' and not gangOf(OP))
+        if free and s ~= src then list[#list + 1] = { id = s, name = charName(OP) } end
     end
     table.sort(list, function(a, b) return a.id < b.id end)
     return { ok = true, list = list }
@@ -362,7 +420,9 @@ H.hire = function(src, P, g, m, d)
     if memberCount(g) >= Config.MaxMembers then return fail(('그룹은 최대 %d명이에요.'):format(Config.MaxMembers)) end
     local T = QBCore.Functions.GetPlayer(tonumber(d.target) or -1)
     if not T then return fail('접속 중인 사람만 고용할 수 있어요.') end
-    if gangOf(T) then return fail('이미 다른 그룹에 있는 사람이에요.') end
+    if g.type == 'business' then
+        if bizOf(T) then return fail('이미 다른 사업체에 다니는 사람이에요.') end
+    elseif gangOf(T) then return fail('이미 다른 그룹에 있는 사람이에요.') end
     -- 갱단은 평판 조건 (봉누도2: 악명 · 흉악 · 극악만 가입)
     if g.type == 'gang' and GetResourceState('bnd_underground') == 'started' then
         local okRep, rep = pcall(function() return exports.bnd_underground:GetRep(T.PlayerData.source) end)
@@ -387,12 +447,13 @@ RegisterNetEvent('bnd_group:server:inviteAnswer', function(id, yes)
         return
     end
     syncMembers(g)
-    if memberCount(g) >= Config.MaxMembers or gangOf(T) then return TriggerClientEvent('QBCore:Notify', src, '들어갈 수 없어요. (정원 또는 이미 소속)', 'error') end
+    local taken = g.type == 'business' and bizOf(T) or (g.type ~= 'business' and gangOf(T))
+    if memberCount(g) >= Config.MaxMembers or taken then return TriggerClientEvent('QBCore:Notify', src, '들어갈 수 없어요. (정원 또는 이미 소속)', 'error') end
     local r = lowestRank(g)
-    T.Functions.SetGang(g.key, gradeForRank(g, r.id))
+    if g.type == 'business' then T.Functions.SetMetaData('business', g.key:sub(5)) badgeRefresh(T.PlayerData.source) else T.Functions.SetGang(g.key, gradeForRank(g, r.id)) end
     g.members[T.PlayerData.citizenid] = { rank = r.id, name = charName(T), joined = now() }
     addLog(g, ('%s 님이 %s 님을 고용했어요. (%s)'):format(inv.fromName, charName(T), r.name))
-    TriggerClientEvent('QBCore:Notify', src, ('%s에 들어왔어요! 휴대폰의 그룹 앱(MDT)을 열어 보세요.'):format(g.label), 'success', 7000)
+    TriggerClientEvent('QBCore:Notify', src, g.type == 'business' and ('%s에 입사했어요! 휴대폰의 사업체 앱을 열어 보세요.'):format(g.label) or ('%s에 들어왔어요! /갱단 으로 그룹 MDT 를 열 수 있어요.'):format(g.label), 'success', 7000)
     pushMembers(g, 'members', {})
 end)
 
@@ -406,7 +467,7 @@ H['member.rank'] = function(src, P, g, m, d)
     if cur and cur.boss then return fail('두목 · 사장의 계급은 바꿀 수 없어요.') end
     if tostring(d.cid) == P.PlayerData.citizenid and not permsOf(g, m).boss then return fail('내 계급은 직접 바꿀 수 없어요.') end
     t.rank = r.id
-    setGang(d.cid, g.key, gradeForRank(g, r.id))
+    if g.type ~= 'business' then setGang(d.cid, g.key, gradeForRank(g, r.id)) else local o = onlineByCid()[d.cid] if o then badgeRefresh(o.src) end end
     addLog(g, ('%s 님이 %s 님의 계급을 %s(으)로 바꿨어요.'):format(m.name, t.name, r.name))
     return { ok = true }
 end
@@ -420,7 +481,7 @@ H['member.fire'] = function(src, P, g, m, d)
     if cid == P.PlayerData.citizenid then return fail('나 자신은 해고할 수 없어요. "그룹 나가기"를 쓰세요.') end
     g.members[cid] = nil
     Duty[cid] = nil
-    setGang(cid, 'none', 0)
+    setMembership(g, cid, nil)
     addLog(g, ('%s 님이 %s 님을 내보냈어요.'):format(m.name, t.name))
     local o = onlineByCid()[cid]
     if o then TriggerClientEvent('QBCore:Notify', o.src, ('%s에서 내보내졌어요.'):format(g.label), 'error', 7000) end
@@ -432,9 +493,33 @@ H.leave = function(src, P, g, m)
     local cid = P.PlayerData.citizenid
     g.members[cid] = nil
     Duty[cid] = nil
-    P.Functions.SetGang('none', 0)
+    if g.type == 'business' then P.Functions.SetMetaData('business', nil) badgeRefresh(src) else P.Functions.SetGang('none', 0) end
     addLog(g, ('%s 님이 그룹을 나갔어요.'):format(m.name))
     return { ok = true }
+end
+
+-- 사업체 폐업 (사장만): 구성원 모두 빠지고 사업장이 다시 매물로 나와요
+local function dissolveBusiness(g, why)
+    for cid in pairs(g.members) do
+        Duty[cid] = nil
+        setBiz(cid, nil)
+        local o = onlineByCid()[cid]
+        if o then TriggerClientEvent('QBCore:Notify', o.src, ('%s 이(가) 폐업했어요.%s'):format(g.label, why and (' (' .. why .. ')') or ''), 'error', 8000) end
+    end
+    local id = g.key:sub(5)
+    G[g.key] = nil
+    save()
+    TriggerEvent('bnd_group:server:businessClosed', id)
+end
+H.dissolve = function(src, P, g, m, d)
+    if g.type ~= 'business' then return fail('사업체만 폐업할 수 있어요.') end
+    if not permsOf(g, m).boss then return fail('사장만 폐업할 수 있어요.') end
+    if (g.balance or 0) > 0 then
+        P.Functions.AddMoney('bank', g.balance, 'bnd-group-dissolve')
+        TriggerClientEvent('QBCore:Notify', src, ('공용 계좌에 남은 %s원을 내 계좌로 옮겼어요.'):format(g.balance), 'primary', 8000)
+    end
+    dissolveBusiness(g, nil)
+    return { ok = true, closed = true }
 end
 
 -- 관리자: 계급 · 권한 · 이모지 · 기록
@@ -460,7 +545,7 @@ H['ranks.save'] = function(src, P, g, m, d)
     g.ranks = newRanks
     for cid, mm in pairs(g.members) do
         if not ids[mm.rank] then mm.rank = lowestRank(g).id end
-        setGang(cid, g.key, gradeForRank(g, mm.rank))
+        if g.type ~= 'business' then setGang(cid, g.key, gradeForRank(g, mm.rank)) end
     end
     addLog(g, ('%s 님이 계급표를 바꿨어요. (%d개)'):format(m.name, #newRanks))
     if GetResourceState('bnd_identity') == 'started' then TriggerEvent('bnd_id:server:refreshBadges') end -- 이름표 계급 이름도 바로 바꿔요
@@ -487,9 +572,11 @@ QBCore.Functions.CreateCallback('bnd_group:server:rpc', function(src, cb, name, 
     local P = QBCore.Functions.GetPlayer(src)
     local fn = type(name) == 'string' and H[name]
     if not P or not fn then return cb(fail('잘못된 요청이에요.')) end
-    local g, m = groupOf(P)
-    if not g then return cb(fail('소속된 그룹이 없어요.')) end
-    local ok, res = pcall(fn, src, P, g, m, type(data) == 'table' and data or {})
+    data = type(data) == 'table' and data or {}
+    local kind = data._kind == 'business' and 'business' or 'gang'
+    local g, m = groupOf(P, kind)
+    if not g then return cb(fail(kind == 'business' and '다니는 사업체가 없어요.' or '소속된 갱단이 없어요.')) end
+    local ok, res = pcall(fn, src, P, g, m, data)
     if not ok then
         print(('^1[bnd_group] %s 오류: %s^7'):format(name, tostring(res)))
         return cb(fail('오류가 났어요. 잠시 후 다시 해 주세요.'))
@@ -506,12 +593,20 @@ local function isEarning(reason)
     for _, p in ipairs(Config.EarnReasons) do if reason:sub(1, #p) == p then return true end end
     return false
 end
+local function isLegal(reason)
+    reason = tostring(reason or '')
+    for _, p in ipairs(Config.BusinessEarnReasons or {}) do if reason:sub(1, #p) == p then return true end end
+    return false
+end
 AddEventHandler('QBCore:Server:OnMoneyChange', function(src, mtype, amount, action, reason)
+    if Config.Account == false then return end   -- 공용 계좌 꺼짐: 번 돈은 전부 본인 것
     if action ~= 'add' or not isEarning(reason) then return end
     if mtype ~= 'cash' and mtype ~= 'bank' then return end
     local P = QBCore.Functions.GetPlayer(src)
-    local key = gangOf(P)
-    local g = key and G[key]
+    -- 합법적인 벌이는 사업체로 (다니면) · 나머지는 갱단으로
+    local g
+    if isLegal(reason) and bizOf(P) then g = G[bizKey(bizOf(P))] end
+    if not g then local key = gangOf(P) g = key and G[key] end
     if not g or (g.rate or 0) <= 0 then return end
     local cut = math.floor((tonumber(amount) or 0) * g.rate / 100)
     if cut <= 0 then return end
@@ -535,6 +630,16 @@ exports('TagOf', function(src)
     local r = m and rankById(g, m.rank)
     return { label = g.label or gangLabel(key, P), rank = r and r.name or '', emoji = g.emoji ~= '' and g.emoji or nil }
 end)
+-- 이름표용: 사업체 이름 · 내 직급 (bnd_identity · 시민 색 그대로)
+exports('BusinessTag', function(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not bizOf(P) then return nil end
+    local g = G[bizKey(bizOf(P))]
+    local m = g and g.members[P.PlayerData.citizenid]
+    if not g then return nil end
+    local r = m and rankById(g, m.rank)
+    return { label = g.label, rank = r and r.name or '', emoji = g.emoji ~= '' and g.emoji or nil }
+end)
 exports('GroupOf', function(src) local P = QBCore.Functions.GetPlayer(src) local key = gangOf(P) return key and G[key] end)
 exports('Deposit', function(key, amount, note)
     local g = G[key]
@@ -545,6 +650,59 @@ exports('Deposit', function(key, amount, note)
     return true
 end)
 exports('IsOnDuty', function(cid) return Duty[cid] == true end)
+
+-- 사업체 (bnd_business)
+-- 새 사업체: 산 사람이 사장 · 키 'biz:'..id
+exports('CreateBusiness', function(src, id, label, partners)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P or not id then return false, '잘못된 요청이에요.' end
+    if bizOf(P) then return false, '이미 다니는 사업체가 있어요. 먼저 퇴사하세요.' end
+    local key = bizKey(id)
+    if G[key] then return false, '이미 주인이 있는 사업장이에요.' end
+    local ranks = {}
+    for i, r in ipairs(Config.DefaultRanks.business) do ranks[i] = { id = r.id, name = r.name, boss = r.boss == true, perms = r.perms or {} } end
+    G[key] = { key = key, label = clean(label, 30), type = 'business', emoji = '', rate = Config.DefaultRate, balance = 0,
+        ranks = ranks, members = {}, notices = {}, posts = {}, chat = {}, log = {}, ledger = {}, seq = 0, created = now(), bizId = id }
+    G[key].members[P.PlayerData.citizenid] = { rank = ranks[1].id, name = charName(P), joined = now() }
+    P.Functions.SetMetaData('business', tostring(id))
+    badgeRefresh(src)
+    addLog(G[key], ('%s 님이 %s 을(를) 열었어요.'):format(charName(P), G[key].label))
+    -- 함께 창업한 사람 (가장 낮은 직급 · 사장이 MDT 에서 직급을 바꿔요)
+    for _, s in ipairs(partners or {}) do
+        local T = QBCore.Functions.GetPlayer(s)
+        if T and s ~= src and not bizOf(T) then
+            G[key].members[T.PlayerData.citizenid] = { rank = lowestRank(G[key]).id, name = charName(T), joined = now() }
+            T.Functions.SetMetaData('business', tostring(id))
+            badgeRefresh(s)
+            addLog(G[key], ('%s 님이 창업 멤버로 들어왔어요.'):format(charName(T)))
+            TriggerClientEvent('QBCore:Notify', s, ('%s 창업 멤버가 됐어요! 휴대폰 [사업체] 앱을 열어 보세요.'):format(G[key].label), 'success', 9000)
+        end
+    end
+    save()
+    return true
+end)
+exports('BusinessInfo', function(id) local g = G[bizKey(id)] if not g then return nil end return { label = g.label, count = (function() local n = 0 for _ in pairs(g.members) do n = n + 1 end return n end)(), balance = g.balance } end)
+-- 사업체 공용 계좌에 넣기 (식당 금고 등)
+exports('AccountEnabled', function() return Config.Account ~= false end)
+exports('BusinessDeposit', function(id, amount, by, note)
+    if Config.Account == false then return false end
+    local g = G[bizKey(id)]
+    amount = math.floor(tonumber(amount) or 0)
+    if not g or amount <= 0 then return false end
+    g.balance = (g.balance or 0) + amount
+    ledger(g, 'in', amount, by or '시스템', note or '입금')
+    save()
+    return true
+end)
+-- 이 사람이 다니는 사업체에서 이 권한이 있는지 ('boss' · 'admin' · 'account' ...)
+exports('BusinessPerm', function(src, perm)
+    local P = QBCore.Functions.GetPlayer(src)
+    local g, m = P and groupOf(P, 'business')
+    if not g then return false end
+    return permsOf(g, m)[perm or 'boss'] == true, g.key:sub(5)
+end)
+exports('BusinessOf', function(src) local P = QBCore.Functions.GetPlayer(src) return bizOf(P) end)
+exports('CloseBusiness', function(id, why) local g = G[bizKey(id)] if g then dissolveBusiness(g, why) return true end return false end)
 
 AddEventHandler('playerDropped', function()
     local P = QBCore.Functions.GetPlayer(source)

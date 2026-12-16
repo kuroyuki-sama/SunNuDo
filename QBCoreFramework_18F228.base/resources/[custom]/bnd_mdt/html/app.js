@@ -13,12 +13,13 @@ const roleConfig = {
   group:{ label:'그룹', sub:'구성원 · 공지 · 게시판 · 채팅 · 공용 계좌 · 인사', color:'#8a4fd6', icon:'👥' },
 };
 const navs = {
-  police:[['home','대시보드','⌂'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금','🧾'],['crew','인원','👥'],['chief','청장','▣']],
-  press:[['home','대시보드','⌂'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['desk','편집국 데스크','▣']],
-  traffic:[['home','대시보드','⌂'],['calls','호출 관리','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
-  ems:[['home','대시보드','⌂'],['calls','구조 요청','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
+  police:[['home','대시보드','▦'],['_g','업무'],['dispatch','출동','🚨'],['wanted','수배','🎯'],['fine','벌금 · 면허','🧾'],['_g','조직'],['crew','인원','👥'],['comms','통신','💬'],['chief','청장','▣']],
+  press:[['home','대시보드','▦'],['_g','보도'],['live','라이브','●'],['write','기사 작성','✎'],['mine','작성한 기사','▤'],['_g','조직'],['comms','통신','💬'],['desk','편집국 데스크','▣']],
+  traffic:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['comms','통신','💬'],['_g','조회'],['blacklist','블랙리스트 조회','⊕']],
+  ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
+  biz:[['home','대시보드','▦'],['_g','업무'],['notice','공지 사항','📢'],['chat','직원 통신','💬'],['_g','운영'],['members','직원','👥'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
   group:[['home','내 정보','⌂'],['members','구성원','👥'],['notice','공지 사항','📢'],['chat','전체 채팅방','💬'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
 };
 
@@ -88,14 +89,20 @@ function setContext(ctx){
   $('#meName').textContent=ctx.name||'선누도';
   $('#meGrade').textContent=propertyMode?'부동산 관리':`${ctx.grade||'직원'}${ctx.onduty?' · 근무 중':' · 퇴근 상태'}`;
   $('#roleLabel').textContent=app.label;
+  const biz=state.role==='group'&&ctx.groupKind==='business';
+  const ob=biz?['🏪',ctx.groupLabel||'사업체','사업체 업무 단말']:(typeof ORG_BRAND!=='undefined')&&ORG_BRAND[state.role];
+  $('#sideBrand').innerHTML=ob?`<div class="sb-ic">${ob[0]}</div><div><b>${esc(ob[1])}</b><span>${esc(ob[2])}</span></div>`:'';
+  document.body.classList.toggle('themed',!!ob);
   $('#dutyPill').textContent=propertyMode?'매물 관리':(ctx.onduty?'근무 중':'퇴근 상태');
   $('#dutyPill').className='pill '+((propertyMode||ctx.onduty)?'good':'');
 }
 function renderNav(){
-  nav.innerHTML=(navs[state.role]||navs.police).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}</button>`).join('');
+  nav.innerHTML=(navs[(typeof grpBiz==='function'&&grpBiz())?'biz':state.role]||navs.police).map(x=>x).filter(x=>x[0]!=='chief'||state.cache.police?.chief).filter(x=>state.role!=='group'||typeof grpNavAllowed!=='function'||grpNavAllowed(x[0])).map(x=>x[0]==='_g'?`<div class="nav-group">${esc(x[1])}</div>`:`<button class="${state.tab===x[0]?'on':''}" data-tab="${x[0]}"><span class="ni">${x[2]}</span>${x[1]}${((typeof orgThemed==='function'&&orgThemed())||(typeof grpBiz==='function'&&grpBiz()))?'<span class="nchev">›</span>':''}</button>`).join('');
   $$('.nav button').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});
 }
 function header(title,sub,actions=''){
+  if(typeof grpBiz==='function'&&grpBiz())return bizHeader(title,actions);
+  if(typeof orgThemed==='function'&&orgThemed())return trafHeader(title,actions);
   const app=roleConfig[state.role]||roleConfig.police;
   appHeader.innerHTML=`<div><div class="eyebrow">${esc(app.label)} · MOBILE DATA TERMINAL</div><div class="app-title">${esc(title)}</div><div class="app-sub">${esc(sub||app.sub)}</div></div><div class="head-actions">${actions}</div>`;
 }
@@ -103,7 +110,7 @@ function action(label,fn,cls='btn'){const b=document.createElement('button');b.c
 function btns(items){return items.map(x=>`<button class="${x.cls||'mini'}" data-act="${x.id}">${x.label}</button>`).join('');}
 function clearUiState(){
   state.role=null; state.ctx=null; state.tab='home'; state.cache={}; state.gallery=[];
-  document.body.dataset.role='';
+  document.body.dataset.role=''; document.body.classList.remove('themed');
   nav.innerHTML=''; content.innerHTML=''; rail.innerHTML=''; appHeader.innerHTML='';
 }
 function hideMdt(){
@@ -124,10 +131,10 @@ function render(){
     const viewTab=state.tab;
     renderNav();
     const fn=({
-      police:{home:polHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,chief:polChief},
-      press:{home:pressHome,live:pressLive,write:pressWrite,mine:pressMine,desk:pressDesk},
-      traffic:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
-      ems:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
+      police:{home:orgPolHome,dispatch:polDispatch,wanted:polWanted,fine:polFine,crew:polCrew,comms:trafComms,chief:polChief},
+      press:{home:orgPressHome,live:pressLive,write:pressWrite,mine:pressMine,comms:trafComms,desk:pressDesk},
+      traffic:{home:trafHome,calls:trafDispatch,comms:trafComms,blacklist:trafBlacklist},
+      ems:{home:orgEmsHome,calls:trafDispatch,tasks:jobTasks,comms:trafComms},
       cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       property:{home:propertyHome,my:propertyMy,detail:propertyDetail},
       group:{home:grpHome,members:grpMembers,notice:grpNotice,chat:grpChat,account:grpAccount,hr:grpHr,admin:grpAdmin},
@@ -171,6 +178,7 @@ window.addEventListener('message',e=>{
   if(m.action==='close'){state.bootSeq++; hideMdt();}
   if(m.action==='incoming'){showIncoming(m.data);if(state.open){state.cache.serviceManage=null;render();}}
   if(m.action==='serviceUpdate'){state.cache.calls=null;if(state.open)render();}
+  if(m.action==='trafficMsg'&&state.open&&state.tab==='comms'&&(!m.data||!m.data.org||m.data.org===state.role)){render();}
   if(m.action==='refresh'){state.cache={};if(state.open)render();}
   if(m.action==='jobUpdate'){if(state.open)boot();}
   if(m.action==='groupUpdate'&&state.open&&state.role==='group'&&typeof grpOnUpdate==='function'){grpOnUpdate(m.kind,m.data);}
@@ -252,11 +260,11 @@ function jobHome(){
 // ---------------- police ----------------
 async function polHome(seq=state.renderSeq, role=state.role, tab=state.tab){if(!viewActive(seq, role, tab)) return;await loadPolice(seq, role);if(!viewActive(seq, role, tab)) return;const r=state.cache.police;if(!r)return;header('경찰청 업무 대시보드',`${r.me.grade} ${r.me.name} · ${r.me.onduty?'근무 중':'퇴근 상태'}`);const open=(r.incidents||[]).filter(x=>x.status==='open').length;content.innerHTML=`<div class="hero"><div><h2>선누도 경찰청</h2><p>시민 신고, 자동 출동, 수배, 경찰 인원 정보를 한 화면에서 확인해요.</p></div><div class="big">🚓</div></div><div class="grid three" style="margin-top:12px"><div class="card"><div class="muted">열린 출동</div><div class="stat">${open}</div></div><div class="card"><div class="muted">근무 인원</div><div class="stat">${r.onCount||0}</div></div><div class="card"><div class="muted">수배</div><div class="stat">${r.wantedCount||0}</div></div></div><div class="section"><div class="section-head"><b>최근 출동</b><span>${(r.incidents||[]).length}건</span></div>${(r.incidents||[]).slice(0,5).map(incidentCard).join('')||'<div class="empty">출동 기록이 없어요.</div>'}</div>`;railPolice();}
 async function loadPolice(seq=state.renderSeq, role=state.role){if(state.cache.police)return state.cache.police;const r=await phoneRpc('police.home',{},true);if(!viewActive(seq, role)) return null;if(r.ok)state.cache.police=r;return r;}
-function incidentCard(e){return `<div class="call"><div class="call-head"><div class="call-ic">${esc(e.icon||'🚨')}</div><div style="flex:1"><div class="call-title">${esc(e.title||'출동')}</div><div class="call-sub">${ago(e.at)} · ${e.status==='open'?'<span class="pill red">진행</span>':'<span class="pill">종결</span>'}</div></div></div>${e.msg?`<div class="call-body">${esc(e.msg)}</div>`:''}<div class="call-actions">${e.x!=null?'<button class="mini" data-gps="1">위치 표시</button>':''}${e.status==='open'&&!e.mine?'<button class="mini" data-respond="1">출동 수락</button>':''}${e.status==='open'?'<button class="mini" data-pclose="1">종결</button>':''}</div></div>`;}
+function incidentCard(e){return `<div class="call"><div class="call-head"><div class="call-ic">${esc(e.icon||'🚨')}</div><div style="flex:1"><div class="call-title">${esc(e.title||'출동')}</div><div class="call-sub">${ago(e.at)} · ${e.status==='open'?'<span class="pill red">진행</span>':'<span class="pill">종결</span>'}</div></div></div>${e.msg?`<div class="call-body">${esc(e.msg)}</div>`:''}<div class="call-actions">${e.x!=null?'<button class="mini" data-gps="1">위치 표시</button>':''}${e.status==='open'&&!e.mine?'<button class="mini" data-respond="1">출동 수락</button>':''}${e.status==='open'?'<button class="mini" data-pclose="1">종결</button>':''}${e.status==='open'&&e.kind==='inc'&&e.tracking?'<button class="mini" data-giveup="1">추격 포기</button>':''}</div></div>`;}
 async function polDispatch(seq=state.renderSeq, role=state.role, tab=state.tab){
   const r=await loadPolice(seq, role); if(!viewActive(seq, role, tab) || !r)return; header('출동 관리','자동 신고와 시민 호출을 한곳에서 확인하고 출동해요.'); const list=(r.incidents||[]);
   content.innerHTML=`<div class="hero"><div><h2>실시간 출동</h2><p>출동 수락과 종결은 기존 bnd_police 권한 검증을 그대로 사용해요.</p></div><div class="big">${list.filter(x=>x.status==='open').length}</div></div><div class="section">${list.map(incidentCard).join('')||'<div class="empty">출동 기록이 없어요.</div>'}</div>`;
-  $$('.call',content).forEach((c,i)=>{const e=list[i];const g=$('[data-gps]',c);if(g)g.onclick=()=>post('waypoint',{x:e.x,y:e.y});const a=$('[data-respond]',c);if(a)a.onclick=async()=>{const x=await phoneRpc('police.respond',{kind:e.kind,id:e.id});if(x.ok){post('waypoint',{x:e.x,y:e.y});state.cache.police=null;render();}};const cl=$('[data-pclose]',c);if(cl)cl.onclick=async()=>{if(!await ask('이 출동을 종결할까요?'))return;const x=await phoneRpc('police.close',{kind:e.kind,id:e.id});if(x.ok){state.cache.police=null;render();}};});
+  $$('.call',content).forEach((c,i)=>{const e=list[i];const g=$('[data-gps]',c);if(g)g.onclick=()=>post('waypoint',{x:e.x,y:e.y});const a=$('[data-respond]',c);if(a)a.onclick=async()=>{const x=await phoneRpc('police.respond',{kind:e.kind,id:e.id});if(x.ok){post('waypoint',{x:e.x,y:e.y});state.cache.police=null;render();}};const cl=$('[data-pclose]',c);if(cl)cl.onclick=async()=>{if(!await ask('이 출동을 종결할까요?'))return;const x=await phoneRpc('police.close',{kind:e.kind,id:e.id});if(x.ok){state.cache.police=null;render();}};const gu=$('[data-giveup]',c);if(gu)gu.onclick=async()=>{if(!await ask(`"${e.title}" 추격을 포기할까요?\n같은 사건 용의자 모두 추적이 끝나고, 작전 중인 범인들은 도주에 성공해요.`))return;const x=await phoneRpc('police.giveup',{id:e.id});if(x.ok){toast(x.message||'추격을 포기했어요.');state.cache.police=null;render();}};});
   railPolice();
 } 
 async function polCrew(seq=state.renderSeq, role=state.role, tab=state.tab){const r=await loadPolice(seq, role);if(!viewActive(seq, role, tab) || !r)return;header('경찰 인원','근무 중 경찰의 현재 위치와 상태를 확인해요.');content.innerHTML=`<table class="table"><thead><tr><th>경찰</th><th>상태</th><th>업무</th><th>위치</th></tr></thead><tbody>${(r.roster||[]).map(o=>`<tr><td><b>${esc(o.grade)} ${esc(o.name)}</b><br><span class="muted">${o.callsign?'#'+esc(o.callsign):'호출부호 없음'}</span></td><td>${o.onduty?'<span class="pill good">근무</span>':'<span class="pill">퇴근</span>'}</td><td>${esc(o.task||'대기')}</td><td>${o.x!=null?`<button class="mini" data-x="${o.x}" data-y="${o.y}">지도</button>`:'-'}</td></tr>`).join('')}</tbody></table>`;$$('button[data-x]').forEach(b=>b.onclick=()=>post('waypoint',{x:b.dataset.x,y:b.dataset.y}));rail.innerHTML=`<div class="rail-title">인원 현황</div><div class="rail-sub">근무자 ${r.onCount||0}명</div><div class="card" style="margin-top:10px"><div class="stat">${r.onCount||0}</div><div class="muted">현재 근무</div></div>`;}
@@ -276,7 +284,7 @@ async function polWanted(seq=state.renderSeq, role=state.role, tab=state.tab){
 async function polFine(seq=state.renderSeq, role=state.role, tab=state.tab){
   const r=await loadPolice(seq, role); if(!viewActive(seq, role, tab) || !r)return;
   const f=await phoneRpc('police.fines',{},true); if(!viewActive(seq, role, tab))return;
-  header('벌금','가까이 있는 사람에게 사유와 금액을 정해 벌금을 물려요.','<button class="btn" id="fineRefresh">주변 새로 찾기</button>');
+  header('벌금 · 면허','가까이 있는 사람에게 벌금을 물리거나 운전면허를 취소 · 되돌려요.','<button class="btn" id="fineRefresh">주변 새로 찾기</button>');
   if(!f.ok){content.innerHTML=`<div class="empty">${esc(f.error||'벌금 정보를 불러오지 못했어요.')}</div>`;return;}
   const near=f.near||[];
   content.innerHTML=`<div class="grid"><div class="card">
@@ -289,8 +297,14 @@ async function polFine(seq=state.renderSeq, role=state.role, tab=state.tab){
     <div class="call-actions" style="margin-top:12px"><button class="btn danger" id="fIssue" ${near.length?'':'disabled'}>벌금 물리기</button></div>
     <div class="muted" style="margin-top:8px">대상 계좌에서 바로 빠지고, 문자로 고지돼요.${f.cut?` 물린 경찰에게 ${f.cut}% 수당이 들어가요.`:''}</div>
   </div>
+  <div class="card"><div class="label">운전면허 (${f.range||15}m 안)</div>
+    ${near.length?near.map(p=>`<div class="call" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="call-title">${esc(p.name)} · PID ${p.id}</div><div class="call-sub">${p.lic==='has'?'면허 있음':p.lic==='revoked'?'경찰이 취소함':'면허 없음'}</div></div>${p.lic==='has'?`<button class="btn danger" data-lic="${p.id}" data-on="0">면허 취소</button>`:p.lic==='revoked'?`<button class="btn" data-lic="${p.id}" data-on="1">되돌리기</button>`:''}</div>`).join(''):'<div class="notice">가까이 있는 사람이 없어요.</div>'}
+  </div>
   <div class="section"><div class="section-head"><b>최근 벌금</b><span>${(f.recent||[]).length}건</span></div>${(f.recent||[]).map(x=>`<div class="call"><div class="call-title">${esc(x.name)} · ${money(x.amount)}</div><div class="call-sub">${esc(x.reason)} · 담당 ${esc(x.officer)} · ${fmtDate(x.created)}</div></div>`).join('')||'<div class="empty">아직 기록이 없어요.</div>'}</div></div>`;
   $('#fineRefresh').onclick=()=>render();
+  $$('[data-lic]',content).forEach(b=>b.onclick=async()=>{const on=b.dataset.on==='1',p=near.find(x=>x.id===Number(b.dataset.lic));if(!p)return;
+    if(!await ask(on?`${p.name} 님의 운전면허를 되돌릴까요?`:`${p.name} 님의 운전면허를 취소할까요?\n다시 따려면 시험을 봐야 해요.`))return;
+    const x=await phoneRpc('police.license',{target:p.id,on});if(x.ok){toast(x.message);render();}});
   $$('#fPresets button').forEach(b=>b.onclick=()=>{const p=f.presets[+b.dataset.i];$('#fReason').value=p.reason;$('#fAmount').value=p.amount;$$('#fPresets button').forEach(x=>x.classList.remove('on'));b.classList.add('on');});
   const go=$('#fIssue'); if(go)go.onclick=async()=>{const target=Number(($('#fTarget')||{}).value),reason=$('#fReason').value.trim(),amount=Number($('#fAmount').value);
     if(!target||!reason||!amount)return toast('대상, 사유, 금액을 모두 정해 주세요.',true);

@@ -427,20 +427,16 @@ RegisterNetEvent('bnd_smuggle:client:spawnVan', function(runId, c)
         local net = NetworkGetNetworkIdFromEntity(v)
         SetNetworkIdCanMigrate(net, true)
         TriggerServerEvent('bnd_smuggle:server:van', runId, net)
-        -- 추격조: 출발하고 잠시 뒤
-        CreateThread(function()
-            local waitUntil = nil
-            while S and S.id == runId and DoesEntityExist(v) do
-                if not waitUntil and GetPedInVehicleSeat(v, -1) ~= 0 then waitUntil = GetGameTimer() + Config.Ambush.delay * 1000 end
-                if waitUntil and GetGameTimer() >= waitUntil and not Ambushed then
-                    Ambushed = true
-                    spawnAmbush(runId, v)
-                    break
-                end
-                Wait(1000)
-            end
-        end)
     end)
+end)
+
+-- 추격조: 서버가 지금 밴 운전자에게 보내요 (출발하고 Ambush.delay 초 뒤)
+RegisterNetEvent('bnd_smuggle:client:ambush', function(runId, net)
+    if Ambushed or not S or S.id ~= runId or not NetworkDoesNetworkIdExist(net) then return end
+    local v = NetToVeh(net)
+    if v == 0 or not DoesEntityExist(v) then return end
+    Ambushed = true
+    CreateThread(function() spawnAmbush(runId, v) end)
 end)
 
 -- 3단계: 크루 도주 차량 (밴을 반납한 사람 화면에서 · 원래 세계)
@@ -481,19 +477,26 @@ end)
 --------------------------------------------------------------------------------
 -- 화면 · 상호작용
 --------------------------------------------------------------------------------
-local function draw3D(x, y, z, text)
-    SetTextScale(0.35, 0.35)
-    SetTextFont(4)
-    SetTextProportional(true)
-    SetTextColour(255, 255, 255, 230)
-    SetTextOutline()
-    SetTextCentre(true)
-    SetDrawOrigin(x, y, z, 0)
-    BeginTextCommandDisplayText('STRING')
-    AddTextComponentSubstringPlayerName(text)
-    EndTextCommandDisplayText(0.0, 0.0)
-    ClearDrawOrigin()
+-- [E] 안내: 시청 NPC 처럼 화면 왼쪽 qb-core 안내창으로 (머리 위 글자 대신)
+--   그리는 곳에서 매 프레임 hint(글자) 를 부르면, 안 부르게 되면 알아서 사라져요
+local HintText, HintAt, HintShown = nil, 0, nil
+local function hint(text)
+    HintText = tostring(text or ''):gsub('~n~', ' · ')
+    HintAt = GetGameTimer()
 end
+CreateThread(function()
+    while true do
+        local want = (HintText and GetGameTimer() - HintAt < 250) and HintText or nil
+        if want and GetResourceState('bnd_npc') == 'started' and (exports.bnd_npc:IsTalking() or exports.bnd_npc:IsPanelOpen()) then want = nil end   -- 대화 중엔 숨겨요
+        if want ~= HintShown then
+            if want then exports['qb-core']:DrawText(want, 'left') else exports['qb-core']:HideText() end
+            HintShown = want
+        end
+        Wait(100)
+    end
+end)
+AddEventHandler('onResourceStop', function(r) if r == GetCurrentResourceName() and HintShown then exports['qb-core']:HideText() end end)
+local function draw3D(x, y, z, text) hint(text) end   -- 예전 이름 그대로 (GTA 글꼴은 한글이 깨져서 안내창으로)
 
 -- 미니맵 위 진행표 (트럭 운송과 같은 모양)
 local lastPanel, panelAt = '', 0

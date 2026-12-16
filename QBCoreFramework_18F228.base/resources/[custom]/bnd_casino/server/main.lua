@@ -332,7 +332,7 @@ exports('CanEnterPenthouse', function(src)
 end)
 
 --------------------------------------------------------------------------------
--- 칩 교환소 (칩은 1만 단위, 사고팔 때 수수료 5% → 금고)
+-- 칩 교환소 (칩은 1만 단위, 살 때만 수수료 5% → 금고 · 팔 때는 수수료 없음)
 --------------------------------------------------------------------------------
 local function nearCashier(src)
     local c = Config.Cashier
@@ -380,8 +380,7 @@ RegisterNetEvent('bnd_casino:server:exchange', function(kind, n)
     elseif kind == 'sell' then
         if AtTable[src] then return msg(src, '테이블에서 일어난 뒤 바꿀 수 있어요.') end
         if not takeChips(src, n) then return msg(src, '칩이 모자라요.') end
-        P.Functions.AddMoney(Config.PayWith, base - f, 'bnd-casino-sell')
-        addEarnings(f)
+        P.Functions.AddMoney(Config.PayWith, base, 'bnd-casino-sell')   -- 칩 → 현금은 수수료 없이 (수수료는 살 때만)
         TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[Config.ChipItem], 'remove', n)
     end
     cashierState(src)

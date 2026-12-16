@@ -196,7 +196,7 @@ function AddDirtyMoney(src, amount, reason)
         return false
     end
 
-    -- 10만 원 다발로 줘요. 끝돈은 캐릭터에 쌓아 뒀다가 10만 원이 되면 다발로
+    -- 다발(Config.BundleValue)로 줘요. 끝돈은 캐릭터에 쌓아 뒀다가 한 다발이 되면 다발로
     local V = math.max(1, math.floor(Config.BundleValue or 100000))
     local change = math.max(0, math.floor(tonumber(P.PlayerData.metadata and P.PlayerData.metadata.bnd_dirty_change) or 0))
     local sum = amt + change

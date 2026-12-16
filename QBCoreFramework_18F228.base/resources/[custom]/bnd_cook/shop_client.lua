@@ -101,6 +101,23 @@ end
 counter = function(ri)
     QBCore.Functions.TriggerCallback('bnd_cook:server:counter', function(d)
         if not d then return end
+        if d.business and not d.owned then
+            return talk(d.label, '아직 주인이 없는 가게예요. 가게 앞 관리인에게 말을 걸면 사업장으로 인수할 수 있어요.', {
+                { id = 'exit', label = '나가기', icon = 'exit' },
+            }, function() end)
+        end
+        if d.business and d.mine then
+            return talk(d.label .. ' · 직원', ('금고 %s · %s'):format(won(d.safe), menuText(d)), {
+                { id = 'stock', label = '음식 진열하기', icon = 'store' },
+                { id = 'unstock', label = '진열 빼기', icon = 'back' },
+                { id = 'collect', label = ('금고 받기 (%s · 사장)'):format(won(d.safe)), icon = 'money', disabled = d.safe <= 0 },
+                { id = 'exit', label = '나가기', icon = 'exit' },
+            }, function(p)
+                if p == 'stock' then stockMenu(ri, d)
+                elseif p == 'unstock' then unstockMenu(ri, d)
+                elseif p == 'collect' then TriggerServerEvent('bnd_cook:server:collect', ri) end
+            end)
+        end
         if not d.owned then
             return talk(d.label, ('주인이 없는 식당이에요. %s에 살 수 있어요. 사면 주방에서 요리하고, 카운터에 진열해서 팔 수 있어요.'):format(won(d.price)), {
                 { id = 'buy', label = ('%s에 식당 사기'):format(won(d.price)), icon = 'money' },
@@ -129,7 +146,7 @@ counter = function(ri)
         local opts = {}
         for i, s in ipairs(d.stock) do opts[#opts + 1] = { id = 's' .. i, label = ('%s · %s (%d개 남음)'):format(s.label, won(s.price), s.count), icon = 'cart' } end
         opts[#opts + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
-        talk(d.label, ('%s 님의 식당이에요. %s'):format(d.ownerName or '', menuText(d)), opts, function(p)
+        talk(d.label, d.business and ('%s 에 어서 오세요! %s'):format(d.label, menuText(d)) or ('%s 님의 식당이에요. %s'):format(d.ownerName or '', menuText(d)), opts, function(p)
             local s = p and p:sub(1, 1) == 's' and d.stock[tonumber(p:sub(2))]
             if s then TriggerServerEvent('bnd_cook:server:buyFood', ri, s.item) SetTimeout(600, function() counter(ri) end) end
         end)

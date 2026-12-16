@@ -153,6 +153,13 @@ RegisterCommand('phone', function()
 end, false)
 RegisterKeyMapping('phone', '휴대폰 열기 (선누도)', 'keyboard', Config.OpenKey)
 
+-- 휴대폰을 닫은 채로 X: 통화 끊기 · 오는 전화 거절 (작은 통화 카드). X 는 이모트 멈추기(bnd_start)와 같이 눌려요
+RegisterCommand('+bnd_phone_hangup', function()
+    if not isOpen and callState then SendNUIMessage({ action = 'hangup' }) end
+end, false)
+RegisterCommand('-bnd_phone_hangup', function() end, false)
+RegisterKeyMapping('+bnd_phone_hangup', '통화 끊기 · 거절 (휴대폰 닫혀 있을 때, 선누도)', 'keyboard', 'X')
+
 exports('IsOpen', function() return isOpen end)
 exports('Open', openPhone)
 exports('Close', closePhone)
@@ -244,7 +251,13 @@ end)
 RegisterNUICallback('saveSettings', function(data, cb)
     if type(data) == 'table' then
         local t = { wallpaper = tostring(data.wallpaper or 'mint'):sub(1, 20), silent = data.silent == true, lastNews = math.floor(tonumber(data.lastNews) or 0),
-            musicVol = math.max(0, math.min(100, math.floor(tonumber(data.musicVol) or 50))), hearOthers = data.hearOthers ~= false }
+            musicVol = math.max(0, math.min(100, math.floor(tonumber(data.musicVol) or 50))), hearOthers = data.hearOthers ~= false, dark = data.dark == true }
+        -- 벨소리: 선포티파이 곡 (서버 곡 music/… 또는 https 주소)
+        local rt = type(data.ringtone) == 'table' and data.ringtone or nil
+        local url = rt and tostring(rt.url or '') or ''
+        if #url <= 400 and (url:sub(1, 6) == 'music/' or url:sub(1, 8) == 'https://') then
+            t.ringtone = { title = tostring(rt.title or ''):sub(1, 60), url = url }
+        end
         SetResourceKvp('bnd_phone_settings', json.encode(t))
     end
     cb('ok')
@@ -339,7 +352,8 @@ RegisterNetEvent('bnd_phone:client:push', function(kind, data)
         if kind == 'svcNew' then TriggerEvent('bnd_mdt:client:serviceCall', data)
         elseif kind == 'svcUpdate' and data and data.worker then TriggerEvent('bnd_mdt:client:serviceUpdate', data)
         elseif kind == 'policeNew' then TriggerEvent('bnd_mdt:client:serviceCall', { service = 'police', reasonLabel = data and (data.title or '새 출동') or '새 출동', body = data and data.msg or '', icon = '🚨' })
-        elseif kind == 'policeInfo' then TriggerEvent('bnd_mdt:client:policeInfo', data) end
+        elseif kind == 'policeInfo' then TriggerEvent('bnd_mdt:client:policeInfo', data)
+        elseif kind == 'trafficMsg' then TriggerEvent('bnd_mdt:client:trafficMsg', data) end
     end
     if kind == 'incoming' then
         callState = 'ringing'
@@ -362,7 +376,7 @@ RegisterNetEvent('bnd_phone:client:push', function(kind, data)
     if not silent and (kind == 'sms' or kind == 'talk' or kind == 'talkInvite' or kind == 'service' or kind == 'svcNew' or kind == 'svcUpdate' or kind == 'bank' or kind == 'insta') then
         PlaySoundFrontend(-1, 'Text_Arrive_Tone', 'Phone_SoundSet_Default', true)
     end
-    SendNUIMessage({ action = 'push', kind = kind, data = data, open = isOpen })
+    SendNUIMessage({ action = 'push', kind = kind, data = data, open = isOpen, settings = kind == 'incoming' and loadSettings() or nil })
 end)
 
 -- 벨소리 (받는 사람) · 신호음 (거는 사람)
@@ -389,8 +403,8 @@ end
 CreateThread(function()
     while true do
         local want = nil
-        if callState == 'ringing' and not loadSettings().silent then want = 'ring'
-        elseif callState == 'calling' then want = 'dial' end
+        -- 받는 쪽 벨소리는 휴대폰 화면(NUI)이 틀어요 (기본 · 선포티파이 곡). 여기서는 거는 쪽 신호음만
+        if callState == 'calling' then want = 'dial' end
         if want ~= tone.kind then
             if want then playTone(want) else stopTone() end
         elseif want and tone.id and HasSoundFinished(tone.id) then

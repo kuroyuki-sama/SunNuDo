@@ -112,7 +112,8 @@ Config.Launder = {
 
 -- 갱단 창설 설정
 -- 지도 표시: 갱단 조직원에게만 소굴 위치가 보여요 (갱단이 없으면 안 보여요)
-Config.GangBlip = { Enabled = true, Sprite = 84, Colour = 1, Scale = 0.85, Name = '언더그라운드' }
+Config.GangBlip = { Enabled = false,   -- 언더그라운드 지도 표시는 bnd_underground (쪽지를 찾은 사람만) 가 해요
+    Sprite = 84, Colour = 1, Scale = 0.85, Name = '언더그라운드' }
 
 Config.GangCreation = {
     Cost = 500000,          -- 화면 표시용. 실제 창설 비용 · 조건은 bnd_underground/config.lua 의 Config.Gang (Cost · MaxRep) 이에요

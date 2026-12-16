@@ -140,7 +140,7 @@ end)
 local BrokerBlipAllowed = false   -- 서버가 알려줘요 (평판이 blipMaxRep 이하면 true)
 local function updateBrokerBlip()
     if BrokerBlip then RemoveBlip(BrokerBlip) BrokerBlip = nil end
-    if not (Config.Broker.showBlip or BrokerBlipAllowed) or not Broker then return end
+    if Config.Broker.enabled == false or not (Config.Broker.showBlip or BrokerBlipAllowed) or not Broker then return end
     local at = Config.Broker.blipAt or Broker
     BrokerBlip = AddBlipForCoord(at.x, at.y, at.z)
     SetBlipSprite(BrokerBlip, 84)
@@ -187,14 +187,6 @@ RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() SetTimeout(1500, fet
 --------------------------------------------------------------------------------
 local function useNpc() return GetResourceState('bnd_npc') == 'started' end
 
-local function tierStatus(t, data)
-    if not t.unlocked then return ('평판 %d 이하'):format(t.maxRep), true end
-    if t.cooldown > 0 then return ('%d분 뒤'):format(math.ceil(t.cooldown / 60)), true end
-    if not t.enoughPolice then return '경찰 부족', true end
-    if data.heistActive then return '다른 팀 진행 중', true end
-    return '의뢰 가능', false
-end
-
 local function mainText(data)
     local rank = Config.RankOf(data.rep)
     local gangText = (data.gang and data.gang.name ~= 'none') and (' · ' .. data.gang.label) or ''
@@ -209,7 +201,6 @@ end
 local function mainOptions(data)
     local inGang = data.gang and data.gang.name ~= 'none'
     return {
-        { id = 'heist', label = '습격 의뢰', icon = 'job' },
         { id = 'loot', label = data.loot > 0 and commas(('장물 팔기 (%d개 · 모두 %d원)'):format(data.loot, data.lootValue or (data.loot * data.price))) or '장물 팔기 (가진 장물 없음)', icon = 'money', disabled = data.inChase or data.loot == 0 },
         { id = 'wash', label = '검은돈 세탁기 쓰기', icon = 'money', disabled = not (Config.Washer and Config.Washer.Enabled ~= false) or not atBroker() },
         { id = 'gang', label = '갱단 창설', icon = 'job', disabled = inGang },
@@ -221,7 +212,7 @@ end
 local HELP = {
     '/ganginvite [ID] 초대 · /gangaccept 수락',
     '/gangpromote [ID] [0~2] 등급 · /gangkick [ID] 내보내기',
-    '/gangleave 나가기 · /gangdisband 해체 · /rep 평판 · /heistcancel 습격 포기',
+    '/gangleave 나가기 · /gangdisband 해체 · /rep 평판',
 }
 
 local function openMainMenu()
@@ -233,34 +224,12 @@ local function openMainMenu()
             ped = atBroker() and BrokerPed or nil, name = '언더그라운드 브로커', text = mainText(data), speech = false,
             options = mainOptions(data),
         }, function(id)
-            if page == 'heist' then
-                if id == 'back' then
-                    page = 'main'
-                    exports.bnd_npc:Say(mainText(data), mainOptions(data))
-                    return true
-                end
-                local i = tonumber(tostring(id or ''):match('^tier(%d+)$'))
-                if i then TriggerServerEvent('bnd_ug:server:startHeist', i) end
-                return
-            end
             if page == 'help' then
                 page = 'main'
                 exports.bnd_npc:Say(mainText(data), mainOptions(data))
                 return true
             end
-            if id == 'heist' then
-                page = 'heist'
-                local opts = {}
-                for i, t in ipairs(data.tiers) do
-                    local st, off = tierStatus(t, data)
-                    opts[#opts + 1] = { id = 'tier' .. i, label = ('%s · %s'):format(t.label, st), icon = 'job', disabled = off }
-                end
-                opts[#opts + 1] = { id = 'back', label = '뒤로', icon = 'back' }
-                local party = data.partyMode and ('파티원이 다 같이 가 (최대 %d명, 파티장만 의뢰)'):format(Config.Heist.MaxParty)
-                    or ('주변 %dm 안 사람들이 같이 가 (최대 %d명)'):format(math.floor(Config.Heist.PartyRadius), Config.Heist.MaxParty)
-                exports.bnd_npc:Say('평판이 낮을수록 큰 판을 줄게. ' .. party, opts)
-                return true
-            elseif id == 'loot' then
+            if id == 'loot' then
                 TriggerServerEvent('bnd_ug:server:sellLoot')
             elseif id == 'wash' then
                 SetTimeout(250, function() TriggerEvent('bnd_dirtymoney:client:openWasher', 'ug') end)
@@ -319,7 +288,7 @@ CreateThread(function()
         if Broker then
             local pos = GetEntityCoords(PlayerPedId())
             local dist = #(vector2(pos.x, pos.y) - vector2(Broker.x, Broker.y))
-            if dist < 80.0 and not BrokerPed then
+            if dist < 80.0 and not BrokerPed and Config.Broker.enabled ~= false then
                 spawnBroker()
             elseif dist > 120.0 and BrokerPed then
                 deleteBroker()
