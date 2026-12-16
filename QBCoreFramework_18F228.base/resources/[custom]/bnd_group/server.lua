@@ -214,9 +214,12 @@ local function setGang(cid, key, grade)
 end
 
 -- 사업체 소속 바꾸기 (온라인 · 오프라인) · id = nil 이면 빼요
+local function badgeRefresh(src)
+    if GetResourceState('bnd_identity') == 'started' then SetTimeout(300, function() TriggerEvent('bnd_id:server:refreshBadges', src) end) end
+end
 local function setBiz(cid, id)
     local o = onlineByCid()[cid]
-    if o then o.P.Functions.SetMetaData('business', id or nil) return end
+    if o then o.P.Functions.SetMetaData('business', id or nil) badgeRefresh(o.src) return end
     if id then
         MySQL.update.await("UPDATE players SET metadata = JSON_SET(metadata, '$.business', ?) WHERE citizenid = ?", { id, cid })
     else
@@ -444,7 +447,7 @@ RegisterNetEvent('bnd_group:server:inviteAnswer', function(id, yes)
     local taken = g.type == 'business' and bizOf(T) or (g.type ~= 'business' and gangOf(T))
     if memberCount(g) >= Config.MaxMembers or taken then return TriggerClientEvent('QBCore:Notify', src, '들어갈 수 없어요. (정원 또는 이미 소속)', 'error') end
     local r = lowestRank(g)
-    if g.type == 'business' then T.Functions.SetMetaData('business', g.key:sub(5)) else T.Functions.SetGang(g.key, gradeForRank(g, r.id)) end
+    if g.type == 'business' then T.Functions.SetMetaData('business', g.key:sub(5)) badgeRefresh(T.PlayerData.source) else T.Functions.SetGang(g.key, gradeForRank(g, r.id)) end
     g.members[T.PlayerData.citizenid] = { rank = r.id, name = charName(T), joined = now() }
     addLog(g, ('%s 님이 %s 님을 고용했어요. (%s)'):format(inv.fromName, charName(T), r.name))
     TriggerClientEvent('QBCore:Notify', src, g.type == 'business' and ('%s에 입사했어요! 휴대폰의 사업체 앱을 열어 보세요.'):format(g.label) or ('%s에 들어왔어요! /갱단 으로 그룹 MDT 를 열 수 있어요.'):format(g.label), 'success', 7000)
@@ -461,7 +464,7 @@ H['member.rank'] = function(src, P, g, m, d)
     if cur and cur.boss then return fail('두목 · 사장의 계급은 바꿀 수 없어요.') end
     if tostring(d.cid) == P.PlayerData.citizenid and not permsOf(g, m).boss then return fail('내 계급은 직접 바꿀 수 없어요.') end
     t.rank = r.id
-    if g.type ~= 'business' then setGang(d.cid, g.key, gradeForRank(g, r.id)) end
+    if g.type ~= 'business' then setGang(d.cid, g.key, gradeForRank(g, r.id)) else local o = onlineByCid()[d.cid] if o then badgeRefresh(o.src) end end
     addLog(g, ('%s 님이 %s 님의 계급을 %s(으)로 바꿨어요.'):format(m.name, t.name, r.name))
     return { ok = true }
 end
@@ -487,7 +490,7 @@ H.leave = function(src, P, g, m)
     local cid = P.PlayerData.citizenid
     g.members[cid] = nil
     Duty[cid] = nil
-    if g.type == 'business' then P.Functions.SetMetaData('business', nil) else P.Functions.SetGang('none', 0) end
+    if g.type == 'business' then P.Functions.SetMetaData('business', nil) badgeRefresh(src) else P.Functions.SetGang('none', 0) end
     addLog(g, ('%s 님이 그룹을 나갔어요.'):format(m.name))
     return { ok = true }
 end
@@ -623,6 +626,16 @@ exports('TagOf', function(src)
     local r = m and rankById(g, m.rank)
     return { label = g.label or gangLabel(key, P), rank = r and r.name or '', emoji = g.emoji ~= '' and g.emoji or nil }
 end)
+-- 이름표용: 사업체 이름 · 내 직급 (bnd_identity · 시민 색 그대로)
+exports('BusinessTag', function(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not bizOf(P) then return nil end
+    local g = G[bizKey(bizOf(P))]
+    local m = g and g.members[P.PlayerData.citizenid]
+    if not g then return nil end
+    local r = m and rankById(g, m.rank)
+    return { label = g.label, rank = r and r.name or '', emoji = g.emoji ~= '' and g.emoji or nil }
+end)
 exports('GroupOf', function(src) local P = QBCore.Functions.GetPlayer(src) local key = gangOf(P) return key and G[key] end)
 exports('Deposit', function(key, amount, note)
     local g = G[key]
@@ -648,6 +661,7 @@ exports('CreateBusiness', function(src, id, label, partners)
         ranks = ranks, members = {}, notices = {}, posts = {}, chat = {}, log = {}, ledger = {}, seq = 0, created = now(), bizId = id }
     G[key].members[P.PlayerData.citizenid] = { rank = ranks[1].id, name = charName(P), joined = now() }
     P.Functions.SetMetaData('business', tostring(id))
+    badgeRefresh(src)
     addLog(G[key], ('%s 님이 %s 을(를) 열었어요.'):format(charName(P), G[key].label))
     -- 함께 창업한 사람 (가장 낮은 직급 · 사장이 MDT 에서 직급을 바꿔요)
     for _, s in ipairs(partners or {}) do
@@ -655,6 +669,7 @@ exports('CreateBusiness', function(src, id, label, partners)
         if T and s ~= src and not bizOf(T) then
             G[key].members[T.PlayerData.citizenid] = { rank = lowestRank(G[key]).id, name = charName(T), joined = now() }
             T.Functions.SetMetaData('business', tostring(id))
+            badgeRefresh(s)
             addLog(G[key], ('%s 님이 창업 멤버로 들어왔어요.'):format(charName(T)))
             TriggerClientEvent('QBCore:Notify', s, ('%s 창업 멤버가 됐어요! 휴대폰 [사업체] 앱을 열어 보세요.'):format(G[key].label), 'success', 9000)
         end

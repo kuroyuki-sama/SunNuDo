@@ -19,7 +19,16 @@ local function refreshBlips()
         Blips[s.id] = b
     end
 end
-RegisterNetEvent('bnd_business:client:states', function(s) States = s or {} refreshBlips() end)
+-- 주인이 생긴 사업장은 관리인 NPC 를 치우고, 폐업하면 다시 세워요
+local function dropOwnedPeds()
+    for _, s in ipairs(Config.Businesses) do
+        if (States[s.id] or {}).owned and Peds[s.id] then
+            if DoesEntityExist(Peds[s.id]) then DeleteEntity(Peds[s.id]) end
+            Peds[s.id] = nil
+        end
+    end
+end
+RegisterNetEvent('bnd_business:client:states', function(s) States = s or {} refreshBlips() dropOwnedPeds() end)
 local function applyHubs(h)
     for _, s in ipairs(Config.Businesses) do
         local v = h and h[s.id]
@@ -78,6 +87,11 @@ CreateThread(function()
         for _, s in ipairs(Config.Businesses) do
             local hub = vector3(s.hub.x, s.hub.y, s.hub.z)
             local d = #(pos - hub)
+            local owned = (States[s.id] or {}).owned
+            if owned then
+                d = 9999.0   -- 주인 있는 사업장: 관리인 없음 · 대화 안내도 없음
+                if Peds[s.id] then if DoesEntityExist(Peds[s.id]) then DeleteEntity(Peds[s.id]) end Peds[s.id] = nil end
+            end
             if d < 50.0 and not Peds[s.id] then
                 -- 모델이 게임에 없으면 다음 후보로 (예전 's_m_m_chef_01' 은 없는 모델이라 관리인이 안 보였어요)
                 local h
