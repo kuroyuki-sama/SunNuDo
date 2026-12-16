@@ -303,6 +303,11 @@ RegisterNUICallback('remotePark', function(data, cb)
     cb('ok')
 end)
 
+RegisterNUICallback('scrap', function(data, cb)
+    if type(data) == 'table' and data.plate then TriggerServerEvent('qb-garages:server:scrap', data.plate, data.index) end
+    cb('ok')
+end)
+
 RegisterNUICallback('trackVehicle', function(plate, cb)
     TriggerServerEvent('qb-garages:server:trackVehicle', plate)
     cb('ok')
