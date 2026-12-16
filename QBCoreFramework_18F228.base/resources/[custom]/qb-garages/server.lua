@@ -428,7 +428,8 @@ RegisterNetEvent('qb-garages:server:remotePark', function(plate, garageId)
     if not Player.Functions.RemoveMoney(pay, fee, 'remote-park') then return say('결제하지 못했어요.') end
     if veh then
         local body, engine = GetVehicleBodyHealth(veh), GetVehicleEngineHealth(veh)
-        MySQL.update.await('UPDATE player_vehicles SET engine = ?, body = ? WHERE plate = ?', { math.ceil(engine), math.ceil(body), plate })
+        if GetEntityHealth(veh) <= 0 or engine <= -3999 then body, engine = 0, 0 end   -- 터진 차 (서버는 차체 값을 제대로 몰라요)
+        MySQL.update.await('UPDATE player_vehicles SET engine = ?, body = ? WHERE plate = ?', { math.max(0, math.ceil(engine)), math.max(0, math.ceil(body)), plate })
         DeleteEntity(veh)
     end
     OutsideVehicles[plate] = nil
