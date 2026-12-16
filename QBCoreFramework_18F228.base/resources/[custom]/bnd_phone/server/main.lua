@@ -1893,20 +1893,47 @@ end
 local LibState, LibFile = {}, {}
 local LibExtra, LibScanAt = {}, 0   -- config 에 안 적었지만 html/music 폴더에 있는 곡 (자동으로 목록에 넣어요)
 -- html/music 폴더에 실제로 있는 파일 이름들 (서버 PC 에서 읽기 · 안 되면 빈 목록)
+local MusicScanNote = ''
 local function musicFolder()
-    local out = {}
-    pcall(function()
-        local dir = GetResourcePath(GetCurrentResourceName()) .. '/html/music'
-        local win = package.config:sub(1, 1) == '\\'
-        local cmd = win and ('dir /b "' .. dir:gsub('/', '\\') .. '"') or ('ls -1 "' .. dir .. '"')
-        local h = io.popen and io.popen(cmd)
-        if not h then return end
-        for line in h:lines() do
-            line = line:gsub('[\r\n]', '')
-            if line:lower():match('%.mp3$') or line:lower():match('%.ogg$') or line:lower():match('%.m4a$') then out[#out + 1] = line end
-        end
+    local out, how, err = {}, nil, nil
+    local base = GetResourcePath(GetCurrentResourceName()) or ''
+    local dir = base .. '/html/music'
+    -- 윈도우인지: 경로가 C:/... 처럼 드라이브 글자로 시작하거나 \ 가 있으면
+    local win = base:match('^%a:') ~= nil or base:find('\\', 1, true) ~= nil
+    if not win and type(package) == 'table' and type(package.config) == 'string' then win = package.config:sub(1, 1) == '\\' end
+    local wdir = dir:gsub('/', '\\')
+    local cmd = win and ('dir /b /a-d "' .. wdir .. '"') or ('ls -1 "' .. dir .. '"')
+    local function take(line)
+        line = tostring(line or ''):gsub('[\r\n]', '')
+        local l = line:lower()
+        if l:match('%.mp3$') or l:match('%.ogg$') or l:match('%.m4a$') then out[#out + 1] = line end
+    end
+    -- 1) io.popen
+    local ok1, e1 = pcall(function()
+        if not (io and io.popen) then error('io.popen 없음') end
+        local h = io.popen(cmd)
+        if not h then error('io.popen 실패') end
+        for line in h:lines() do take(line) end
         h:close()
+        how = 'io.popen'
     end)
+    -- 2) os.execute 로 목록 파일을 만들고 읽기
+    if not how then
+        local ok2, e2 = pcall(function()
+            if not (os and os.execute and io and io.open) then error('os.execute 없음') end
+            local tmp = dir .. '/_list.tmp'
+            local wtmp = tmp:gsub('/', '\\')
+            os.execute(win and (cmd .. ' > "' .. wtmp .. '"') or (cmd .. ' > "' .. tmp .. '"'))
+            local f = io.open(tmp, 'r')
+            if not f then error('목록 파일을 못 읽음') end
+            for line in f:lines() do take(line) end
+            f:close()
+            pcall(os.remove, tmp)
+            how = 'os.execute'
+        end)
+        if not ok2 then err = tostring(e1) .. ' / ' .. tostring(e2) end
+    end
+    MusicScanNote = how and ('폴더에서 음악 파일 %d개 읽음 (%s)'):format(#out, how) or ('폴더 목록을 못 읽었어요: ' .. tostring(err) .. ' · config.lua 의 Library 에 곡을 직접 적어 주세요')
     return out
 end
 local function squash(x) return (tostring(x or ''):lower():gsub('%.%w+$', ''):gsub('[^%w]', '')) end
@@ -1977,12 +2004,23 @@ local function scanExtras()
     end
     table.sort(out, function(a, b) return a.file:lower() < b.file:lower() end)
     LibExtra = out
+    print('[bnd_phone] 선포티파이: ' .. MusicScanNote)
     if #out > 0 then
         print(('[bnd_phone] 선포티파이: config 에 없는 곡 %d개를 폴더에서 찾아 목록에 넣었어요.'):format(#out))
         for _, e in ipairs(out) do print(('  [자동] %s%s'):format(e.file, e.bad and '   ^3← 띄어쓰기 · 특수문자: 영어 소문자 · 숫자 · _ 로 이름을 바꿔야 재생돼요^7' or '')) end
     end
 end
-CreateThread(function() Wait(4000) checkLibrary() scanExtras() end)   -- 게임 안 설정(F9)으로 바뀐 이름까지 반영된 뒤에 확인
+CreateThread(function() Wait(4000) checkLibrary() scanExtras() end)
+
+-- 관리자: 음악 폴더 다시 읽기 (새 곡을 넣었을 때 · 결과는 채팅 · 서버 콘솔)
+--   ※ 새 파일은 ensure bnd_phone 을 한 번 해야 게임에서 재생돼요 (FiveM 이 모드를 켤 때 파일을 묶어요)
+QBCore.Commands.Add('musicscan', '선포티파이 음악 폴더 다시 읽기 (관리자)', {}, false, function(src)
+    checkLibrary()
+    scanExtras()
+    local names = {}
+    for _, e in ipairs(LibExtra) do names[#names + 1] = e.file end
+    TriggerClientEvent('QBCore:Notify', src, MusicScanNote .. (#names > 0 and (' · 자동 추가: ' .. table.concat(names, ', ')) or ' · 자동 추가된 곡 없음'), 'primary', 12000)
+end, 'admin')   -- 게임 안 설정(F9)으로 바뀐 이름까지 반영된 뒤에 확인
 
 H['music.lib'] = function()
     local list = {}
