@@ -87,10 +87,10 @@ local function sanitizeRichText(html)
             return ''
         end
         local name = lower:match('^([%w]+)%s+')
-        if name == 'span' then
-            local style = lower:match('^span%s+style%s*=%s*["\'](.-)["\']%s*$')
+        if name == 'span' or name == 'p' or name == 'div' then   -- 글씨 꾸미기 (크기 · 색 · 정렬 등) 는 style 로
+            local style = lower:match('^%w+%s+style%s*=%s*["\'](.-)["\']%s*$')
             local st = cleanStyle(style)
-            return st ~= '' and ('<span style="%s">'):format(st) or '<span>'
+            return st ~= '' and ('<%s style="%s">'):format(name, st) or ('<' .. name .. '>')
         end
         if lower == 'b' or lower == 'strong' or lower == 'i' or lower == 'em' or lower == 'u' or lower == 's' or lower == 'p' or lower == 'div' or lower == 'ul' or lower == 'ol' or lower == 'li' or lower == 'span' then
             return '<' .. lower .. '>'
