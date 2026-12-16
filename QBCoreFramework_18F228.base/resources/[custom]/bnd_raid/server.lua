@@ -116,7 +116,12 @@ local function publicState(run)
         lootTaken = (function() local n = 0 for i in pairs(run.taken) do if i ~= laptopIndex() then n = n + 1 end end return n end)(),
     }
 end
-local function pushState(run) toCrew(run, 'bnd_raid:client:state', publicState(run)) end
+local function pushState(run)
+    local st = publicState(run)
+    for _, s in ipairs(crewList(run)) do
+        if not (run.caught and run.caught[s]) then TriggerClientEvent('bnd_raid:client:state', s, st) end   -- 잡힌 사람은 작전 화면이 끝나요
+    end
+end
 
 -- 실패하면 이번에 챙긴 장물 · USB 를 거둬 가요 (가방에 남은 만큼)
 local function takeBack(run)
@@ -311,6 +316,8 @@ RegisterNetEvent('bnd_raid:server:enter', function()
     if not near(src, Points.street, 6.0) then return notify(src, '건물 앞에서 잠입하세요.', 'error') end
     if GetVehiclePedIsIn(GetPlayerPed(src), false) ~= 0 then return notify(src, '차에서 내려서 들어가요.', 'error') end
     if not Run.endsAt then Run.endsAt = os.time() + Config.TimeLimit end
+    Run.entered = Run.entered or {}
+    Run.entered[src] = true   -- 실제로 들어온 사람 (추격전에서 '남은 사람' 으로 세요)
     Run.stage = 2
     SetPlayerRoutingBucket(src, Run.bucket)
     teleport(src, Points.garage)   -- 잠입하면 지하에서 시작
@@ -580,13 +587,19 @@ local function tick()
         if now >= run.pursuitEnds then return finishPursuit(run) end
         -- 한 번 잡히거나 쓰러지면 그 사람은 '잡힘' (풀려나도 그대로) · 잡히는 순간 장물 압수
         local free = 0
+        local anyEntered = run.entered and next(run.entered) ~= nil
         for s in pairs(run.crew) do
             if not run.caught[s] and not freeNow(s) then
                 run.caught[s] = true
                 crewSay(run, ('%s 님이 경찰에게 잡혔어요!'):format(nameOf(s)), 'error', 8000)
                 autoSeize(s)
+                -- 잡힌 사람은 여기서 작전 끝 (마약 밀수와 같아요): 경찰 추적 · 작전 화면 끄기
+                stopTrack(s)
+                TriggerClientEvent('bnd_raid:client:ended', s, false)
+                notify(s, '경찰에게 잡혀서 작전에서 빠졌어요. 장물은 압수됐고 보상도 없어요.', 'error', 10000)
             end
-            if not run.caught[s] then free = free + 1 end
+            -- 남은 사람: 안 잡혔고, 실제로 건물에 들어왔던 크루 (파티만 같이 하고 안 온 사람은 빼요)
+            if not run.caught[s] and (not anyEntered or run.entered[s]) then free = free + 1 end
         end
         if free == 0 then return endRun('크루 모두 경찰에게 잡히거나 쓰러졌어요. 작전 실패.', false) end
     elseif run.stage == 3 then

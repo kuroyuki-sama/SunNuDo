@@ -163,6 +163,7 @@ Handlers['bnd_raid:tick']()
 local left2 = 0 for k, v in pairs(Bag[2]) do left2 = left2 + v end
 check(left2 == 0 and cop.PlayerData.money.bank > 0, '잡히면 장물 압수 · 경찰 포상금 ' .. cop.PlayerData.money.bank)
 check(sent('bnd_raid:client:ended', 1) == 0, '한 명 남으면 계속')
+check(sent('bnd_raid:client:ended', 2) == 1 and not Tracked[2], '잡힌 사람은 작전 끝 · 추적 끝')
 Handlers['bnd_police:server:pursuitGivenUp']({ 99 }, '경찰')
 check(sent('bnd_raid:client:ended', 1) == 0, '다른 사건 추격 포기는 상관없음')
 Handlers['bnd_police:server:pursuitGivenUp']({ 1, 2 }, '김경찰')
