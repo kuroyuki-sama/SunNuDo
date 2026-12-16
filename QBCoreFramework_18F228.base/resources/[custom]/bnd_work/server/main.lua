@@ -21,6 +21,50 @@ local Routes = {}  -- [플레이어] = { job, stops, earned, last = {x,y}, lastA
 exports('RouteJobOf', function(src) local r = Routes[tonumber(src)] return r and r.job or nil end)
 
 --------------------------------------------------------------------------------
+-- 일 피로 (스트레스) · 시민 업무에서만 쌓여요
+--------------------------------------------------------------------------------
+local Working = {}   -- [src] = 마지막으로 일한 시각 (os.time)
+local WS = Config.WorkStress or {}
+function WorkMark(src) Working[tonumber(src)] = os.time() end
+local function stressOf(P) return tonumber(P and P.PlayerData.metadata.stress) or 0 end
+-- 너무 지쳤으면 true (+ 알림)
+function WorkTired(src, quiet)
+    if WS.Enabled == false then return false end
+    local P = QBCore.Functions.GetPlayer(src)
+    if P and stressOf(P) >= (WS.Block or 100) then
+        if not quiet then TriggerClientEvent('QBCore:Notify', src, '너무 지쳤어요. 10분쯤 쉬고 오세요. (가만히 서 있거나 앉아 있으면 스트레스가 풀려요)', 'error', 7000) end
+        return true
+    end
+    return false
+end
+exports('MarkWorking', function(src) WorkMark(src) end)
+exports('IsTired', function(src, quiet) return WorkTired(tonumber(src), quiet) end)
+CreateThread(function()
+    local step = 30
+    while true do
+        Wait(step * 1000)
+        if WS.Enabled ~= false then
+            local per = 100 / ((WS.FullMinutes or 30) * 60 / step)   -- 30초마다 오르는 양
+            local now = os.time()
+            for src, P in pairs(QBCore.Functions.GetQBPlayers()) do
+                local active = Routes[src] ~= nil or (Working[src] and now - Working[src] <= (WS.ActiveSeconds or 120))
+                if active then
+                    local cur = stressOf(P)
+                    local new = math.min(100, cur + per)
+                    if new ~= cur then
+                        P.Functions.SetMetaData('stress', new)
+                        TriggerClientEvent('hud:client:UpdateStress', src, new)
+                        if cur < 70 and new >= 70 then TriggerClientEvent('QBCore:Notify', src, '슬슬 피곤해요. 곧 쉬어야 해요.', 'primary', 5000) end
+                        if cur < 100 and new >= 100 then TriggerClientEvent('QBCore:Notify', src, '너무 지쳤어요! 10분쯤 쉬어야 다시 일할 수 있어요.', 'error', 8000) end
+                    end
+                end
+            end
+        end
+    end
+end)
+AddEventHandler('playerDropped', function() Working[source] = nil end)
+
+--------------------------------------------------------------------------------
 -- 도우미
 --------------------------------------------------------------------------------
 local function notify(src, msg, nType, length)
@@ -230,6 +274,8 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     if not job or job.type == 'route' or not P then return end
     if not near(src, coords, 4.0) or not inWorkArea(jobId, job, coords) then return end
 
+    if WorkTired(src) then return end
+    WorkMark(src)
     local cid = P.PlayerData.citizenid
     Last[cid] = Last[cid] or {}
     -- 너무 빠른 반복 막기 (미니게임 직업은 action.gap 초, 아니면 진행바 시간)
@@ -396,6 +442,7 @@ RegisterNetEvent('bnd_work:server:routeStart', function(jobId)
     local P = QBCore.Functions.GetPlayer(src)
     if not job or job.type ~= 'route' or not P then return end
     if Routes[src] then return notify(src, '이미 일하는 중이에요. 회사에 와서 일을 끝내세요.', 'error') end
+    if WorkTired(src) then return end
     local place = WorkPlace(jobId)
     if not near(src, place.hub, 6.0) then return end
     if not pay(P, job.deposit) then

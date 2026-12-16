@@ -916,7 +916,7 @@ end)
 
 -- Stress Gain
 
-if not config.DisableStress then
+if not config.DisableStress and not config.WorkOnlyStress then
     CreateThread(function() -- Speeding
         while true do
             if LocalPlayer.state.isLoggedIn then

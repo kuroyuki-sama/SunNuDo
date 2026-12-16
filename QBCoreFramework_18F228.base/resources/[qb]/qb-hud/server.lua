@@ -18,7 +18,7 @@ QBCore.Commands.Add('dev', 'Enable/Disable developer Mode', {}, false, function(
 end, 'admin')
 
 RegisterNetEvent('hud:server:GainStress', function(amount)
-    if Config.DisableStress then return end
+    if Config.DisableStress or Config.WorkOnlyStress then return end   -- 선누도: 다른 모드(차 키 따기 · 강도 등)로는 안 쌓여요
     local src = source
     local Player = exports['qb-core']:GetPlayer(src)
     local Job = Player.PlayerData.job.name
