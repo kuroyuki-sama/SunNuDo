@@ -1942,6 +1942,9 @@ local function checkLibrary()
             LibFile[i] = found or t.file
             if ok then okN = okN + 1 end
             lines[#lines + 1] = ('  %s %s  (%s)'):format(ok and '[있음]' or '[없음]', tostring(found or t.file), tostring(t.title or ''))
+            if found and found:find('[^%w%._%-]') then
+                lines[#lines + 1] = '      ^3↑ 파일 이름에 띄어쓰기 · 특수문자가 있어요. 게임(휴대폰 화면)에서는 못 불러올 수 있으니 영어 소문자 · 숫자 · _ 로 바꿔 주세요 (예: ' .. squash(found) .. '.mp3)^7'
+            end
         end
     end
     if #lines > 0 then

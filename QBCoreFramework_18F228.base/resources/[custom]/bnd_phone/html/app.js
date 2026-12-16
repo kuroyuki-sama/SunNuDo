@@ -1698,7 +1698,7 @@ M.audio.addEventListener('error', () => {
     if (M.index < 0) return;
     M.loading = false;
     const t = M.q[M.index];
-    if (M.src === 'lib' && t) showError(`곡 파일을 찾지 못했어요: bnd_phone/html/${t.url} 이 서버에 있는지 확인해 주세요.`);
+    if (M.src === 'lib' && t) showError(/%20|%[0-9A-F]{2}/i.test(t.url) ? `곡 파일을 못 불러왔어요. 파일 이름에 띄어쓰기 · 특수문자가 있으면 게임에서 못 읽어요. bnd_phone/html/music 의 파일 이름을 영어 소문자 · 숫자 · _ 로 바꿔 주세요.` : `곡 파일을 찾지 못했어요: bnd_phone/html/${decodeURIComponent(t.url)} 이 서버에 있는지 확인해 주세요.`);
     else if (t && isYt(t.url)) showError('재생할 수 없는 유튜브 영상이에요. (퍼가기 금지 · 없는 영상 · 비공개)');
     else showError('재생할 수 없는 주소예요. 음악 파일(mp3 등) 주소인지 확인해 주세요.');
     M.index = -1;
