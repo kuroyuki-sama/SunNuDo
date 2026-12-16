@@ -360,6 +360,7 @@ end)
 
 -- 선누도 퀵슬롯 F5 업무 종료
 exports('RouteJob', function() return Route and Route.cfg and Route.cfg.label or nil end)
+exports('RouteJobId', function() return Route and Route.job or nil end)   -- 예: 'garbage'
 exports('QuitRoute', function()
     if not Route then return end
     stopCarry()

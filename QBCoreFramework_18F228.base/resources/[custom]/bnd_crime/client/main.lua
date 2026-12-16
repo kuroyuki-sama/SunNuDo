@@ -19,6 +19,12 @@ end
 local MAILBOXES = hashes(Config.Mailbox.Models)
 local ATMS = hashes(Config.Atm.Models)
 local TRASH = hashes((Config.Trash or {}).Models or {})
+-- 환경미화 일 하는 중에는 쓰레기통 [E] 를 안 띄워요 (서버도 막아요)
+local function onGarbageJob()
+    if GetResourceState('bnd_work') ~= 'started' then return false end
+    local ok, job = pcall(function() return exports['bnd_work']:RouteJobId() end)
+    return ok and job == 'garbage'
+end
 local WHEELS = {
     { bone = 'wheel_lf', index = 0 }, { bone = 'wheel_rf', index = 1 },
     { bone = 'wheel_lr', index = 4 }, { bone = 'wheel_rr', index = 5 },
@@ -292,7 +298,7 @@ CreateThread(function()
                 if obj then found = { kind = 'mailbox', obj = obj } end
             end
             if not found and Config.Tire.Enabled then found = wheelTarget(pos) end
-            if not found and (Config.Trash or {}).Enabled ~= false and #TRASH > 0 then
+            if not found and (Config.Trash or {}).Enabled ~= false and #TRASH > 0 and not onGarbageJob() then
                 local obj = closestObject(TRASH, pos, 1.6)
                 if obj then found = { kind = 'trash', obj = obj } end
             end
