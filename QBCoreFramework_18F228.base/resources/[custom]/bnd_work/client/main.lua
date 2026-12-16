@@ -113,6 +113,7 @@ local function removeNode(node)
     node.prop = nil
 end
 
+local makeNodeAt
 local function newNode(job, center, others)
     for _ = 1, 15 do
         local ang = math.random() * math.pi * 2
@@ -123,7 +124,14 @@ local function newNode(job, center, others)
         for _, o in ipairs(others) do
             if #(o.pos - pos) < 5.0 then ok = false break end
         end
-        if ok then
+        if ok then return makeNodeAt(job, pos) end
+    end
+    return nil
+end
+
+-- 한 자리에 작업 지점 (+ 소품) 만들기 · 무작위 자리 · 관리자가 찍은 자리 둘 다 써요
+makeNodeAt = function(job, pos)
+    do
             local node = { pos = pos }
             if job.prop then
                 local hash = joaat(job.prop)
@@ -156,9 +164,7 @@ local function newNode(job, center, others)
                 SetModelAsNoLongerNeeded(hash)
             end
             return node
-        end
     end
-    return nil
 end
 
 local function clearZone(id)
@@ -200,6 +206,8 @@ local function finishNode(id, node)
         if n == node then
             removeNode(n)
             table.remove(z.nodes, i)
+            -- 찍은 자리: 정해진 시간 뒤 그 자리에 다시 생겨요
+            if n.idx then z.cool = z.cool or {} z.cool[n.idx] = GetGameTimer() + ((Config.Jobs[id] and Config.Jobs[id].respawn) or 60) * 1000 end
             break
         end
     end
@@ -418,16 +426,37 @@ CreateThread(function()
             -- 작업 지점
             if center and job.radius and not job.stations and not job.anywhere then
                 local d = #(vector2(pos.x, pos.y) - vector2(center.x, center.y))
+                local spots = place.spots
+                if spots then   -- 찍은 자리: 가장 가까운 자리까지 거리로 켜고 꺼요
+                    d = 99999.0
+                    for _, sp in ipairs(spots) do
+                        local dd = #(vector2(pos.x, pos.y) - vector2(sp.x, sp.y))
+                        if dd < d then d = dd end
+                    end
+                    d = d - job.radius
+                end
                 if d < job.radius + 60.0 then
                     local z = Zones[id]
                     if not z then
-                        z = { nodes = {} }
+                        z = { nodes = {}, cool = {} }
                         Zones[id] = z
                     end
-                    while #z.nodes < job.nodes do
-                        local node = newNode(job, center, z.nodes)
-                        if not node then break end
-                        z.nodes[#z.nodes + 1] = node
+                    if spots then
+                        local have = {}
+                        for _, n in ipairs(z.nodes) do if n.idx then have[n.idx] = true end end
+                        local now = GetGameTimer()
+                        for i, sp in ipairs(spots) do
+                            if not have[i] and (z.cool[i] or 0) <= now then
+                                local node = makeNodeAt(job, vector3(sp.x, sp.y, BW.GroundZ(sp.x, sp.y, sp.z)))
+                                if node then node.idx = i z.nodes[#z.nodes + 1] = node end
+                            end
+                        end
+                    else
+                        while #z.nodes < job.nodes do
+                            local node = newNode(job, center, z.nodes)
+                            if not node then break end
+                            z.nodes[#z.nodes + 1] = node
+                        end
                     end
                     for _, node in ipairs(z.nodes) do
                         -- 멀리서 만든 지점은 땅이 덜 불러와져 높이가 틀릴 수 있어서, 가까이 오면 한 번 더 맞춰요
@@ -550,6 +579,30 @@ local function applyPlaces(data)
 end
 
 RegisterNetEvent('bnd_work:client:places', applyPlaces)
+
+-- 벌이 든 벌집: 피 반 깎기 (죽지는 않아요)
+RegisterNetEvent('bnd_work:client:sting', function()
+    local ped = PlayerPedId()
+    local hp, max = GetEntityHealth(ped), GetEntityMaxHealth(ped)
+    local cut = math.floor((max - 100) / 2)
+    SetEntityHealth(ped, math.max(101, hp - cut))
+    PlayPain(ped, 6, 0, 0)
+    ShakeGameplayCam('SMALL_EXPLOSION_SHAKE', 0.15)
+end)
+
+-- 관리자 /workspot ... list: 찍은 자리를 60초 동안 지도에 보여 줘요
+local SpotBlips = {}
+RegisterNetEvent('bnd_work:client:showSpots', function(list)
+    for _, b in ipairs(SpotBlips) do RemoveBlip(b) end
+    SpotBlips = {}
+    for i, sp in ipairs(list or {}) do
+        local b = AddBlipForCoord(sp.x, sp.y, sp.z)
+        SetBlipSprite(b, 1) SetBlipColour(b, 2) SetBlipScale(b, 0.6)
+        ShowNumberOnBlip(b, i)
+        SpotBlips[#SpotBlips + 1] = b
+    end
+    SetTimeout(60000, function() for _, b in ipairs(SpotBlips) do RemoveBlip(b) end SpotBlips = {} end)
+end)
 
 CreateThread(function()
     Wait(1500)

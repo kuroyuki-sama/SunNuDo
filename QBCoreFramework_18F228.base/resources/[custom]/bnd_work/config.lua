@@ -50,7 +50,15 @@ Config.Jobs = {
             gap = 4, minigame = { target = 3, speed = 3 } },   -- 미니게임: 스페이스바 타이밍 3번 성공 (client/logging.lua)
         prop = 'prop_logpile_01',
         item = 'wood', -- ★ 인벤토리 아이템 이름
-        gain = { 1, 2 }, 
+        gain = { 1, 2 },        -- 한 번 벨 때 목재 1~2개 (무작위)
+        -- 나무 자리: 관리자가 /workspot 벌목 add 로 원하는 곳에 하나씩 찍어요 (찍은 게 있으면 그 자리만 써요 · 없으면 일터 둘레에 무작위)
+        respawn = 60,           -- 벤 나무가 그 자리에 다시 생기는 시간 (초)
+        -- 덤 (한 번 굴려서 하나만): 사과 10% · 벌집 10% · 벌이 든 벌집 5% (벌집 주고 피 반 깎임)
+        extras = {
+            { item = 'apple', name = '사과', chance = 10 },
+            { item = 'beehive', name = '벌집', chance = 10 },
+            { item = 'beehive', name = '벌집', chance = 5, sting = true },
+        },
         capacity = 40, 
         unit = '목재', 
         price = { 10000, 16000 },
@@ -106,7 +114,9 @@ function WorkPlace(jobId)
     local car = o.car
     if not car and job.carSpawn then car = { x = job.carSpawn.x, y = job.carSpawn.y, z = job.carSpawn.z, h = job.carSpawn.w } end
     
-    return { hub = hub, center = center or hub, car = car }
+    -- 관리자가 찍은 작업 자리 (/workspot) · 있으면 무작위 대신 이 자리만
+    local spots = (type(o.spots) == 'table' and #o.spots > 0) and o.spots or nil
+    return { hub = hub, center = center or hub, car = car, spots = spots }
 end
 
 -- 받침에 맞춰 조사 붙이기: WorkJosa('광석', '이', '가') -> '광석이', WorkJosa('목재', '이', '가') -> '목재가'

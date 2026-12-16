@@ -98,7 +98,8 @@ Config.Consumables = {
         ['sandwich'] = math.random(35, 54),
         ['tosti'] = math.random(40, 50),
         ['twerks_candy'] = math.random(35, 54),
-        ['snikkel_candy'] = math.random(40, 50)
+        ['snikkel_candy'] = math.random(40, 50),
+        ['apple'] = math.random(15, 25),   -- 사과 (벌목 덤) · 배고픔 15~25 채워요
     },
     drink = { -- default drink items
         ['water_bottle'] = math.random(35, 54),
