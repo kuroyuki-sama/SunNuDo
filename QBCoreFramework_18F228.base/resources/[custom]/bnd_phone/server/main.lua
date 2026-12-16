@@ -2025,13 +2025,13 @@ CreateThread(function() Wait(4000) checkLibrary() scanExtras() end)
 
 -- 관리자: 음악 폴더 다시 읽기 (새 곡을 넣었을 때 · 결과는 채팅 · 서버 콘솔)
 --   ※ 새 파일은 ensure bnd_phone 을 한 번 해야 게임에서 재생돼요 (FiveM 이 모드를 켤 때 파일을 묶어요)
-QBCore.Commands.Add('musicscan', '선포티파이 음악 폴더 다시 읽기 (관리자)', {}, false, function(src)
+if QBCore.Commands then QBCore.Commands.Add('musicscan', '선포티파이 음악 폴더 다시 읽기 (관리자)', {}, false, function(src)
     checkLibrary()
     scanExtras()
     local names = {}
     for _, e in ipairs(LibExtra) do names[#names + 1] = e.file end
     TriggerClientEvent('QBCore:Notify', src, MusicScanNote .. (#names > 0 and (' · 자동 추가: ' .. table.concat(names, ', ')) or ' · 자동 추가된 곡 없음'), 'primary', 12000)
-end, 'admin')   -- 게임 안 설정(F9)으로 바뀐 이름까지 반영된 뒤에 확인
+end, 'admin') end   -- 게임 안 설정(F9)으로 바뀐 이름까지 반영된 뒤에 확인
 
 H['music.lib'] = function()
     local list = {}

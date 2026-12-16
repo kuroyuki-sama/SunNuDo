@@ -125,3 +125,14 @@ body.themed .call.mine{border-color:var(--tgoldB);box-shadow:inset 3px 0 0 var(-
 body.themed .card{background:#16191c;border-color:#262a2f}
 body.themed .tabs button.on{border-color:var(--tgoldB)}
 body.themed .section-head b{color:#e8eaec}
+
+/* 기사 꾸미기 */
+.rt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px;border:1px solid #30363b;border-bottom:none;border-radius:6px 6px 0 0;background:#151a1e}
+.rt-bar button{min-width:26px;height:24px;border-radius:4px;background:#20262b;color:#e7eaec;font-size:12px;border:1px solid #2d3338;cursor:pointer}
+.rt-bar button:hover{background:#2a3137}
+.rt-bar .rt-size{height:24px;background:#20262b;color:#e7eaec;border:1px solid #2d3338;border-radius:4px;font-size:11px}
+.rt-sep{width:1px;height:18px;background:#30363b;margin:0 3px}
+.rt-colors{display:flex;gap:3px}.rt-colors i{width:16px;height:16px;border-radius:50%;cursor:pointer;border:1px solid rgba(255,255,255,.25)}
+.rt-box{border-radius:0 0 6px 6px;min-height:200px;overflow-y:auto;max-height:420px;white-space:pre-wrap;word-break:break-word}
+.rt-box.empty:before{content:attr(data-ph);color:#5d656b;pointer-events:none}
+.rt-box ul,.rt-view ul{padding-left:20px}.rt-box p,.rt-view p{margin:0 0 8px}

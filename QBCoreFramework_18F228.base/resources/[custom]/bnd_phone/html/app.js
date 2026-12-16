@@ -1479,7 +1479,7 @@ async function newsArticle(id) {
     const v = view({ title: '선누도 일보', dark: true });
     v.style.background = '#0f0f12';
     $('.body', v).innerHTML = `<div class="article">${a.kind === 'scoop' ? '<span class="tag">단독</span>' : ''}<h2>${esc(a.title)}</h2><div class="am">${esc(a.author)} 기자 · ${hm(a.at)} · ${ago(a.at)}</div>` +
-        (a.image ? (isVid(a.image) ? `<video class="aimg" src="${esc(a.image)}" controls playsinline preload="metadata"></video>` : `<img class="aimg" src="${esc(a.image)}" onerror="this.remove()">`) : '') + `<div class="ac rich-news">${String(a.content || "").replace(/<script[\s\S]*?<\/script>/gi, "")}</div></div>`;
+        (a.image ? (isVid(a.image) ? `<video class="aimg" src="${esc(a.image)}" controls playsinline preload="metadata"></video>` : `<img class="aimg" src="${esc(a.image)}" onerror="this.remove()">`) : '') + `<div class="ac rich-news">${/<\/?(b|i|u|s|p|div|ul|ol|li|br|span)\b/i.test(String(a.content || '')) ? String(a.content || "").replace(/<script[\s\S]*?<\/script>/gi, "") : esc(String(a.content || '')).replace(/\n/g, '<br>')}</div></div>`;
 }
 
 async function checkNews() {

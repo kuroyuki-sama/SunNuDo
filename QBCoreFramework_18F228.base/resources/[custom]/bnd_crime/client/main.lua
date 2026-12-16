@@ -445,7 +445,7 @@ local function refreshAlleyBlip()
     local B = (Config.Alley or {}).blip or {}
     AlleyBlip = AddBlipForCoord(Alley.x, Alley.y, Alley.z)
     SetBlipSprite(AlleyBlip, B.sprite or 66) SetBlipColour(AlleyBlip, B.colour or 1) SetBlipScale(AlleyBlip, B.scale or 0.8)
-    SetBlipAsShortRange(AlleyBlip, true)
+    SetBlipAsShortRange(AlleyBlip, false)   -- 쪽지를 찾은 뒤엔 멀리서도 계속 보여요
     BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(B.name or '뒷골목 장물아비') EndTextCommandSetBlipName(AlleyBlip)
 end
 RegisterNetEvent('bnd_crime:client:alley', function(a) deleteAlleyPed() Alley = a refreshAlleyBlip() end)

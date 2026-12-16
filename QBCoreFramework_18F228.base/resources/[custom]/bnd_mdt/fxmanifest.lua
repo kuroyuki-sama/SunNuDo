@@ -15,6 +15,7 @@ ui_page 'html/index.html'
 files {
     'html/index.html',
     'html/style.css',
+    'html/richtext.js',
     'html/app.js',
     'html/group.js',
     'html/traffic.js',
