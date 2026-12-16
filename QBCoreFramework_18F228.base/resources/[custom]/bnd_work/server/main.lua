@@ -27,18 +27,33 @@ local Working = {}   -- [src] = 마지막으로 일한 시각 (os.time)
 local WS = Config.WorkStress or {}
 function WorkMark(src) Working[tonumber(src)] = os.time() end
 local function stressOf(P) return tonumber(P and P.PlayerData.metadata.stress) or 0 end
--- 너무 지쳤으면 true (+ 알림)
-function WorkTired(src, quiet)
-    if WS.Enabled == false then return false end
+-- 직장이 있고 출근 중이면 막는 이유 (아니면 nil)
+local DB = Config.DutyBlock or {}
+function WorkDutyMsg(src)
+    if DB.Enabled == false then return nil end
     local P = QBCore.Functions.GetPlayer(src)
-    if P and stressOf(P) >= (WS.Block or 100) then
-        if not quiet then TriggerClientEvent('QBCore:Notify', src, '너무 지쳤어요. 15분쯤 쉬고 오세요. (가만히 서 있거나 앉아 있으면 스트레스가 풀려요)', 'error', 7000) end
-        return true
+    local job = P and P.PlayerData.job
+    if not job or not job.name or job.name == 'unemployed' or (DB.Except or {})[job.name] then return nil end
+    if job.onduty ~= true then return nil end
+    return ('%s 출근 중에는 시민 업무를 할 수 없어요. 퇴근한 다음 해 주세요.'):format(job.label or '직장')
+end
+-- 일을 못 하면 true, 이유 (+ 알림). 출근 중 · 너무 지침
+function WorkTired(src, quiet)
+    local why = WorkDutyMsg(src)
+    if not why and WS.Enabled ~= false then
+        local P = QBCore.Functions.GetPlayer(src)
+        if P and stressOf(P) >= (WS.Block or 100) then
+            why = '너무 지쳤어요. 15분쯤 쉬고 오세요. (가만히 서 있거나 앉아 있으면 스트레스가 풀려요)'
+        end
     end
-    return false
+    if not why then return false end
+    if not quiet then TriggerClientEvent('QBCore:Notify', src, why, 'error', 7000) end
+    return true, why
 end
 exports('MarkWorking', function(src) WorkMark(src) end)
 exports('IsTired', function(src, quiet) return WorkTired(tonumber(src), quiet) end)
+-- 시민 업무를 못 하는 이유 (출근 중 · 너무 지침) · 할 수 있으면 nil
+exports('BlockReason', function(src) local _, why = WorkTired(tonumber(src), true) return why end)
 CreateThread(function()
     local step = 30
     while true do

@@ -148,4 +148,19 @@ do
     local gp = Config.Jobs.garbage.pay
     check(got >= 2 * gp[1] and got <= 2 * gp[2], '차 반납 → 2건 정산 ' .. got)
 end
+-- 직장이 있는 사람은 출근 중엔 시민 업무 못 함 (퇴근하면 됨)
+do
+    local gh = WorkPlace('garbage').hub
+    P.PlayerData.metadata.stress = 0
+    P.PlayerData.job = { name = 'police', label = '경찰', onduty = true }
+    at(1, gh)
+    fire('bnd_work:server:routeStart', 1, 'garbage')
+    check(notified(1, '출근 중에는 시민 업무'), '경찰 출근 중 → 환경미화 시작 막힘')
+    P.PlayerData.job.onduty = false
+    local _, why = WorkTired(1, true)
+    check(why == nil, '퇴근하면 막지 않음')
+    P.PlayerData.job = { name = 'unemployed', label = '시민', onduty = true }
+    _, why = WorkTired(1, true)
+    check(why == nil, '시민(무직)은 항상 가능')
+end
 print(('logging: %d passed, %d failed'):format(pass, fail))
