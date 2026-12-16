@@ -111,9 +111,9 @@
 <div id="route-panel" class="quota-hidden">
   <div class="q-head"><span id="r-title">환경미화</span><small id="r-stops">0건 완료</small></div>
   <div class="q-body">
-    <div class="r-note">쌓인 돈</div>
-    <div class="r-money" id="r-money">0원</div>
-    <div class="r-note">일 차를 회사에 반납하면 받아요</div>
+    <div class="r-note">수거한 곳</div>
+    <div class="r-money" id="r-money">0건 수거</div>
+    <div class="r-note">일 차를 센터에 반납하면 정산해 드려요</div>
     <div class="r-step" id="r-step">수거 장소로 가세요</div>
     <div class="r-key" id="r-key"><kbd id="r-kbd">J</kbd><span id="r-keytext">반납 장소 길안내</span></div>
   </div>
@@ -183,9 +183,10 @@
       rp.classList.remove('quota-hidden');
       document.getElementById('r-title').textContent = d.title || '일';
       document.getElementById('r-stops').textContent = `${d.stops}건 완료`;
-      rm.textContent = won(d.earned);
-      if (d.earned > lastEarned) { rm.classList.remove('bump'); void rm.offsetWidth; rm.classList.add('bump'); }
-      lastEarned = d.earned;
+      // 돈은 숨기고 건수만 (차를 반납하면 정산)
+      rm.textContent = `${d.stops}건 수거`;
+      if (d.stops > lastEarned) { rm.classList.remove('bump'); void rm.offsetWidth; rm.classList.add('bump'); }
+      lastEarned = d.stops;
       document.getElementById('r-step').textContent = d.step || '';
       document.getElementById('r-kbd').textContent = d.key || 'J';
       document.getElementById('r-keytext').textContent = d.toHub ? '다음 장소 길안내로 돌아가기' : '반납 장소 길안내';

@@ -1,6 +1,7 @@
 -- bnd_work 서버 테스트
 json = dofile('tests/lib_json.lua')
 function CreateThread() end
+function GetResourceState() return 'missing' end
 local NOW = 1000
 os.time = function() return NOW end
 math.randomseed(3)
@@ -122,4 +123,29 @@ P.PlayerData.metadata.stress = 40
 NOW = NOW + 10
 fire('bnd_work:server:done', 1, 'logging', c)
 check(Inv[1].wood > w1, '쉬고 나면 다시 됨')
+-- 환경미화: 건마다 돈 대신 건수만 · 차 반납하면 정산 (20~25만원/건)
+do
+    local gh = WorkPlace('garbage').hub
+    P.PlayerData.metadata.stress = 0
+    at(1, gh)
+    fire('bnd_work:server:routeStart', 1, 'garbage')
+    fire('bnd_work:server:routeVehicle', 1, 77, 'WORK1234')
+    local cash0 = P.PlayerData.money.cash
+    local s1 = { x = gh.x + 800, y = gh.y, z = gh.z }
+    at(1, s1) NOW = NOW + 60
+    fire('bnd_work:server:routeStop', 1, s1)
+    local s2 = { x = gh.x + 800, y = gh.y + 900, z = gh.z }
+    at(1, s2) NOW = NOW + 60
+    fire('bnd_work:server:routeStop', 1, s2)
+    check(P.PlayerData.money.cash == cash0, '환경미화: 건마다 돈 안 줌')
+    local cnt, money
+    for _, e in ipairs(Log) do if e.name == 'bnd_work:client:routeStats' then cnt, money = e.args[1], e.args[2] end end
+    check(cnt == 2 and money == 0, '일 화면엔 건수만 (돈 숨김)')
+    Ents[77] = { pos = { gh.x + 5, gh.y, gh.z }, model = 'hash:trash' }
+    at(1, gh)
+    fire('bnd_work:server:routeEnd', 1, 77)
+    local got = P.PlayerData.money.cash - cash0
+    local gp = Config.Jobs.garbage.pay
+    check(got >= 2 * gp[1] and got <= 2 * gp[2], '차 반납 → 2건 정산 ' .. got)
+end
 print(('logging: %d passed, %d failed'):format(pass, fail))
