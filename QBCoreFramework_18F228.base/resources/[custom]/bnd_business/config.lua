@@ -3,7 +3,7 @@ Config = {}
 -- 사업체 = 합법적인 사업체 그룹 (bnd_group 이 구성원 · 계급 · 공지 · 채팅 · 공용 계좌 · 인사를 관리해요)
 --   사업장(아래 목록) 앞 직원 NPC 에게 말을 걸어 인수해요 → 산 사람이 사장
 --   직원 고용 · 해고 · 계급 · 폐업은 휴대폰 [사업체] 앱 (그룹 MDT)에서 해요
-Config.BusinessCost = 5000000      -- 사업장 인수 비용 (원 · 현금 또는 계좌)
+Config.BusinessCost = 100000000      -- 사업장 인수 비용 (원 · 현금 또는 계좌)
 Config.PayFrom = { 'cash', 'bank' } -- 이 순서로 빠져요
 Config.NameMin, Config.NameMax = 2, 16   -- 사업체 이름 (인수할 때 꼭 정해요 · 갱단 창설처럼)
 Config.MinFounders = 2       -- 창업 인원 (사장 포함) · 이만큼 있어야 인수 · 그 뒤 직원은 MDT [인사 관리] 에서 고용

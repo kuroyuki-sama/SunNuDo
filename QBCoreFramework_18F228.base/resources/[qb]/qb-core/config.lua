@@ -3,7 +3,7 @@ QBCore.Config = {}
 
 QBCore.Config.MaxPlayers = GetConvarInt('sv_maxclients', 48) -- Gets max players from config file, default 48
 QBCore.Config.DefaultSpawn = vector4(-1035.71, -2731.87, 12.86, 0.0)
-QBCore.Config.UpdateInterval = 5                             -- how often to update player data in minutes
+QBCore.Config.UpdateInterval = 3                             -- how often to update player data in minutes
 QBCore.Config.StatusInterval = 5000                          -- how often to check hunger/thirst status in milliseconds
 
 QBCore.Config.Money = {}
@@ -15,7 +15,7 @@ QBCore.Config.Money.PayCheckSociety = false                              -- If t
 
 QBCore.Config.Player = {}
 QBCore.Config.Player.HungerRate = 4.2 -- Rate at which hunger goes down.
-QBCore.Config.Player.ThirstRate = 3.8 -- Rate at which thirst goes down.
+QBCore.Config.Player.ThirstRate = 5.0 -- Rate at which thirst goes down.
 QBCore.Config.Player.Bloodtypes = {
     'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
 }
