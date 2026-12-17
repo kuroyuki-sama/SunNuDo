@@ -10,15 +10,35 @@
         font-family: 'Pretendard', 'Malgun Gothic', '맑은 고딕', sans-serif; -webkit-font-smoothing: antialiased; }
     .hidden { display: none !important; }
 
-    /* 위쪽 가운데: 📍 구역 · 도로 / 방위 */
-    #hud { position: absolute; top: 0.9rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
+    /* 위쪽 가운데: 📍 구역 · 도로 (어두운 띠) / 방위 띠 / ▲ 각도 */
+    #hud { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
         text-shadow: 0 0 0.3rem rgba(0,0,0,.9), 0 0 0.1rem #000; transition: opacity .3s; }
-    #where { display: flex; align-items: center; gap: 0.45rem; font-size: 1rem; font-weight: 800; }
-    #where svg { width: 0.85rem; height: 1.05rem; fill: #fff; filter: drop-shadow(0 0 0.15rem #000); }
-    #where .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; box-shadow: 0 0 0.3rem rgba(0,0,0,.8); }
-    #where .st { font-weight: 600; color: #d7dcdf; font-size: 0.85rem; }
-    #comp { display: flex; align-items: baseline; gap: 0.35rem; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.05em; }
-    #comp .deg { font-size: 0.7rem; color: #cfd4d8; font-weight: 600; }
+    #where { display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; font-weight: 700; padding: 0.38rem 1.6rem 0.42rem;
+        background: linear-gradient(180deg, rgba(10,12,14,.82), rgba(10,12,14,.62)); border-radius: 0 0 0.45rem 0.45rem;
+        border: 1px solid rgba(255,255,255,.08); border-top: 0; box-shadow: 0 0.2rem 0.8rem rgba(0,0,0,.35); text-shadow: none; }
+    #where svg { width: 0.7rem; height: 0.88rem; fill: #fff; }
+    #where .dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; }
+    #where .st { font-weight: 500; color: #c9ced2; font-size: 0.76rem; }
+    #comp { margin-top: 0.35rem; display: flex; flex-direction: column; align-items: center; }
+    #tapeWin { position: relative; width: 15rem; height: 1.25rem; overflow: hidden;
+        -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+    #tape { position: absolute; top: 0; left: 0; height: 100%; will-change: transform; }
+    #tape .m { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; line-height: 1.25rem; }
+    #tape .m.card { font-size: 0.8rem; }
+    #tape .m.n { color: #ff5d5d; }
+    #tape .t { position: absolute; top: 0.45rem; width: 1px; height: 0.35rem; background: rgba(255,255,255,.55); transform: translateX(-50%); }
+    #tri { width: 0; height: 0; margin-top: 0.12rem; border-left: 0.3rem solid transparent; border-right: 0.3rem solid transparent;
+        border-bottom: 0.42rem solid #3ddc97; filter: drop-shadow(0 0 0.15rem rgba(0,0,0,.8)); }
+    #deg { margin-top: 0.08rem; font-size: 0.66rem; font-weight: 700; color: #e6eaec; }
+
+    /* 서버 공지 */
+    #notice { position: absolute; top: 5.9rem; left: 50%; transform: translate(-50%, -0.4rem); opacity: 0; transition: opacity .35s, transform .35s;
+        display: flex; align-items: center; gap: 0.6rem; max-width: 40rem; padding: 0.62rem 1.05rem; border-radius: 0.4rem;
+        background: rgba(14,16,18,.86); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 0.3rem 1.2rem rgba(0,0,0,.45);
+        font-size: 0.84rem; font-weight: 600; line-height: 1.4; color: #f2f4f5; }
+    #notice.show { opacity: 1; transform: translate(-50%, 0); }
+    #notice svg { flex: none; width: 1.05rem; height: 1.05rem; }
+    #notice span { white-space: pre-wrap; word-break: keep-all; }
 
     /* 다른 구역에 들어갈 때 */
     #enter { position: absolute; top: 17%; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; }
@@ -33,22 +53,53 @@
 <div id="hud" class="hidden">
     <div id="where"><svg viewBox="0 0 14 18"><path d="M7 0a7 7 0 0 0-7 7c0 5.2 7 11 7 11s7-5.8 7-11a7 7 0 0 0-7-7zm0 9.6A2.6 2.6 0 1 1 7 4.4a2.6 2.6 0 0 1 0 5.2z"/></svg>
         <span class="dot" id="dot"></span><span id="zone"></span><span class="st" id="street"></span></div>
-    <div id="comp"><span id="dir"></span><span class="deg" id="deg"></span></div>
+    <div id="comp"><div id="tapeWin"><div id="tape"></div></div><div id="tri"></div><div id="deg"></div></div>
 </div>
+<div id="notice"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span id="nText"></span></div>
 <div id="enter"><b id="eName"></b><span id="eEn"></span></div>
 <script>
 const $ = (id) => document.getElementById(id);
+
+// 방위 띠: 3바퀴(-360~720°)를 한 번 그려 두고 옆으로 밀어요
+const PPD = 15 * 16 * (window.innerHeight / 1080) / 170;  // 1도당 px (띠 폭 15rem 에 약 170도: NE E SE S 처럼 보여요)
+const NAMES = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+(function buildTape() {
+    const tape = $('tape');
+    let html = '';
+    for (let a = -360; a <= 720; a += 22.5) {
+        const d = ((a % 360) + 360) % 360, x = (a + 360) * PPD;
+        if (NAMES[d] !== undefined) html += `<div class="m ${d % 90 === 0 ? 'card' : ''} ${d === 0 ? 'n' : ''}" style="left:${x}px">${NAMES[d]}</div>`;
+        else html += `<div class="t" style="left:${x}px"></div>`;
+    }
+    tape.innerHTML = html;
+})();
+function heading(deg) {
+    deg = ((deg % 360) + 360) % 360;
+    const win = $('tapeWin').clientWidth;
+    $('tape').style.transform = `translateX(${win / 2 - (deg + 360) * PPD}px)`;
+    $('deg').textContent = `${Math.round(deg) % 360}°`;
+}
+heading(0);
+
+let noticeTimer = null;
 window.addEventListener('message', (e) => {
     const m = e.data || {};
+    if (m.action === 'heading') return heading(m.deg);
+    if (m.action === 'notice') {
+        $('nText').textContent = m.text || '';
+        const el = $('notice');
+        el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => el.classList.remove('show'), (m.sec || 10) * 1000);
+        return;
+    }
     if (m.action !== 'hud') return;
     $('hud').classList.toggle('hidden', !m.show);
     if (!m.show) return;
     $('zone').textContent = m.zone || '';
     $('dot').style.background = m.color || '#3ddc97';
     $('street').textContent = m.street ? `· ${m.street}` : '';
-    $('comp').classList.toggle('hidden', !m.dir);
-    $('dir').textContent = m.dir || '';
-    $('deg').textContent = m.deg >= 0 ? `${m.deg}°` : '';
+    $('comp').classList.toggle('hidden', !m.compass);
     if (m.enter) {
         const el = $('enter');
         $('eName').textContent = m.zone;

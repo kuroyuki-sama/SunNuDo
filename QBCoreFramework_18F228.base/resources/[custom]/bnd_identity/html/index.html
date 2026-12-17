@@ -24,6 +24,14 @@
     .tag .sid { font-size: 0.75em; color: #7fd7ff; }
     .tag .spk { width: 0.85em; height: 0.85em; fill: #fff; opacity: .35; filter: drop-shadow(0 0 0.15em #000); }
     .tag .spk.on { opacity: 1; fill: #5dff9a; }
+    /* 채팅 말풍선 (bnd_chat) · 이름표 위 */
+    .tag .bub { position: relative; max-width: 15em; white-space: pre-wrap; word-break: break-all; text-align: center; margin-bottom: 0.35em;
+        padding: 0.35em 0.7em; border-radius: 0.6em; background: rgba(14,16,18,.82); border: 1px solid rgba(255,255,255,.12);
+        font-family: 'Pretendard', 'Malgun Gothic', sans-serif; font-size: 0.92em; font-weight: 600; line-height: 1.35; color: #fff;
+        box-shadow: 0 0.2em 0.6em rgba(0,0,0,.35); animation: bubIn .18s ease-out; }
+    .tag .bub::after { content: ''; position: absolute; left: 50%; bottom: -0.42em; transform: translateX(-50%);
+        border-left: 0.42em solid transparent; border-right: 0.42em solid transparent; border-top: 0.42em solid rgba(14,16,18,.82); }
+    @keyframes bubIn { from { opacity: 0; transform: translateY(0.3em); } to { opacity: 1; transform: none; } }
 
     /* 신분증 카드: 꺼낸 사람 이름표 바로 위에 떠요 */
     #cards { position: absolute; inset: 0; pointer-events: none; }
@@ -85,13 +93,14 @@ function renderTags(list) {
         let el = tagEls.get(t.id);
         if (!el) { el = document.createElement('div'); el.className = 'tag'; $('tags').appendChild(el); tagEls.set(t.id, el); }
         const b = (t.badge && typeof t.badge === 'object') ? t.badge : { t: t.badge || '시민', c: '#2ea862', b: '#86e0ab' };
-        const key = `${t.name}|${b.t}|${b.c}|${t.talk}|${t.showId}`;
+        const key = `${t.name}|${b.t}|${b.c}|${t.talk}|${t.showId}|${t.bubble || ''}`;
         if (el.dataset.key !== key) {
             el.dataset.key = key;
             const sid = t.showId ? `<span class="sid">[${t.id}]</span>` : '';
-            el.innerHTML = t.name
+            const bub = t.bubble ? `<span class="bub">${esc(t.bubble)}</span>` : '';
+            el.innerHTML = bub + (t.name
                 ? `<span class="badge ${b.dark ? 'dark' : ''}" style="--c:${esc(b.c)};--b:${esc(b.b || 'rgba(255,255,255,.5)')}">${esc(b.t)}</span><span class="nm">${esc(t.name)}${sid}${SPK.replace('{on}', t.talk ? ' on' : '')}</span>`
-                : `<span class="nm">${sid}${t.talk ? SPK.replace('{on}', ' on') : ''}</span>`;
+                : `<span class="nm">${sid}${t.talk ? SPK.replace('{on}', ' on') : ''}</span>`);
         }
         const scale = Math.max(0.65, 1.15 - t.d * 0.05);
         el.style.left = (t.x * 100) + 'vw';
