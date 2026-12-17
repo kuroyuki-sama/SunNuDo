@@ -221,6 +221,11 @@ function seatTagPos(ped)
 end
 
 local Smooth = {}   -- 이름표 위치 (부드럽게 따라가기)
+local Bubbles = {}  -- [플레이어 번호] = { t = 말, u = 사라지는 시각 } (bnd_chat 채팅 말풍선)
+
+RegisterNetEvent('bnd_chat:client:say', function(sid, _, text)
+    Bubbles[tonumber(sid)] = { t = tostring(text or ''), u = GetGameTimer() + (Config.BubbleSeconds or 7) * 1000 }
+end)
 
 CreateThread(function()
     local lastSend = 0
@@ -243,10 +248,13 @@ CreateThread(function()
                     end
                     local cardOn = ActiveCards[sid] and ActiveCards[sid] > now
                     if ActiveCards[sid] and not cardOn then ActiveCards[sid] = nil end
-                    if k or cardOn or (Config.AdminSeeIds and IsAdmin) then
+                    local bub = Bubbles[sid]
+                    if bub and bub.u <= now then Bubbles[sid] = nil bub = nil end
+                    if k or cardOn or bub or (Config.AdminSeeIds and IsAdmin) then
                         local ped = GetPlayerPed(player)
                         local d = #(GetEntityCoords(ped) - myPos)
-                        if d <= math.max(Config.Distance, cardOn and Config.CardDistance or 0) and IsEntityVisible(ped) and visibleFromCamera(ped, me, sid) then
+                        local range = math.max(k and Config.Distance or 0, cardOn and Config.CardDistance or 0, bub and (Config.BubbleDistance or 20.0) or 0, (Config.AdminSeeIds and IsAdmin) and Config.Distance or 0)
+                        if d <= range and IsEntityVisible(ped) and visibleFromCamera(ped, me, sid) then
                             -- 머리 뼈 대신 몸 중심 + 고정 높이에 붙여요 (걷거나 고개를 돌려도 안 흔들려요)
                             -- 그리고 위치를 부드럽게 따라가게 해요
                             local cur
@@ -271,6 +279,7 @@ CreateThread(function()
                                     talk = Config.ShowTalking and NetworkIsPlayerTalking(player) or false,
                                     showId = Config.AdminSeeIds and IsAdmin,
                                     card = cardOn or nil,
+                                    bubble = bub and bub.t or nil,
                                 }
                             end
                         end
