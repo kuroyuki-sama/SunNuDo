@@ -8,6 +8,7 @@
 local Queue, n, shown = {}, 0, false
 
 local function push(t)
+    if LocalPlayer.state.bnd_cinema then return end   -- 촬영 모드(bnd_cinema) 중엔 이름표 · 글자 숨김
     n = n + 1
     Queue[n] = t
 end
