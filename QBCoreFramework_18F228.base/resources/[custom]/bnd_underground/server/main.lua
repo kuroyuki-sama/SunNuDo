@@ -198,6 +198,18 @@ exports('AddRepByCitizenId', function(citizenid, delta) return BND.AddRepByCitiz
 -- 신분제 등급 (1 · 2 · 3): 다른 모드(신분증 · 캐릭터 선택)가 써요
 exports('ClassOf', function(rep, jobName) return Config.ClassOf(rep, jobName) end)
 
+-- 시청 '평판 확인하기': 내 평판 등급 (숫자는 안 보여 줘요)
+QBCore.Functions.CreateCallback('bnd_ug:server:myRep', function(src, cb)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return cb(nil) end
+    local rep = BND.GetRep(P)
+    local r = Config.RankOf(rep)
+    local idx = 1
+    for i, x in ipairs(Config.Rep.Ranks) do if x == r then idx = i end end
+    cb({ name = r.name, title = r.title, idx = idx, count = #Config.Rep.Ranks,
+        class = Config.ClassOf(rep, P.PlayerData.job and P.PlayerData.job.name) })
+end)
+
 exports('GetRepConfig', function()
     return { min = Config.Rep.Min, max = Config.Rep.Max, start = Config.Rep.Start, ranks = Config.Rep.Ranks }
 end)
