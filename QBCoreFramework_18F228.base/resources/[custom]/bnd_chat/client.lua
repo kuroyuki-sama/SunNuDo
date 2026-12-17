@@ -15,14 +15,26 @@ RegisterCommand('bnd_chat_open', function()
 end, false)
 RegisterKeyMapping('bnd_chat_open', '선누도 채팅 열기', 'keyboard', Config.Key)
 
--- 기본 채팅창(T) 막기: 기본 채팅은 이 조작(245)을 눌렀는지 보고 열려요
+-- 기본 채팅창 막기
+--   T: 기본 채팅은 이 조작(245)을 눌렀는지 보고 열려요 → 막아요
+--   L: 기본 채팅은 L(toggleChat)로 '항상 보이기 / 숨기기'를 바꿔요 (차 잠금 L 과 겹침)
+--      → 기본 채팅창을 늘 '숨김'으로 돌려놔요. 메시지는 전부 이 채팅창에 보여요
+local function hideDefault()
+    if GetResourceState('chat') == 'started' then ExecuteCommand('toggleChat hidden') end
+end
 if Config.BlockDefaultChat then
     CreateThread(function()
+        Wait(3000)
+        hideDefault()
         while true do
             DisableControlAction(0, 245, true)
+            if IsControlJustPressed(0, 182) or IsDisabledControlJustPressed(0, 182) then   -- L
+                SetTimeout(60, hideDefault)
+            end
             Wait(0)
         end
     end)
+    AddEventHandler('onClientResourceStart', function(r) if r == 'chat' then SetTimeout(1000, hideDefault) end end)
 end
 
 RegisterNUICallback('send', function(d, cb)
