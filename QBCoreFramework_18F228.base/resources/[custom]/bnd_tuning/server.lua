@@ -5,7 +5,26 @@ local function notify(src, msg, kind) TriggerClientEvent('QBCore:Notify', src, m
 local function won(n) local s = tostring(math.floor(n or 0)) local r repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
 local function trim(p) return (tostring(p or ''):gsub('^%s+', ''):gsub('%s+$', '')) end
 
--- 튜닝할 수 있는 차면 { veh, plate, model, price, P }
+-- 차 옆에 있는 튜닝샵 사업체 직원 (손님 말고 다른 직원을 먼저) → src, 손님 본인이 직원이면 그다음
+local function bizOf(s)
+    if GetResourceState('bnd_group') ~= 'started' then return nil end
+    local ok, id = pcall(function() return exports.bnd_group:BusinessOf(s) end)
+    return ok and id or nil
+end
+local function staffNear(src, veh)
+    local at, self = GetEntityCoords(veh), nil
+    for _, s in ipairs(GetPlayers()) do
+        s = tonumber(s)
+        local ped = GetPlayerPed(s)
+        if ped ~= 0 and #(GetEntityCoords(ped) - at) <= Config.StaffRange and bizOf(s) == Config.Business then
+            if s ~= src then return s end
+            self = s
+        end
+    end
+    return self
+end
+
+-- 튜닝할 수 있는 차면 { veh, plate, model, price, P, staff }
 local function myCar(src, net)
     local P = QBCore.Functions.GetPlayer(src)
     if not P then return nil end
@@ -20,8 +39,10 @@ local function myCar(src, net)
     local plate = trim(GetVehicleNumberPlateText(veh))
     local row = MySQL.single.await('SELECT vehicle FROM player_vehicles WHERE plate = ? AND citizenid = ? LIMIT 1', { plate, P.PlayerData.citizenid })
     if not row then return nil, '내 이름으로 된 차만 튜닝할 수 있어요.' end
+    local staff = staffNear(src, veh)
+    if not staff then return nil, '튜닝샵 직원이 차 옆에 있어야 튜닝할 수 있어요.' end
     local info = QBCore.Shared.Vehicles[row.vehicle] or {}
-    return { veh = veh, plate = plate, model = row.vehicle, price = tonumber(info.price) or 0, P = P }
+    return { veh = veh, plate = plate, model = row.vehicle, price = tonumber(info.price) or 0, P = P, staff = staff }
 end
 
 -- 다른 모드용: 번호판으로 차 가치 { base = 차 값, tuning = 튜닝 가치, total = 합계 } (수리비 · 딜러 판매 · 주차장 요금)
@@ -60,6 +81,18 @@ QBCore.Functions.CreateCallback('bnd_tuning:server:pay', function(src, cb, net, 
             local t = (m.bank or 0) >= cost and 'bank' or (m.cash or 0) >= cost and 'cash' or nil
             if not t or not c.P.Functions.RemoveMoney(t, cost, 'bnd-tuning-' .. c.plate) then
                 return { ok = false, error = ('돈이 모자라요. (%s 필요)'):format(won(cost)) }
+            end
+        end
+        -- 사업체 몫: 공용 계좌 → 꺼져 있으면 옆 직원 (손님 본인 차를 직원이 혼자 튜닝하면 몫 없음)
+        local share = math.floor(cost * (Config.StaffShare or 0))
+        if share > 0 then
+            local ok2, put = pcall(function() return exports.bnd_group:BusinessDeposit(Config.Business, share, GetPlayerName(src), '튜닝 ' .. c.plate) end)
+            if not (ok2 and put) and c.staff ~= src then
+                local S = QBCore.Functions.GetPlayer(c.staff)
+                if S then
+                    S.Functions.AddMoney('bank', share, 'bnd-business-tuning')
+                    notify(c.staff, ('튜닝 매출 %s이 들어왔어요.'):format(won(share)), 'success')
+                end
             end
         end
         print(('[bnd_tuning] %s(%s) %s %s 튜닝 %s'):format(GetPlayerName(src) or src, c.P.PlayerData.citizenid, c.model, c.plate, won(cost)))
