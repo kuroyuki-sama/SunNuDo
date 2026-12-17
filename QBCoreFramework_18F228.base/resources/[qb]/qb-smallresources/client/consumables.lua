@@ -229,6 +229,8 @@ RegisterNetEvent('consumables:client:DrinkAlcohol', function(itemName)
         TriggerEvent('qb-inventory:client:ItemBox', QBCore.Shared.Items[itemName], 'remove')
         TriggerServerEvent('consumables:server:drinkAlcohol', itemName)
         TriggerServerEvent('consumables:server:addThirst', QBCore.Functions.GetPlayerData().metadata.thirst + Config.Consumables.alcohol[itemName])
+        local food = Config.Consumables.alcoholHunger and Config.Consumables.alcoholHunger[itemName]
+        if food then TriggerServerEvent('consumables:server:addHunger', QBCore.Functions.GetPlayerData().metadata.hunger + food) end
         TriggerServerEvent('hud:server:RelieveStress', math.random(2, 4))
         TriggerEvent('bnd_drunk:client:drink', itemName)   -- 선누도 취기 (bnd_drunk)
         alcoholCount += 1

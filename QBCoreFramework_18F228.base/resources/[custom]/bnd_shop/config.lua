@@ -2,22 +2,15 @@ Config = {}
 
 -- 파는 물건 (price = 원). item 은 QBCore 아이템 이름이에요
 Config.Items = {
-    -- 게임(QBCore)에 원래 있는 음식 · 음료 · 술 전부. 먹고 마시는 건 원래 방식(qb-smallresources) 그대로예요
-    { cat = '음식', item = 'sandwich',      label = '샌드위치',       desc = '배고픔 +35~54', price = 6000,  icon = 'sandwich' },
-    { cat = '음식', item = 'tosti',         label = '그릴드 치즈',     desc = '배고픔 +40~50', price = 7000,  icon = 'sandwich' },
-    { cat = '음식', item = 'twerks_candy',  label = '트웍스 초코바',   desc = '배고픔 +35~54', price = 3000,  icon = 'candy' },
-    { cat = '음식', item = 'snikkel_candy', label = '스니클 초코바',   desc = '배고픔 +40~50', price = 3000,  icon = 'candy' },
-    { cat = '음료', item = 'water_bottle',  label = '물',             desc = '목마름 +35~54', price = 3000,  icon = 'water' },
-    { cat = '음료', item = 'kurkakola',     label = '콜라',           desc = '목마름 +35~54', price = 4000,  icon = 'water' },
-    { cat = '음료', item = 'coffee',        label = '커피',           desc = '목마름 +40~50', price = 5000,  icon = 'water' },
-    { cat = '주류', item = 'beer',          label = '맥주',           desc = '취해요',        price = 5000,  icon = 'water' },
-    { cat = '주류', item = 'whiskey',       label = '위스키',         desc = '많이 취해요',   price = 15000, icon = 'water' },
-    { cat = '주류', item = 'vodka',         label = '보드카',         desc = '많이 취해요',   price = 12000, icon = 'water' },
-    { cat = '주류', item = 'sunjae_soju',   label = '선재처럼',       desc = '언제나 당신 곁에, 선재처럼 한결같은 부드러움', price = 4500, icon = 'water' },
-    { cat = '담배', item = 'cigarette',     label = '담배',           desc = '스트레스 풀림 · 라이터 필요', price = 4500, icon = 'cig' },
+    -- 먹고 마시는 효과는 qb-smallresources/config.lua (Consumables) 에서 정해요
+    { cat = '음식', item = 'sandwich',      label = '샌드위치',       desc = '배고픔 +10',    price = 10000, icon = 'sandwich' },
+    { cat = '음료', item = 'water_bottle',  label = '물',             desc = '목마름 +15',    price = 5000,  icon = 'water' },
+    { cat = '주류', item = 'beer',          label = '맥주',           desc = '목마름 +15 · 배고픔 +5 · 취해요', price = 4500, icon = 'water' },
+    { cat = '주류', item = 'sunjae_soju',   label = '선재처럼',       desc = '목마름 +20 · 언제나 당신 곁에, 선재처럼 한결같은 부드러움', price = 4000, icon = 'water' },
+    { cat = '담배', item = 'cigarette',     label = '담배',           desc = '스트레스 풀림 · 라이터 필요', price = 7000, icon = 'cig' },
     { cat = '담배', item = 'lighter',       label = '라이터',         desc = '담배에 불 붙이기', price = 1500, icon = 'cig' },
-    { cat = '생활', item = 'megaphone',     label = '확성기',         desc = '목소리가 50m 까지 들려요', price = 80000, icon = 'mega' },
-    { cat = '구급', item = 'bandage',       label = '붕대',           desc = '체력 +30',      price = 15000, icon = 'bandage' },
+    { cat = '생활', item = 'megaphone',     label = '확성기',         desc = '목소리가 50m 까지 들려요', price = 10000, icon = 'mega' },
+    { cat = '구급', item = 'bandage',       label = '붕대',           desc = '체력 +30',      price = 25000, icon = 'bandage' },
 }
 Config.MaxEach = 20              -- 한 번에 한 물건을 최대 몇 개까지
 
