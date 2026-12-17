@@ -153,7 +153,7 @@ function openCityHallMenu()
         text = '어서 오세요. 어떤 시청 업무를 도와드릴까요?',
         options = {
             { id = 'bank', label = '은행 업무 보기', icon = 'money' },
-            { id = 'civil', label = '민원·증명서', icon = 'id' },
+            { id = 'rep', label = '평판 확인하기', icon = 'id' },
             { id = 'license', label = '면허 업무', icon = 'car' },
             { id = 'business', label = '사업·영업 업무', icon = 'job' },
             { id = 'notice', label = '시청 공지 보기', icon = 'info' },
@@ -162,6 +162,23 @@ function openCityHallMenu()
     }, function(id)
         menuBusy = false
         if id == 'exit' then return end
+        if id == 'rep' then
+            return SetTimeout(180, function()
+                if GetResourceState('bnd_underground') ~= 'started' then return notify('지금은 평판을 확인할 수 없어요.', 'error') end
+                QBCore.Functions.TriggerCallback('bnd_ug:server:myRep', function(r)
+                    if not r then return notify('평판을 불러오지 못했어요.', 'error') end
+                    local bar = {}
+                    for i = 1, r.count do bar[#bar + 1] = (i == r.idx) and '●' or '○' end
+                    exports.bnd_npc:Talk({
+                        ped = ped, name = Config.NpcName,
+                        text = ('확인해 드릴게요.\n\n지금 평판은 [%s] · %s 예요.\n극악 %s 존경\n신분 등급: %d등급 시민'):format(r.name, r.title, table.concat(bar, ' '), r.class),
+                        options = { { id = 'back', label = '다른 업무 보기', icon = 'info' }, { id = 'exit', label = '나가기', icon = 'exit' } },
+                    }, function(o)
+                        if o == 'back' then SetTimeout(180, openCityHallMenu) end
+                    end)
+                end)
+            end)
+        end
         if id == 'bank' then
             SetTimeout(180, function()
                 if point and ped and DoesEntityExist(ped) then bankMenu() end
@@ -170,7 +187,6 @@ function openCityHallMenu()
         end
         SetTimeout(180, function()
             local labels = {
-                civil = '민원·증명서 업무는 준비 중이에요.',
                 license = '면허 업무는 준비 중이에요.',
                 business = '사업·영업 업무는 준비 중이에요.',
                 notice = '시청 공지 기능은 준비 중이에요.',
