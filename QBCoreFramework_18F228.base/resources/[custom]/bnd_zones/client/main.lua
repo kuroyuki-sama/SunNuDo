@@ -102,9 +102,8 @@ CreateThread(function()
                 local s1 = GetStreetNameAtCoord(c.x, c.y, c.z)
                 street = GetStreetNameFromHashKey(s1)
             end
-            local dir, deg = compass(GetGameplayCamRot(2).z)
             local msg = { action = 'hud', show = true, zone = z.name, en = z.en, color = z.hex, street = street,
-                dir = Config.ShowCompass and dir or '', deg = Config.ShowCompass and deg or -1 }
+                compass = Config.ShowCompass == true }
             if Config.EnterBanner and current and current ~= z.id then msg.enter = true end
             current = z.id
             local key = json.encode(msg)
@@ -144,4 +143,30 @@ end)
 
 AddEventHandler('onResourceStop', function(res)
     if res == GetCurrentResourceName() then clearOverlay() end
+end)
+
+-- 방위 띠: 고개(카메라)를 돌릴 때 부드럽게 움직이도록 자주 보내요 (바뀔 때만)
+CreateThread(function()
+    local last = -1
+    while true do
+        if Config.ShowCompass and hudOn and lastSent ~= 'hidden' then
+            local deg = (360 - GetGameplayCamRot(2).z) % 360
+            local d10 = math.floor(deg * 10 + 0.5)
+            if d10 ~= last then
+                last = d10
+                SendNUIMessage({ action = 'heading', deg = deg })
+            end
+            Wait(33)
+        else
+            last = -1
+            Wait(500)
+        end
+    end
+end)
+
+-- 서버 공지: 화면 위 가운데 + 알림음
+RegisterNetEvent('bnd_zones:client:notice', function(text, sec)
+    local s = Config.Notice and Config.Notice.Sound
+    if s then PlaySoundFrontend(-1, s[1], s[2], true) end
+    SendNUIMessage({ action = 'notice', text = tostring(text or ''), sec = tonumber(sec) or 10 })
 end)

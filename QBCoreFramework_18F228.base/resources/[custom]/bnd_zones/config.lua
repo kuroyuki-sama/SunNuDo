@@ -48,6 +48,14 @@ Config.ShowStreet = true    -- 구역 이름 아래에 도로 이름
 Config.ShowCompass = true   -- 방위 (SW 240°)
 Config.EnterBanner = true   -- 다른 구역에 들어가면 이름이 크게 떴다 사라짐
 
+-- 서버 공지 (관리자: /공지 내용) · 화면 위 가운데에 알림음과 함께 떠요
+Config.Notice = {
+    Commands = { '공지', 'notice' },
+    Seconds = 10,           -- 화면에 떠 있는 시간 (초)
+    Chat = true,            -- 채팅창에도 [공지] 로 남겨요
+    Sound = { 'Event_Message_Purple', 'GTAO_FM_Events_Soundset' },   -- 알림음 (GTA 효과음 이름 · 세트)
+}
+
 -- 지도에 구역 색칠
 Config.MapOverlay = false   -- bnd_map(선누도 지도)을 쓰면 꺼 두세요. 지도 그림에 이미 색이 있어요
 Config.OverlayAlpha = 55        -- 진하기 (0~255)
