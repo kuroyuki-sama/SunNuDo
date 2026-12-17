@@ -95,23 +95,26 @@ Config.RelieveWeedStress = math.random(15, 20) -- stress relief amount (100 max)
 
 Config.Consumables = {
     eat = { -- default food items
-        ['sandwich'] = math.random(35, 54),
+        ['sandwich'] = 10,                 -- 편의점 샌드위치: 배고픔 +10
         ['tosti'] = math.random(40, 50),
         ['twerks_candy'] = math.random(35, 54),
         ['snikkel_candy'] = math.random(40, 50),
         ['apple'] = math.random(15, 25),   -- 사과 (벌목 덤) · 배고픔 15~25 채워요
     },
     drink = { -- default drink items
-        ['water_bottle'] = math.random(35, 54),
+        ['water_bottle'] = 15,             -- 편의점 물: 목마름 +15
         ['kurkakola'] = math.random(35, 54),
         ['coffee'] = math.random(40, 50)
     },
     alcohol = { -- default alcohol items
         ['whiskey'] = math.random(20, 30),
-        ['beer'] = math.random(30, 40),
+        ['beer'] = 15,                     -- 맥주: 목마름 +15 (배고픔 +5 는 아래 alcoholHunger)
         ['vodka'] = math.random(20, 40),
-        ['sunjae_soju'] = math.random(25, 35),   -- 선재처럼 (소주)
+        ['sunjae_soju'] = 20,              -- 선재처럼 (소주): 목마름 +20
         ['wine'] = math.random(25, 35),          -- 와인 (카지노 바에서 팔아요)
+    },
+    alcoholHunger = { -- 술을 마셨을 때 배고픔도 채우는 양 (선누도)
+        ['beer'] = 5,
     },
     custom = { -- put any custom items here
         -- ['newitem'] = {
