@@ -12,6 +12,11 @@ Config.Shops = {
     { name = 'LS 커스텀 (68번 도로)', pos = vector4(1174.76, 2640.24, 37.32, 0.0) },
 }
 Config.Range = 4.0                  -- 자리에서 이 거리(m) 안에서 [E]
+
+-- 사업체: 튜닝샵 3곳 = bnd_business 사업체 하나 ('tuning'). 그 사업체 직원이 차 옆에 있어야 튜닝할 수 있어요
+Config.Business = 'tuning'          -- bnd_business Config.Businesses 의 id
+Config.StaffRange = 10.0            -- 직원이 차에서 이 거리(m) 안에 있어야 해요 (직원 본인 차는 혼자서도 돼요)
+Config.StaffShare = 0.3             -- 튜닝 값 중 사업체가 버는 몫 (공용 계좌가 켜져 있으면 계좌 · 꺼져 있으면 옆에 있는 직원 계좌, 나머지는 부품값)
 Config.Blip = { sprite = 72, color = 0, scale = 0.75 }
 
 -- 값: 차 값(qb-core 차량 목록) × 비율, 비율로 나온 값이 min 보다 작으면 min

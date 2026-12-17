@@ -11,6 +11,7 @@ local lastPickedVehicle = nil
 local IsHotwiring = false
 local trunkclose = true
 local looped = false
+local MyLocked = {}   -- 선누도: 내가 L 로 잠근 차 (번호판) — 이런 차는 F 로 자동으로 열지 않아요
 
 local function robKeyLoop()
     if looped then return end
@@ -314,6 +315,52 @@ RegisterNetEvent('vehiclekeys:client:SetOwner', function(plate)
     end)
 end)
 
+-- 선누도: 열쇠가 있는 차는 운전석이 비어 있으면 F 로 꼭 타지게
+--   조수석에 다른 사람이 타 있거나, 시동을 켠 채 문을 안 잠그고 내린 직업차에 운전자가 다시 못 타던 문제.
+--   F 를 눌렀는데 1초가 지나도 타기 시작을 안 하면: (내가 L 로 잠근 차가 아니면) 문을 열고 운전석으로 타게 해요.
+local function nearDriverDoor(ped)
+    local pos = GetEntityCoords(ped)
+    local veh, dist = QBCore.Functions.GetClosestVehicle(pos)
+    if not veh or veh == -1 or dist > 6.0 then return nil end
+    return veh
+end
+
+CreateThread(function()
+    while true do
+        local sleep = 250
+        if LocalPlayer.state.isLoggedIn then
+            local ped = PlayerPedId()
+            if not IsPedInAnyVehicle(ped, false) and not IsEntityDead(ped) then
+                sleep = 0
+                if IsControlJustPressed(0, 23) or IsDisabledControlJustPressed(0, 23) then
+                    local veh = nearDriverDoor(ped)
+                    local plate = veh and QBCore.Functions.GetPlate(veh)
+                    if veh and HasKeys(plate) and GetPedInVehicleSeat(veh, -1) == 0 and not isBlacklistedVehicle(veh) then
+                        if GetVehicleDoorLockStatus(veh) >= 2 and not MyLocked[plate] then
+                            SetVehicleDoorsLocked(veh, 1)
+                            TriggerServerEvent('qb-vehiclekeys:server:setVehLockState', NetworkGetNetworkIdFromEntity(veh), 1)
+                        end
+                        local t = GetGameTimer() + 1000
+                        while GetGameTimer() < t do
+                            if GetVehiclePedIsTryingToEnter(ped) ~= 0 or IsPedInAnyVehicle(ped, false) then break end
+                            Wait(0)
+                        end
+                        local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
+                        if GetVehiclePedIsTryingToEnter(ped) == 0 and not IsPedInAnyVehicle(ped, false)
+                            and not (md.ishandcuffed or md.isdead or md.inlaststand)
+                            and GetPedInVehicleSeat(veh, -1) == 0 and GetVehicleDoorLockStatus(veh) < 2
+                            and #(GetEntityCoords(ped) - GetEntityCoords(veh)) < 6.0 then
+                            ClearPedTasks(ped)
+                            TaskEnterVehicle(ped, veh, 6000, -1, 1.0, 1, 0)
+                        end
+                    end
+                end
+            end
+        end
+        Wait(sleep)
+    end
+end)
+
 -----------------------
 ----   Functions   ----
 -----------------------
@@ -384,9 +431,11 @@ function ToggleVehicleLocksWithoutNui(veh)
     NetworkRequestControlOfEntity(veh)
     if vehLockStatus == 1 then
         TriggerServerEvent('qb-vehiclekeys:server:setVehLockState', NetworkGetNetworkIdFromEntity(veh), 2)
+        MyLocked[QBCore.Functions.GetPlate(veh)] = true
         QBCore.Functions.Notify(Lang:t('notify.vlock'), 'primary')
     else
         TriggerServerEvent('qb-vehiclekeys:server:setVehLockState', NetworkGetNetworkIdFromEntity(veh), 1)
+        MyLocked[QBCore.Functions.GetPlate(veh)] = nil
         QBCore.Functions.Notify(Lang:t('notify.vunlock'), 'success')
     end
 
@@ -492,6 +541,7 @@ function ToggleVehicleLocks(veh)
     end
     if vehLockStatus == 1 then
         TriggerServerEvent('qb-vehiclekeys:server:setVehLockState', NetworkGetNetworkIdFromEntity(veh), 2)
+        MyLocked[QBCore.Functions.GetPlate(veh)] = true
         QBCore.Functions.Notify(Lang:t('notify.vlock'), 'primary')
     end
     SetVehicleLights(veh, 2)
@@ -524,6 +574,7 @@ function ToggleVehicleunLocks(veh)
     NetworkRequestControlOfEntity(veh)
     if vehLockStatus == 2 then
         TriggerServerEvent('qb-vehiclekeys:server:setVehLockState', NetworkGetNetworkIdFromEntity(veh), 1)
+        MyLocked[QBCore.Functions.GetPlate(veh)] = nil
         QBCore.Functions.Notify(Lang:t('notify.vunlock'), 'success')
     end
     SetVehicleLights(veh, 2)

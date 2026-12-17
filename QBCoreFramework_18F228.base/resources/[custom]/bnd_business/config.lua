@@ -36,4 +36,12 @@ Config.Businesses = {
         ped = 'a_m_y_business_02',   -- 관리인 모델 (정장) · 안 맞으면 자동으로 다른 모델
         blip = { sprite = 93, colour = 47 },
     },
+    {
+        id = 'tuning',     -- bnd_tuning 이 이 id 로 직원을 찾아요 (바꾸지 마세요)
+        label = '튜닝샵',
+        hubLabel = '튜닝샵 (LS 커스텀 3곳)',   -- 사업체 하나 = LS 커스텀 3곳 전부 · 요리 조건 없음
+        hub = vector4(-345.6, -131.0, 39.0, 160.0),   -- 번튼 LS 커스텀 옆 (추정값 · /bizpoint 3 으로 맞추기)
+        ped = 'a_m_y_business_02',
+        blip = { sprite = 72, colour = 47 },
+    },
 }
