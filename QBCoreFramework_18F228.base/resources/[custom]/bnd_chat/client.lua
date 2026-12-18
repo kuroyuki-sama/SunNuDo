@@ -11,6 +11,7 @@ end
 
 RegisterCommand('bnd_chat_open', function()
     if open or IsPauseMenuActive() then return end
+    if IsNuiFocused() then return end   -- 휴대폰 · MDT 등 다른 화면을 쓰는 중엔 안 열려요 (글자 치다 T 를 눌러도)
     setOpen(true)
 end, false)
 RegisterKeyMapping('bnd_chat_open', '선누도 채팅 열기', 'keyboard', Config.Key)

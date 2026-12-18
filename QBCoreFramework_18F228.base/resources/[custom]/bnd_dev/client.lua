@@ -328,6 +328,7 @@ A.time = function(d)
 end
 A.weather = function(d) TriggerServerEvent('bnd_dev:server:world', 'weather', d.value or 'CLEAR') end
 A.freeze = function() TriggerServerEvent('bnd_dev:server:world', 'freeze') end
+A.metroreset = function() ExecuteCommand('metroreset') end   -- bnd_metro 자동 열차를 처음 역들에 다시 놓아요 (관리자 명령)
 A.cleararea = function()
     local p = GetEntityCoords(PlayerPedId())
     ClearAreaOfVehicles(p.x, p.y, p.z, 50.0, false, false, false, false, false)

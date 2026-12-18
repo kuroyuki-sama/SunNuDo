@@ -156,14 +156,15 @@ RegisterNetEvent('bnd_bike:server:return', function()
     if not P then return end
     local cid = P.PlayerData.citizenid
     local r = Rentals[cid]
-    if not r then return notify(src, '빌린 자전거가 없어요.', 'error') end
+    if not r then
+        TriggerClientEvent('bnd_bike:client:returned', src)
+        return notify(src, '빌린 자전거가 없어요.', 'error')
+    end
     local pos = playerPos(src)
     if not nearestStation(pos, 8.0) then return notify(src, '대여소 앞에서 반납할 수 있어요.', 'error') end
-    local exists, veh = bikeExists(r)
-    if not exists or dist(GetEntityCoords(veh), pos) > 8.0 or GetEntityModel(veh) ~= GetHashKey(r.model) then
-        return notify(src, '빌린 자전거를 가지고 와야 반납할 수 있어요.', 'error')
-    end
+    -- 자전거를 안 가지고 와도 아무 대여소에서 반납돼요 (어디 있든 자전거는 회수 · 분실 요금 없음)
     local fee, minutes = finish(cid, P, false)
+    TriggerClientEvent('bnd_bike:client:returned', src)
     notify(src, ('반납 완료! %d분 탔어요 · 이용 요금 %d원이 계좌에서 빠졌어요.'):format(minutes, fee), 'success', 8000)
 end)
 
@@ -216,5 +217,6 @@ exports('PhoneLost', function(src)
     local P = QBCore.Functions.GetPlayer(src)
     if not P or not Rentals[P.PlayerData.citizenid] then return { ok = false, error = '빌린 자전거가 없어요.' } end
     local fee = finish(P.PlayerData.citizenid, P, true)
+    TriggerClientEvent('bnd_bike:client:returned', src)
     return { ok = true, message = ('분실 신고로 대여를 끝냈어요. %d원(분실 요금 포함)이 계좌에서 빠졌어요.'):format(fee) }
 end)

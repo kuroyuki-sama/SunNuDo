@@ -69,13 +69,14 @@ RegisterNetEvent('bnd_taxi:server:startTrip', function()
 end)
 
 -- 기사 미터기 값 (1초마다) → 손님 화면
-RegisterNetEvent('bnd_taxi:server:meter', function(meters, state)
+RegisterNetEvent('bnd_taxi:server:meter', function(meters, state, surgeM, surgeOn)
     local src = source
     local startedAt = Trips[src]
     if not startedAt then return end
     local elapsed = math.max(os.time() - startedAt, 1)
     local m = math.max(0, math.min(tonumber(meters) or 0, elapsed * Config.MaxMeterSpeed))
-    setMeter(src, { on = true, fare = BndTaxiFare(m), km = m / 1000.0, state = state == 'pause' and 'pause' or 'run' })
+    local s = math.max(0, math.min(tonumber(surgeM) or 0, m))
+    setMeter(src, { on = true, fare = BndTaxiFare(m, s), km = m / 1000.0, state = state == 'pause' and 'pause' or 'run', surge = surgeOn == true })
 end)
 
 RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, surgeM)
@@ -93,6 +94,7 @@ RegisterNetEvent('bnd_taxi:server:endTrip', function(meters, surgeM)
     local fare = BndTaxiFare(meters, surge)
 
     notify(src, ('미터 요금은 %s이에요. 요금은 승객과 직접 송금으로 주고받으세요.'):format(won(fare)), 'primary')
+    setMeter(src, { on = false, done = true, fare = fare, km = meters / 1000.0, state = 'end' })   -- 손님 화면: 정산 완료
     -- 교통정비공사 MDT 업무 기록 (운행 · 수익)
     if GetResourceState('bnd_phone') == 'started' and meters >= 200 then
         pcall(function() exports.bnd_phone:TrafficStat(src, 'rides', 1) exports.bnd_phone:TrafficStat(src, 'income', fare) end)
