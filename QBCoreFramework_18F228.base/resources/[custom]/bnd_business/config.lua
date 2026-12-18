@@ -8,6 +8,7 @@ Config.PayFrom = { 'cash', 'bank' } -- 이 순서로 빠져요
 Config.NameMin, Config.NameMax = 2, 16   -- 사업체 이름 (인수할 때 꼭 정해요 · 갱단 창설처럼)
 Config.MinFounders = 2       -- 창업 인원 (사장 포함) · 이만큼 있어야 인수 · 그 뒤 직원은 MDT [인사 관리] 에서 고용
 Config.FoundRadius = 15.0    -- 관리인에게서 이 거리 안에 있는 사람만 창업 멤버
+Config.MinCookLevel = 3
 --   bnd_party 가 켜져 있으면: 파티장이 인수 · 가게 앞에 온 파티원이 창업 멤버 (파티 = 동의)
 --   bnd_party 가 꺼져 있으면: 관리인 근처에 있는 사업체 없는 사람이 창업 멤버
 

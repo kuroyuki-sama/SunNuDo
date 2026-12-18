@@ -88,12 +88,6 @@ local function lowCook(src, fs)
     return low
 end
 
-local function cookLevel(src)
-    if GetResourceState('bnd_skill') ~= 'started' then return 0 end
-    local ok, i = pcall(function() return exports['bnd_skill']:Get(src, 'cook') end)
-    return (ok and type(i) == 'table' and i.level) or 0
-end
-
 -- 인수 창에 보여 줄 조건
 QBCore.Functions.CreateCallback('bnd_business:server:check', function(src, cb, id)
     local P = QBCore.Functions.GetPlayer(src)
