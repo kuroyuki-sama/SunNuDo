@@ -70,8 +70,14 @@ local function startMeter()
         pushMeter('run')
 
         CreateThread(function()
+            local lastSync = 0
             while meter.on do
                 Wait(250)
+                -- 손님 화면에도 보이게 1초마다 서버로 (택시에 붙여서 탄 사람들이 봐요)
+                if GetGameTimer() - lastSync > 1000 then
+                    lastSync = GetGameTimer()
+                    TriggerServerEvent('bnd_taxi:server:meter', math.floor(meter.meters), meter.last and 'run' or 'pause', math.floor(meter.surgeM), meter.surge)
+                end
                 local v = meter.veh
                 if not v or not DoesEntityExist(v) then
                     meter.on = false
@@ -130,4 +136,36 @@ RegisterKeyMapping('bnd_taxi_surge', '택시 할증 켜기/끄기', 'keyboard', 
 -- 서버가 정산을 끝내면 결과를 화면에 보여줘요
 RegisterNetEvent('bnd_taxi:client:result', function(fare, paid, count)
     SendNUIMessage({ action = 'result', fare = fare, paid = paid, count = count })
+end)
+
+--------------------------------------------------------------------------------
+-- 손님: 택시에 타면 기사 미터기가 내 화면에도 보여요 (택시에 붙은 taxiMeter 값)
+--------------------------------------------------------------------------------
+CreateThread(function()
+    local showing = false
+    while true do
+        local sleep = 1000
+        local ped = PlayerPedId()
+        local veh = GetVehiclePedIsIn(ped, false)
+        local m = nil
+        if veh ~= 0 and GetPedInVehicleSeat(veh, -1) ~= ped and not meter.on then
+            m = Entity(veh).state.taxiMeter
+        end
+        if m and m.on then
+            sleep = 300
+            if not showing then
+                showing = true
+                SendNUIMessage({ action = 'show' })
+            end
+            SendNUIMessage({ action = 'update', fare = m.fare or 0, km = m.km or 0, state = m.state or 'run', surge = m.surge == true })
+        elseif showing then
+            showing = false
+            if m and m.done then
+                SendNUIMessage({ action = 'result', fare = m.fare or 0, paid = 0, count = 0 })
+            else
+                SendNUIMessage({ action = 'hide' })
+            end
+        end
+        Wait(sleep)
+    end
 end)
