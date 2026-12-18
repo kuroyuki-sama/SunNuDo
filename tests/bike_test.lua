@@ -45,6 +45,13 @@ check(EXP.PhoneStatus(1).renting.fee == 2000, '앱: 지금 요금')
 now = now + 25 * 60
 EV['bnd_bike:server:return']()
 check(bank == -6000, '25분 = 3번 (6,000원, 계좌 마이너스 가능)')
+-- 자전거 없이 반납: 자전거가 없어져도 대여소에서 반납 (분실 요금 없음)
+bikeAlive = true; bank = 0
+EV['bnd_bike:server:rent'](1); EV['bnd_bike:server:spawned'](5)
+bikeAlive = false; now = now + 5 * 60
+EV['bnd_bike:server:return']()
+check(bank == -2000, '자전거 없이도 반납 (이용 요금만)')
+check(sent[#sent - 1].n == 'bnd_bike:client:returned', '반납하면 클라이언트 기록 지움')
 -- 잃어버림: 다시 빌리면 분실 요금
 bikeAlive = true; bank = 0
 EV['bnd_bike:server:rent'](1); EV['bnd_bike:server:spawned'](5)

@@ -159,6 +159,11 @@ CreateThread(function()
                         Wait(1200)
                         TriggerServerEvent('bnd_bike:server:return')
                     end }
+                elseif veh == 0 and d < 2.5 and MyBike then
+                    -- 빌린 자전거가 있으면: 자전거를 안 가지고 와도 여기서 반납
+                    found = { prompt = '[E] 자전거 반납 (자전거 없이도 돼요 · 탄 시간만큼 계좌에서)', run = function()
+                        TriggerServerEvent('bnd_bike:server:return')
+                    end }
                 elseif veh == 0 and d < 2.5 then
                     found = { prompt = '[E] 자전거 빌리기', run = function() openMenu(s) end }
                 end
@@ -210,3 +215,6 @@ CreateThread(function()
         Wait(sleep)
     end
 end)
+
+-- 반납이 끝나면 빌린 자전거 기록을 지워요
+RegisterNetEvent('bnd_bike:client:returned', function() MyBike = nil end)
