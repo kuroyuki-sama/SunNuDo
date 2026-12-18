@@ -332,10 +332,41 @@ local function pickSpawner(pos)
     return best
 end
 
+-- 열차 하나 치우기 (그 열차를 가진 사람 게임에서 뒤 칸까지 지워요 · 서버에서도 한 번 더)
+local function removeTrain(t)
+    if t.net then
+        TriggerClientEvent('bnd_metro:client:removeAuto', -1, t.net)
+        local net = t.net
+        SetTimeout(1500, function()
+            local e = NetworkGetEntityFromNetworkId(net)
+            if e and e ~= 0 and DoesEntityExist(e) then DeleteEntity(e) end
+        end)
+    end
+    t.net, t.spawning = nil, nil
+end
+
+-- 배치 초기화: 자동 열차를 모두 치우고 처음 역(Config.Auto.Start)에 다시 놓아요
+function MetroReset(why)
+    for _, t in pairs(Auto) do removeTrain(t) end
+    for k in pairs(Auto) do Auto[k] = nil end
+    for k in pairs(SegTime) do SegTime[k] = nil end
+    TriggerClientEvent('bnd_metro:client:cleanupAuto', -1)
+    SetTimeout(2500, initAuto)
+    print(('[bnd_metro] 자동 열차 배치 초기화 (%s)'):format(why or '?'))
+end
+
 local function tick()
     local now = Clock()
     for id, t in pairs(Auto) do
         local e = entityOf(t)
+        -- 안전장치: 달리기 시작한 지 너무 오래됐는데 다음 역에 못 섰으면 (역을 지나쳤거나 선로에 걸림)
+        --   → 그 열차를 치우고 다음 역에 다시 놓아요 (다른 열차들이 계속 기다리며 멈추지 않게)
+        if e and t.phase == 'run' and t.depart and now - t.depart > math.max(segTime(t.at) * 3, 180) then
+            print(('[bnd_metro] 자동 열차 %d 이 %d번 역에 못 서서 다시 놓아요'):format(id, t.target))
+            removeTrain(t)
+            t.at, t.target, t.phase, t.depart = t.target, wrap(t.target + 1), 'dwell', nil
+            e = nil
+        end
         if not e then
             t.net = nil
             if not t.spawning or now - t.spawning > 15 then
@@ -412,6 +443,15 @@ AddEventHandler('onResourceStop', function(res)
 end)
 
 exports('AutoState', function() return Auto end)
+exports('Reset', function() MetroReset('export') end)
+
+-- 관리자: 지하철 배치 초기화 (/지하철초기화 · /metroreset · /dev 월드 탭 버튼)
+for _, name in ipairs({ '지하철초기화', 'metroreset' }) do
+    QBCore.Commands.Add(name, '지하철 자동 열차 배치 초기화 (관리자)', {}, false, function(src)
+        MetroReset(GetPlayerName(src) or 'admin')
+        TriggerClientEvent('QBCore:Notify', src, '지하철 배치를 초기화했어요. 몇 초 뒤 처음 역들에 열차가 다시 놓여요.', 'success', 7000)
+    end, 'admin')
+end
 
 --------------------------------------------------------------------------------
 -- 휴대폰 지하철 앱: 노선도 · 도착 예정

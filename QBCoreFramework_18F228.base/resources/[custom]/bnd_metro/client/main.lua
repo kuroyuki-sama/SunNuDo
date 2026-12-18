@@ -400,6 +400,26 @@ end)
 
 local Ctrl = {}   -- [열차] = { v, target, minD, sent }
 
+-- 서버가 자동 열차를 치우라고 할 때 (내 게임이 가진 열차면 뒤 칸까지 지워요)
+RegisterNetEvent('bnd_metro:client:removeAuto', function(net)
+    if not NetworkDoesNetworkIdExist(net) then return end
+    local tr = NetworkGetEntityFromNetworkId(net)
+    if tr ~= 0 and DoesEntityExist(tr) and NetworkGetEntityOwner(tr) == PlayerId() then
+        Ctrl[tr] = nil
+        deleteTrain(tr)
+    end
+end)
+-- 배치 초기화: 내 게임에 남아 있는 자동 열차(주인 없는 것 포함)를 모두 지워요
+RegisterNetEvent('bnd_metro:client:cleanupAuto', function()
+    for _, tr in ipairs(GetGamePool('CVehicle')) do
+        if GetEntityModel(tr) == METRO and Entity(tr).state.bndMetroAuto ~= nil and NetworkGetEntityOwner(tr) == PlayerId() then
+            Ctrl[tr] = nil
+            deleteTrain(tr)
+        end
+    end
+    Ctrl = {}
+end)
+
 CreateThread(function()
     while true do
         local sleep = 500
@@ -423,10 +443,11 @@ CreateThread(function()
                         else
                             if d < 120.0 then want = math.max(3.0, math.min(cruise, d * 0.25)) else want = cruise end
                             if d < 14.0 then want = math.max(1.2, math.min(4.0, d * 0.35)) end
-                            if d < 9.0 then
+                            -- 역 좌표가 선로에서 조금 떨어져 있어도 서도록: 가장 가까워진 뒤 멀어지기 시작하면 도착
+                            if d < 25.0 then
                                 if not c.minD or d < c.minD then c.minD = d end
                             end
-                            if not c.sent and (d < 3.5 or (c.minD and d > c.minD + 0.4)) then
+                            if not c.sent and (d < 3.5 or (c.minD and c.minD < 20.0 and d > c.minD + 0.4)) then
                                 c.sent = true
                                 c.v = 0.0
                                 TriggerServerEvent('bnd_metro:server:autoArrive', st.bndMetroAuto, c.target)
