@@ -95,7 +95,13 @@ end
 -- 휴대폰을 든 채로 걸어 다닐 수 있게: 게임 입력은 살려 두고, 화면 돌리기 · 공격 · 무기 · 일시정지만 막아요.
 -- 휴대폰에서 글자를 칠 때(typing)는 전부 막아요 (WASD 를 치면 걸어가지 않게)
 local typing = false
-RegisterNUICallback('typing', function(d, cb) typing = d and d.on == true cb('ok') end)
+-- 글자 칠 땐 게임 입력을 아예 넘기지 않아요 (KeepInput 끄기)
+--   → T(채팅) · E(상호작용) · L(차 잠금) · 1~5(퀵슬롯) 같은 키 설정 명령이 같이 실행되지 않게
+RegisterNUICallback('typing', function(d, cb)
+    typing = d and d.on == true
+    if isOpen and not inCamera then SetNuiFocusKeepInput(not typing) end
+    cb('ok')
+end)
 
 local function walkLoop()
     CreateThread(function()
