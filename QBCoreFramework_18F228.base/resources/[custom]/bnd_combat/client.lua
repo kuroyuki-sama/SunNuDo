@@ -32,15 +32,23 @@ AddEventHandler('gameEventTriggered', function(name, args)
     local ped = PlayerPedId()
     local victim, attacker, weapon = args[1], args[2], args[7]
     if victim ~= ped or not attacker or attacker == ped or not DoesEntityExist(attacker) then return end
-    if not IsEntityAPed(attacker) or not IsPedAPlayer(attacker) then return end   -- 사람이 쏜 것만 (NPC 는 원래대로)
-    -- 마지막으로 나를 친 사람 (기절했을 때 범인 찾기 · bnd_death)
-    local pl = NetworkGetPlayerIndexFromPed(attacker)
-    if pl and pl ~= -1 then LocalPlayer.state:set('bnd_lastHitBy', { id = GetPlayerServerId(pl), t = GetGameTimer() }, false) end
+    if not IsEntityAPed(attacker) then return end
+    -- 습격 경비 NPC (bnd_npcDmg 가 붙은 NPC) 는 같은 총 표 × 주는 피해 배율 · 그 밖의 NPC 는 원래대로
+    local npcMul = nil
+    if not IsPedAPlayer(attacker) then
+        npcMul = tonumber(Entity(attacker).state.bnd_npcDmg)
+        if not npcMul then return end
+    else
+        -- 마지막으로 나를 친 사람 (기절했을 때 범인 찾기 · bnd_death)
+        local pl = NetworkGetPlayerIndexFromPed(attacker)
+        if pl and pl ~= -1 then LocalPlayer.state:set('bnd_lastHitBy', { id = GetPlayerServerId(pl), t = GetGameTimer() }, false) end
+    end
     local d = dmgFor(weapon)
     if not d then return end   -- 총이 아니면 (주먹 · 칼 · 차) 원래대로
     if IsEntityDead(ped) then return end
     local _, bone = GetPedLastDamageBone(ped)
     local dmg = HEAD_BONES[bone] and d.head or d.body
+    if npcMul then dmg = dmg * math.max(0.0, npcMul) end
     -- 방탄 먼저
     local armor, hp = lastArmor, lastHp
     if armor > 0 then

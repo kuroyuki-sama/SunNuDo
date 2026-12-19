@@ -53,9 +53,19 @@ Config.CrateModel = 'prop_box_wood02a'
 Config.GuardCount = 7
 Config.GuardModels = { 'g_m_m_mexboss_01', 'g_m_y_mexgoon_02', 'g_m_y_mexgoon_03', 'g_m_m_armgoon_01' }
 Config.GuardWeapons = { 'weapon_carbinerifle', 'weapon_smg', 'weapon_pistol', 'weapon_pumpshotgun' }
-Config.GuardHealth = 220
-Config.GuardArmor = 50
-Config.GuardAccuracy = 32
+-- ★ 경비 NPC 능력치 (게임 안 F9 › 설정 탭에서도 바로 바꿀 수 있어요 · 다음에 나오는 경비부터 적용)
+--   체력: 100 = 바로 쓰러짐 · 200 = 보통 사람 · 클수록 오래 버텨요
+--   방탄: 0~100 (방탄복 게이지)
+--   명중률: 0~100 (%)
+--   전투 실력: 0 서툶 · 1 보통 · 2 전문가 (엄폐 · 측면 돌기)
+--   인식 거리: 플레이어를 알아채는 거리 (m)
+--   주는 피해: 경비가 쏜 총의 피해 배율 (1.0 = 플레이어가 쏜 것과 같음 · 0.5 = 절반 · 2.0 = 두 배)
+Config.GuardHealth = 220       -- 체력
+Config.GuardArmor = 50         -- 방탄
+Config.GuardAccuracy = 32      -- 명중률
+Config.GuardAbility = 2        -- 전투 실력 (0~2)
+Config.GuardSight = 45.0       -- 인식 거리 (m)
+Config.GuardDamage = 1.0       -- 주는 피해 배율
 
 --------------------------------------------------------------------------------
 -- 2단계: 차량으로 운반 (따로 세션 안 · 경찰 없음)
