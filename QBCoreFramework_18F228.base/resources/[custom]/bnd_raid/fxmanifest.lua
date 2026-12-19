@@ -10,6 +10,7 @@ ui_page 'html/index.html'
 files { 'html/index.html' }
 
 shared_script 'config.lua'
+shared_script '@bnd_dev/cfgsync.lua'   -- 게임 안 설정 (F9 › 설정 탭)
 client_script 'client.lua'
 server_scripts {
     'server.lua',
