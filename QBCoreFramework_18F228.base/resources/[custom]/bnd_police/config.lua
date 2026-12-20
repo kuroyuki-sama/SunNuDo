@@ -17,6 +17,8 @@ Config.ShowGarageBlip = true        -- 경찰에게만 지도에 경찰차 주�
 Config.DutyItems = {
     { name = 'weapon_combatpistol', amount = 1 },   -- 컴뱃 권총
     { name = 'pistol_ammo',    amount = 2 },   -- 권총 탄약 (2상자)
+    { name = 'weapon_microsmg', amount = 1 },  -- 마이크로 SMG (한 손 총이라 운전하면서도 쏠 수 있어요)
+    { name = 'smg_ammo',       amount = 2 },   -- 기관단총 탄약 (2상자)
     { name = 'weapon_stungun', amount = 1 },   -- 테이저건
     { name = 'handcuffs',      amount = 1 },   -- 수갑
     { name = 'radio',          amount = 1 },   -- 무전기
@@ -28,6 +30,7 @@ Config.DutyItems = {
 --   권총 탄창 1개 = 12발 → 72발 = 탄창 6개 (쏘다가 R 키로 바로 다음 탄창)
 Config.WeaponAmmo = {
     weapon_combatpistol = 72,
+    weapon_microsmg = 96,      -- 마이크로 SMG 탄창 1개 = 16발 → 탄창 6개
 }
 Config.ResupplyCooldown = 60       -- 경찰서 데스크에서 다시 보급받을 수 있을 때까지 (초)
 Config.RadioChannel = 1           -- 출근하면 자동으로 들어가는 경찰 무전 채널 (0 = 자동으로 안 들어감)
