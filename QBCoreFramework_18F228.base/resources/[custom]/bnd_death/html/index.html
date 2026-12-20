@@ -58,10 +58,11 @@ window.addEventListener('message', e => {
   document.getElementById('rl').textContent = d.canRespawn ? '병원에서 깨어날 수 있어요' : '리스폰 가능까지';
   let b = `<div class="b ems ${d.callLeft > 0 ? 'off' : ''}" data-act="ems"><span class="ic">🚑</span>EMS 호출${d.callLeft > 0 ? ' (' + d.callLeft + '초)' : ''}</div>`;
   if (d.pandora) b += `<div class="b pan ${d.callLeft > 0 ? 'off' : ''}" data-act="pandora"><span class="ic">🧪</span>판도라 호출</div>`;
+  if (d.canSelf) b = `<div class="b ems" data-act="self"><span class="ic">🩺</span>자가 회복</div>` + b;
   if (d.canRespawn) b += `<div class="b give" data-act="give"><span class="ic">🏥</span>병원에서 깨어나기</div>`;
   else if (d.canGiveUp) b += `<div class="b give" data-act="give"><span class="ic">🏳</span>소생 포기</div>`;
   document.getElementById('btns').innerHTML = b;
-  document.getElementById('note').textContent = d.canRespawn ? '' : d.canGiveUp ? '소생 포기를 하면 병원에서 깨어나지만 한동안 디버프가 걸려요.' : `${mmss(d.giveUpIn)} 뒤에 소생 포기를 할 수 있어요.`;
+  document.getElementById('note').textContent = (d.selfEms && !d.canSelf) ? `${mmss(d.selfIn)} 뒤에 자가 회복을 할 수 있어요. (EMS)` : d.canSelf ? 'EMS 는 자가 회복으로 바로 일어날 수 있어요.' : d.canRespawn ? '' : d.canGiveUp ? '소생 포기를 하면 병원에서 깨어나지만 한동안 디버프가 걸려요.' : `${mmss(d.giveUpIn)} 뒤에 소생 포기를 할 수 있어요.`;
 });
 document.getElementById('btns').addEventListener('click', e => {
   const el = e.target.closest('.b');

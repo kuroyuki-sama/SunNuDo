@@ -34,6 +34,9 @@ local function pushUi()
         left = math.max(0, Config.RespawnAfter - el), total = Config.RespawnAfter,
         canGiveUp = el >= Config.GiveUpAfter, canRespawn = el >= Config.RespawnAfter,
         giveUpIn = math.max(0, Config.GiveUpAfter - el),
+        selfEms = st and st.selfEms or false,
+        canSelf = st and st.selfEms and el >= ((Config.EmsSelfRevive or {}).After or 120) or false,
+        selfIn = math.max(0, ((Config.EmsSelfRevive or {}).After or 120) - el),
         pandora = st and st.pandora or false,
         callLeft = st and math.max(0, st.callLeft - math.floor((GetGameTimer() - base) / 1000)) or 0,
     })
@@ -266,6 +269,8 @@ RegisterNUICallback('act', function(d, cb)
         TriggerServerEvent('bnd_death:server:call', 'ems')
     elseif d.act == 'pandora' and st and st.pandora then
         TriggerServerEvent('bnd_death:server:call', 'pandora')
+    elseif d.act == 'self' and st and st.selfEms then
+        TriggerServerEvent('bnd_death:server:selfRevive')
     elseif d.act == 'give' and elapsed() >= Config.GiveUpAfter then
         TriggerServerEvent('bnd_death:server:respawn')
     end

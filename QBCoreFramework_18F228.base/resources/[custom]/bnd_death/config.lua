@@ -5,6 +5,8 @@ Config.PandoraGang = 'pandora'     -- 판도라 연구소 갱 이름 (갱원은 
 
 Config.GiveUpAfter = 5 * 60        -- 기절하고 이만큼 지나면 "소생 포기" 버튼 (병원에서 깨어나지만 디버프)
 Config.RespawnAfter = 15 * 60      -- 기절하고 이만큼 지나면 병원에서 그냥 깨어날 수 있어요
+-- EMS 자가 회복: EMS 로 출근 중이면 기절하고 이만큼 지나서 스스로 일어날 수 있어요 (병원비 · 디버프 없음)
+Config.EmsSelfRevive = { Enabled = true, After = 2 * 60 }
 Config.CallCooldown = 60           -- 호출 버튼 다시 누를 수 있을 때까지 (초)
 Config.CallBlipTime = 10 * 60      -- EMS 지도에 기절자 위치가 떠 있는 시간 (초)
 

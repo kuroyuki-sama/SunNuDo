@@ -84,3 +84,29 @@ CreateThread(function()
         end
     end
 end)
+
+-- 총 탄약 (오른쪽 아래): 장탄 수 크게 · 아래에 남은 탄약 · GTA 기본 탄약 표시는 숨겨요
+CreateThread(function()
+    local showing, last = false, ''
+    while true do
+        local ped = PlayerPedId()
+        local wep = GetSelectedPedWeapon(ped)
+        local armed = IsPedArmed(ped, 4) and not IsPauseMenuActive() and not LocalPlayer.state.bnd_cinema and not IsEntityDead(ped)
+        if armed then
+            HideHudComponentThisFrame(2)    -- GTA 기본 무기 · 탄약 표시
+            HideHudComponentThisFrame(20)   -- 무기 정보
+            local _, clip = GetAmmoInClip(ped, wep)
+            local total = GetAmmoInPedWeapon(ped, wep)
+            local max = GetMaxAmmoInClip(ped, wep, true)
+            local key = clip .. ':' .. total .. ':' .. tostring(shown)
+            if key ~= last or not showing then
+                last, showing = key, true
+                SendNUIMessage({ action = 'ammo', show = true, clip = clip, reserve = math.max(0, total - clip), max = max })
+            end
+            Wait(0)
+        else
+            if showing then SendNUIMessage({ action = 'ammo', show = false }) showing, last = false, '' end
+            Wait(250)
+        end
+    end
+end)
