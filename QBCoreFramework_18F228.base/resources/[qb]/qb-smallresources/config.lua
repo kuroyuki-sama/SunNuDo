@@ -93,6 +93,15 @@ Config.Disable = {
 
 Config.RelieveWeedStress = math.random(15, 20) -- stress relief amount (100 max)
 
+local function dish(id, ms)
+    return {
+        progress = { label = '먹는 중...', time = ms or 5000 },
+        animation = { animDict = 'mp_player_inteat@burger', anim = 'mp_player_int_eat_burger_fp', flags = 49 },
+        prop = { model = false, bone = false, coords = false, rotation = false },
+        replenish = { type = false, replenish = 0, isAlcohol = false, event = 'bnd_cook:client:eff:' .. id, server = false },
+    }
+end
+
 Config.Consumables = {
     eat = { -- default food items
         ['sandwich'] = 10,                 -- 편의점 샌드위치: 배고픔 +10
@@ -117,30 +126,20 @@ Config.Consumables = {
         ['beer'] = 5,
     },
     custom = { -- put any custom items here
-        -- ['newitem'] = {
-        --     progress = {
-        --         label = 'Using Item...',
-        --         time = 5000
-        --     },
-        --     animation = {
-        --         animDict = 'amb@prop_human_bbq@male@base',
-        --         anim = 'base',
-        --         flags = 8,
-        --     },
-        --     prop = {
-        --         model = false,
-        --         bone = false,
-        --         coords = false, -- vector 3 format
-        --         rotation = false, -- vector 3 format
-        --     },
-        --     replenish = {'''
-        --         type = 'Hunger', -- replenish type 'Hunger'/'Thirst' / false
-        --         replenish = math.random(20, 40),
-        --         isAlcohol = false, -- if you want it to add alcohol count
-        --         event = false, -- 'eventname' if you want it to trigger an outside event on use useful for drugs
-        --         server = false -- if the event above is a server event
-        --     }
-        -- }
+        ['isak_toast'] = dish('isak_toast'),
+        ['eternal_soup'] = dish('eternal_soup', 6000),
+        ['hanjeong_seonjae'] = dish('hanjeong_seonjae'),
+        ['yoajeong'] = dish('yoajeong'),
+        ['jiro_ramen'] = dish('jiro_ramen', 6000),
+        ['gorgonzola_pizza'] = dish('gorgonzola_pizza'),
+        ['golden_apple'] = dish('golden_apple'),
+        ['gwamegi'] = dish('gwamegi'),
+        ['goldfish'] = dish('goldfish'),
+        ['cheese_omelet'] = dish('cheese_omelet'),
+        ['unagi_don'] = dish('unagi_don', 6000),
+        ['vongole_pasta'] = dish('vongole_pasta', 6000),
+        ['janchi_guksu'] = dish('janchi_guksu', 6000),
+        ['bomdong_bibimbap'] = dish('bomdong_bibimbap', 6000),
     }
 }
 

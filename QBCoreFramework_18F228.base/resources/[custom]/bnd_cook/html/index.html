@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>요리 작업대</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: transparent; overflow: hidden; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f4; }
+  #wrap { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; }
+  #wrap.show { display: flex; }
+  .panel { width: 760px; border-radius: 16px; background: #14161a; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); overflow: hidden; }
+  .head { display: flex; justify-content: space-between; padding: 14px 20px; background: #f1d36b; color: #14161a; font-weight: 800; }
+  .body { padding: 18px 20px; }
+  .label { font-size: 12px; color: #9aa0a8; margin-bottom: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 18px; }
+  .ing { padding: 12px 6px; border-radius: 10px; background: #1f2228; border: 1px solid #2a2e35; text-align: center; cursor: pointer; font-weight: 700; }
+  .ing small { display: block; margin-top: 4px; color: #9aa0a8; font-weight: 600; }
+  .ing.off { opacity: .35; cursor: not-allowed; }
+  .ing:hover:not(.off) { border-color: #f1d36b; }
+  .slots { display: flex; gap: 10px; margin-bottom: 18px; }
+  .slot { flex: 1; height: 54px; border-radius: 10px; border: 1px dashed #3a3f48; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #6f767e; cursor: pointer; }
+  .slot.fill { border-style: solid; border-color: #f1d36b; background: #23262c; color: #eef1f4; }
+  .foot { display: flex; gap: 10px; justify-content: flex-end; }
+  button { padding: 10px 18px; border-radius: 10px; border: 0; font-weight: 800; cursor: pointer; }
+  #go { background: #4ad66d; color: #0e1a12; }
+  #go:disabled { background: #2a2e35; color: #6f767e; cursor: not-allowed; }
+  #cancel { background: #2a2e35; color: #e9edf0; }
+  .hint { margin-top: 10px; font-size: 12px; color: #9aa0a8; text-align: right; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="panel">
+    <div class="head"><span>🍳 요리 작업대</span><span id="need"></span></div>
+    <div class="body">
+      <div class="label">재료를 눌러서 고르세요 (같은 재료를 여러 번 골라도 돼요)</div>
+      <div class="grid" id="grid"></div>
+      <div class="label">고른 재료 (눌러서 빼기)</div>
+      <div class="slots" id="slots"></div>
+      <div class="foot">
+        <button id="cancel">닫기</button>
+        <button id="go" disabled>요리하기</button>
+      </div>
+      <div class="hint">재료가 맞지 않으면 썩은 음식이 나와요. 재료는 사라져요.</div>
+    </div>
+  </div>
+</div>
+<script>
+  const wrap = document.getElementById('wrap');
+  const grid = document.getElementById('grid');
+  const slots = document.getElementById('slots');
+  const go = document.getElementById('go');
+  const need = document.getElementById('need');
+  let items = [], picks = [], pickN = 3;
+
+  const post = (name, body) => fetch(`https://bnd_cook/${name}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
+  }).catch(() => {});
+
+  const used = (key) => picks.filter(p => p === key).length;
+
+  function render() {
+    grid.replaceChildren(...items.map(it => {
+      const left = it.count - used(it.item);
+      const d = document.createElement('div');
+      d.className = 'ing' + (left <= 0 ? ' off' : '');
+      d.innerHTML = `${it.label}<small>${left}개</small>`;
+      d.onclick = () => { if (left > 0 && picks.length < pickN) { picks.push(it.item); render(); } };
+      return d;
+    }));
+    slots.replaceChildren(...Array.from({ length: pickN }, (_, i) => {
+      const d = document.createElement('div');
+      const key = picks[i];
+      d.className = 'slot' + (key ? ' fill' : '');
+      const it = items.find(x => x.item === key);
+      d.textContent = key ? (it ? it.label : key) : '비어 있음';
+      d.onclick = () => { if (key) { picks.splice(i, 1); render(); } };
+      return d;
+    }));
+    need.textContent = `${picks.length}/${pickN}`;
+    go.disabled = picks.length !== pickN;
+  }
+
+  go.onclick = () => post('craft', { picks });
+  document.getElementById('cancel').onclick = () => post('close');
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') post('close'); });
+
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.action === 'open') {
+      items = d.items || []; pickN = d.pick || 3; picks = [];
+      wrap.classList.add('show'); render();
+    } else if (d.action === 'close') {
+      wrap.classList.remove('show');
+    }
+  });
+</script>
+</body>
+</html>

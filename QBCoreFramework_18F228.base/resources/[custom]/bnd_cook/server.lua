@@ -142,3 +142,133 @@ QBCore.Commands.Add('cookpoint', '식당 요리 자리를 지금 자리로 (관�
     end
     notify(source, ('%s 요리 자리 %d 번을 옮겼어요.'):format(r.label, si), 'success')
 end, 'admin')
+
+--------------------------------------------------------------------------------
+-- 조합 요리 (재료 3개 선택) · 설정은 config.lua 의 Config.Ingredients / Combos / Rotten
+--------------------------------------------------------------------------------
+local function comboKey(list)
+    local t = {}
+    for i, v in ipairs(list) do t[i] = v end
+    table.sort(t)
+    return table.concat(t, '+')
+end
+
+local function findCombo(key)
+    for _, c in ipairs(Config.Combos or {}) do
+        if comboKey(c.items) == key then return c end
+    end
+    return nil
+end
+
+-- 고른 재료가 설정에 있는 8종인지, 개수가 맞는지 확인해요
+local function validPicks(picks)
+    if type(picks) ~= 'table' or #picks ~= (Config.PickCount or 3) then return false end
+    local allowed = {}
+    for _, ing in ipairs(Config.Ingredients or {}) do allowed[ing.item] = true end
+    local need = {}
+    for _, name in ipairs(picks) do
+        if type(name) ~= 'string' or not allowed[name] then return false end
+        need[name] = (need[name] or 0) + 1
+        if need[name] > 1 and not Config.AllowDuplicate then return false end
+    end
+    return true, need
+end
+
+QBCore.Functions.CreateCallback('bnd_cook:server:craftStart', function(src, cb, picks, where, ref)
+    if where ~= 'restaurant' then return cb(false, '조합 요리는 음식점 작업대에서만 할 수 있어요.') end
+    if Cooking[src] then return cb(false, '이미 요리하고 있어요.') end
+    local okS, why = atStation(src, where, ref)
+    if not okS then return cb(false, why or '요리 자리 가까이에서 해 주세요.') end
+    local ok, need = validPicks(picks)
+    if not ok then return cb(false, ('재료 %d개를 골라 주세요.'):format(Config.PickCount or 3)) end
+    for name, n in pairs(need) do
+        if count(src, name) < n then return cb(false, ('재료가 부족해요: %s'):format(itemLabel(name))) end
+    end
+    Cooking[src] = { craft = picks, startedAt = os.time(), where = where, ref = ref }
+    cb(true, Config.CraftSeconds or 8)
+end)
+
+RegisterNetEvent('bnd_cook:server:craftFinish', function()
+    local src = source
+    local job = Cooking[src]
+    Cooking[src] = nil
+    if not job or not job.craft then return end
+    if os.time() - job.startedAt < (Config.CraftSeconds or 8) - 1 then return notify(src, '요리가 아직 덜 됐어요.', 'error') end
+    if not atStation(src, job.where, job.ref) then return notify(src, '요리 자리에서 벗어나서 실패했어요.', 'error') end
+
+    -- 재료는 맞든 틀리든 모두 사라져요
+    local removed = {}
+    for _, name in ipairs(job.craft) do
+        local ok = exports['qb-inventory']:RemoveItem(src, name, 1, false, 'bnd_cook:craft')
+        if not ok then
+            for _, back in ipairs(removed) do exports['qb-inventory']:AddItem(src, back, 1, false, nil, 'bnd_cook:refund') end
+            return notify(src, ('재료가 부족해요: %s'):format(itemLabel(name)), 'error')
+        end
+        removed[#removed + 1] = name
+    end
+
+    local combo = findCombo(comboKey(job.craft))
+    local res = combo and combo.result or Config.Rotten
+    local okAdd = res and res.item and exports['qb-inventory']:AddItem(src, res.item, res.count or 1, false, nil, 'bnd_cook:craft')
+    if not okAdd then
+        for _, back in ipairs(removed) do exports['qb-inventory']:AddItem(src, back, 1, false, nil, 'bnd_cook:refund') end
+        return notify(src, '가방이 꽉 차서 요리를 못 받았어요. 재료는 돌려드렸어요.', 'error')
+    end
+    TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[res.item], 'add', res.count or 1)
+
+    if combo then
+        notify(src, ('%s 완성!'):format(combo.label or itemLabel(res.item)), 'success')
+    else
+        notify(src, '재료가 맞지 않아 음식이 썩어 버렸어요...', 'error')
+    end
+
+    -- 경험치: 식당 주방(작업대)이면 +20%
+    local xp = combo and (Config.XpSuccess or 12) or (Config.XpFail or 0)
+    if job.where == 'restaurant' then xp = math.floor(xp * (1 + (Config.StationXpBonus or 0))) end
+    if xp > 0 and GetResourceState('bnd_skill') == 'started' then
+        pcall(function() exports['bnd_skill']:Add(src, 'cook', xp) end)
+    end
+end)
+
+-- 작업대 창에 보여 줄 재료 목록 (가진 개수 포함)
+QBCore.Functions.CreateCallback('bnd_cook:server:ingredients', function(src, cb, ref)
+    local okS, why = atStation(src, 'restaurant', ref)
+    if not okS then return cb(false, why or '작업대 가까이에서 해 주세요.') end
+    local list = {}
+    for _, ing in ipairs(Config.Ingredients or {}) do
+        list[#list + 1] = { item = ing.item, label = ing.label, count = count(src, ing.item) }
+    end
+    cb(true, list)
+end)
+
+-- 재료 NPC에게서 재료 사기 (1개 또는 10개)
+RegisterNetEvent('bnd_cook:server:ingBuy', function(item, n)
+    local src = source
+    local P = QBCore.Functions.GetPlayer(src)
+    n = tonumber(n)
+    local S = Config.IngredientShop
+    if not P or not S or not n or (n ~= 1 and n ~= 10) then return end
+
+    local price
+    for _, it in ipairs(S.items) do if it.item == item then price = it.price end end
+    if not price then return end
+
+    local ped, p = GetPlayerPed(src), S.npc.pos
+    if ped == 0 or #(GetEntityCoords(ped) - vector3(p.x, p.y, p.z)) > 6.0 then return end
+
+    local ok, can = pcall(function() return exports['qb-inventory']:CanAddItem(src, item, n) end)
+    if not ok or not can then return notify(src, '가방이 꽉 찼어요.', 'error') end
+
+    local total = price * n
+    local method = (P.PlayerData.money.cash or 0) >= total and 'cash' or ((P.PlayerData.money.bank or 0) >= total and 'bank' or nil)
+    if not method then return notify(src, '돈이 부족해요.', 'error') end
+    if not P.Functions.RemoveMoney(method, total, 'bnd-cook-ingredient') then return notify(src, '돈을 낼 수 없어요.', 'error') end
+
+    local okAdd = exports['qb-inventory']:AddItem(src, item, n, false, false, 'bnd-cook-ingredient')
+    if not okAdd then
+        P.Functions.AddMoney(method, total, 'bnd-cook-ingredient-refund')
+        return notify(src, '재료를 받지 못했어요. 돈은 돌려드렸어요.', 'error')
+    end
+    TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[item], 'add', n)
+    notify(src, ('%s %d개를 샀어요. (%d원)'):format(itemLabel(item), n, total), 'success')
+end)
