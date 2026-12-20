@@ -9,6 +9,9 @@ version '1.0.0'
 shared_script 'config.lua'
 shared_script '@bnd_dev/cfgsync.lua'   -- 게임 안 설정 (F9 › 설정 탭)
 
+ui_page 'html/index.html'
+files { 'html/index.html' }
+
 client_scripts { 'client.lua', 'shop_client.lua' }
 server_scripts { 'shop_server.lua', 'server.lua' }
 
