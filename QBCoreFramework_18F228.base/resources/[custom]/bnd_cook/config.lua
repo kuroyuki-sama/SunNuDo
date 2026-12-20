@@ -85,17 +85,66 @@ Config.SellBackRate = 0.5          -- 식당을 팔면 산 값의 이 비율 + �
 Config.MaxFoodPrice = 5000000      -- 음식 1개 최고 값
 Config.MaxStock = 100              -- 한 음식을 진열할 수 있는 최대 개수
 
--- 레시피 (나중에 추가해요)
---   id          : 영어 이름 (겹치지 않게)
---   label       : 메뉴에 보이는 이름
---   seconds     : 요리 시간
---   where       : { restaurant = true, home = true } 둘 중 어디서 만들 수 있는지
---   ingredients : { { item = '아이템이름', count = 개수 }, ... }   (qb-core shared/items.lua 에 있어야 해요)
---   result      : { item = '아이템이름', count = 개수 }
--- 식당에 access = { resource = '모드', export = '함수', deny = '안내' } 를 넣으면 그 모드가 허락한 사람만 요리해요
--- 예)
---   { id = 'burger', label = '버거', seconds = 10, where = { restaurant = true, home = true },
---     ingredients = { { item = 'bread', count = 1 }, { item = 'meat', count = 1 } },
---     result = { item = 'burger', count = 1 } },
-Config.Recipes = {
+--------------------------------------------------------------------------------
+-- 조합 요리 (3단계): 재료 13종 중 3개를 골라 요리해요 (식당 작업대에서만)
+--   레시피와 일치하면 요리 · 아니면 썩은 음식 (재료 3개는 어느 쪽이든 사라져요)
+--------------------------------------------------------------------------------
+Config.PickCount = 3               -- 고르는 재료 개수
+Config.AllowDuplicate = true       -- 같은 재료를 여러 개 고를 수 있어요
+Config.CraftSeconds = 8            -- 조합 요리 시간 (초)
+
+-- 재료 13종 (item 은 qb-core shared/items.lua 의 아이템 이름과 같아야 해요. 직접 맞추세요)
+--   gold_ore · apple 은 bnd_work 에서 쓰는 이름이에요. 나머지는 제안한 이름이에요.
+Config.Ingredients = {
+    { item = 'fish', label = '물고기' },
+    { item = 'gold_ore', label = '금광석' },
+    { item = 'apple', label = '사과' },
+    { item = 'bread', label = '빵' },
+    { item = 'egg', label = '계란' },
+    { item = 'seasoning', label = '양념' },
+    { item = 'noodles', label = '면사리' },
+    { item = 'broth', label = '국물' },
+    { item = 'cheese', label = '치즈' },
+    { item = 'rice', label = '쌀' },
+    { item = 'honey', label = '꿀' },
+    { item = 'milk', label = '우유' },
+    { item = 'vegetable', label = '채소' },
+}
+
+-- 조합 레시피 (직접 추가하세요. items 는 순서와 상관없이 3개가 맞으면 성공)
+--   { id = 'sample', label = '요리 이름', items = { 'bread', 'egg', 'cheese' }, result = { item = '요리아이템', count = 1 } },
+Config.Combos = {
+    { id = 'isak_toast', label = '김선채의 이삭토스트', items = { 'bread', 'egg', 'vegetable' }, result = { item = 'isak_toast', count = 1 } },
+    { id = 'eternal_soup', label = '만년스프', items = { 'broth', 'seasoning', 'rice' }, result = { item = 'eternal_soup', count = 1 } },
+    { id = 'hanjeong_seonjae', label = '한정선재', items = { 'apple', 'rice', 'milk' }, result = { item = 'hanjeong_seonjae', count = 1 } },
+    { id = 'yoajeong', label = '요아정', items = { 'milk', 'honey', 'apple' }, result = { item = 'yoajeong', count = 1 } },
+    { id = 'jiro_ramen', label = '지로라멘', items = { 'noodles', 'broth', 'seasoning' }, result = { item = 'jiro_ramen', count = 1 } },
+    { id = 'gorgonzola_pizza', label = '고르곤졸라 피자', items = { 'bread', 'honey', 'cheese' }, result = { item = 'gorgonzola_pizza', count = 1 } },
+    { id = 'golden_apple', label = '황금사과', items = { 'gold_ore', 'apple', 'gold_ore' }, result = { item = 'golden_apple', count = 1 } },
+    { id = 'gwamegi', label = '과메기', items = { 'fish', 'fish', 'fish' }, result = { item = 'gwamegi', count = 1 } },
+    { id = 'goldfish', label = '금붕어', items = { 'gold_ore', 'fish', 'gold_ore' }, result = { item = 'goldfish', count = 1 } },
+    { id = 'cheese_omelet', label = '치즈계란말이', items = { 'cheese', 'egg', 'seasoning' }, result = { item = 'cheese_omelet', count = 1 } },
+    { id = 'unagi_don', label = '장어덮밥', items = { 'fish', 'rice', 'seasoning' }, result = { item = 'unagi_don', count = 1 } },
+    { id = 'vongole_pasta', label = '봉골레파스타', items = { 'fish', 'noodles', 'seasoning' }, result = { item = 'vongole_pasta', count = 1 } },
+    { id = 'janchi_guksu', label = '잔치국수', items = { 'fish', 'broth', 'noodles' }, result = { item = 'janchi_guksu', count = 1 } },
+    { id = 'bomdong_bibimbap', label = '봄동비빔밥', items = { 'vegetable', 'rice', 'seasoning' }, result = { item = 'bomdong_bibimbap', count = 1 } },
+}
+
+Config.Rotten = { item = 'rotten_food', count = 1 }   -- 조합이 맞지 않을 때 나오는 썩은 음식
+
+-- ★ 경험치 (bnd_skill 'cook')
+Config.XpSuccess = 12              -- 조합 성공
+Config.XpFail = 2                  -- 썩은 음식이 나왔을 때
+Config.StationXpBonus = 0.2        -- 식당 작업대에서 요리하면 경험치 +20%
+
+-- 재료 NPC (계란 · 양념 · 국물 · 치즈를 팔아요)
+--   ⚠️ 위치와 가격은 임시예요. 위치는 pos 를 바꾸세요. 가격은 미정이라 5000으로 해 뒀어요.
+Config.IngredientShop = {
+    npc = { model = 's_m_y_chef_01', pos = vector4(80.76, 273.01, 110.21, 340.0) },
+    items = {
+        { item = 'egg', label = '계란', price = 5000 },
+        { item = 'seasoning', label = '양념', price = 5000 },
+        { item = 'broth', label = '국물', price = 5000 },
+        { item = 'cheese', label = '치즈', price = 5000 },
+    },
 }

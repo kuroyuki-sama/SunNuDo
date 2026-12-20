@@ -411,7 +411,30 @@ QBCore.Shared.Items = {
     beehive                      = { name = 'beehive', label = '벌집', weight = 400, type = 'item', image = 'beehive.png', unique = false, useable = false, shouldClose = true, description = '너무 달아서 먹으면 죽을지도 모릅니다. [요리에 사용할 수 있을 것만 같습니다.]'},
     gold_ore                     = { name = 'gold_ore', label = '금광석', weight = 500, type = 'item', image = 'gold_ore.png', unique = false, useable = false, shouldClose = true, description = '버터 향이 2% 첨가된 금광석입니다. [요리에 사용할 수 있을 것만 같습니다.]'},
     fish                         = { name = 'fish', label = '물고기', weight = 800, type = 'item', image = 'fish.png', unique = false, useable = false, shouldClose = true, description = '뻐끔뻐끔. [요리에 사용할 수 있을 것만 같습니다.]' },
+    bread                        = { name = 'bread', label = '빵', weight = 100, type = 'item', image = 'bread.png', unique = false, useable = false, shouldClose = true, description = '갓 구운 빵입니다!!!! [요리에 사용할 수 있을 것만 같습니다.]'},
+    egg                          = { name = 'egg', label = '계란', weight = 100, type = 'item', image = 'egg.png', unique = false, useable = false, shouldClose = true, description = '닭이 먼저일까요, 계란이 먼저일까요? [요리에 사용할 수 있을 것만 같습니다.]'},
+    seasoning                    = { name = 'seasoning', label = '양념', weight = 100, type = 'item', image = 'seasoning.png', unique = false, useable = false, shouldClose = true, description = '신X면 스프입니다. 감칠맛이 죽을만큼 좋습니다. [요리에 사용할 수 있을 것만 같습니다.]'},
+    soup                         = { name = 'soup', label = '국물', weight = 100, type = 'item', image = 'soup.png', unique = false, useable = false, shouldClose = true, description = '뜨끈한 국물 한접시입니다. [요리에 사용할 수 있을 것만 같습니다.]'},
+    cheese                       = { name = 'cheese', label = '치즈', weight = 100, type = 'item', image = 'cheese.png', unique = false, useable = false, shouldClose = true, description = '한국인이 사진 찍을때 찾는 2가지 음식 중 하나. [요리에 사용할 수 있을 것만 같습니다.]'},
+    rice                         = { name = 'rice', label = '쌀', weight = 100, type = 'item', image = 'rice.png', unique = false, useable = false, shouldClose = true, description = '보리 보리 쌀! [요리에 사용할 수 있을 것만 같습니다.]'},
+    milk                         = { name = 'milk', label = '우유', weight = 100, type = 'item', image = 'milk.png', unique = false, useable = false, shouldClose = true, description = '우유가 넘어지면? "아야" [요리에 사용할 수 있을 것만 같습니다.]'},
+    vegetable                    = { name = 'vegetable', label = '채소', weight = 100, type = 'item', image = 'vegetable.png', unique = false, useable = false, shouldClose = true, description = '이거 그냥 데코레이션 아닌가요? [요리에 사용할 수 있을 것만 같습니다.]'},
+
 
     -- Food (By Cooking)
-    golden_apple = { name = "golden_apple", label = "황금 사과", weight = 100, type = 'tiem', image = 'golden_apple.png', unique = true, useable = true, shouldClose = true, description = "TMI : 옛날에는 금블럭을 이용하여 황금사과를 만들 수 있었습니다. [섭취 시 최대 채력 100 증가 (예정)]"}
+    golden_apple = { name = "golden_apple", label = "황금 사과", weight = 100, type = 'tiem', image = 'golden_apple.png', unique = true, useable = true, shouldClose = true, description = "TMI : 옛날에는 금블럭을 이용하여 황금사과를 만들 수 있었습니다. [체력 +10%"},
+    isak_toast = { name = 'isak_toast', label = '김선채의 이삭토스트', weight = 300, type = 'item', image = 'isak_toast.png', unique = false, useable = true, shouldClose = true, description = '이순채가 만든게 아니라서 좀 질이 떨어진다. [체력 +100]' },
+    eternal_soup = { name = 'eternal_soup', label = '만년스프', weight = 300, type = 'item', image = 'eternal_soup.png', unique = false, useable = true, shouldClose = true, description = '모닥불에 가젯포인트 15를 사용하면 9개가 나왔던가....? [체력 +200]' },
+    hanjeong_seonjae = { name = 'hanjeong_seonjae', label = '한정선재', weight = 300, type = 'item', image = 'hanjeong_seonjae.png', unique = false, useable = true, shouldClose = true, description = '소신발언) 솔직히 한정선 그정도 아니라고 생각함. [스트레스 -10]' },
+    yoajeong = { name = 'yoajeong', label = '요아정', weight = 300, type = 'item', image = 'yoajeong.png', unique = false, useable = true, shouldClose = true, description = '만들어먹는거랑 사먹는거랑 별 차이가 없다. 그냥 아이스크림 사먹어라. [스트레스 -10]' },
+    jiro_ramen = { name = 'jiro_ramen', label = '지로라멘', weight = 300, type = 'item', image = 'jiro_ramen.png', unique = false, useable = true, shouldClose = true, description = '서울특별시 마포구 월드컵로17길 64 [이동속도 +3%]' },
+    gorgonzola_pizza = { name = 'gorgonzola_pizza', label = '고르곤졸라 피자', weight = 300, type = 'item', image = 'gorgonzola_pizza.png', unique = false, useable = true, shouldClose = true, description = '고르곤"졸라" "졸라"맛있다 [체력 +100]' },
+    gwamegi = { name = 'gwamegi', label = '과메기', weight = 300, type = 'item', image = 'gwamegi.png', unique = false, useable = true, shouldClose = true, description = '김건우에게 가져다 주면 호감도가 오를 것으로 보입니다. [이동속도 +3%]' },
+    goldfish = { name = 'goldfish', label = '금붕어', weight = 300, type = 'item', image = 'goldfish.png', unique = false, useable = true, shouldClose = true, description = '금붕어는 영어로 goldfish ㅋㅋ [체력 +50]' },
+    cheese_omelet = { name = 'cheese_omelet', label = '치즈계란말이', weight = 300, type = 'item', image = 'cheese_omelet.png', unique = false, useable = true, shouldClose = true, description = '치즈가 쭈욱 늘어나는 맛있는 계란말이이다. [이동속도 +3%]' },
+    unagi_don = { name = 'unagi_don', label = '장어덮밥', weight = 300, type = 'item', image = 'unagi_don.png', unique = false, useable = true, shouldClose = true, description = '장어는 스태미너 회복에 좋대요. 특히 남성한테. [이동속도 +5%]' },
+    vongole_pasta = { name = 'vongole_pasta', label = '봉골레파스타', weight = 300, type = 'item', image = 'vongole_pasta.png', unique = false, useable = true, shouldClose = true, description = 'A Bong골뤠Pㅏ스ㅌr 하노r~ [스트레스 -15]' },
+    janchi_guksu = { name = 'janchi_guksu', label = '잔치국수', weight = 300, type = 'item', image = 'janchi_guksu.png', unique = false, useable = true, shouldClose = true, description = '이건 무슨 잔치인가요? ㄴ아뇨 장례식입니다. [체력 +100]' },
+    bomdong_bibimbap = { name = 'bomdong_bibimbap', label = '봄동비빔밥', weight = 300, type = 'item', image = 'bomdong_bibimbap.png', unique = false, useable = true, shouldClose = true, description = '강호동이 먹은 봄동비빔밥은 사실 봄동이 아니라 얼갈이가 들어갔었습니다. [이동속도 +3%]' },
+    rotten_food = { name = 'rotten_food', label = '썩은 음식', weight = 300, type = 'item', image = 'rotten_food.png', unique = false, useable = false, shouldClose = true, description = '상해서 먹을 수 없어요. 버리세요.' },
 }
