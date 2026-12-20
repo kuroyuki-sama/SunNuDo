@@ -35,7 +35,9 @@ end
 local function state(src)
     local d = Down[src]
     if not d then return nil end
-    return { elapsed = os.time() - d.at, ems = #online(isEms) > 0, pandora = #online(isPandora) > 0, callLeft = math.max(0, (d.lastCall or 0) + Config.CallCooldown - os.time()) }
+    local P = QBCore.Functions.GetPlayer(src)
+    local sr = Config.EmsSelfRevive or {}
+    return { elapsed = os.time() - d.at, ems = #online(isEms) > 0, selfEms = sr.Enabled ~= false and P ~= nil and isEms(P) or false, pandora = #online(isPandora) > 0, callLeft = math.max(0, (d.lastCall or 0) + Config.CallCooldown - os.time()) }
 end
 
 local function push(src) TriggerClientEvent('bnd_death:client:state', src, state(src)) end
@@ -109,6 +111,18 @@ RegisterNetEvent('bnd_death:server:call', function(kind)
     end
     notify(src, (kind == 'pandora' and '판도라 연구소' or 'EMS') .. ' 에 구조 요청을 보냈어요. (' .. #targets .. '명)', 'success')
     push(src)
+end)
+
+-- EMS 자가 회복 (출근 중 EMS · 기절하고 Config.EmsSelfRevive.After 초 뒤)
+RegisterNetEvent('bnd_death:server:selfRevive', function()
+    local src = source
+    local d = Down[src]
+    local P = QBCore.Functions.GetPlayer(src)
+    local sr = Config.EmsSelfRevive or {}
+    if not d or not P or sr.Enabled == false then return end
+    if not isEms(P) then return notify(src, 'EMS 로 출근 중일 때만 자가 회복을 할 수 있어요.', 'error') end
+    if os.time() - d.at < (sr.After or 120) then return notify(src, '아직 자가 회복을 할 수 없어요.', 'error') end
+    revive(src, { by = '자가 회복' })
 end)
 
 -- 소생 포기 / 병원에서 깨어나기
