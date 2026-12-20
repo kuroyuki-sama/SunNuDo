@@ -12,6 +12,7 @@ Config.Weapons = {
     weapon_pistol        = { head = 34, body = 20 },   -- 150만    3 / 5   ·  5 / 8
     weapon_combatpistol  = { head = 36, body = 22 },   -- 220만    3 / 5   ·  5 / 7  (연사 빠름)
     weapon_pumpshotgun   = { head = 9,  body = 7 },    -- 350만    (알 하나) 가까이서 2방
+    weapon_microsmg      = { head = 22, body = 13 },   -- 경찰 지급  5 / 8   ·  7 / 12 (한 손 · 운전하며 쏘기 · SMG 보다 조금 약함)
     weapon_smg           = { head = 26, body = 15 },   -- 450만    4 / 7   ·  6 / 10 (연사 아주 빠름)
     weapon_compactrifle  = { head = 40, body = 24 },   -- 600만    3 / 5   ·  4 / 7  (연사)
     weapon_carbinerifle  = { head = 51, body = 30 },   -- 850만    2 / 4   ·  3 / 5
