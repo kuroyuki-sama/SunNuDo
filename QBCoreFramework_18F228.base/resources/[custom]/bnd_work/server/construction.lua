@@ -185,7 +185,7 @@ RegisterNetEvent('bnd_work:server:start', function()
     local key = keyOf(src)
     if not key or not nearPos(src, C.NpcPos, 6.0) then return end
     if Quotas[key] then return notifyP(src, '이미 진행 중인 노가다가 있어요.', 'primary') end
-    if WorkTired and WorkTired(src) then return end
+    if WorkTired and WorkTired(src, false, 'construction') then return end
     Quotas[key] = newQuota()
     notifyP(src, '노가다를 시작했어요. 자재 보관소에서 자재를 가져오세요.', 'success', 5000)
     broadcast(key)
@@ -194,9 +194,9 @@ end)
 -- 자재 가져오기 (1단계: 보관소 / 2단계: 설치용 가져오기)
 QBCore.Functions.CreateCallback('bnd_work:server:cPickup', function(src, cb)
     if Carry[src] then return cb(false, '이미 자재를 들고 있어요.') end
-    local tired, why = WorkTired(src, true)
+    local tired, why = WorkTired(src, true, 'construction')
     if tired then return cb(false, why) end
-    if WorkMark then WorkMark(src) end
+    if WorkMark then WorkMark(src, 'construction') end
     local key = keyOf(src)
     local q = key and Quotas[key]
     if not q then return cb(false, 'NPC에게 먼저 노가다를 시작하세요.') end
@@ -312,3 +312,8 @@ AddEventHandler('playerDropped', function()
     cancelCarry(source)
     Carry[source] = nil
 end)
+-- 노가다 하는 중인지 (다른 시민 업무 막기 · main.lua)
+function ConstructionActive(src)
+    local key = keyOf(src)
+    return key ~= nil and Quotas[key] ~= nil
+end

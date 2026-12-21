@@ -107,7 +107,7 @@ QBCore.Functions.CreateCallback('bnd_truck:server:start', function(src, cb)
     if not P then return cb(false) end
     if Runs[src] then return cb(false, '이미 운송 중이에요.') end
     if GetResourceState('bnd_work') == 'started' then
-        local why = exports.bnd_work:BlockReason(src)   -- 출근 중 · 너무 지침
+        local why = exports.bnd_work:BlockReason(src, 'trucking')   -- 출근 중 · 너무 지침
         if why then return cb(false, why) end
     end
     if d2(pedPos(src), Points.garage) > 6.0 then return cb(false, '운송업 주차장에서 출고해요.') end

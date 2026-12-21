@@ -25,7 +25,37 @@ exports('RouteJobOf', function(src) local r = Routes[tonumber(src)] return r and
 --------------------------------------------------------------------------------
 local Working = {}   -- [src] = 마지막으로 일한 시각 (os.time)
 local WS = Config.WorkStress or {}
-function WorkMark(src) Working[tonumber(src)] = os.time() end
+local LastJob = {}   -- [src] = { job, at } 마지막으로 한 일 (한 번에 한 가지 일만)
+function WorkMark(src, jobId)
+    src = tonumber(src)
+    Working[src] = os.time()
+    if jobId then LastJob[src] = { job = jobId, at = os.time() } end
+end
+local OTHER = { fishing = '낚시', construction = '노가다', trucking = '트럭 운송' }
+local function jobLabel(id) return OTHER[id] or (Config.Jobs[id] and Config.Jobs[id].label) or '다른 일' end
+-- 다른 일을 하는 중이면 그 이유 (한 번에 한 가지 시민 업무만)
+function WorkConflictMsg(src, jobId)
+    if not jobId then return nil end
+    local r = Routes[src]
+    if r and r.job ~= jobId then
+        return ('%s 일을 하는 중이에요. 그 일을 끝내거나 그만둔(F5) 뒤에 다른 일을 할 수 있어요.'):format(jobLabel(r.job))
+    end
+    if jobId ~= 'trucking' and GetResourceState('bnd_trucking') == 'started' then
+        local busy = false
+        pcall(function() busy = exports.bnd_trucking:IsWorking(src) == true end)
+        if busy then return '트럭 운송을 하는 중이에요. 운송을 끝낸 뒤에 다른 일을 할 수 있어요.' end
+    end
+    if jobId ~= 'construction' and ConstructionActive and ConstructionActive(src) then
+        return '노가다를 하는 중이에요. 노가다를 끝낸(F5) 뒤에 다른 일을 할 수 있어요.'
+    end
+    local l = LastJob[src]
+    if l and l.job ~= jobId and os.time() - l.at < 120 then
+        return ('방금까지 %s 일을 했어요. F5 로 그 일을 그만두거나 2분 뒤에 다른 일을 할 수 있어요.'):format(jobLabel(l.job))
+    end
+    return nil
+end
+-- F5: 하던 일 기록 지우기 (바로 다른 일을 할 수 있게)
+RegisterNetEvent('bnd_work:server:clearLast', function() LastJob[source] = nil end)
 local function stressOf(P) return tonumber(P and P.PlayerData.metadata.stress) or 0 end
 -- 직장이 있고 출근 중이면 막는 이유 (아니면 nil)
 local DB = Config.DutyBlock or {}
@@ -38,8 +68,8 @@ function WorkDutyMsg(src)
     return ('%s 출근 중에는 시민 업무를 할 수 없어요. 퇴근한 다음 해 주세요.'):format(job.label or '직장')
 end
 -- 일을 못 하면 true, 이유 (+ 알림). 출근 중 · 너무 지침
-function WorkTired(src, quiet)
-    local why = WorkDutyMsg(src)
+function WorkTired(src, quiet, jobId)
+    local why = WorkDutyMsg(src) or WorkConflictMsg(src, jobId)
     if not why and WS.Enabled ~= false then
         local P = QBCore.Functions.GetPlayer(src)
         if P and stressOf(P) >= (WS.Block or 100) then
@@ -59,7 +89,7 @@ exports('IsWorking', function(src)
 end)
 exports('IsTired', function(src, quiet) return WorkTired(tonumber(src), quiet) end)
 -- 시민 업무를 못 하는 이유 (출근 중 · 너무 지침) · 할 수 있으면 nil
-exports('BlockReason', function(src) local _, why = WorkTired(tonumber(src), true) return why end)
+exports('BlockReason', function(src, jobId) local _, why = WorkTired(tonumber(src), true, jobId) return why end)
 CreateThread(function()
     local step = 30
     while true do
@@ -295,8 +325,8 @@ RegisterNetEvent('bnd_work:server:done', function(jobId, coords)
     if not job or job.type == 'route' or not P then return end
     if not near(src, coords, 4.0) or not inWorkArea(jobId, job, coords) then return end
 
-    if WorkTired(src) then return end
-    WorkMark(src)
+    if WorkTired(src, false, jobId) then return end
+    WorkMark(src, jobId)
     local cid = P.PlayerData.citizenid
     Last[cid] = Last[cid] or {}
     -- 너무 빠른 반복 막기 (미니게임 직업은 action.gap 초, 아니면 진행바 시간)
@@ -463,7 +493,7 @@ RegisterNetEvent('bnd_work:server:routeStart', function(jobId)
     local P = QBCore.Functions.GetPlayer(src)
     if not job or job.type ~= 'route' or not P then return end
     if Routes[src] then return notify(src, '이미 일하는 중이에요. 회사에 와서 일을 끝내세요.', 'error') end
-    if WorkTired(src) then return end
+    if WorkTired(src, false, jobId) then return end
     local place = WorkPlace(jobId)
     if not near(src, place.hub, 6.0) then return end
     if not pay(P, job.deposit) then
@@ -575,6 +605,7 @@ RegisterNetEvent('bnd_work:server:routeEnd', function(netId)
     else
         notify(src, ('일 차를 센터 앞에 가져오지 않아서 %d건을 정산받지 못했어요.%s'):format(r.stops, job.deposit > 0 and ' (보증금도 못 돌려받아요)' or ''), 'error', 9000)
     end
+    LastJob[src] = nil
     TriggerClientEvent('bnd_work:client:routeClear', src)
 end)
 
@@ -588,10 +619,11 @@ RegisterNetEvent('bnd_work:server:routeQuit', function(netId)
     if veh then DeleteEntity(veh) end
     takeKeys(src, r)
     notify(src, ('일을 그만뒀어요. 차를 반납하지 않아서 %d건은 정산되지 않아요.%s'):format(r.stops, Config.Jobs[r.job].deposit > 0 and ' (보증금도 못 돌려받아요)' or ''), 'error', 9000)
+    LastJob[src] = nil
     TriggerClientEvent('bnd_work:client:routeClear', src)
 end)
 
 AddEventHandler('playerDropped', function()
     local src = source
-    if src then Routes[src] = nil end
+    if src then Routes[src] = nil LastJob[src] = nil end
 end)
