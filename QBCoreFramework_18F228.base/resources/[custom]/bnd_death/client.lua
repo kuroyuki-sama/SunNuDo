@@ -144,8 +144,9 @@ CreateThread(function()
             -- 게임 키는 채팅(T) · 무전(N) · ESC 만 살려 둬요
             DisableAllControlActions(0)
             for _, c in ipairs({ 245, 249, 199, 200 }) do EnableControlAction(0, c, true) end
-            if IsPauseMenuActive() then
-                if cursorOn then SetNuiFocus(false, false) cursorOn = false end
+            if IsPauseMenuActive() or LocalPlayer.state.bnd_phoneOpen then
+                -- 일시정지 메뉴 · 휴대폰을 쓰는 동안엔 마우스를 비켜 줘요 (닫으면 다시 기절 화면 버튼)
+                if cursorOn then SetNuiFocusKeepInput(false) SetNuiFocus(false, false) cursorOn = false end
             elseif not cursorOn then
                 SetNuiFocus(true, true)
                 SetNuiFocusKeepInput(true)
