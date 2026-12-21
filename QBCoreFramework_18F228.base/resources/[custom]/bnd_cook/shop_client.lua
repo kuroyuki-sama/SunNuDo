@@ -153,10 +153,25 @@ counter = function(ri)
     end, ri)
 end
 
+-- 키오스크: 손님 구매 화면 (진열된 음식 사기만)
+local function kiosk(ri)
+    QBCore.Functions.TriggerCallback('bnd_cook:server:counter', function(d)
+        if not d then return end
+        if d.business and not d.owned then return QBCore.Functions.Notify('아직 문을 열지 않은 가게예요.', 'error') end
+        local opts = {}
+        for i, s in ipairs(d.stock) do opts[#opts + 1] = { id = 's' .. i, label = ('%s · %s (%d개 남음)'):format(s.label, won(s.price), s.count), icon = 'cart' } end
+        opts[#opts + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
+        talk(d.label .. ' · 키오스크', menuText(d), opts, function(p)
+            local s = p and p:sub(1, 1) == 's' and d.stock[tonumber(p:sub(2))]
+            if s then TriggerServerEvent('bnd_cook:server:buyFood', ri, s.item) SetTimeout(600, function() kiosk(ri) end) end
+        end)
+    end, ri)
+end
+
 CreateThread(function()
     while true do
         local sleep = 800
-        local near = nil
+        local near, fac = nil, nil
         if LocalPlayer.state.isLoggedIn and not open and not IsPedInAnyVehicle(PlayerPedId(), false) then
             local pos = GetEntityCoords(PlayerPedId())
             for ri, r in ipairs(Config.Restaurants or {}) do
@@ -169,14 +184,31 @@ CreateThread(function()
                         if d < (r.npc and 2.5 or Config.CounterDistance) then near = ri end
                     end
                 end
+                if r.price and not r.npc then
+                    for _, kind in ipairs({ 'fridge', 'kiosk' }) do
+                        local f = r[kind]
+                        if f then
+                            local d = #(pos - vector3(f.x, f.y, f.z))
+                            if d < 15.0 then sleep = 0 end
+                            if d < (Config.FacilityDistance or 1.8) then fac = { ri = ri, kind = kind } end
+                        end
+                    end
+                end
             end
         end
         if open and not exports.bnd_npc:IsTalking() then open = false end
         local isNpc = near and Config.Restaurants[near].npc
-        prompt(near ~= nil, isNpc and '[E] 음식 주문하기' or '[E] 카운터')
-        if near and IsControlJustReleased(0, 38) then
-            prompt(false)
-            if isNpc then npcMenu(near) else counter(near) end
+        local text = near and (isNpc and '[E] 음식 주문하기' or '[E] 카운터')
+            or (fac and (fac.kind == 'fridge' and '[E] 냉장고' or '[E] 키오스크')) or nil
+        prompt(text ~= nil, text)
+        if IsControlJustReleased(0, 38) then
+            if near then
+                prompt(false)
+                if isNpc then npcMenu(near) else counter(near) end
+            elseif fac then
+                prompt(false)
+                if fac.kind == 'fridge' then TriggerServerEvent('bnd_cook:server:openFridge', fac.ri) else kiosk(fac.ri) end
+            end
         end
         Wait(sleep)
     end
@@ -186,4 +218,70 @@ AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     prompt(false)
     for _, p in pairs(Peds) do if DoesEntityExist(p) then DeleteEntity(p) end end
+end)
+
+--------------------------------------------------------------------------------
+-- 시설 프롭 (내 화면에서만 만들어요 · 가까이 가면 생기고 멀어지면 사라져요)
+--------------------------------------------------------------------------------
+local FacProps, FacModel = {}, {}
+
+local function pickModel(kind)
+    if FacModel[kind] ~= nil then return FacModel[kind] or nil end
+    for _, name in ipairs((Config.FacilityModels or {})[kind] or {}) do
+        local h = joaat(name)
+        if IsModelValid(h) then FacModel[kind] = h return h end
+    end
+    FacModel[kind] = false
+    print(('[bnd_cook] %s 프롭 모델을 찾지 못했어요. Config.FacilityModels 를 확인하세요.'):format(kind))
+    return nil
+end
+
+local function dropProp(k)
+    if FacProps[k] and DoesEntityExist(FacProps[k]) then DeleteEntity(FacProps[k]) end
+    FacProps[k] = nil
+end
+
+CreateThread(function()
+    while true do
+        if LocalPlayer.state.isLoggedIn then
+            local pos = GetEntityCoords(PlayerPedId())
+            for ri, r in ipairs(Config.Restaurants or {}) do
+                if r.price and not r.npc then
+                    for _, kind in ipairs({ 'fridge', 'kiosk' }) do
+                        local f, k = r[kind], ri .. ':' .. kind
+                        local want = f and #(pos - vector3(f.x, f.y, f.z)) < 60.0
+                        if want and not (FacProps[k] and DoesEntityExist(FacProps[k])) then
+                            local h = pickModel(kind)
+                            if h then
+                                RequestModel(h)
+                                local t = GetGameTimer() + 3000
+                                while not HasModelLoaded(h) and GetGameTimer() < t do Wait(50) end
+                                if HasModelLoaded(h) then
+                                    local o = CreateObject(h, f.x, f.y, f.z + (Config.FacilityZOffset or -1.0), false, false, false)
+                                    SetEntityHeading(o, f.w)
+                                    FreezeEntityPosition(o, true)
+                                    FacProps[k] = o
+                                end
+                            end
+                        elseif not want and FacProps[k] then
+                            dropProp(k)
+                        end
+                    end
+                end
+            end
+        end
+        Wait(2000)
+    end
+end)
+
+-- 위치를 바꾸면 프롭을 지워서 새 자리에 다시 만들어요
+RegisterNetEvent('bnd_cook:client:facility', function(ri, kind, v)
+    if Config.Restaurants[ri] then Config.Restaurants[ri][kind] = v end
+    for k in pairs(FacProps) do dropProp(k) end
+end)
+AddEventHandler('bnd_cfg:set', function(res)
+    if res == GetCurrentResourceName() then SetTimeout(300, function() for k in pairs(FacProps) do dropProp(k) end end) end
+end)
+AddEventHandler('onResourceStop', function(res)
+    if res == GetCurrentResourceName() then for k in pairs(FacProps) do dropProp(k) end end
 end)

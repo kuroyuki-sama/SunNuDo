@@ -174,15 +174,33 @@ local function validPicks(picks)
     return true, need
 end
 
+local function fridgeId(ri) return ('bnd_fridge_%d'):format(tonumber(ri) or 0) end
+local function fridgeData()
+    local f = Config.Fridge or {}
+    return { label = '냉장고', maxweight = f.maxweight or 2000000, slots = f.slots or 64 }
+end
+local function fridgeCount(ri, item)
+    local id = fridgeId(ri)
+    exports['qb-inventory']:CreateInventory(id, fridgeData())
+    local inv = exports['qb-inventory']:GetInventory(id)
+    local n = 0
+    for _, it in pairs(inv and inv.items or {}) do
+        if it.name == item then n = n + (it.amount or 0) end
+    end
+    return n
+end
+
 QBCore.Functions.CreateCallback('bnd_cook:server:craftStart', function(src, cb, picks, where, ref)
     if where ~= 'restaurant' then return cb(false, '조합 요리는 음식점 작업대에서만 할 수 있어요.') end
     if Cooking[src] then return cb(false, '이미 요리하고 있어요.') end
     local okS, why = atStation(src, where, ref)
     if not okS then return cb(false, why or '요리 자리 가까이에서 해 주세요.') end
+    local r = Config.Restaurants[tonumber(ref) or 0]
+    if not r or not r.fridge then return cb(false, '이 식당에는 냉장고가 없어요.') end
     local ok, need = validPicks(picks)
     if not ok then return cb(false, ('재료 %d개를 골라 주세요.'):format(Config.PickCount or 3)) end
     for name, n in pairs(need) do
-        if count(src, name) < n then return cb(false, ('재료가 부족해요: %s'):format(itemLabel(name))) end
+        if fridgeCount(ref, name) < n then return cb(false, ('냉장고에 재료가 부족해요: %s'):format(itemLabel(name))) end
     end
     Cooking[src] = { craft = picks, startedAt = os.time(), where = where, ref = ref }
     cb(true, Config.CraftSeconds or 8)
@@ -196,13 +214,16 @@ RegisterNetEvent('bnd_cook:server:craftFinish', function()
     if os.time() - job.startedAt < (Config.CraftSeconds or 8) - 1 then return notify(src, '요리가 아직 덜 됐어요.', 'error') end
     if not atStation(src, job.where, job.ref) then return notify(src, '요리 자리에서 벗어나서 실패했어요.', 'error') end
 
-    -- 재료는 맞든 틀리든 모두 사라져요
+    local fid = fridgeId(job.ref)
+    exports['qb-inventory']:CreateInventory(fid, fridgeData())
+
+    -- 냉장고에서 재료를 빼요 (맞든 틀리든 3개 모두 사라져요)
     local removed = {}
     for _, name in ipairs(job.craft) do
-        local ok = exports['qb-inventory']:RemoveItem(src, name, 1, false, 'bnd_cook:craft')
+        local ok = exports['qb-inventory']:RemoveItem(fid, name, 1, false, 'bnd_cook:craft')
         if not ok then
-            for _, back in ipairs(removed) do exports['qb-inventory']:AddItem(src, back, 1, false, nil, 'bnd_cook:refund') end
-            return notify(src, ('재료가 부족해요: %s'):format(itemLabel(name)), 'error')
+            for _, back in ipairs(removed) do exports['qb-inventory']:AddItem(fid, back, 1, false, nil, 'bnd_cook:refund') end
+            return notify(src, ('냉장고에 재료가 부족해요: %s'):format(itemLabel(name)), 'error')
         end
         removed[#removed + 1] = name
     end
@@ -211,8 +232,8 @@ RegisterNetEvent('bnd_cook:server:craftFinish', function()
     local res = combo and combo.result or Config.Rotten
     local okAdd = res and res.item and exports['qb-inventory']:AddItem(src, res.item, res.count or 1, false, nil, 'bnd_cook:craft')
     if not okAdd then
-        for _, back in ipairs(removed) do exports['qb-inventory']:AddItem(src, back, 1, false, nil, 'bnd_cook:refund') end
-        return notify(src, '가방이 꽉 차서 요리를 못 받았어요. 재료는 돌려드렸어요.', 'error')
+        for _, back in ipairs(removed) do exports['qb-inventory']:AddItem(fid, back, 1, false, nil, 'bnd_cook:refund') end
+        return notify(src, '가방이 꽉 차서 요리를 못 받았어요. 재료는 냉장고에 돌려놨어요.', 'error')
     end
     TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[res.item], 'add', res.count or 1)
 
@@ -222,7 +243,6 @@ RegisterNetEvent('bnd_cook:server:craftFinish', function()
         notify(src, '재료가 맞지 않아 음식이 썩어 버렸어요...', 'error')
     end
 
-    -- 경험치: 식당 주방(작업대)이면 +20%
     local xp = combo and (Config.XpSuccess or 12) or (Config.XpFail or 0)
     if job.where == 'restaurant' then xp = math.floor(xp * (1 + (Config.StationXpBonus or 0))) end
     if xp > 0 and GetResourceState('bnd_skill') == 'started' then
@@ -230,13 +250,14 @@ RegisterNetEvent('bnd_cook:server:craftFinish', function()
     end
 end)
 
--- 작업대 창에 보여 줄 재료 목록 (가진 개수 포함)
 QBCore.Functions.CreateCallback('bnd_cook:server:ingredients', function(src, cb, ref)
     local okS, why = atStation(src, 'restaurant', ref)
     if not okS then return cb(false, why or '작업대 가까이에서 해 주세요.') end
+    local r = Config.Restaurants[tonumber(ref) or 0]
+    if not r or not r.fridge then return cb(false, '이 식당에는 냉장고가 없어요.') end
     local list = {}
     for _, ing in ipairs(Config.Ingredients or {}) do
-        list[#list + 1] = { item = ing.item, label = ing.label, count = count(src, ing.item) }
+        list[#list + 1] = { item = ing.item, label = ing.label, count = fridgeCount(ref, ing.item) }
     end
     cb(true, list)
 end)

@@ -28,6 +28,14 @@ local function atCounter(src, r)
     return #(GetEntityCoords(ped) - vector3(c.x, c.y, c.z)) <= Config.CounterDistance + 1.5
 end
 
+local function atKiosk(src, r)
+    local k = r.kiosk
+    if not k then return false end
+    local ped = GetPlayerPed(src)
+    if not ped or ped == 0 then return false end
+    return #(GetEntityCoords(ped) - vector3(k.x, k.y, k.z)) <= (Config.FacilityDistance or 1.8) + 1.5
+end
+
 -- 사업체 식당 (Config.Restaurants[i].business = 사업장 id)
 local function bizId(ri) local r = Config.Restaurants[tonumber(ri) or 0] return r and r.business end
 local function bizInfo(id)
@@ -77,7 +85,7 @@ end
 -- 카운터 화면 정보
 QBCore.Functions.CreateCallback('bnd_cook:server:counter', function(src, cb, ri)
     local r = place(ri)
-    if not r or not atCounter(src, r) then return cb(nil) end
+    if not r or not (atCounter(src, r) or atKiosk(src, r)) then return cb(nil) end
     local d = Data[key(ri)]
     local out = { label = r.label, price = r.price, owned = d ~= nil, mine = isOwner(src, ri), ownerName = d and d.ownerName, stock = {} }
     if bizId(ri) then
@@ -200,7 +208,7 @@ end)
 RegisterNetEvent('bnd_cook:server:buyFood', function(ri, item)
     local src = source
     local r, P = place(ri), QBCore.Functions.GetPlayer(src)
-    if not r or not P or not atCounter(src, r) then return end
+    if not r or not P or not (atCounter(src, r) or atKiosk(src, r)) then return end
     local d = Data[key(ri)]
     item = tostring(item or '')
     local s = d and d.stock and d.stock[item]
@@ -297,3 +305,47 @@ QBCore.Commands.Add('cookcounter', '식당 카운터를 지금 자리로 (관리
     setCounter(ri, v)
     notify(src, ('%s 카운터를 옮겼어요.'):format(r.label), 'success')
 end, 'admin')
+
+--------------------------------------------------------------------------------
+-- 시설 위치 (냉장고 · 키오스크) + 냉장고 열기
+--------------------------------------------------------------------------------
+local function setFacility(ri, kind, v)
+    local r = Config.Restaurants[ri]
+    if not r then return false end
+    if GetResourceState('bnd_dev') == 'started' then
+        exports.bnd_dev:CfgSetValue(GetCurrentResourceName(), ('Restaurants.%d.%s'):format(ri, kind), v)
+    else
+        r[kind] = vector4(v.x, v.y, v.z, v.w)
+        TriggerClientEvent('bnd_cook:client:facility', -1, ri, kind, r[kind])
+    end
+    return true
+end
+
+local function facilityCommand(name, kind, ko)
+    QBCore.Commands.Add(name, ('식당 %s 자리를 지금 자리로 (관리자)'):format(ko), { { name = '식당', help = '번호' } }, true, function(src, args)
+        local ri = tonumber(args[1])
+        local r = ri and Config.Restaurants[ri]
+        if not r or r.npc or not r.price then return notify(src, ('/%s 식당번호 (NPC 식당은 안 돼요)'):format(name), 'error') end
+        local ped = GetPlayerPed(src)
+        local c = GetEntityCoords(ped)
+        setFacility(ri, kind, { x = c.x, y = c.y, z = c.z, w = GetEntityHeading(ped) })
+        notify(src, ('%s %s 자리를 옮겼어요.'):format(r.label, ko), 'success')
+    end, 'admin')
+end
+facilityCommand('cookfridge', 'fridge', '냉장고')
+facilityCommand('cookkiosk', 'kiosk', '키오스크')
+
+RegisterNetEvent('bnd_cook:server:openFridge', function(ri)
+    local src = source
+    ri = tonumber(ri)
+    local r = ri and Config.Restaurants[ri]
+    if not r or r.npc or not r.price or not r.fridge then return end
+    local ped, f = GetPlayerPed(src), r.fridge
+    if ped == 0 or #(GetEntityCoords(ped) - vector3(f.x, f.y, f.z)) > (Config.FacilityDistance or 1.8) + 1.5 then return end
+    if not isOwner(src, ri) then return notify(src, '이 가게 직원만 냉장고를 쓸 수 있어요.', 'error') end
+
+    local id = ('bnd_fridge_%d'):format(ri)
+    local data = { label = '냉장고', maxweight = (Config.Fridge or {}).maxweight or 2000000, slots = (Config.Fridge or {}).slots or 64 }
+    exports['qb-inventory']:CreateInventory(id, data)
+    exports['qb-inventory']:OpenInventory(src, id, data)
+end)

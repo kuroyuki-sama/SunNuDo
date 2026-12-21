@@ -309,3 +309,18 @@ for id, fx in pairs(Dishes) do
         end
     end)
 end
+
+-- 재료 상점 지도 표시 (NPC 모델이 안 불러와져도 지도에는 표시돼요)
+CreateThread(function()
+    local S = Config.IngredientShop
+    if not S or not S.npc or not S.npc.pos or not S.blip then return end
+    local p, b = S.npc.pos, S.blip
+    local blip = AddBlipForCoord(p.x, p.y, p.z)
+    SetBlipSprite(blip, b.sprite)
+    SetBlipColour(blip, b.colour)
+    SetBlipScale(blip, b.scale)
+    SetBlipAsShortRange(blip, true)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentString(b.name)
+    EndTextCommandSetBlipName(blip)
+end)
