@@ -223,7 +223,7 @@ end)
 --------------------------------------------------------------------------------
 -- 행동
 --------------------------------------------------------------------------------
-local function doAction(a)
+local function doActionNow(a)
     if a.kind == 'sell' then
         local menu = { { header = '🕶️ 장물아비', isMenuHeader = true } }
         if Config.Tire.Enabled then
@@ -276,6 +276,16 @@ local function doAction(a)
             TriggerServerEvent('bnd_crime:server:chop', VehToNet(a.veh), a.class)
         end)
     end
+end
+
+-- 범죄는 시작하기 전에 시민 업무 중인지 서버에 먼저 물어봐요 (업무 중이면 시작도 안 해요)
+local CRIMES = { mailbox = true, atm = true, tire = true, chop = true }
+local function doAction(a)
+    if not CRIMES[a.kind] then return doActionNow(a) end
+    QBCore.Functions.TriggerCallback('bnd_crime:server:canCrime', function(ok, msg)
+        if not ok then return QBCore.Functions.Notify(msg or '지금은 할 수 없어요.', 'error') end
+        doActionNow(a)
+    end)
 end
 
 --------------------------------------------------------------------------------
