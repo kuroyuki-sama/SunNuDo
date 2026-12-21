@@ -105,15 +105,15 @@ end
 Config.Consumables = {
     eat = { -- default food items
         ['sandwich'] = 10,                 -- 편의점 샌드위치: 배고픔 +10
-        ['tosti'] = math.random(40, 50),
+        ['tosti'] = 12,                    -- 그릴드 치즈: 배고픔 +12 (편의점 샌드위치 +10 쯤)
         ['twerks_candy'] = math.random(35, 54),
         ['snikkel_candy'] = math.random(40, 50),
         ['apple'] = math.random(15, 25),   -- 사과 (벌목 덤) · 배고픔 15~25 채워요
     },
     drink = { -- default drink items
         ['water_bottle'] = 15,             -- 편의점 물: 목마름 +15
-        ['kurkakola'] = math.random(35, 54),
-        ['coffee'] = math.random(40, 50)
+        ['kurkakola'] = 15,                -- 콜라: 목마름 +15 (편의점 물과 같게)
+        ['coffee'] = 18                    -- 커피: 목마름 +18
     },
     alcohol = { -- default alcohol items
         ['whiskey'] = math.random(20, 30),
