@@ -110,3 +110,31 @@ CreateThread(function()
         end
     end
 end)
+
+-- 스태미나: 달려서 줄어들면 캐릭터 오른쪽 아래에 원형 게이지 (다 차면 잠깐 뒤 사라져요)
+CreateThread(function()
+    local showing, fullAt = false, 0
+    while true do
+        local ped = PlayerPedId()
+        local stam = 100 - GetPlayerSprintStaminaRemaining(PlayerId())   -- 이 값은 '쓴 양'이라 100 에서 빼요
+        local ok = not IsPedInAnyVehicle(ped, false) and not IsEntityDead(ped) and not IsPauseMenuActive()
+            and not LocalPlayer.state.bnd_cinema and not IsPedSwimmingUnderWater(ped)
+        local want = ok and (stam < 99.5 or GetGameTimer() - fullAt < 1200)
+        if stam < 99.5 then fullAt = GetGameTimer() end
+        if want then
+            -- 캐릭터 허리 오른쪽 (카메라 기준 오른쪽) 아래
+            local c = GetEntityCoords(ped)
+            local r = GetGameplayCamRot(2)
+            local yaw = math.rad(r.z)
+            local right = vector3(math.cos(yaw), math.sin(yaw), 0.0)
+            local p = c + right * 0.55 + vector3(0.0, 0.0, -0.35)
+            local on, x, y = GetScreenCoordFromWorldCoord(p.x, p.y, p.z)
+            SendNUIMessage({ action = 'stam', show = on, v = stam, x = x, y = y })
+            showing = true
+            Wait(16)
+        else
+            if showing then SendNUIMessage({ action = 'stam', show = false }) showing = false end
+            Wait(200)
+        end
+    end
+end)

@@ -36,6 +36,14 @@
   @keyframes bl { 50% { opacity: .2; filter: none; } }
   #hints { position: absolute; right: 2.2vw; bottom: 1.2vh; display: flex; gap: 14px; }
   /* 총 탄약 (오른쪽 아래 · 계기판이 보이면 계기판 왼쪽으로 비켜요) */
+  /* 스태미나 (캐릭터 오른쪽 아래 원형 게이지 · 달려서 줄었을 때만) */
+  #stam { position: absolute; left: 0; top: 0; width: 34px; height: 34px; transform: translate(-50%, -50%); opacity: 0; transition: opacity .35s; pointer-events: none; }
+  #stam.on { opacity: 1; }
+  #stam svg { width: 100%; height: 100%; transform: rotate(-90deg); filter: drop-shadow(0 0 2px rgba(0,0,0,.7)); }
+  #stam .bg { fill: none; stroke: rgba(255,255,255,.22); stroke-width: 4.5; }
+  #stam .fg { fill: none; stroke: #3fb2f2; stroke-width: 4.5; stroke-linecap: round; transition: stroke .3s; }
+  #stam .fg.low { stroke: #f0a23a; }
+  #stam .fg.out { stroke: #e0405a; }
   #ammo { position: absolute; right: 2.6vw; bottom: 6.5vh; display: none; flex-direction: column; align-items: center; gap: 2px;
     font-family: 'Segoe UI', Arial, sans-serif; font-style: italic; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.65), 0 0 2px rgba(0,0,0,.8);
     transition: right .25s, opacity .2s; opacity: 0; }
@@ -52,6 +60,7 @@
 <body>
 <div id="w"><svg viewBox="-152 -152 304 304" id="g"></svg><div id="eng">차량 손상</div><div id="gear"></div><div id="spd"></div><div id="unit">KM/H</div><div id="fi">⛽</div><div id="belt" title="안전벨트"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2.4"/><path d="M8.3 8.2c.5-.9 1.5-1.4 2.5-1.4h2.4c1 0 2 .5 2.5 1.4l1.6 3.2c.3.6 0 1.3-.6 1.5-.5.2-1.1 0-1.4-.5L14.6 10v4.2l.9 7.1c.1.8-.5 1.5-1.3 1.5-.7 0-1.2-.5-1.3-1.1l-.9-5.5-.9 5.5c-.1.6-.6 1.1-1.3 1.1-.8 0-1.4-.7-1.3-1.5l.9-7.1V10l-.7 1.4c-.3.5-.9.7-1.4.5-.6-.2-.9-.9-.6-1.5zM7 19.5 17.5 7.8l1.1 1L8.1 20.5z"/></svg></div></div>
 <div id="hints"></div>
+<div id="stam"><svg viewBox="0 0 36 36"><circle class="bg" cx="18" cy="18" r="14"/><circle class="fg" id="stamFg" cx="18" cy="18" r="14" stroke-dasharray="87.96" stroke-dashoffset="0"/></svg></div>
 <div id="ammo"><div class="clip" id="aClip"></div><div class="res"><svg viewBox="0 0 26 22" fill="rgba(255,255,255,.9)"><rect x="0" y="1" width="26" height="4" rx="2"/><rect x="0" y="9" width="26" height="4" rx="2"/><rect x="0" y="17" width="26" height="4" rx="2"/></svg><span id="aRes"></span></div></div>
 <script>
 const START = 135, SWEEP = 270, MAX = 8, DUR = 110;   // 회전수 0~8 (x1000), 내구도 띠 길이(도)
@@ -95,6 +104,16 @@ function hintsHtml(list) {
   return (list || []).map(h => `<div class="h">${h.label}<b class="${h.key.length <= 3 ? 'f' : ''}">${h.key}</b></div>`).join('');
 }
 window.addEventListener('message', e => {
+  if (e.data && e.data.action === 'stam') {
+    const s = document.getElementById('stam'), d = e.data;
+    s.classList.toggle('on', !!d.show);
+    if (d.x != null) { s.style.left = (d.x * 100) + 'vw'; s.style.top = (d.y * 100) + 'vh'; }
+    const fg = document.getElementById('stamFg'), v = Math.max(0, Math.min(100, d.v || 0));
+    fg.style.strokeDashoffset = 87.96 * (1 - v / 100);
+    fg.classList.toggle('low', v < 35 && v >= 12);
+    fg.classList.toggle('out', v < 12);
+    return;
+  }
   if (e.data && e.data.action === 'ammo') {
     const a = document.getElementById('ammo'), d = e.data;
     a.classList.toggle('on', !!d.show);
