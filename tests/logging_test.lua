@@ -128,9 +128,19 @@ do
     local gh = WorkPlace('garbage').hub
     P.PlayerData.metadata.stress = 0
     at(1, gh)
+    -- 한 번에 한 가지 일만: 방금 벌목했으면 환경미화를 바로 못 시작
+    fire('bnd_work:server:routeStart', 1, 'garbage')
+    check(notified(1, '방금까지 벌목 일을 했어요'), '방금 벌목 → 환경미화 바로 못 함')
+    fire('bnd_work:server:clearLast', 1)   -- F5
     fire('bnd_work:server:routeStart', 1, 'garbage')
     fire('bnd_work:server:routeVehicle', 1, 77, 'WORK1234')
     local cash0 = P.PlayerData.money.cash
+    local w1 = Inv[1].wood
+    NOW = NOW + 200
+    at(1, c)
+    fire('bnd_work:server:done', 1, 'logging', c)
+    at(1, gh)
+    check(Inv[1].wood == w1 and notified(1, '환경미화 일을 하는 중이에요'), '환경미화 중엔 벌목 못 함')
     local s1 = { x = gh.x + 800, y = gh.y, z = gh.z }
     at(1, s1) NOW = NOW + 60
     fire('bnd_work:server:routeStop', 1, s1)
