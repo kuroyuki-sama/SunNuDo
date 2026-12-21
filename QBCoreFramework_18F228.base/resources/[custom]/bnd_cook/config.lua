@@ -59,6 +59,8 @@ Config.Restaurants = {
             vector4(85.0, 284.0, 110.21, 160.0),     -- 주방 그릴 1 (추정)
             vector4(83.0, 285.0, 110.21, 160.0),     -- 주방 그릴 2 (추정)
         },
+        fridge = vector4(84.5, 280.5, 110.21, 160.0),     -- ⚠️ 임시 · /cookfridge 3
+        kiosk = vector4(79.5, 279.5, 110.21, 340.0),      -- ⚠️ 임시 · /cookkiosk 3
     },
     {
         -- [maps]/moreo_taco 실내 맵 (Moreo Taco Restaurant, 베스푸치 -1160, -1256). ⚠️ 주방 · 카운터 자리는 추정값이에요.
@@ -72,6 +74,8 @@ Config.Restaurants = {
             vector4(-1164.0, -1262.0, 5.2, 180.0),   -- 주방 1 (추정)
             vector4(-1162.0, -1262.0, 5.2, 180.0),   -- 주방 2 (추정)
         },
+        fridge = vector4(-1162.5, -1253.9, 5.2, 180.0),   -- ⚠️ 임시 · /cookfridge 4
+        kiosk = vector4(-1158.2, -1255.9, 5.2, 0.0),      -- ⚠️ 임시 · /cookkiosk 4
     },
 }
 
@@ -140,11 +144,25 @@ Config.StationXpBonus = 0.2        -- 식당 작업대에서 요리하면 경험
 -- 재료 NPC (계란 · 양념 · 국물 · 치즈를 팔아요)
 --   ⚠️ 위치와 가격은 임시예요. 위치는 pos 를 바꾸세요. 가격은 미정이라 5000으로 해 뒀어요.
 Config.IngredientShop = {
-    npc = { model = 's_m_y_chef_01', pos = vector4(80.76, 273.01, 110.21, 340.0) },
+    npc = { model = 's_m_y_chef_01', pos = vector4(792.70, -735.20, 27.48, 90.80) },
+    blip = { sprite = 52, colour = 2, scale = 0.8, name = '재료 상점' },
     items = {
-        { item = 'egg', label = '계란', price = 5000 },
-        { item = 'seasoning', label = '양념', price = 5000 },
-        { item = 'broth', label = '국물', price = 5000 },
-        { item = 'cheese', label = '치즈', price = 5000 },
+        { item = 'egg', label = '계란', price = 2000 },
+        { item = 'seasoning', label = '양념', price = 3000 },
+        { item = 'broth', label = '국물', price = 1500 },
+        { item = 'cheese', label = '치즈', price = 2000 },
     },
+}
+
+--------------------------------------------------------------------------------
+-- 식당 시설 (냉장고 · 키오스크)
+--   위치는 게임 안에서 /cookfridge 식당번호 · /cookkiosk 식당번호 로 정해요 (관리자)
+--   프롭 모델은 앞에서부터 처음 게임에 있는 것을 써요. 안 보이면 이름을 바꾸세요
+--------------------------------------------------------------------------------
+Config.Fridge = { slots = 64, maxweight = 2000000 }
+Config.FacilityDistance = 1.8          -- 이 거리(m) 안에서 [E]
+Config.FacilityZOffset = -1.0          -- 프롭을 바닥에 맞추는 높이 보정 (서 있는 자리 z 기준)
+Config.FacilityModels = {
+    fridge = { 'prop_fridge_01', 'prop_fridge_03', 'prop_trailr_fridge' },
+    kiosk = { 'prop_till_01', 'prop_vend_snak_01', 'prop_atm_01' },
 }
