@@ -21,6 +21,10 @@
         clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
   #mg.on { display: flex; } #mg i { width: 7px; height: 7px; border-radius: 50%; background: #ffb547; animation: mb 1s infinite; } @keyframes mb { 50% { opacity: .25; } }
   #mg span { color: #8f9a9e; font-weight: 600; font-size: 11.5px; }
+  /* 마이크 꺼짐 표시 (음소거 중 계속) */
+  #mu { position: absolute; right: 1.2vw; top: 8.5vh; display: none; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 6px;
+        background: rgba(20,23,24,.88); border: 1px solid rgba(255,93,93,.55); font-size: 12.5px; font-weight: 800; color: #ff8a8a; }
+  #mu.on { display: flex; }
 </style></head><body>
 <div id="v">
   <div class="top"><div class="ic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg></div>
@@ -28,6 +32,7 @@
   <div class="bar"><b id="bar"></b></div>
   <div class="hint"><span><kbd>`</kbd> 짧게 · 단계</span><span><kbd>`</kbd> + 휠 · 1m 씩</span></div>
 </div>
+<div id="mu">🔇 마이크 꺼짐</div>
 <div id="mg"><i></i>📢 확성기 · <b id="mgm">50m</b><span>X 내리기</span></div>
 <script>
 const v = document.getElementById('v'); let hold = false, t = null;
@@ -38,6 +43,7 @@ function paint(d) {
 window.addEventListener('message', e => {
   const d = e.data;
   if (d.action === 'hold') { hold = d.on; if (d.on) { paint(d); v.classList.add('on'); clearTimeout(t); } else { clearTimeout(t); t = setTimeout(() => v.classList.remove('on'), 1500); } }
+  if (d.action === 'mute') { document.getElementById('mu').classList.toggle('on', !!d.on); }
   if (d.action === 'mega') { document.getElementById('mg').classList.toggle('on', !!d.on); if (d.meters) document.getElementById('mgm').textContent = d.meters + 'm'; }
   if (d.action === 'show') { paint(d); v.classList.add('on'); clearTimeout(t); if (!hold) t = setTimeout(() => v.classList.remove('on'), d.ms || 2000); }
 });
