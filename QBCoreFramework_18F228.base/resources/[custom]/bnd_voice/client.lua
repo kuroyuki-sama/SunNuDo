@@ -17,6 +17,7 @@ end
 
 local function toPma(m) return (native() and m * Config.NativeFactor or m) + 0.0 end
 local megaOn = false   -- 확성기를 들고 있으면 범위를 확성기 거리로 바꿔요
+local muted = false    -- 마이크 끄기 (음소거): 주변에 내 목소리가 안 들려요 (F2 퀵슬롯 · /음소거)
 local function effective() return megaOn and (Config.Megaphone.Range or 50) or meters end
 
 -- 듣는 거리는 내 말하는 범위와 따로 (FiveM 은 말하는 범위를 바꾸면 듣는 거리도 같이 줄어들어서,
@@ -29,9 +30,10 @@ end
 local function apply(show)
     -- pma-voice 의 기본 ` 단계 바꾸기는 끄고 우리 범위로 덮어써요
     pcall(function() exports['pma-voice']:setAllowProximityCycleState(true) end)
-    pcall(function() exports['pma-voice']:overrideProximityRange(toPma(effective()), false) end)
+    pcall(function() exports['pma-voice']:overrideProximityRange(muted and 0.01 or toPma(effective()), false) end)
+    if muted then pcall(function() MumbleSetTalkerProximity(0.01) end) end
     applyListen()
-    LocalPlayer.state:set('voiceMeters', effective(), false)
+    LocalPlayer.state:set('voiceMeters', muted and 0 or effective(), false)
     if show then
         ringUntil = GetGameTimer() + math.floor(Config.RingSeconds * 1000)
         SendNUIMessage({ action = 'show', meters = meters, name = nameOf(meters), min = Config.Min, max = Config.Max, ms = math.floor(Config.RingSeconds * 1000) })
@@ -301,5 +303,28 @@ CreateThread(function()
     while true do
         Wait(3000)
         applyListen()
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 마이크 끄기 (음소거) · F2 퀵슬롯 › 시민 행동 · /음소거
+--   주변 사람에게 내 목소리가 안 들려요 (남의 목소리는 그대로 들려요 · 무전기는 따로)
+--------------------------------------------------------------------------------
+local function setMute(v)
+    muted = v == true
+    LocalPlayer.state:set('bnd_muted', muted, true)
+    apply(false)
+    SendNUIMessage({ action = 'mute', on = muted })
+    TriggerEvent('QBCore:Notify', muted and '마이크를 껐어요. 주변 사람에게 내 목소리가 안 들려요.' or '마이크를 켰어요.', muted and 'error' or 'success', 3000)
+end
+exports('ToggleMute', function() setMute(not muted) end)
+exports('IsMuted', function() return muted end)
+RegisterCommand('음소거', function() setMute(not muted) end, false)
+RegisterCommand('mute', function() setMute(not muted) end, false)
+-- 음소거 중엔 pma-voice 가 범위를 다시 맞춰도 계속 꺼 둬요
+CreateThread(function()
+    while true do
+        Wait(2000)
+        if muted then pcall(function() exports['pma-voice']:overrideProximityRange(0.01, false) end) end
     end
 end)
