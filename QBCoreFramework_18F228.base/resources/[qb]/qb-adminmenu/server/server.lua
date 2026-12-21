@@ -228,6 +228,19 @@ RegisterNetEvent('qb-admin:server:bring', function(player)
     end
 end)
 
+-- 선누도: /tpt [보낼 사람 ID] [도착할 사람 ID] → 첫 번째 사람을 두 번째 사람 옆으로 (관리자)
+QBCore.Commands.Add('tpt', '플레이어를 다른 플레이어에게 보내기 (관리자)', {
+    { name = '보낼 사람', help = '서버 ID' }, { name = '도착할 사람', help = '서버 ID' },
+}, true, function(source, args)
+    local from, to = tonumber(args[1]), tonumber(args[2])
+    local say = function(m, t) TriggerClientEvent('QBCore:Notify', source, m, t or 'error') end
+    if not from or not to or from == to then return say('예: /tpt 3 5 (3번을 5번에게)') end
+    if not QBCore.Functions.GetPlayer(from) or not QBCore.Functions.GetPlayer(to) then return say('그 ID 의 플레이어가 없어요.') end
+    local ped = GetPlayerPed(from)
+    SetEntityCoords(ped, GetEntityCoords(GetPlayerPed(to)) + vector3(1.0, 0.0, 0.0), false, false, false, false)
+    say(('%s 번을 %s 번에게 보냈어요.'):format(from, to), 'success')
+end, 'admin')
+
 RegisterNetEvent('qb-admin:server:inventory', function(player)
     local src = source
     if QBCore.Functions.HasPermission(src, permissions['inventory']) or IsPlayerAceAllowed(src, 'command') then
