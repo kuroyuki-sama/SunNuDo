@@ -141,6 +141,24 @@ end
 --------------------------------------------------------------------------------
 -- 열기 · 닫기
 --------------------------------------------------------------------------------
+-- 꾸미는 동안 다른 사람(과 그 사람이 탄 차)을 내 화면에서만 숨겨요 (매 프레임 불러야 해요)
+local function hideOthers(isOn)
+    CreateThread(function()
+        local me = PlayerId()
+        while isOn() do
+            for _, pl in ipairs(GetActivePlayers()) do
+                if pl ~= me then
+                    local ped = GetPlayerPed(pl)
+                    SetEntityLocallyInvisible(ped)
+                    local v = GetVehiclePedIsIn(ped, false)
+                    if v ~= 0 and v ~= GetVehiclePedIsIn(PlayerPedId(), false) then SetEntityLocallyInvisible(v) end
+                end
+            end
+            Wait(0)
+        end
+    end)
+end
+
 local function open(first, shop)
     if OPEN then return end
     OPEN, FIRST = true, first == true
@@ -163,6 +181,7 @@ local function open(first, shop)
     camTo('body')
     DisplayRadar(false)
     SetNuiFocus(true, true)
+    hideOthers(function() return OPEN end)
     SendNUIMessage({ action = 'open', first = FIRST, gender = g, skin = skin, limits = limits(), palette = palette(),
         shop = SHOP and { title = SHOP.title, tabs = SHOP.tabs, keys = SHOP.keys, prices = Config.Prices } or nil })
 end
