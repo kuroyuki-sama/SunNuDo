@@ -51,6 +51,12 @@ function WorkTired(src, quiet)
     return true, why
 end
 exports('MarkWorking', function(src) WorkMark(src) end)
+-- 시민 업무 중인지 (경로 일 하는 중 · 최근 2분 안에 일함) · 범죄(bnd_crime) 막기에 써요
+exports('IsWorking', function(src)
+    src = tonumber(src)
+    if Routes[src] then return true end
+    return Working[src] ~= nil and os.time() - Working[src] < 120
+end)
 exports('IsTired', function(src, quiet) return WorkTired(tonumber(src), quiet) end)
 -- 시민 업무를 못 하는 이유 (출근 중 · 너무 지침) · 할 수 있으면 nil
 exports('BlockReason', function(src) local _, why = WorkTired(tonumber(src), true) return why end)
