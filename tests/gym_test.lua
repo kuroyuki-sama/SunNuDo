@@ -10,7 +10,9 @@ local function mk(id) local P = { PlayerData = { source = id, citizenid = 'C' ..
   P.Functions = { SetMetaData = function(k, v) P.PlayerData.metadata[k] = v end } return P end
 local Ps = { [1] = mk(1), [2] = mk(2) }
 local QB = { Functions = { GetPlayer = function(s) return Ps[s] end, CreateCallback = function(n, f) CB[n] = f end }, Commands = { Add = function(n, _, _, _, f) CMD[n] = f end } }
-exports = setmetatable({}, { __index = function(_, r) if r == 'qb-core' then return { GetCoreObject = function() return QB end } end end })
+local GDAY = 100
+exports = setmetatable({}, { __index = function(_, r) if r == 'qb-core' then return { GetCoreObject = function() return QB end } end
+  if r == 'qb-weathersync' then return { getDay = function() return GDAY end } end end })
 function RegisterNetEvent(n, f) EV[n] = f end
 function TriggerClientEvent(n, s, a) if n == 'QBCore:Notify' then notes[#notes + 1] = a end end
 function GetPlayerPed(s) return s end
@@ -33,21 +35,23 @@ for i = 2, 4 do
   check(ok, i .. '번 헬스장 운동 자리 5개, 종류 모두 있음')
 end
 
-_G.source = 1; EV['bnd_gym:server:train']('strength', 'station', 2, 1)
-check(str(Ps[1]) == 2, 'Pump & Run 덤벨 자리에서 근력 +2')
-now = now + 5; EV['bnd_gym:server:train']('strength', 'station', 2, 1)
+_G.source = 1; EV['bnd_gym:server:train']('strength', 'station', 2, 1, true)
+check(str(Ps[1]) == 2, 'Pump & Run 덤벨 자리에서 근력 +2 (미니게임 성공)')
+now = now + 5; EV['bnd_gym:server:train']('strength', 'station', 2, 1, true)
 check(str(Ps[1]) == 2, '너무 빨리 반복하면 무시')
 now = now + 30; EV['bnd_gym:server:train']('stamina', 'station', 2, 1)
 check(sta(Ps[1]) == 0, '덤벨 자리에서 체력은 안 오름 (종류가 다름)')
-now = now + 30; EV['bnd_gym:server:train']('strength', 'station', 9, 1)
+now = now + 30; EV['bnd_gym:server:train']('strength', 'station', 9, 1, true)
 check(str(Ps[1]) == 2, '없는 헬스장 번호는 무시')
-_G.source = 2; EV['bnd_gym:server:train']('strength', 'station', 2, 1)
+_G.source = 2; EV['bnd_gym:server:train']('strength', 'station', 2, 1, true)
 check(str(Ps[2]) == 0, '멀리 있는 사람은 안 오름')
 
 -- 하루 한도
 _G.source = 1
-for _ = 1, 10 do now = now + 30; EV['bnd_gym:server:train']('strength', 'station', 2, 1) end
+for _ = 1, 10 do now = now + 30; EV['bnd_gym:server:train']('strength', 'station', 2, 1, true) end
 check(str(Ps[1]) == Config.DailyCap, '하루 한도까지만')
+GDAY = 101; now = now + 30; EV['bnd_gym:server:train']('strength', 'station', 2, 1, true)
+check(str(Ps[1]) == Config.DailyCap + 2, 'GTA 자정(게임 날짜가 바뀜) 지나면 한도 초기화')
 
 -- /gympoint (bnd_dev 없을 때: 이번 서버 동안만 바뀜)
 pos[1] = vector3(500, 500, 40)

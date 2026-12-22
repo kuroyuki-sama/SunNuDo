@@ -150,4 +150,9 @@ Config.SeizedSell = {
     pistol_ammo = 50000,
     smg_ammo = 100000,
     rifle_ammo = 150000,
+    -- 검은돈 (bnd_dirtymoney) · 액면의 70% (세탁 수수료 최대 30% 와 같게)
+    black_cash = 7000,               -- 검은돈 1다발 (1만 원)
+    markedbills = 35000,             -- 표식 지폐 다발 (5만 원)
+    dirty_money = 0.7,               -- 미세탁 지폐 (1개 = 1원)
+    black_money = 0.7,               -- 예전 검은돈 낱장 (1개 = 1원)
 }

@@ -156,20 +156,30 @@ function joinRadio(src)
     SetTimeout(1500, function() TriggerClientEvent('qb-radio:client:join', src, Config.RadioChannel) end)
 end
 
+-- 모자란 만큼 채워 줘요 · 가방이 무거우면 들어가는 만큼만 (전엔 AddItem 이 실패해도 받은 걸로 쳐서 '받았다'는데 안 들어왔어요)
 local function giveMissing(src)
-    local given = {}
+    local given, full = {}, {}
     for _, it in ipairs(Config.DutyItems or {}) do
         local need = (it.amount or 1) - countOf(src, it.name)
         if need > 0 and itemInfo(it.name) then
             local info = Config.WeaponAmmo and Config.WeaponAmmo[it.name] and { ammo = Config.WeaponAmmo[it.name] } or {}
             info.bnd_duty = true   -- 출근 장비 표시
-            local ok = pcall(function() exports['qb-inventory']:AddItem(src, it.name, need, false, info, 'bnd_ems:duty') end)
-            if ok then
-                given[#given + 1] = itemInfo(it.name).label
-                pcall(function() TriggerClientEvent('qb-inventory:client:ItemBox', src, itemInfo(it.name), 'add', need) end)
+            local n = need
+            while n > 0 do
+                local okC, can = pcall(function() return exports['qb-inventory']:CanAddItem(src, it.name, n) end)
+                if not okC or can then break end
+                n = n - 1
             end
+            local okA, added = false, false
+            if n > 0 then okA, added = pcall(function() return exports['qb-inventory']:AddItem(src, it.name, n, false, info, 'bnd_ems:duty') end) end
+            if okA and added then
+                given[#given + 1] = ('%s %d개'):format(itemInfo(it.name).label, n)
+                pcall(function() TriggerClientEvent('qb-inventory:client:ItemBox', src, itemInfo(it.name), 'add', n) end)
+            end
+            if not (okA and added) or n < need then full[#full + 1] = itemInfo(it.name).label end
         end
     end
+    if #full > 0 then notify(src, '가방이 무거워서 다 못 받았어요: ' .. table.concat(full, ', ') .. ' (가방을 비우고 다시 보급받으세요)', 'error') end
     return given
 end
 

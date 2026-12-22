@@ -34,11 +34,11 @@ Config.Bar = {
         { cat = '주류', item = 'wine',         label = '와인',        desc = '취해요',          price = 12000, icon = 'water' },
         { cat = '주류', item = 'vodka',        label = '보드카',      desc = '많이 취해요',     price = 15000, icon = 'water' },
         { cat = '주류', item = 'whiskey',      label = '위스키',      desc = '많이 취해요',     price = 18000, icon = 'water' },
-        { cat = '음료', item = 'kurkakola',    label = '콜라',        desc = '목마름 +35~54',   price = 4000,  icon = 'water' },
-        { cat = '음료', item = 'coffee',       label = '커피',        desc = '목마름 +40~50',   price = 5000,  icon = 'water' },
-        { cat = '음료', item = 'water_bottle', label = '물',          desc = '목마름 +35~54',   price = 3000,  icon = 'water' },
-        { cat = '안주', item = 'sandwich',     label = '샌드위치',    desc = '배고픔 +35~54',   price = 7000,  icon = 'sandwich' },
-        { cat = '안주', item = 'tosti',        label = '그릴드 치즈', desc = '배고픔 +40~50',   price = 8000,  icon = 'sandwich' },
+        { cat = '음료', item = 'kurkakola',    label = '콜라',        desc = '목마름 +15',       price = 4000,  icon = 'water' },
+        { cat = '음료', item = 'coffee',       label = '커피',        desc = '목마름 +18',       price = 5000,  icon = 'water' },
+        { cat = '음료', item = 'water_bottle', label = '물',          desc = '목마름 +15',       price = 3000,  icon = 'water' },
+        { cat = '안주', item = 'sandwich',     label = '샌드위치',    desc = '배고픔 +10',       price = 7000,  icon = 'sandwich' },
+        { cat = '안주', item = 'tosti',        label = '그릴드 치즈', desc = '배고픔 +12',       price = 8000,  icon = 'sandwich' },
     },
 }
 

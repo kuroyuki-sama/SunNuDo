@@ -367,6 +367,9 @@ exports('getTimeFreezeState', function() return freezeTime end)
 exports('getWeatherState', function() return CurrentWeather end)
 exports('getDynamicWeather', function() return Config.DynamicWeather end)
 
+-- 선누도: 게임 날짜 번호 (GTA 자정마다 1씩 늘어요) · 하루 한도 초기화용 (bnd_gym 등)
+exports('getDay', function() return math.floor((baseTime + timeOffset) / 1440) end)
+
 exports('getTime', function()
     local hour = math.floor(((baseTime + timeOffset) / 60) % 24)
     local minute = math.floor((baseTime + timeOffset) % 60)

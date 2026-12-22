@@ -260,6 +260,12 @@ end
 --------------------------------------------------------------------------------
 BW.RouteAction = function(pos)
     if not Route or Route.phase ~= 'work' or not Route.stop then return nil end
+    -- 일 피로(스트레스)가 꽉 차면 일 차 운행도 멈춰요 (다른 시민 업무처럼) · 차 반납은 돼요
+    local WS = Config.WorkStress or {}
+    local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
+    if WS.Enabled ~= false and not Route.carrying and (tonumber(md.stress) or 0) >= (WS.Block or 100) then
+        return { prompt = '너무 지쳤어요 · 잠깐 쉬었다 하거나 센터에 차를 반납하세요', run = function() end }
+    end
     local s = Route.stop
     local nearSpot = #(pos - s.spot) < 2.5
     local nearRear = vehicleOk() and #(pos - rearOf(Route.veh)) < 4.0

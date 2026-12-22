@@ -11,7 +11,7 @@ for id, p in pairs(Config.Properties) do
   check(Config.Interiors[p.interior] ~= nil, id .. ': 내부 ' .. tostring(p.interior) .. ' 있음')
   check(not slots[p.slot], id .. ': slot ' .. tostring(p.slot) .. ' 안 겹침')
   slots[p.slot] = true
-  check(p.price >= 10000 and p.price <= 1000000, id .. ': 가격 ' .. p.price .. ' (0 네 개 뺀 범위)')
+  check(p.price >= 10000000 and p.price <= 1000000000, id .. ': 가격 ' .. p.price .. ' (1000만 ~ 10억)')
   check(p.entrance and p.entrance.w ~= nil, id .. ': 입구')
   local it = Config.Interiors[p.interior]
   local o = Config.InteriorOrigin(p)
