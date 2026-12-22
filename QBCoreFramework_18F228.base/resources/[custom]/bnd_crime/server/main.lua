@@ -31,6 +31,19 @@ end
 
 local function chance(percent) return math.random(100) <= percent end
 
+-- 시민 업무 중엔 범죄(우편함 · ATM · 타이어 · 차 분해)를 못 해요
+local function civilWork(src)
+    local busy = false
+    if GetResourceState('bnd_work') == 'started' then pcall(function() busy = exports.bnd_work:IsWorking(src) == true end) end
+    if not busy and GetResourceState('bnd_trucking') == 'started' then pcall(function() busy = exports.bnd_trucking:IsWorking(src) == true end) end
+    return busy
+end
+local BUSY_MSG = '시민 업무 중에는 범죄를 할 수 없어요. 일을 그만두고(F5) 2분 뒤에 해 주세요.'
+QBCore.Functions.CreateCallback('bnd_crime:server:canCrime', function(source, cb)
+    if civilWork(source) then return cb(false, BUSY_MSG) end
+    cb(true)
+end)
+
 local function keyOf(c)
     return ('%d:%d:%d'):format(math.floor(c.x + 0.5), math.floor(c.y + 0.5), math.floor(c.z + 0.5))
 end
@@ -341,6 +354,7 @@ RegisterNetEvent('bnd_crime:server:mailbox', function(coords)
     local cfg = Config.Mailbox
     local P = QBCore.Functions.GetPlayer(src)
     if not cfg.Enabled or not P or not near(src, coords, 3.0) then return end
+    if civilWork(src) then return notify(src, BUSY_MSG, 'error') end
     if cfg.Skill then
         local m = MailSkill[src]
         MailSkill[src] = nil
@@ -393,6 +407,7 @@ RegisterNetEvent('bnd_crime:server:tire', function(netId, wheel)
     local src = source
     local cfg = Config.Tire
     local P = QBCore.Functions.GetPlayer(src)
+    if civilWork(src) then return notify(src, BUSY_MSG, 'error') end
     netId, wheel = tonumber(netId), tonumber(wheel)
     if not cfg.Enabled or not P or not netId or not wheel then return end
     if not hasTool(P, cfg.Tools) then return notify(src, toolName(cfg.Tools) .. ' 가 있어야 타이어를 뺄 수 있어요.', 'error') end
@@ -443,6 +458,7 @@ RegisterNetEvent('bnd_crime:server:chop', function(netId, class)
     local cfg = Config.CarTheft
     local P = QBCore.Functions.GetPlayer(src)
     if not cfg.Enabled or not P then return end
+    if civilWork(src) then return notify(src, BUSY_MSG, 'error') end
     local left = cdLeft(src, 'chop')
     if left > 0 then return notify(src, ('다음 차는 %d분 뒤에 받아 줄게.'):format(math.ceil(left / 60)), 'error') end
     local veh = NetworkGetEntityFromNetworkId(tonumber(netId) or -1)
@@ -477,6 +493,7 @@ RegisterNetEvent('bnd_crime:server:atmStart', function(coords)
     local cfg = Config.Atm
     local P = QBCore.Functions.GetPlayer(src)
     if not cfg.Enabled or not P or AtmSessions[src] or not near(src, coords, 3.0) then return end
+    if civilWork(src) then return notify(src, BUSY_MSG, 'error') end
     if #onDutyCops() < cfg.MinPolice then
         return notify(src, ('근무 중인 경찰이 %d명 이상일 때만 할 수 있어요.'):format(cfg.MinPolice), 'error')
     end

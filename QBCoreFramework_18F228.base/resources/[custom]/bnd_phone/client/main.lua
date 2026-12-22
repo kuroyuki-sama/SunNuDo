@@ -36,8 +36,14 @@ local function removeProp()
     phoneProp = nil
 end
 
+local function isDown()
+    local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
+    return md.isdead or md.inlaststand or LocalPlayer.state.isDead
+end
+
 local function holdPhone(clip)
     local ped = PlayerPedId()
+    if isDown() then return end   -- 기절 중엔 누운 자세 그대로 (휴대폰 드는 동작 · 소품 없이)
     if IsPedInAnyVehicle(ped, false) then ANIM_DICT = 'anim@cellphone@in_car@ps' else ANIM_DICT = 'cellphone@' end
     loadDict(ANIM_DICT)
     if not phoneProp then
@@ -82,7 +88,7 @@ local function canUse()
     local pd = QBCore.Functions.GetPlayerData()
     if not pd or not pd.citizenid then return false end
     local meta = pd.metadata or {}
-    if meta.isdead or meta.inlaststand then return false, '지금은 휴대폰을 쓸 수 없어요.' end
+    -- 기절했을 때도 휴대폰은 쓸 수 있어요 (EMS 부르기 · 문자 · 전화)
     if meta.ishandcuffed or IsPedCuffed(PlayerPedId()) then return false, '수갑을 차고 있어서 휴대폰을 쓸 수 없어요.' end
     if Config.RequireItem then
         local has = false
@@ -135,6 +141,7 @@ local function openPhone()
     end
     isOpen = true
     typing = false
+    LocalPlayer.state:set('bnd_phoneOpen', true, false)   -- 기절 화면(bnd_death)이 마우스를 비켜 줘요
     SetNuiFocus(true, true)
     SetNuiFocusKeepInput(true)
     walkLoop()
@@ -147,6 +154,7 @@ local function closePhone()
     if not isOpen then return end
     isOpen = false
     typing = false
+    LocalPlayer.state:set('bnd_phoneOpen', false, false)
     SetNuiFocusKeepInput(false)
     SetNuiFocus(false, false)
     SendNUIMessage({ action = 'close' })

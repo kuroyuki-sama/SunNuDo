@@ -639,7 +639,8 @@ CreateThread(function()
             ClearPedTasks(PlayerPedId())
             exports['qb-core']:HideText()
             if BW.Busy then BW.Busy = false end
-            BW.Notify('미니게임을 강제 종료했습니다.', 'error', 3000)
+            TriggerServerEvent('bnd_work:server:clearLast')   -- 하던 일 그만두기 → 바로 다른 일 가능
+            BW.Notify('하던 일을 멈췄어요. 이제 다른 일을 할 수 있어요.', 'error', 3000)
             Wait(500)
         end
     end
