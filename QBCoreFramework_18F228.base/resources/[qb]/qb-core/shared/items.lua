@@ -430,6 +430,7 @@ QBCore.Shared.Items = {
     jiro_ramen = { name = 'jiro_ramen', label = '지로라멘', weight = 300, type = 'item', image = 'jiro_ramen.png', unique = false, useable = true, shouldClose = true, description = '서울특별시 마포구 월드컵로17길 64 [이동속도 +3%]' },
     gorgonzola_pizza = { name = 'gorgonzola_pizza', label = '고르곤졸라 피자', weight = 300, type = 'item', image = 'gorgonzola_pizza.png', unique = false, useable = true, shouldClose = true, description = '고르곤"졸라" "졸라"맛있다 [체력 +100]' },
     gwamegi = { name = 'gwamegi', label = '과메기', weight = 300, type = 'item', image = 'gwamegi.png', unique = false, useable = true, shouldClose = true, description = '김건우에게 가져다 주면 호감도가 오를 것으로 보입니다. [이동속도 +3%]' },
+    -- <여기까지 추가함
     goldfish = { name = 'goldfish', label = '금붕어', weight = 300, type = 'item', image = 'goldfish.png', unique = false, useable = true, shouldClose = true, description = '금붕어는 영어로 goldfish ㅋㅋ [체력 +50]' },
     cheese_omelet = { name = 'cheese_omelet', label = '치즈계란말이', weight = 300, type = 'item', image = 'cheese_omelet.png', unique = false, useable = true, shouldClose = true, description = '치즈가 쭈욱 늘어나는 맛있는 계란말이이다. [이동속도 +3%]' },
     unagi_don = { name = 'unagi_don', label = '장어덮밥', weight = 300, type = 'item', image = 'unagi_don.png', unique = false, useable = true, shouldClose = true, description = '장어는 스태미너 회복에 좋대요. 특히 남성한테. [이동속도 +5%]' },
