@@ -31,7 +31,8 @@ Config.TransferMaxAmount = 100000000     -- 한 번에 전달할 수 있는 최�
 Config.PoliceJobs = { 'police' }         -- 검은돈을 압수할 수 있는 경찰 직업 목록
 Config.SeizeDistance = 4.0               -- 압수 가능한 최대 거리 (m)
 Config.SeizeRequireRestrained = true     -- true 면 수갑이 채워졌거나 기절한 대상에게만 압수할 수 있어요
-Config.SeizeOfficerBonusPercent = 10     -- 압수 금액 중 담당 경찰에게 지급할 포상금 비율 (%, 0이면 미지급)
+Config.SeizeToOfficerBag = true          -- true 면 압수한 검은돈이 경찰 가방으로 (경찰서 데스크 › 압수품 판매에서 액면 70% 로 팔아요)
+Config.SeizeOfficerBonusPercent = 0      -- 압수 금액 중 담당 경찰에게 지급할 포상금 비율 (%, 0이면 미지급 · 가방으로 받으면 0 추천)
 
 --------------------------------------------------------------------------------
 -- 4. 비밀 자금 세탁소 설정 (/dirtypoint launder <번호> 로 위치 이동 가능)

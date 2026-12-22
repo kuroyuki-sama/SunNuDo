@@ -588,6 +588,14 @@ function ConfiscateDirtyMoney(copSrc, targetSrc)
     if not RemoveDirtyMoney(targetSrc, dirtyAmt, 'bnd_dirtymoney:police_seize') then
         return false, '검은돈 압수 처리에 실패했어요.'
     end
+    -- 압수한 검은돈을 경찰 가방으로 (못 넣으면 용의자에게 돌려줘요)
+    if Config.SeizeToOfficerBag then
+        if not AddDirtyMoney(copSrc, dirtyAmt, 'bnd_dirtymoney:police_seize') then
+            AddDirtyMoney(targetSrc, dirtyAmt, 'bnd_dirtymoney:seize_undo')
+            return false, '가방에 검은돈을 넣을 수 없어요. (가방을 비우고 다시 해 주세요)'
+        end
+        notify(copSrc, ('검은돈 %s원을 압수해서 가방에 넣었어요. 경찰서 데스크 › 압수품 판매에서 팔 수 있어요.'):format(commas(dirtyAmt)), 'success')
+    end
 
     local bonusPct = tonumber(Config.SeizeOfficerBonusPercent) or 0
     local bonus = math.floor(dirtyAmt * bonusPct / 100)
@@ -596,7 +604,7 @@ function ConfiscateDirtyMoney(copSrc, targetSrc)
         notify(copSrc, ('용의자에게서 검은돈 %s원을 압수했어요! (압수 포상금 %s원 계좌 지급)'):format(
             commas(dirtyAmt), commas(bonus)
         ), 'success')
-    else
+    elseif not Config.SeizeToOfficerBag then
         notify(copSrc, ('용의자에게서 검은돈 %s원을 전액 압수했어요!'):format(commas(dirtyAmt)), 'success')
     end
 
