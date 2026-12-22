@@ -107,16 +107,7 @@ counter = function(ri)
             }, function() end)
         end
         if d.business and d.mine then
-            return talk(d.label .. ' · 직원', ('금고 %s · %s'):format(won(d.safe), menuText(d)), {
-                { id = 'stock', label = '음식 진열하기', icon = 'store' },
-                { id = 'unstock', label = '진열 빼기', icon = 'back' },
-                { id = 'collect', label = ('금고 받기 (%s · 사장)'):format(won(d.safe)), icon = 'money', disabled = d.safe <= 0 },
-                { id = 'exit', label = '나가기', icon = 'exit' },
-            }, function(p)
-                if p == 'stock' then stockMenu(ri, d)
-                elseif p == 'unstock' then unstockMenu(ri, d)
-                elseif p == 'collect' then TriggerServerEvent('bnd_cook:server:collect', ri) end
-            end)
+            return TriggerEvent('bnd_mdt:client:openTab', 'business', 'cook')
         end
         if not d.owned then
             return talk(d.label, ('주인이 없는 식당이에요. %s에 살 수 있어요. 사면 주방에서 요리하고, 카운터에 진열해서 팔 수 있어요.'):format(won(d.price)), {
