@@ -569,6 +569,7 @@ RegisterNetEvent('bnd_work:server:routeStop', function(coords)
     if not near(src, coords, 12.0) then return end
     local moved = dist2d(r.last, coords)
     if moved < job.minDist * 0.5 or os.time() - r.lastAt < 20 then return end
+    if WorkTired(src, false) then return end   -- 너무 지치면 이번 건은 안 쳐 줘요 (쉬고 다시)
     local amount = rand(job.pay) + math.floor(moved * (job.distanceBonus or 0))
     -- 바로 주지 않고 쌓아 뒀다가 일 차를 회사에 반납하면 한꺼번에 줘요 (그만두거나 차를 잃으면 못 받아요)
     r.stops = r.stops + 1

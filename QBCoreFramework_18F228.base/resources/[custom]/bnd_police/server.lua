@@ -644,7 +644,7 @@ local function sellable(P)
             total = total + price * n
         end
     end
-    return list, total
+    return list, math.floor(total)
 end
 
 QBCore.Functions.CreateCallback('bnd_police:server:seizedList', function(src, cb, hid)
@@ -668,6 +668,7 @@ RegisterNetEvent('bnd_police:server:seizedSell', function(hid)
         local ok, removed = pcall(function() return exports['qb-inventory']:RemoveItem(src, it.name, it.amount, it.slot, 'bnd_police:seized-sell') end)
         if ok and removed ~= false then got = got + it.price * it.amount n = n + it.amount end
     end
+    got = math.floor(got)   -- 검은돈 낱장은 1개 0.7원이라
     if got <= 0 then return notify(src, '팔 수 있는 압수품이 없어요.', 'error') end
     P.Functions.AddMoney('bank', got, 'police-seized-sell')
     notify(src, ('압수품 %d개를 팔았어요. %s원이 계좌로 들어왔어요.'):format(n, (tostring(got):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', ''))), 'success')

@@ -24,7 +24,9 @@ local function statsOf(P)
     if type(s) ~= 'table' then s = {} end
     for key in pairs(Config.Stats) do s[key] = tonumber(s[key]) or 0 end
     if type(s.gained) ~= 'table' then s.gained = {} end
-    local today = os.date('%Y-%m-%d')
+    -- 하루 = GTA 하루 (게임 시계 자정에 초기화) · 날씨 · 시간 모드가 꺼져 있으면 현실 날짜
+    local okD, gday = pcall(function() return exports['qb-weathersync']:getDay() end)
+    local today = okD and gday and ('gta' .. gday) or os.date('%Y-%m-%d')
     if s.day ~= today then
         s.day = today
         s.gained = {}
@@ -86,7 +88,7 @@ RegisterNetEvent('bnd_gym:server:train', function(stat, kind, gi, si, good)
     end
     if today >= Config.DailyCap then
         P.Functions.SetMetaData('bnd_gym', s)
-        return notify(src, ('오늘은 %s 운동을 충분히 했어요. 내일 다시 오세요. (하루 +%d까지)'):format(def.label, Config.DailyCap), 'error', 7000)
+        return notify(src, ('오늘은 %s 운동을 충분히 했어요. 게임 시계 자정(GTA 하루)에 다시 할 수 있어요. (하루 +%d까지)'):format(def.label, Config.DailyCap), 'error', 7000)
     end
     -- shortcut: 미니게임 성공 여부는 게임에서 보낸 값을 믿어요 (+1 / +2 차이 · 하루 한도가 있어서)
     local gain = kind == 'swim' and (s[stat] < Config.Gain.highFrom and Config.Gain.low or Config.Gain.high)
