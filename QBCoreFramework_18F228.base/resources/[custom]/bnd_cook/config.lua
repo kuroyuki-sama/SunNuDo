@@ -166,3 +166,4 @@ Config.FacilityModels = {
     fridge = { 'prop_fridge_01', 'prop_fridge_03', 'prop_trailr_fridge' },
     kiosk = { 'prop_till_01', 'prop_vend_snak_01', 'prop_atm_01' },
 }
+Config.MenuPriceMax = 500000     -- MDT에서 정할 수 있는 요리 최대 가격

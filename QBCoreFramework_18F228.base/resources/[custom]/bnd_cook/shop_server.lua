@@ -64,8 +64,8 @@ function RestaurantCanCook(src, ri) return isOwner(src, ri) end   -- server.lua 
 -- 진열할 수 있는 음식: 식당 레시피의 결과 아이템
 local function sellable()
     local set = {}
-    for _, rc in ipairs(Config.Recipes or {}) do
-        if rc.where and rc.where.restaurant and rc.result and rc.result.item then set[rc.result.item] = true end
+    for _, c in ipairs(Config.Combos or {}) do
+        if c.result and c.result.item then set[c.result.item] = c.label or true end
     end
     return set
 end
@@ -82,7 +82,23 @@ local function pay(P, amount, why)
     return t ~= nil and P.Functions.RemoveMoney(t, amount, why) and t   -- 낸 돈 종류 (돌려줄 때)
 end
 
--- 카운터 화면 정보
+local function fridgeId(ri) return ('bnd_fridge_%d'):format(tonumber(ri) or 0) end
+local function fridgeData()
+    local f = Config.Fridge or {}
+    return { label = '냉장고', maxweight = f.maxweight or 2000000, slots = f.slots or 64 }
+end
+local function fridgeCount(ri, item)
+    local id = fridgeId(ri)
+    exports['qb-inventory']:CreateInventory(id, fridgeData())
+    local inv = exports['qb-inventory']:GetInventory(id)
+    local n = 0
+    for _, it in pairs(inv and inv.items or {}) do
+        if it.name == item then n = n + (it.amount or 0) end
+    end
+    return n
+end
+
+-- 카운터 · 키오스크 화면 정보 (메뉴에 등록된 요리 + 냉장고 재고)
 QBCore.Functions.CreateCallback('bnd_cook:server:counter', function(src, cb, ri)
     local r = place(ri)
     if not r or not (atCounter(src, r) or atKiosk(src, r)) then return cb(nil) end
@@ -95,18 +111,15 @@ QBCore.Functions.CreateCallback('bnd_cook:server:counter', function(src, cb, ri)
         out.ownerName = info and info.label or nil
         out.label = info and info.label or r.label
     end
-    for item, s in pairs(d and d.stock or {}) do
-        if s.count > 0 then out.stock[#out.stock + 1] = { item = item, label = label(item), count = s.count, price = s.price } end
+    for item, m in pairs(d and d.menu or {}) do
+        local n = fridgeCount(ri, item)
+        if n > 0 then out.stock[#out.stock + 1] = { item = item, label = label(item), count = n, price = m.price } end
     end
     table.sort(out.stock, function(a, b) return a.label < b.label end)
     if out.mine then
         out.safe = d and d.safe or 0
         out.sellBack = math.floor(((d and d.paid) or r.price) * Config.SellBackRate)
         out.have = {}
-        for item in pairs(sellable()) do
-            local n = count(src, item)
-            if n > 0 then out.have[#out.have + 1] = { item = item, label = label(item), count = n } end
-        end
     end
     cb(out)
 end)
@@ -211,20 +224,27 @@ RegisterNetEvent('bnd_cook:server:buyFood', function(ri, item)
     if not r or not P or not (atCounter(src, r) or atKiosk(src, r)) then return end
     local d = Data[key(ri)]
     item = tostring(item or '')
-    local s = d and d.stock and d.stock[item]
-    if not s or s.count < 1 then return notify(src, '다 팔렸어요.', 'error') end
-    local paid = pay(P, s.price, 'bnd-cook-food')
-    if not paid then return notify(src, ('돈이 모자라요. (%s 필요)'):format(won(s.price)), 'error') end
+    local m = d and d.menu and d.menu[item]
+    if not m then return notify(src, '메뉴에 없는 음식이에요.', 'error') end
+    local fid = fridgeId(ri)
+    if fridgeCount(ri, item) < 1 then return notify(src, '다 팔렸어요.', 'error') end
+
+    local paid = pay(P, m.price, 'bnd-cook-food')
+    if not paid then return notify(src, ('돈이 모자라요. (%s 필요)'):format(won(m.price)), 'error') end
+
+    if not exports['qb-inventory']:RemoveItem(fid, item, 1, false, 'bnd_cook:sell') then
+        if m.price > 0 then P.Functions.AddMoney(paid, m.price, 'bnd-cook-food-refund') end
+        return notify(src, '다 팔렸어요.', 'error')
+    end
     if not exports['qb-inventory']:AddItem(src, item, 1, false, nil, 'bnd_cook:buy') then
-        if s.price > 0 then P.Functions.AddMoney(paid, s.price, 'bnd-cook-food-refund') end
+        exports['qb-inventory']:AddItem(fid, item, 1, false, nil, 'bnd_cook:sell-refund')
+        if m.price > 0 then P.Functions.AddMoney(paid, m.price, 'bnd-cook-food-refund') end
         return notify(src, '가방이 꽉 차서 못 샀어요. 돈은 돌려드렸어요.', 'error')
     end
-    s.count = s.count - 1
-    if s.count < 1 then d.stock[item] = nil end
-    d.safe = (d.safe or 0) + s.price
+    d.safe = (d.safe or 0) + m.price
     save()
     TriggerClientEvent('qb-inventory:client:ItemBox', src, QBCore.Shared.Items[item], 'add', 1)
-    notify(src, ('%s을(를) %s에 샀어요.'):format(label(item), won(s.price)), 'success')
+    notify(src, ('%s을(를) %s에 샀어요.'):format(label(item), won(m.price)), 'success')
 end)
 
 -- NPC 식당: 메뉴에서 1개 사기 (현금 → 모자라면 은행) · 값은 config 가 정해요
@@ -348,4 +368,63 @@ RegisterNetEvent('bnd_cook:server:openFridge', function(ri)
     local data = { label = '냉장고', maxweight = (Config.Fridge or {}).maxweight or 2000000, slots = (Config.Fridge or {}).slots or 64 }
     exports['qb-inventory']:CreateInventory(id, data)
     exports['qb-inventory']:OpenInventory(src, id, data)
+end)
+
+--------------------------------------------------------------------------------
+-- MDT 요리 탭 (bnd_group 이 권한을 확인한 뒤 불러요)
+--------------------------------------------------------------------------------
+local function restaurantOfBusiness(bid)
+    for i, r in ipairs(Config.Restaurants or {}) do
+        if r.business ~= nil and tostring(r.business) == tostring(bid) then return i end
+    end
+end
+exports('CookRestaurantOf', restaurantOfBusiness)
+
+exports('CookMenu', function(bid)
+    local ri = restaurantOfBusiness(bid)
+    if not ri then return nil end
+    local d = slot(ri)
+    if not d then return nil end
+    local list, seen = {}, {}
+    for _, c in ipairs(Config.Combos or {}) do
+        local it = c.result and c.result.item
+        if it and not seen[it] then
+            seen[it] = true
+            local m = d.menu and d.menu[it]
+            list[#list + 1] = { item = it, label = c.label or label(it), on = m ~= nil, price = m and m.price or 0, stock = fridgeCount(ri, it) }
+        end
+    end
+    return { safe = d.safe or 0, max = Config.MenuPriceMax or 500000, list = list }
+end)
+
+exports('CookSetMenu', function(bid, item, on, price)
+    local ri = restaurantOfBusiness(bid)
+    if not ri then return { ok = false, error = '식당 사업체가 아니에요.' } end
+    if not sellable()[item] then return { ok = false, error = '등록할 수 없는 요리예요.' } end
+    local d = slot(ri)
+    if not d then return { ok = false, error = '가게 정보를 찾지 못했어요.' } end
+    d.menu = d.menu or {}
+    if on then
+        price = math.floor(tonumber(price) or -1)
+        local max = Config.MenuPriceMax or 500000
+        if price < 0 or price > max then return { ok = false, error = ('가격은 0원부터 %d원까지예요.'):format(max) } end
+        d.menu[item] = { price = price }
+    else
+        d.menu[item] = nil
+    end
+    save()
+    return { ok = true }
+end)
+
+exports('CookCollect', function(src, bid)
+    local ri = restaurantOfBusiness(bid)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not ri or not P then return { ok = false, error = '식당 사업체가 아니에요.' } end
+    local d = slot(ri)
+    local money = d and d.safe or 0
+    if money <= 0 then return { ok = false, error = '금고가 비어 있어요.' } end
+    d.safe = 0
+    save()
+    exports.bnd_group:BusinessDeposit(bid, money, nameOf(P), '가게 매출 (MDT 금고)')
+    return { ok = true, amount = money }
 end)

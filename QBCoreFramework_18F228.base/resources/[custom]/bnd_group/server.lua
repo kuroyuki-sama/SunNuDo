@@ -239,6 +239,13 @@ local function fail(msg) return { ok = false, error = msg } end
 --------------------------------------------------------------------------------
 local H = {}
 
+local function cookBid(g) return tostring(g.key):sub(5) end   -- 'biz:ID' → ID
+local function cookIsRestaurant(g)
+    if g.type ~= 'business' or GetResourceState('bnd_cook') ~= 'started' then return false end
+    local ok, ri = pcall(function() return exports.bnd_cook:CookRestaurantOf(cookBid(g)) end)
+    return ok and ri ~= nil
+end
+
 local function overview(src, P, g, m)
     syncMembers(g)
     local on = onlineByCid()
@@ -259,7 +266,7 @@ local function overview(src, P, g, m)
     for i, r in ipairs(g.ranks) do ranks[i] = { id = r.id, name = r.name, boss = r.boss, perms = r.perms or {} } end
     local myRank = rankById(g, m.rank)
     return {
-        ok = true, key = g.key, label = g.label, type = g.type, emoji = g.emoji or '', balance = g.balance, rate = g.rate,
+        ok = true, cook = cookIsRestaurant(g), key = g.key, label = g.label, type = g.type, emoji = g.emoji or '', balance = g.balance, rate = g.rate,
         account = Config.Account ~= false or (g.balance or 0) > 0,
         max = Config.MaxMembers, members = list, count = #list, ranks = ranks, perms = permsOf(g, m), permLabels = Config.PermLabels,
         me = { cid = P.PlayerData.citizenid, name = m.name, rank = m.rank, rankName = myRank and myRank.name or '', duty = Duty[P.PlayerData.citizenid] == true, joined = m.joined },
@@ -566,6 +573,32 @@ H.log = function(src, P, g, m)
     local out = {}
     for i = #g.log, 1, -1 do out[#out + 1] = g.log[i] end
     return { ok = true, list = out }
+end
+
+-- 요리 메뉴 탭 (식당 사업체만, bnd_cook 연동)
+H['cook.menu'] = function(src, P, g, m)
+    if not cookIsRestaurant(g) then return fail('식당 사업체가 아니에요.') end
+    local info = exports.bnd_cook:CookMenu(cookBid(g))
+    if not info then return fail('가게 정보를 불러오지 못했어요.') end
+    info.ok = true
+    info.canManage = permsOf(g, m).admin == true
+    info.canCollect = permsOf(g, m).account == true
+    return info
+end
+H['cook.set'] = function(src, P, g, m, d)
+    if not cookIsRestaurant(g) then return fail('식당 사업체가 아니에요.') end
+    if not permsOf(g, m).admin then return fail('메뉴와 가격은 사장이나 관리자 권한 직급만 바꿀 수 있어요.') end
+    local res = exports.bnd_cook:CookSetMenu(cookBid(g), tostring(d.item or ''), d.on == true, d.price)
+    if not res or not res.ok then return fail(res and res.error or '저장하지 못했어요.') end
+    addLog(g, ('%s 님이 메뉴를 바꿨어요. (%s)'):format(m.name, tostring(d.item)))
+    return { ok = true }
+end
+H['cook.collect'] = function(src, P, g, m)
+    if not cookIsRestaurant(g) then return fail('식당 사업체가 아니에요.') end
+    if not permsOf(g, m).account then return fail('금고는 사장이나 계좌 권한 직급만 받을 수 있어요.') end
+    local res = exports.bnd_cook:CookCollect(src, cookBid(g))
+    if not res or not res.ok then return fail(res and res.error or '받지 못했어요.') end
+    return { ok = true, amount = res.amount }
 end
 
 QBCore.Functions.CreateCallback('bnd_group:server:rpc', function(src, cb, name, data)

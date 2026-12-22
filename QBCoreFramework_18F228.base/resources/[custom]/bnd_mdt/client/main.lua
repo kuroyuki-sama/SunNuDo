@@ -86,6 +86,15 @@ RegisterNetEvent('bnd_mdt:client:open', function(app)
     openMdt(app, false)
 end)
 
+RegisterNetEvent('bnd_mdt:client:openTab', function(app, tab)
+    closeMdt()
+    Wait(50)
+    openMdt(app, false)
+    if tab then
+        SetTimeout(700, function() SendNUIMessage({ action = 'gotoTab', tab = tab }) end)
+    end
+end)
+
 RegisterNetEvent('bnd_mdt:client:openProperty', function(propertyId)
     closeMdt()
     Wait(50)

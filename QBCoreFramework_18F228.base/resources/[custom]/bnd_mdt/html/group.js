@@ -42,7 +42,8 @@ async function grpLoad(seq, role, force) {
   return r.ok ? r : null;
 }
 function grpNavAllowed(tab) {
-  const g = state.cache.group; if (!g) return tab !== 'hr' && tab !== 'admin' && tab !== 'account';
+  const g = state.cache.group; if (!g) return tab !== 'hr' && tab !== 'admin' && tab !== 'account' && tab !== 'cook';
+  if (tab === 'cook') return g.cook === true;
   if (tab === 'hr') return g.perms.hire || g.perms.fire || g.perms.rank;
   if (tab === 'admin') return g.perms.admin;
   if (tab === 'account') return g.account !== false;
@@ -246,5 +247,39 @@ async function grpAdmin(seq = state.renderSeq, role = state.role, tab = state.ta
   };
   draw();
   $('#gSave').onclick = async () => { const x = await groupRpc('ranks.save', { ranks }); if (x.ok) { toast('계급표를 저장했어요.'); state.cache.grpRanks = null; state.cache.group = null; render(); } };
+  grpRail(g);
+}
+
+// 요리 메뉴 (식당 사업체 · bnd_cook 연동): 요리 등록 · 가격 · 금고
+async function grpCook(seq = state.renderSeq, role = state.role, tab = state.tab) {
+  const g = await grpLoad(seq, role); if (!g || !viewActive(seq, role, tab)) return;
+  const r = await groupRpc('cook.menu', {}, true); if (!viewActive(seq, role, tab)) return;
+  header('요리 메뉴', '메뉴로 등록한 요리만 손님이 살 수 있어요. 재고는 냉장고에 있는 개수예요.');
+  if (!r.ok) { content.innerHTML = `<div class="empty">${esc(r.error || '메뉴를 불러오지 못했어요.')}</div>`; return grpRail(g); }
+  const rows = r.list.map((x, i) => `<tr>
+    <td><b>${esc(x.label)}</b></td>
+    <td>${x.on ? '<span class="pill good">판매 중</span>' : '<span class="pill">미등록</span>'}</td>
+    <td>${x.stock}개</td>
+    <td>${r.canManage ? `<input class="input" type="number" min="0" max="${r.max}" data-price="${i}" value="${x.price}" style="width:120px">` : money(x.price)}</td>
+    <td>${r.canManage ? `<button class="mini" data-save="${i}">${x.on ? '가격 저장' : '등록'}</button> ${x.on ? `<button class="mini" data-off="${i}">내리기</button>` : ''}` : ''}</td>
+  </tr>`).join('');
+  content.innerHTML = `<div class="hero"><div><h2>가게 금고</h2><p>${r.canCollect ? '받으면 사업체 공용 계좌로 들어가요.' : '금고는 사장이나 계좌 권한 직급만 받을 수 있어요.'}</p></div><div class="big">${money(r.safe)}</div></div>
+    ${r.canCollect ? '<div class="call-actions" style="margin:10px 0"><button class="btn primary" id="gCookCollect">금고 받기</button></div>' : ''}
+    <div class="section"><div class="section-head"><b>요리 목록</b><span>${r.list.filter(x => x.on).length}개 판매 중</span></div>
+    <table class="table"><thead><tr><th>요리</th><th>상태</th><th>냉장고 재고</th><th>가격</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">등록할 수 있는 요리가 아직 없어요.</td></tr>'}</tbody></table></div>`;
+  $$('[data-save]', content).forEach(b => b.onclick = async () => {
+    const i = +b.dataset.save, price = +$(`[data-price="${i}"]`, content).value;
+    const x = await groupRpc('cook.set', { item: r.list[i].item, on: true, price });
+    if (x.ok) { toast(`${r.list[i].label}을(를) ${money(price)}에 팔아요.`); render(); }
+  });
+  $$('[data-off]', content).forEach(b => b.onclick = async () => {
+    const x = await groupRpc('cook.set', { item: r.list[+b.dataset.off].item, on: false });
+    if (x.ok) { toast('메뉴에서 내렸어요.'); render(); }
+  });
+  const cc = $('#gCookCollect');
+  if (cc) cc.onclick = async () => {
+    const x = await groupRpc('cook.collect', {});
+    if (x.ok) { toast(`${money(x.amount)}을 공용 계좌로 옮겼어요.`); state.cache.group = null; render(); }
+  };
   grpRail(g);
 }
