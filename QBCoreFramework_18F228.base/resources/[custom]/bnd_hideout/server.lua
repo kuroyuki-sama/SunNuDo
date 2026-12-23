@@ -423,6 +423,13 @@ RegisterNetEvent('bnd_hideout:server:BuyBlackMarketItem', function(data)
         return
     end
 
+    -- 가방이 꽉 찼으면 돈을 빼기 전에 멈춰요
+    local okC, can = pcall(function() return exports['qb-inventory']:CanAddItem(src, selectedItem.id, 1) end)
+    if okC and not can then
+        TriggerClientEvent('QBCore:Notify', src, '가방이 꽉 차서 살 수 없어요.', 'error')
+        return
+    end
+
     if selectedItem.currency == 'dirty_money' and GetResourceState('bnd_dirtymoney') == 'started' then
         -- 검은돈 (검은돈 뭉치 · 거스름돈 포함, bnd_dirtymoney)
         local okR, removed = pcall(function() return exports['bnd_dirtymoney']:RemoveDirtyMoney(src, selectedItem.price, 'bnd-hideout-blackmarket') end)

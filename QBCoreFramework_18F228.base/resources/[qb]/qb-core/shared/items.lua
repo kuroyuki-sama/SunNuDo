@@ -402,6 +402,14 @@ QBCore.Shared.Items = {
     namgung_glasses              = { name = 'namgung_glasses', label = '남궁선재의 깨진 안경', weight = 0, type = 'item', image = 'namgung_glasses.png', unique = false, useable = false, shouldClose = true, description = '남궁선재의 깨진 안경이다. .....그보다 남궁선재가 누구야?' },
     sunjae_soju                  = { name = 'sunjae_soju', label = '선재처럼', weight = 10, type = 'item', image = 'sunjae_soju.png', unique = false, useable = true, shouldClose = true, description = '"언제나 당신 곁에, 선재처럼 한결같은 부드러움"'},
 
+    -- 판도라 연구소 약품 (bnd_pandora 작업대에서 제작)
+    revive_kit                   = { name = 'revive_kit', label = '긴급 소생 팩', weight = 100, type = 'item', image = 'revive_kit.png', unique = false, useable = false, shouldClose = true, description = 'PVE 미션 중 쓰러지면 자동으로 써져서 바로 일어나고 공용 목숨도 줄지 않아요. 미션마다 파티 전체에서 1번만 돼요.' },
+    limit_over_patch             = { name = 'limit_over_patch', label = '리미트 오버 패치', weight = 100, type = 'item', image = 'limit_over_patch.png', unique = false, useable = true, shouldClose = true, description = '몸에 붙이면 10분 동안 최대 체력이 60 늘어나요. 끝나거나 쓰러지면 스트레스 +20 · 쿨타임 20분. 불법 물품(경찰 검사 시 압수).' },
+    recovery_syringe             = { name = 'recovery_syringe', label = '회복 주사', weight = 100, type = 'item', image = 'recovery_syringe.png', unique = false, useable = true, shouldClose = true, description = '세포 재생을 빠르게 하는 회복 주사예요. 맞으면 바로 체력 +100.' },
+    h_patch                      = { name = 'h_patch', label = 'H-패치', weight = 100, type = 'item', image = 'h_patch.png', unique = false, useable = true, shouldClose = true, description = '상처에 붙이는 의료용 패치예요. 5초 동안 붕대의 3배를 회복하고, 회복 중에 맞으면 멈춰요. 불법 물품(경찰 검사 시 압수).' },
+    empty_syringe                = { name = 'empty_syringe', label = '빈 주사기', weight = 50, type = 'item', image = 'empty_syringe.png', unique = false, useable = false, shouldClose = true, description = '판도라 약품 재료예요. 언더그라운드 암시장에서 팔아요.' },
+    chem_reagent                 = { name = 'chem_reagent', label = '화학 시약', weight = 100, type = 'item', image = 'chem_reagent.png', unique = false, useable = false, shouldClose = true, description = '판도라 약품 재료예요. 언더그라운드 암시장에서 팔아요.' },
+
     -- Crafting table's
     item_bench = {name = "item_bench", label = "Workbench", weight = 15000, type = "item", image = "workbench.png", unique = true, useable = true, shouldClose = false, combinable = nil, description = "A workbench to craft items."},
     attachment_bench = {name = "attachment_bench", label = "Attachment Workbench", weight = 15000, type = "item", image = "attworkbench.png", unique = true, useable = true, shouldClose = false, combinable = nil, description = "A workbench for crafting attachments."},

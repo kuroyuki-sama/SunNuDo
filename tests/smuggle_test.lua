@@ -17,6 +17,7 @@ function TriggerClientEvent(n, t, ...) Log[#Log + 1] = { name = n, target = t, a
 function CreateThread() end
 function SetTimeout(_, f) if RunTimeouts then f() end end
 Revived = {}
+Kits = {}   -- 긴급 소생 팩 (bnd_pandora)
 function Wait() end
 function GetPlayerName(s) return Online[s] and ('p' .. s) or nil end
 function LoadResourceFile() return nil end
@@ -68,6 +69,7 @@ exports = setmetatable({}, { __index = function(_, r)
     if r == 'qb-core' then return { GetCoreObject = function() return QB end } end
     if r == 'bnd_dirtymoney' then return { AddDirtyMoney = function(_, s, a) Dirty[s] = (Dirty[s] or 0) + a return true end } end
     if r == 'bnd_underground' then return { AddRep = function(_, s, d) Rep[s] = (Rep[s] or 0) + d end } end
+    if r == 'bnd_pandora' then return { UseReviveKit = function(_, s) if (Kits[s] or 0) < 1 then return false end Kits[s] = Kits[s] - 1 return true end } end
     if r == 'bnd_death' then return { Revive = function(_, s) Revived[s] = (Revived[s] or 0) + 1 return true end } end
     if r == 'bnd_police' then return { TrackSuspect = function(_, s) Tracked[s] = true end, StopTrack = function(_, s) Tracked[s] = nil end } end
     if r == 'qb-inventory' then return {
@@ -363,10 +365,17 @@ do
     check(Exported.AssignHeistContract(21) == true, '목숨 테스트 배정')
     check(select(2, sent('bnd_smuggle:client:state', 21)).args[1].lives == 2, '공용 목숨 2개로 시작')
     RunTimeouts = true
+    -- 긴급 소생 팩: 목숨 그대로 · 미션마다 크루 전체 1번
+    Started.bnd_pandora = true Kits = { [21] = 1, [22] = 1 }
+    Handlers['bnd_death:server:downed'](22)
+    check(Revived[22] == 1 and Kits[22] == 0 and select(2, sent('bnd_smuggle:client:state', 21)).args[1].lives == 2, '소생 팩: 바로 일어나고 목숨 그대로')
+    Revived[22] = 0
     Handlers['bnd_death:server:downed'](22)
     check(Revived[22] == 1 and select(2, sent('bnd_smuggle:client:state', 21)).args[1].lives == 1, '1번째: 다시 일어남 (남은 1)')
     Handlers['bnd_death:server:downed'](21)
     check(Revived[21] == 1 and select(2, sent('bnd_smuggle:client:state', 21)).args[1].lives == 0, '2번째: 다시 일어남 (남은 0)')
+    check(Kits[21] == 1, '소생 팩은 미션마다 한 번만')
+    Started.bnd_pandora = nil
     Handlers['bnd_death:server:downed'](40)
     check(sent('bnd_smuggle:client:ended', 21) == 0, '크루 아닌 사람은 상관없음')
     Handlers['bnd_death:server:downed'](22)

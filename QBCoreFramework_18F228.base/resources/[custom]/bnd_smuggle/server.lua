@@ -511,6 +511,16 @@ AddEventHandler('bnd_death:server:downed', function(s)
     s = tonumber(s)
     if not run or not s or not run.crew[s] or (run.stage or 0) >= 3 then return end
     local runId = run.id
+    -- 긴급 소생 팩 (bnd_pandora): 쓰러진 사람이 가지고 있으면 자동으로 · 공용 목숨은 그대로 · 미션마다 크루 전체에서 1번
+    if not run.kitUsed and GetResourceState('bnd_pandora') == 'started' then
+        local okK, used = pcall(function() return exports['bnd_pandora']:UseReviveKit(s) end)
+        if okK and used then
+            run.kitUsed = true
+            crewSay(run, ('%s 님이 긴급 소생 팩으로 바로 일어나요! (남은 목숨 %d개 그대로 · 이번 미션에서는 더 못 써요)'):format(nameOf(s), run.lives or 0), 'success', 8000)
+            SetTimeout(500, function() reviveHere(s, '긴급 소생 팩으로 다시 일어났어요.') end)
+            return
+        end
+    end
     if (run.lives or 0) > 0 then
         run.lives = run.lives - 1
         local left = run.lives

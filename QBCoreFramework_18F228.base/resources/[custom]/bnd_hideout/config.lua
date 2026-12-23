@@ -213,5 +213,20 @@ Config.BlackMarketItems = {
         price = 12000,
         currency = 'cash',
         description = '작전 수행 중 조직원 간 도청 방지 주파수 통신을 지원합니다.'
+    },
+    -- 판도라 약품 재료 (bnd_pandora 작업대) · 검은돈 1다발(1만 원) 단위로 정하세요
+    {
+        id = 'empty_syringe',
+        name = '빈 주사기',
+        price = 30000,
+        currency = 'dirty_money',
+        description = '판도라 약품 작업대에서 쓰는 재료입니다.'
+    },
+    {
+        id = 'chem_reagent',
+        name = '화학 시약',
+        price = 50000,
+        currency = 'dirty_money',
+        description = '판도라 약품 작업대에서 쓰는 재료입니다.'
     }
 }
