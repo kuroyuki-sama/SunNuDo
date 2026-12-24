@@ -650,6 +650,19 @@ WeaponAttachments = {
     },
 }
 
+-- 선누도: 총기 부품 칸 (인벤토리 [총기 부품] 창) · 칸마다 부품 하나만 달려요 (예: 확장 탄창 ↔ 드럼 탄창은 서로 바꿔 껴요)
+--   extra = true: 달려 있거나 가방에 달 수 있는 부품이 있을 때만 보여요
+WeaponPartSlots = {
+    { id = 'scope', label = '조준경', items = { 'smallscope_attachment', 'medscope_attachment', 'largescope_attachment', 'holoscope_attachment', 'advscope_attachment', 'nvscope_attachment', 'thermalscope_attachment' } },
+    { id = 'muzzle', label = '총구', items = { 'suppressor_attachment', 'comp_attachment', 'flat_muzzle_brake', 'tactical_muzzle_brake', 'fat_end_muzzle_brake', 'precision_muzzle_brake', 'heavy_duty_muzzle_brake', 'slanted_muzzle_brake', 'split_end_muzzle_brake', 'squared_muzzle_brake', 'bellend_muzzle_brake' } },
+    { id = 'mag', label = '탄창', items = { 'clip_attachment', 'drum_attachment' } },
+    { id = 'light', label = '손전등', items = { 'flashlight_attachment' } },
+    { id = 'grip', label = '손잡이', items = { 'grip_attachment' } },
+    { id = 'barrel', label = '총열', extra = true, items = { 'barrel_attachment' } },
+    { id = 'skin', label = '도색', extra = true, items = { 'luxuryfinish_attachment', 'digicamo_attachment', 'brushcamo_attachment', 'woodcamo_attachment', 'skullcamo_attachment', 'sessantacamo_attachment', 'perseuscamo_attachment', 'leopardcamo_attachment', 'zebracamo_attachment', 'geocamo_attachment', 'boomcamo_attachment', 'patriotcamo_attachment' } },
+}
+exports('getWeaponPartSlots', function() return WeaponPartSlots end)
+
 local function getConfigWeaponAttachments()
     return WeaponAttachments
 end

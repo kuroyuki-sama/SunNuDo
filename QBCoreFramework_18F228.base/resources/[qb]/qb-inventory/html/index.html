@@ -17,7 +17,7 @@
     <body>
         <div id="app">
             <div class="inventory-container" v-if="isInventoryOpen" @mousemove="drag" @mouseup="endDrag" @mousedown="containerMouseDownAction">
-                <div class="snd-window" :class="{ 'snd-single': isOtherInventoryEmpty }">
+                <div class="snd-window" :class="{ 'snd-single': isOtherInventoryEmpty && !gun }">
                     <!-- 내 인벤토리 -->
                     <div class="inventory-section player-inventory-section">
                         <div class="snd-head"><i class="fas fa-briefcase"></i><span>{{ inventoryLabel === 'Inventory' ? '인벤토리' : inventoryLabel }}</span></div>
@@ -29,13 +29,14 @@
                         </div>
                         <div class="inventory-grid">
                             <div class="item-grid">
-                                <div v-for="slot in visiblePlayerSlots" :key="slot" class="item-slot" :data-slot="slot" :class="{ 'invalid-slot-highlight': errorSlot === slot, 'has-item': getItemInSlot(slot, 'player') }"
+                                <div v-for="slot in visiblePlayerSlots" :key="slot" class="item-slot" :data-slot="slot" :class="{ 'invalid-slot-highlight': errorSlot === slot, 'has-item': getItemInSlot(slot, 'player'), 'gun-picked': gun && gun.slot === slot, 'gun-fits': fitsGun(getItemInSlot(slot, 'player')) }"
                                     @dblclick="getItemInSlot(slot, 'player') && useItem(getItemInSlot(slot, 'player'))" @mousedown="event => handleMouseDown(event, slot, 'player')">
                                     <div class="item-slot-key" v-if="slot <= 5"><p>{{ slot }}</p></div>
                                 <div class="item-slot-img" v-if="getItemInSlot(slot, 'player')" v-tooltip.right-end="{content: generateTooltipContent(getItemInSlot(slot, 'player')), html: true}">
                                     <img :src="'images/' + getItemInSlot(slot, 'player').image" alt="" />
                                 </div>
-                                <div class="item-slot-amount" v-if="getItemInSlot(slot, 'player')"><p>x{{ getItemInSlot(slot, 'player').amount }}</p></div>
+                                <div class="item-slot-amount" v-if="getItemInSlot(slot, 'player') && !partCount(getItemInSlot(slot, 'player'))"><p>x{{ getItemInSlot(slot, 'player').amount }}</p></div>
+                                <div class="item-slot-amount gun-count" v-if="partCount(getItemInSlot(slot, 'player'))"><p><i class="fas fa-wrench"></i> {{ partCount(getItemInSlot(slot, 'player')) }}</p></div>
                                 <div class="item-slot-label" v-if="getItemInSlot(slot, 'player')"><p>{{ getItemInSlot(slot, 'player').label }}</p></div>
                                 <div class="item-slot-durability" v-if="getItemInSlot(slot, 'player') && getItemInSlot(slot, 'player').info && 'quality' in getItemInSlot(slot, 'player').info">
                                     <div class="item-slot-durability-fill" :style="{ width: getItemInSlot(slot, 'player').info.quality + '%' }"
@@ -58,7 +59,7 @@
                     </div>
 
                     <!-- 나눠 옮길 개수 -->
-                    <div class="input-container" v-if="!isOtherInventoryEmpty">
+                    <div class="input-container" v-if="!isOtherInventoryEmpty && !gun">
                         <div class="snd-amount-label">옮길 개수</div>
                         <div class="input-wrapper">
                             <input type="number" v-model="transferAmount" min="1" :placeholder="transferAmount === null ? '전부' : ''" />
@@ -66,8 +67,41 @@
                         </div>
                     </div>
 
+                    <!-- 총기 부품: 가방에서 총을 누르면 열려요 (열려 있는 동안 상대 인벤토리 대신 보여요) -->
+                    <div class="gun-panel" v-if="gun">
+                        <div class="snd-head"><i class="fas fa-gun"></i><span>총기 부품</span><button class="gun-close" title="닫기" @click="closeGun"><i class="fas fa-times"></i></button></div>
+                        <div class="gun-hero"><img :src="'images/' + gun.image" alt="" /></div>
+                        <div class="gun-name">{{ gun.label }}</div>
+                        <div class="gun-meta">
+                            <span v-if="gun.info && gun.info.quality !== undefined">내구도 <b>{{ Math.round(gun.info.quality) }}%</b></span>
+                            <span>탄약 <b>{{ (gun.info && gun.info.ammo) || 0 }}발</b></span>
+                            <span v-if="gun.info && gun.info.serie">일련번호 <b>{{ gun.info.serie }}</b></span>
+                        </div>
+                        <div class="gun-slots">
+                            <div v-for="s in gunSlots" :key="s.id" class="gun-slot" :class="{ on: s.part, no: !s.fits.length, pick: gunPick === s.id, hot: dragFits(s) }" :data-gun-slot="s.id"
+                                @click="clickGunSlot(s)">
+                                <div class="gun-tile">
+                                    <img v-if="s.part" key="part" :src="'images/' + s.part.image" alt="" />
+                                    <span v-else-if="s.fits.length" key="add"><i class="fas fa-plus"></i></span>
+                                    <span v-else key="no"><i class="fas fa-ban"></i></span>
+                                    <em v-if="s.part"><i class="fas fa-times"></i> 빼기</em>
+                                </div>
+                                <b>{{ s.label }}</b>
+                                <small>{{ s.part ? s.part.label : s.fits.length ? '비어 있음' : '못 달아요' }}</small>
+                            </div>
+                        </div>
+                        <div class="gun-bag-head"><span>가방에 있는 부품</span><button v-if="gunPick" @click="gunPick = null">전체 보기</button></div>
+                        <div class="gun-bag">
+                            <button v-for="p in gunBag" :key="p.name" @click="gunPart('fit', p.name)" :disabled="gunBusy">
+                                <img :src="'images/' + p.image" alt="" /><span>{{ p.label }}<small>{{ p.slotLabel }} · {{ p.amount }}개</small></span><b>{{ p.swap ? '바꿔 끼기' : '끼우기' }}</b>
+                            </button>
+                            <p v-if="!gunBag.length">{{ gunCanFit ? '이 총에 맞는 부품이 가방에 없어요.' : '이 무기에는 부품을 달 수 없어요.' }}</p>
+                        </div>
+                        <div class="gun-msg" :class="{ bad: gunBad }">{{ gunMsg || '부품을 칸에 끌어다 놓거나 [끼우기]를 누르세요.' }}</div>
+                    </div>
+
                     <!-- 상대 인벤토리 (바닥 · 트렁크 · 보관함) -->
-                    <div class="inventory-section other-inventory-section" v-if="!isOtherInventoryEmpty">
+                    <div class="inventory-section other-inventory-section" v-if="!isOtherInventoryEmpty && !gun">
                         <div class="snd-head"><i class="fas fa-box-open"></i><span>{{ otherInventoryLabel === 'Drop' ? '바닥' : otherInventoryLabel }}</span>
                             <em>{{ (otherInventoryWeight / 1000).toFixed(1) }} / {{ (otherInventoryMaxWeight / 1000).toFixed(1) }}kg</em></div>
                         <div class="weight-bar snd-other-bar"><div class="weight-bar-fill" :style="{ width: Math.min((otherInventoryWeight / otherInventoryMaxWeight) * 100, 100) + '%' }" :class="otherWeightBarClass"></div></div>
@@ -149,12 +183,6 @@
                     </div>
                 </div>
             </div>
-            <div class="weapon-attachments" v-if="showWeaponAttachments">
-                <img class="weapon" :src="'images/' + selectedWeapon.image" alt="" />
-                <div class="attachment-slot" v-for="(attachment, i) in selectedWeaponAttachments" :key="i" @click="removeAttachment(attachment)">
-                    <img :src="'images/' + attachment.attachment + '.png'" alt="" />
-                </div>
-            </div>
             <div v-if="draggedItem" class="item-slot" :class="{ 'dragged-item': draggedItem }" :style="{ top: dragY + 'px', left: dragX + 'px' }">
                 <div class="item-slot-img">
                     <img :src="'images/' + draggedItem.image" alt="" />
@@ -186,7 +214,7 @@
                 </li>
                 <li @click="splitAndPlaceItem(contextMenuItem, 'player')">나누기</li>
                 <li v-if="contextMenuItem.name.includes('weapon_')" @click="copySerial(contextMenuItem)">일련번호 복사</li>
-                <li v-if="contextMenuItem.name.includes('weapon_')" @click="openWeaponAttachments(contextMenuItem)">부착물</li>
+                <li v-if="contextMenuItem.name.includes('weapon_')" @click="openGun(contextMenuItem, true)">총기 부품</li>
             </ul>
         </div>
     </body>

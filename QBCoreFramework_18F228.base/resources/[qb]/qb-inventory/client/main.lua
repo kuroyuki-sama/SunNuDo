@@ -33,31 +33,6 @@ end)
 
 -- Functions
 
-local function FormatWeaponAttachments(itemdata)
-    if not itemdata.info or not itemdata.info.attachments or #itemdata.info.attachments == 0 then
-        return {}
-    end
-    local attachments = {}
-    local weaponName = itemdata.name
-    local WeaponAttachments = exports['qb-weapons']:getConfigWeaponAttachments()
-    if not WeaponAttachments then return {} end
-    for attachmentType, weapons in pairs(WeaponAttachments) do
-        local componentHash = weapons[weaponName]
-        if componentHash then
-            for _, attachmentData in pairs(itemdata.info.attachments) do
-                if attachmentData.component == componentHash or (type(attachmentData.component) == 'string' and GetHashKey(attachmentData.component) == componentHash) then
-                    local label = QBCore.Shared.Items[attachmentType] and QBCore.Shared.Items[attachmentType].label or 'Unknown'
-                    attachments[#attachments + 1] = {
-                        attachment = attachmentType,
-                        label = label
-                    }
-                end
-            end
-        end
-    end
-    return attachments
-end
-
 --- Checks if the player has a certain item or items in their inventory with a specified amount.
 --- @param items string|table - The item(s) to check for. Can be a table of items or a single item as a string.
 --- @param amount number [optional] - The minimum amount required for each item. If not provided, any amount greater than 0 will be considered.
@@ -237,47 +212,22 @@ RegisterNUICallback('GiveItem', function(data, cb)
     end
 end)
 
-RegisterNUICallback('GetWeaponData', function(cData, cb)
-    local data = {
-        WeaponData = QBCore.Shared.Items[cData.weapon],
-        AttachmentData = FormatWeaponAttachments(cData.ItemData)
-    }
-    cb(data)
+-- 선누도: 총기 부품 창 · 이 총의 칸마다 달 수 있는 부품 목록 (칸이 비면 못 다는 총)
+RegisterNUICallback('GunSlots', function(data, cb)
+    local all, slots, out = exports['qb-weapons']:getConfigWeaponAttachments(), exports['qb-weapons']:getWeaponPartSlots(), {}
+    for _, s in ipairs(slots) do
+        local fits = {}
+        for _, item in ipairs(s.items) do
+            local info, component = QBCore.Shared.Items[item], all[item] and all[item][data.name]
+            if info and component then fits[#fits + 1] = { name = item, label = info.label, image = info.image, component = component } end
+        end
+        out[#out + 1] = { id = s.id, label = s.label, extra = s.extra == true, fits = fits }
+    end
+    cb(out)
 end)
 
-RegisterNUICallback('RemoveAttachment', function(data, cb)
-    local ped = PlayerPedId()
-    local WeaponData = data.WeaponData
-    local allAttachments = exports['qb-weapons']:getConfigWeaponAttachments()
-    local Attachment = allAttachments[data.AttachmentData.attachment][WeaponData.name]
-    local itemInfo = QBCore.Shared.Items[data.AttachmentData.attachment]
-    QBCore.Functions.TriggerCallback('qb-weapons:server:RemoveAttachment', function(NewAttachments)
-        if NewAttachments ~= false then
-            local Attachies = {}
-            RemoveWeaponComponentFromPed(ped, joaat(WeaponData.name), joaat(Attachment))
-            for _, v in pairs(NewAttachments) do
-                for attachmentType, weapons in pairs(allAttachments) do
-                    local componentHash = weapons[WeaponData.name]
-                    if componentHash and (v.component == componentHash or (type(v.component) == 'string' and GetHashKey(v.component) == componentHash)) then
-                        local label = itemInfo and itemInfo.label or 'Unknown'
-                        Attachies[#Attachies + 1] = {
-                            attachment = attachmentType,
-                            label = label,
-                        }
-                    end
-                end
-            end
-            local DJATA = {
-                Attachments = Attachies,
-                WeaponData = WeaponData,
-                itemInfo = itemInfo,
-            }
-            cb(DJATA)
-        else
-            RemoveWeaponComponentFromPed(ped, joaat(WeaponData.name), joaat(Attachment))
-            cb({ WeaponData = WeaponData, itemInfo = itemInfo })
-        end
-    end, data.AttachmentData, WeaponData)
+RegisterNUICallback('GunPart', function(data, cb)
+    QBCore.Functions.TriggerCallback('qb-weapons:server:part', cb, data.action, data.slot, data.part)
 end)
 
 -- Vending

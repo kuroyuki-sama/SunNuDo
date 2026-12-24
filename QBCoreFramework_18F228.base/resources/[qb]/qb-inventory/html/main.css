@@ -507,78 +507,6 @@ div {
     border-color: var(--surface-container-high) !important;
 }
 
-.weapon-attachments {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 12vw;
-    height: 21vh;
-    border-radius: 50%;
-    margin: 0 auto;
-    top: 50%;
-    left: 15%;
-    position: absolute;
-    transform: translate(-50%, -50%);
-}
-
-.weapon {
-    position: absolute;
-    width: 100px;
-    height: 100px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
-
-.attachment-slot {
-    position: absolute;
-    width: 100px;
-    height: 100px;
-    background-color: var(--surface-container);
-    border-radius: 50%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    box-shadow: var(--elevation-1);
-}
-
-.attachment-slot img {
-    width: 75%;
-    height: auto;
-}
-
-.attachment-slot:nth-child(0) {
-    transform: rotate(0deg) translate(150px) rotate(0deg);
-}
-
-.attachment-slot:nth-child(1) {
-    transform: rotate(0deg) translate(150px) rotate(0deg);
-}
-
-.attachment-slot:nth-child(2) {
-    transform: rotate(60deg) translate(150px) rotate(-60deg);
-}
-
-.attachment-slot:nth-child(3) {
-    transform: rotate(120deg) translate(150px) rotate(-120deg);
-}
-
-.attachment-slot:nth-child(4) {
-    transform: rotate(180deg) translate(150px) rotate(-180deg);
-}
-
-.attachment-slot:nth-child(5) {
-    transform: rotate(240deg) translate(150px) rotate(-240deg);
-}
-
-.attachment-slot:nth-child(6) {
-    transform: rotate(300deg) translate(150px) rotate(-300deg);
-}
-
-.attachment-slot:nth-child(7) {
-    transform: rotate(0deg) translate(150px) rotate(0deg);
-}
-
 .invalid-slot-highlight {
     border: 2px solid var(--error);
 }
@@ -658,3 +586,43 @@ div {
 #app .inventory-section .item-slot-key { background: none; box-shadow: none; width: auto; height: auto; color: #3ddc97; }
 #app .input-container { width: auto; padding: 0; background: none; box-shadow: none; }
 #app .other-inventory-section { align-self: stretch; }
+
+/* 총기 부품 창 */
+.gun-panel { width: 430px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; color: #e9ecef; user-select: none;
+    background: linear-gradient(180deg, rgba(28,33,37,.96), rgba(17,20,23,.96)); border: 1px solid rgba(255,255,255,.12); border-radius: 6px; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+.gun-panel button { font-family: inherit; cursor: pointer; }
+.gun-close { margin-left: auto; width: 28px; height: 28px; margin-block: -6px; border: 0; background: none; color: #8b9499; font-size: 15px; }
+.gun-close i { color: inherit; } .gun-close:hover { color: #fff; }
+.gun-hero { height: 128px; display: flex; align-items: center; justify-content: center; border-radius: 5px; background: radial-gradient(ellipse at center, rgba(90,115,135,.45), rgba(0,0,0,.25) 72%); }
+.gun-hero img { max-width: 82%; height: 118px; object-fit: contain; filter: drop-shadow(0 8px 10px rgba(0,0,0,.5)); }
+.gun-name { font-size: 18px; font-weight: 800; text-align: center; margin-top: 2px; }
+.gun-meta { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: #9aa3a8; }
+.gun-meta b { color: #e9ecef; font-weight: 700; }
+.gun-slots { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 8px; margin: 4px 0; }
+.gun-slot { width: 122px; text-align: center; cursor: pointer; }
+.gun-tile { position: relative; height: 76px; margin-bottom: 5px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 5px; border: 1.5px dashed rgba(255,255,255,.24); background: rgba(0,0,0,.28); color: #7d878c; font-size: 17px; transition: border-color .12s, background .12s; }
+.gun-tile img { max-width: 72px; max-height: 60px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
+.gun-tile em { position: absolute; inset: auto 0 0; padding: 3px 0; font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: rgba(190,50,50,.92); transform: translateY(100%); transition: transform .12s; }
+.gun-slot b { display: block; font-size: 12.5px; }
+.gun-slot small { display: block; font-size: 11.5px; color: #8b9499; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gun-slot:hover .gun-tile, .gun-slot.pick .gun-tile { border-color: #3ddc97; color: #3ddc97; }
+.gun-slot.on .gun-tile { border: 1.5px solid rgba(61,220,151,.65); background: linear-gradient(180deg, rgba(61,220,151,.2), rgba(61,220,151,.06)); }
+.gun-slot.on small { color: #7fe3b8; }
+.gun-slot.on:hover .gun-tile em { transform: none; }
+.gun-slot.no { opacity: .42; cursor: default; }
+.gun-slot.no .gun-tile { border-color: rgba(255,255,255,.12); color: #7d878c; }
+.gun-slot.hot .gun-tile { border: 1.5px solid #ffd166; background: rgba(255,209,102,.16); color: #ffd166; box-shadow: 0 0 14px rgba(255,209,102,.35); }
+.gun-bag-head { display: flex; justify-content: space-between; align-items: center; height: 20px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.09); font-size: 12.5px; font-weight: 700; color: #aeb5ba; }
+.gun-bag-head button { border: 0; background: none; color: #3ddc97; font-size: 12px; font-weight: 700; }
+.gun-bag { flex: 1 1 0; min-height: 118px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.gun-bag button { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 5px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: #e9ecef; text-align: left; }
+.gun-bag button:hover { border-color: rgba(61,220,151,.7); background: rgba(61,220,151,.1); }
+.gun-bag img { width: 38px; height: 38px; object-fit: contain; }
+.gun-bag span { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; } .gun-bag small { display: block; font-size: 11.5px; font-weight: 500; color: #8b9499; }
+.gun-bag b { font-size: 12px; color: #3ddc97; }
+.gun-bag p { margin: auto; font-size: 13px; color: #8b9499; }
+.gun-msg { font-size: 12px; line-height: 1.45; color: #9aa3a8; } .gun-msg.bad { color: #ff9a92; }
+#app .inventory-section .item-slot.gun-picked { border-color: #3ddc97; box-shadow: 0 0 0 1px #3ddc97; }
+#app .inventory-section .item-slot.gun-fits { border-color: #ffd166; }
+#app .inventory-section .gun-count { width: auto; white-space: nowrap; }
+#app .inventory-section .gun-count p { color: #7fe3b8; }

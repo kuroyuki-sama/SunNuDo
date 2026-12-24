@@ -68,6 +68,35 @@ const InventoryContainer = Vue.createApp({
             for (let s = start + 1; s <= Math.min(this.totalSlots, start + this.perPage); s++) out.push(s);
             return out;
         },
+        // ── 총기 부품 창 ──
+        gun() {
+            const k = this.gunKey;
+            if (!k) return null;
+            // 총을 다른 칸으로 옮겨도 일련번호로 따라가요
+            const same = (it) => it && it.name === k.name && ((it.info && it.info.serie) || null) === k.serie;
+            return same(this.playerInventory[k.slot]) ? this.playerInventory[k.slot] : (k.serie && Object.values(this.playerInventory).find(same)) || null;
+        },
+        gunSlots() {
+            if (!this.gun) return [];
+            const worn = Object.values((this.gun.info && this.gun.info.attachments) || {}).map((a) => a.component | 0);
+            return this.gunFits
+                .map((s) => ({ ...s, part: s.fits.find((p) => worn.includes(p.component | 0)) || null }))
+                .filter((s) => !s.extra || s.part || s.fits.some((p) => this.bagCount(p.name)));
+        },
+        gunCanFit() {
+            return this.gunFits.some((s) => s.fits.length);
+        },
+        gunBag() {
+            const out = [];
+            for (const s of this.gunSlots) {
+                if (this.gunPick && this.gunPick !== s.id) continue;
+                for (const p of s.fits) {
+                    const amount = this.bagCount(p.name);
+                    if (amount && !(s.part && s.part.name === p.name)) out.push({ ...p, amount, slotLabel: s.label, swap: !!s.part });
+                }
+            }
+            return out;
+        },
     },
     watch: {
         transferAmount(newVal) {
@@ -117,9 +146,12 @@ const InventoryContainer = Vue.createApp({
                 showRequiredItems: false,
                 requiredItems: [],
                 // Attachments
-                selectedWeapon: null,
-                showWeaponAttachments: false,
-                selectedWeaponAttachments: [],
+                gunKey: null, // 부품 창에 띄운 총 { slot, name, serie }
+                gunFits: [], // 칸마다 달 수 있는 부품
+                gunPick: null, // 고른 칸 (가방 부품을 그 칸 것만 보여 줘요)
+                gunMsg: "",
+                gunBad: false,
+                gunBusy: false,
                 // Dragging and dropping
                 currentlyDraggingItem: null,
                 currentlyDraggingSlot: null,
@@ -142,6 +174,78 @@ const InventoryContainer = Vue.createApp({
                     { id: "etc", label: "기타", icon: "fas fa-list" },
                 ],
             };
+        },
+        bagCount(name) {
+            return Object.values(this.playerInventory).reduce((n, it) => n + (it && it.name === name ? it.amount : 0), 0);
+        },
+        isWeapon(item) {
+            return !!item && (item.type === "weapon" || String(item.name || "").startsWith("weapon_"));
+        },
+        partCount(item) {
+            return this.isWeapon(item) && item.info && item.info.attachments ? Object.keys(item.info.attachments).length : 0;
+        },
+        fitsGun(item) {
+            return !!(this.gun && item && this.gunFits.some((s) => s.fits.some((p) => p.name === item.name)));
+        },
+        dragFits(s) {
+            const d = this.currentlyDraggingItem;
+            return !!d && s.fits.some((p) => p.name === d.name);
+        },
+        gunSay(msg, bad) {
+            this.gunMsg = msg;
+            this.gunBad = !!bad;
+        },
+        // always = 우클릭 메뉴: 부품을 못 다는 무기도 열어서 알려 줘요
+        async openGun(item, always) {
+            this.showContextMenu = false;
+            if (!this.isWeapon(item)) return;
+            try {
+                const { data } = await axios.post("https://qb-inventory/GunSlots", { name: item.name });
+                const fits = (Array.isArray(data) ? data : []).map((s) => ({ ...s, fits: Array.isArray(s.fits) ? s.fits : [] }));
+                if (!this.isInventoryOpen || (!always && !fits.some((s) => s.fits.length))) return;
+                this.gunFits = fits;
+                this.gunPick = null;
+                this.gunSay("");
+                this.gunKey = { slot: item.slot, name: item.name, serie: (item.info && item.info.serie) || null };
+            } catch (error) {
+                console.error(error);
+            }
+        },
+        closeGun() {
+            this.gunKey = null;
+            this.gunPick = null;
+        },
+        clickGunSlot(s) {
+            if (s.part) return this.gunPart("take", s.part.name);
+            if (!s.fits.length) return this.gunSay(`이 총에는 ${s.label} 부품을 달 수 없어요.`, true);
+            const mine = s.fits.filter((p) => this.bagCount(p.name));
+            if (mine.length === 1) return this.gunPart("fit", mine[0].name);
+            this.gunPick = s.id;
+            this.gunSay(mine.length ? "끼울 부품을 고르세요." : `가방에 ${s.label} 부품이 없어요. 맞는 부품: ${s.fits.map((p) => p.label).join(", ")}`, !mine.length);
+        },
+        async gunPart(action, part) {
+            if (this.gunBusy || !this.gun) return;
+            this.gunBusy = true;
+            const label = (this.gunFits.flatMap((s) => s.fits).find((p) => p.name === part) || {}).label || "부품";
+            try {
+                const { data } = await axios.post("https://qb-inventory/GunPart", { action, slot: this.gun.slot, part });
+                if (data && data.items) this.updateInventory({ inventory: data.items });
+                if (data && data.ok) {
+                    this.gunPick = null;
+                    this.gunSay(action === "fit" ? `${label} 장착 완료` : `${label} 뺐어요. 가방에 넣었어요.`);
+                } else this.gunSay((data && data.err) || "부품을 바꾸지 못했어요.", true);
+            } catch (error) {
+                this.gunSay("부품을 바꾸지 못했어요.", true);
+            } finally {
+                this.gunBusy = false;
+            }
+        },
+        // 부품 창 위에 놓았을 때
+        dropOnGun() {
+            const item = this.currentlyDraggingItem;
+            if (this.dragStartInventoryType !== "player") return this.gunSay("먼저 가방으로 옮긴 다음 끼워 주세요.", true);
+            if (!this.fitsGun(item)) return this.isWeapon(item) ? this.openGun(item, true) : this.gunSay(`${item.label}: 이 총에는 달 수 없어요.`, true);
+            this.gunPart("fit", item.name);
         },
         won(n) {
             return Math.floor(Number(n) || 0).toLocaleString("ko-KR") + "원";
@@ -432,6 +536,12 @@ const InventoryContainer = Vue.createApp({
 
             const elementsUnderCursor = document.elementsFromPoint(event.clientX, event.clientY);
 
+            if (elementsUnderCursor.some((el) => el.closest(".gun-panel"))) {
+                this.dropOnGun();
+                this.clearDragData();
+                return;
+            }
+
             const playerSlotElement = elementsUnderCursor.find((el) => el.classList.contains("item-slot") && el.closest(".player-inventory-section"));
 
             const otherSlotElement = elementsUnderCursor.find((el) => el.classList.contains("item-slot") && el.closest(".other-inventory-section"));
@@ -440,6 +550,8 @@ const InventoryContainer = Vue.createApp({
                 const targetSlot = Number(playerSlotElement.dataset.slot);
                 if (targetSlot && !(targetSlot === this.currentlyDraggingSlot && this.dragStartInventoryType === "player")) {
                     this.handleDropOnPlayerSlot(targetSlot);
+                } else if (targetSlot && Math.hypot(event.clientX - this.dragStartX, event.clientY - this.dragStartY) < 8) {
+                    this.openGun(this.currentlyDraggingItem);   // 총을 눌렀다 뗌 → 부품 창
                 }
             } else if (otherSlotElement) {
                 const targetSlot = Number(otherSlotElement.dataset.slot);
@@ -894,58 +1006,6 @@ const InventoryContainer = Vue.createApp({
                 document.body.removeChild(el);
             }
         },
-        openWeaponAttachments() {
-            if (!this.contextMenuItem) {
-                return;
-            }
-            if (!this.showWeaponAttachments) {
-                this.selectedWeapon = this.contextMenuItem;
-                this.showWeaponAttachments = true;
-                axios
-                    .post("https://qb-inventory/GetWeaponData", JSON.stringify({ weapon: this.selectedWeapon.name, ItemData: this.selectedWeapon }))
-                    .then((response) => {
-                        const data = response.data;
-                        if (data.AttachmentData !== null && data.AttachmentData !== undefined) {
-                            if (data.AttachmentData.length > 0) {
-                                this.selectedWeaponAttachments = data.AttachmentData;
-                            }
-                        }
-                    })
-                    .catch((error) => {
-                        console.error(error);
-                    });
-            } else {
-                this.showWeaponAttachments = false;
-                this.selectedWeapon = null;
-                this.selectedWeaponAttachments = [];
-            }
-        },
-        removeAttachment(attachment) {
-            if (!this.selectedWeapon) {
-                return;
-            }
-            const index = this.selectedWeaponAttachments.indexOf(attachment);
-            if (index !== -1) {
-                this.selectedWeaponAttachments.splice(index, 1);
-            }
-            axios
-                .post("https://qb-inventory/RemoveAttachment", JSON.stringify({ AttachmentData: attachment, WeaponData: this.selectedWeapon }))
-                .then((response) => {
-                    this.selectedWeapon = response.data.WeaponData;
-                    if (response.data.Attachments) {
-                        this.selectedWeaponAttachments = response.data.Attachments;
-                    }
-                    const nextSlot = this.findNextAvailableSlot(this.playerInventory);
-                    if (nextSlot !== null) {
-                        response.data.itemInfo.amount = 1;
-                        this.playerInventory[nextSlot] = response.data.itemInfo;
-                    }
-                })
-                .catch((error) => {
-                    console.error(error);
-                    this.selectedWeaponAttachments.splice(index, 0, attachment);
-                });
-        },
         generateTooltipContent(item) {
             if (!item) {
                 return "";
@@ -954,10 +1014,10 @@ const InventoryContainer = Vue.createApp({
             const description = item.info && item.info.description ? item.info.description.replace(/\n/g, "<br>") : item.description ? item.description.replace(/\n/g, "<br>") : "설명이 없어요.";
             if (item.info && Object.keys(item.info).length > 0 && item.info.display !== false) {
                 for (const [key, value] of Object.entries(item.info)) {
-                    if (key !== "description" && key !== "display") {
+                    if (key !== "description" && key !== "display" && !key.startsWith("bnd_")) {
                         let valueStr = value;
                         if (key === "attachments") {
-                            valueStr = Object.keys(value).length > 0 ? "true" : "false";
+                            valueStr = Object.keys(value).length + "개";
                         }
                         content += `<div class="tooltip-info"><span class="tooltip-info-key">${this.formatKey(key)}:</span> ${valueStr}</div>`;
                     }
@@ -969,6 +1029,8 @@ const InventoryContainer = Vue.createApp({
             return content;
         },
         formatKey(key) {
+            const ko = { serie: "일련번호", quality: "내구도", ammo: "탄약", attachments: "부품", tint: "색" };
+            if (ko[key]) return ko[key];
             return key.replace(/_/g, " ").charAt(0).toUpperCase() + key.slice(1);
         },
         postInventoryData(fromInventory, toInventory, fromSlot, toSlot, fromAmount, toAmount) {

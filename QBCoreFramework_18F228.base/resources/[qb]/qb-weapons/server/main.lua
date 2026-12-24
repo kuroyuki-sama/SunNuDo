@@ -297,88 +297,114 @@ end
 
 -- Attachments
 
-local function HasAttachment(component, attachments)
-    for k, v in pairs(attachments) do
-        if v.component == component then
-            return true, k
+-- 선누도: 부품 끼우기 · 빼기 (인벤토리 [총기 부품] 창과 부품 [사용] 이 같이 써요)
+
+local function componentOf(part, weaponName)
+    return WeaponAttachments[part] and WeaponAttachments[part][weaponName] or nil
+end
+
+-- 이 부품과 같은 칸에 들어가는 부품들
+local function sameSlotParts(part)
+    for _, s in ipairs(WeaponPartSlots) do
+        for _, item in ipairs(s.items) do if item == part then return s.items end end
+    end
+    return { part }
+end
+
+-- 총에 달린 것 중 이 칸의 부품 이름들
+local function fittedIn(parts, weaponName, attachments)
+    local out = {}
+    for _, a in pairs(attachments or {}) do
+        for _, item in ipairs(parts) do
+            if componentOf(item, weaponName) == a.component then out[#out + 1] = item break end
         end
     end
-    return false, nil
+    return out
 end
 
-local function DoesWeaponTakeWeaponComponent(item, weaponName)
-    if WeaponAttachments[item] and WeaponAttachments[item][weaponName] then
-        return WeaponAttachments[item][weaponName]
-    end
-    return false
-end
-
-local function EquipWeaponAttachment(src, item)
-    local shouldRemove = false
-    local ped = GetPlayerPed(src)
-    local selectedWeaponHash = GetSelectedPedWeapon(ped)
-    if selectedWeaponHash == `WEAPON_UNARMED` then return end
-    local weaponName = sharedWeapons[selectedWeaponHash].name
-    if not weaponName then return end
-    local attachmentComponent = DoesWeaponTakeWeaponComponent(item, weaponName)
-    if not attachmentComponent then
-        TriggerClientEvent('QBCore:Notify', src, '지금 들고 있는 총에는 달 수 없는 부품이에요.', 'error')
-        return
-    end
+local function gunAt(src, slot)
     local Player = exports['qb-core']:GetPlayer(src)
-    if not Player then return end
-    local weaponSlot, weaponSlotIndex = GetWeaponSlotByName(Player.PlayerData.items, weaponName)
-    if not weaponSlot then return end
-    weaponSlot.info.attachments = weaponSlot.info.attachments or {}
-    local hasAttach, attachIndex = HasAttachment(attachmentComponent, weaponSlot.info.attachments)
-    if hasAttach then
-        -- 선누도: 원래는 달린 부품을 떼면서 돌려주지 않아 사라졌어요 → 그대로 두고 안내만
-        TriggerClientEvent('QBCore:Notify', src, '이미 달려 있어요. 떼려면 가방에서 총을 우클릭해 [부착물]을 눌러 주세요.', 'error')
-        return
-    else
-        weaponSlot.info.attachments[#weaponSlot.info.attachments + 1] = {
-            component = attachmentComponent,
-        }
-        GiveWeaponComponentToPed(ped, selectedWeaponHash, attachmentComponent)
-        shouldRemove = true
-    end
-    Player.PlayerData.items[weaponSlotIndex] = weaponSlot
-    Player.SetInventory(Player.PlayerData.items, true)
-    if shouldRemove then
-        exports['qb-inventory']:RemoveItem(src, item, 1, false, 'qb-weapons:EquipWeaponAttachment')
-        TriggerClientEvent('qb-inventory:client:ItemBox', src, sharedItems[item], 'remove')
-    end
+    local gun = Player and Player.PlayerData.items[tonumber(slot) or 0]
+    if not gun or gun.type ~= 'weapon' then return nil end
+    gun.info = type(gun.info) == 'table' and gun.info or {}
+    return gun
 end
 
+local function setAttachments(src, gun, without, add)
+    local drop, list = {}, {}
+    for _, item in ipairs(without) do drop[componentOf(item, gun.name)] = true end
+    for _, a in pairs(gun.info.attachments or {}) do if not drop[a.component] then list[#list + 1] = { component = a.component } end end
+    if add then list[#list + 1] = { component = componentOf(add, gun.name) } end
+    gun.info.attachments = list
+    return exports['qb-inventory']:SetItemData(src, gun.name, 'info', gun.info, gun.slot)
+end
+
+local function box(src, item, kind) TriggerClientEvent('qb-inventory:client:ItemBox', src, sharedItems[item], kind, 1) end
+local function removedComponents(parts, weaponName)
+    local out = {}
+    for _, item in ipairs(parts) do out[#out + 1] = componentOf(item, weaponName) end
+    return out
+end
+
+-- 끼우기: 같은 칸에 다른 부품이 있으면 바꿔 끼고, 빼낸 부품은 가방으로
+local function fitPart(src, slot, part)
+    local gun = gunAt(src, slot)
+    if not gun then return false, '총을 찾을 수 없어요.' end
+    local component = componentOf(part, gun.name)
+    if not component then return false, '이 총에는 달 수 없는 부품이에요.' end
+    local old = fittedIn(sameSlotParts(part), gun.name, gun.info.attachments)
+    for _, item in ipairs(old) do if item == part then return false, '이미 달려 있어요.' end end
+    if not exports['qb-inventory']:RemoveItem(src, part, 1, false, 'qb-weapons:fitPart') then return false, '가방에 그 부품이 없어요.' end
+    local given = {}
+    local function undo()
+        for _, item in ipairs(given) do exports['qb-inventory']:RemoveItem(src, item, 1, false, 'qb-weapons:fitPart-undo') end
+        exports['qb-inventory']:AddItem(src, part, 1, false, false, 'qb-weapons:fitPart-undo')
+    end
+    for _, item in ipairs(old) do
+        if not exports['qb-inventory']:AddItem(src, item, 1, false, false, 'qb-weapons:fitPart-swap') then
+            undo()
+            return false, '가방이 꽉 차서 바꿔 낄 수 없어요.'
+        end
+        given[#given + 1] = item
+    end
+    if not setAttachments(src, gun, old, part) then undo() return false, '부품을 달지 못했어요.' end
+    box(src, part, 'remove')
+    for _, item in ipairs(old) do box(src, item, 'add') end
+    TriggerClientEvent('qb-weapons:client:PartsChanged', src, gun.name, gun.slot, removedComponents(old, gun.name), component)
+    return true
+end
+
+-- 빼기 → 가방으로
+local function takePart(src, slot, part)
+    local gun = gunAt(src, slot)
+    if not gun then return false, '총을 찾을 수 없어요.' end
+    if not componentOf(part, gun.name) or #fittedIn({ part }, gun.name, gun.info.attachments) == 0 then return false, '달려 있지 않은 부품이에요.' end
+    if not exports['qb-inventory']:AddItem(src, part, 1, false, false, 'qb-weapons:takePart') then return false, '가방이 꽉 차서 뺄 수 없어요.' end
+    if not setAttachments(src, gun, { part }) then
+        exports['qb-inventory']:RemoveItem(src, part, 1, false, 'qb-weapons:takePart-undo')
+        return false, '부품을 빼지 못했어요.'
+    end
+    box(src, part, 'add')
+    TriggerClientEvent('qb-weapons:client:PartsChanged', src, gun.name, gun.slot, removedComponents({ part }, gun.name))
+    return true
+end
+
+QBCore.Functions.CreateCallback('qb-weapons:server:part', function(source, cb, action, slot, part)
+    part = tostring(part or '')
+    local ok, err
+    if action == 'fit' then ok, err = fitPart(source, slot, part) elseif action == 'take' then ok, err = takePart(source, slot, part) end
+    local Player = exports['qb-core']:GetPlayer(source)
+    cb({ ok = ok == true, err = err, items = Player and Player.PlayerData.items or {} })
+end)
+
+-- 가방에서 부품을 [사용] 하면: 손에 든 총에 끼워요
 for attachmentItem in pairs(WeaponAttachments) do
     QBCore.Functions.CreateUseableItem(attachmentItem, function(source, item)
-        EquipWeaponAttachment(source, item.name)
+        local weapon = sharedWeapons[GetSelectedPedWeapon(GetPlayerPed(source))]
+        local Player = exports['qb-core']:GetPlayer(source)
+        local gun = weapon and Player and GetWeaponSlotByName(Player.PlayerData.items, weapon.name)
+        if not gun then return TriggerClientEvent('QBCore:Notify', source, '총을 손에 들거나, 가방에서 총을 눌러 부품 칸에 끌어다 놓으세요.', 'error') end
+        local ok, err = fitPart(source, gun.slot, item.name)
+        TriggerClientEvent('QBCore:Notify', source, ok and ('%s을(를) 달았어요.'):format(sharedItems[item.name].label) or err, ok and 'success' or 'error')
     end)
 end
-
-QBCore.Functions.CreateCallback('qb-weapons:server:RemoveAttachment', function(source, cb, AttachmentData, WeaponData)
-    local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
-    local Inventory = Player.PlayerData.items
-    local allAttachments = WeaponAttachments
-    local AttachmentComponent = allAttachments[AttachmentData.attachment][WeaponData.name]
-    if Inventory[WeaponData.slot] then
-        if Inventory[WeaponData.slot].info.attachments and next(Inventory[WeaponData.slot].info.attachments) then
-            local HasAttach, key = HasAttachment(AttachmentComponent, Inventory[WeaponData.slot].info.attachments)
-            if HasAttach then
-                table.remove(Inventory[WeaponData.slot].info.attachments, key)
-                Player.SetInventory(Player.PlayerData.items, true)
-                exports['qb-inventory']:AddItem(src, AttachmentData.attachment, 1, false, false, 'qb-weapons:server:RemoveAttachment')
-                TriggerClientEvent('qb-inventory:client:ItemBox', src, sharedItems[AttachmentData.attachment], 'add')
-                TriggerClientEvent('QBCore:Notify', src, Lang:t('info.removed_attachment', { value = sharedItems[AttachmentData.attachment].label }), 'error')
-                cb(Inventory[WeaponData.slot].info.attachments)
-            else
-                cb(false)
-            end
-        else
-            cb(false)
-        end
-    else
-        cb(false)
-    end
-end)

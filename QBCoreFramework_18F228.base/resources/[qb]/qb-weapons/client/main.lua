@@ -39,7 +39,24 @@ local function DrawText3Ds(x, y, z, text)
     ClearDrawOrigin()
 end
 
+-- 부품 값은 이미 해시(숫자)예요. 숫자에 joaat 을 또 쓰면 엉뚱한 값이 돼서 총을 다시 꺼낼 때 부품이 안 붙어요
+local function componentHash(c) return type(c) == 'number' and c or joaat(c) end
+
 -- Events
+
+-- 선누도: 인벤토리에서 부품을 바꾼 총이 지금 손에 든 총이면 바로 반영
+RegisterNetEvent('qb-weapons:client:PartsChanged', function(name, slot, removed, added)
+    if currentWeapon ~= name or not CurrentWeaponData or CurrentWeaponData.slot ~= slot then return end
+    local ped, hash = PlayerPedId(), joaat(name)
+    for _, c in ipairs(removed or {}) do RemoveWeaponComponentFromPed(ped, hash, componentHash(c)) end
+    if added then
+        GiveWeaponComponentToPed(ped, hash, componentHash(added))
+    else
+        -- 탄창을 뺐으면 기본 탄창으로
+        local clip = joaat(('COMPONENT_%s_CLIP_01'):format(name:gsub('^weapon_', ''):upper()))
+        if DoesWeaponTakeWeaponComponent(hash, clip) then GiveWeaponComponentToPed(ped, hash, clip) end
+    end
+end)
 
 RegisterNetEvent('qb-weapons:client:SyncRepairShops', function(NewData, key)
     Config.WeaponRepairPoints[key].IsRepairing = NewData.IsRepairing
@@ -156,7 +173,7 @@ RegisterNetEvent('qb-weapons:client:UseWeapon', function(weaponData, shootbool)
 
         if weaponData.info.attachments then
             for _, attachment in pairs(weaponData.info.attachments) do
-                GiveWeaponComponentToPed(ped, weaponHash, joaat(attachment.component))
+                GiveWeaponComponentToPed(ped, weaponHash, componentHash(attachment.component))
             end
         end
 
