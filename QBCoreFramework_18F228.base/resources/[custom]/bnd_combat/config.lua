@@ -11,6 +11,12 @@ Config.Weapons = {
     --                               head  body      상점 값      머리 / 몸 (방탄복 없을 때 · 있을 때)
     weapon_pistol        = { head = 34, body = 20 },   -- 150만    3 / 5   ·  5 / 8
     weapon_combatpistol  = { head = 36, body = 22 },   -- 220만    3 / 5   ·  5 / 7  (연사 빠름)
+    -- 불법 제작 권총 (bnd_gunmaker)
+    --   cap = true: GTA 원래 데미지가 이 표보다 커서 표보다 빨리 쓰러지는 총이에요. 원래 데미지를 낮춰 두고 이 표로만 계산해요
+    weapon_ceramicpistol = { head = 28, body = 17, cap = true },   -- 제작  4 / 6   ·  6 / 9
+    weapon_appistol      = { head = 26, body = 15, cap = true },   -- 제작  4 / 7   ·  6 / 10 (자동 연사)
+    weapon_revolver      = { head = 40, body = 24, cap = true },   -- 제작  3 / 5   ·  4 / 7  (느림)
+    weapon_pistol50      = { head = 55, body = 32, cap = true },   -- 제작  2 / 4   ·  3 / 5
     weapon_pumpshotgun   = { head = 9,  body = 7 },    -- 350만    (알 하나) 가까이서 2방
     weapon_microsmg      = { head = 22, body = 13 },   -- 경찰 지급  5 / 8   ·  7 / 12 (한 손 · 운전하며 쏘기 · SMG 보다 조금 약함)
     weapon_smg           = { head = 26, body = 15 },   -- 450만    4 / 7   ·  6 / 10 (연사 아주 빠름)

@@ -27,6 +27,29 @@ CreateThread(function()
     end
 end)
 
+-- cap 총 (리볼버 · .50 구경 등): GTA 원래 데미지가 커서 표를 계산하기도 전에 쓰러져요
+--   → 원래 데미지를 표의 몸 데미지 아래로 낮춰요. NPC 를 겨눌 때는 원래 세기 그대로 (습격 경비 등)
+local Caps = {}
+for name, v in pairs(Config.Weapons) do
+    if v.cap then
+        local h = GetHashKey(name)
+        local base = GetWeaponDamage(h, 0) or 0.0
+        if base > 0.0 then Caps[h] = math.min(1.0, v.body * 0.9 / base) end
+    end
+end
+CreateThread(function()
+    while next(Caps) do
+        local held = GetSelectedPedWeapon(PlayerPedId())
+        local atNpc = false
+        if Caps[held] then
+            local aim, ent = GetEntityPlayerIsFreeAimingAt(PlayerId())
+            atNpc = aim and ent and ent ~= 0 and IsEntityAPed(ent) and not IsPedAPlayer(ent) or false
+        end
+        for h, m in pairs(Caps) do SetWeaponDamageModifier(h, (atNpc and h == held) and 1.0 or m) end
+        Wait(0)
+    end
+end)
+
 AddEventHandler('gameEventTriggered', function(name, args)
     if name ~= 'CEventNetworkEntityDamage' then return end
     local ped = PlayerPedId()

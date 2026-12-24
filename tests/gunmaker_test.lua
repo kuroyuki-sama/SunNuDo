@@ -1,4 +1,4 @@
--- bnd_gunmaker 서버 시험: 권한 · 제작 12종 · 환불 · 부품 호환 · 암시장 여러 개 사기. 실행: 저장소 맨 위에서 lua5.4 tests/gunmaker_test.lua
+-- bnd_gunmaker 서버 시험: 권한 · 제작 16종 · 환불 · 부품 호환 · 암시장 여러 개 사기. 실행: 저장소 맨 위에서 lua5.4 tests/gunmaker_test.lua
 local R = 'QBCoreFramework_18F228.base/resources/'
 local V = {} V.__index = V
 V.__sub = function(a, b) return setmetatable({ x = a.x - b.x, y = a.y - b.y, z = a.z - b.z }, V) end
@@ -33,14 +33,14 @@ local w = read('[qb]/qb-weapons/config.lua')
 local function fits(part, gun) local b = w:match('\n%s+%[?\'?' .. part .. '\'?%]?%s*=%s*(%b{})') return b ~= nil and b:find(gun .. "[%s'%]]") ~= nil end
 for part, l in pairs({
   smallscope_attachment = { 'microsmg', 'smg', 'assaultrifle' }, medscope_attachment = { 'carbinerifle' },
-  suppressor_attachment = { 'heavypistol', 'machinepistol', 'microsmg', 'assaultrifle', 'pistol', 'combatpistol', 'smg', 'carbinerifle' },
-  clip_attachment = { 'snspistol', 'heavypistol', 'machinepistol', 'microsmg', 'assaultrifle', 'pistol', 'combatpistol', 'smg', 'compactrifle', 'carbinerifle' },
+  suppressor_attachment = { 'ceramicpistol', 'pistol50', 'appistol', 'heavypistol', 'machinepistol', 'microsmg', 'assaultrifle', 'pistol', 'combatpistol', 'smg', 'carbinerifle' },
+  clip_attachment = { 'ceramicpistol', 'pistol50', 'appistol', 'snspistol', 'heavypistol', 'machinepistol', 'microsmg', 'assaultrifle', 'pistol', 'combatpistol', 'smg', 'compactrifle', 'carbinerifle' },
   drum_attachment = { 'machinepistol', 'smg', 'assaultrifle', 'compactrifle', 'carbinerifle' },
-  flashlight_attachment = { 'heavypistol', 'microsmg', 'assaultrifle', 'pistol', 'combatpistol', 'smg', 'carbinerifle' },
+  flashlight_attachment = { 'pistol50', 'appistol', 'heavypistol', 'microsmg', 'assaultrifle', 'pistol', 'combatpistol', 'smg', 'carbinerifle' },
   grip_attachment = { 'assaultrifle', 'carbinerifle' } }) do
   for _, g in ipairs(l) do check(fits(part, 'weapon_' .. g), part .. ' ↔ ' .. g) end
 end
-check(not fits('suppressor_attachment', 'weapon_snspistol') and not fits('suppressor_attachment', 'weapon_compactrifle'), '소음기 안 되는 총 안내가 맞음')
+check(not fits('suppressor_attachment', 'weapon_snspistol') and not fits('suppressor_attachment', 'weapon_compactrifle') and not fits('suppressor_attachment', 'weapon_revolver') and not fits('clip_attachment', 'weapon_revolver') and not fits('flashlight_attachment', 'weapon_ceramicpistol'), '소음기 안 되는 총 안내가 맞음')
 
 -- 서버
 local ms, pos, inv, full, CB, EV, CMD, OWNER, benchSaved, dirty = 100000, {}, {}, false, {}, {}, {}, 'a', nil, 0
@@ -74,7 +74,7 @@ local b = G.Bench.Coords
 local at, far = vector3(b.x, b.y - 1, b.z + 1), vector3(0, 0, 0)
 for s = 1, 3 do pos[s] = at end
 local ok, list = call('open', 1)
-check(ok and #list == 12, '인수한 갱단은 열림 · 12종')
+check(ok and #list == 16, '인수한 갱단은 열림 · 16종')
 check(not call('open', 2) and not call('open', 3), '다른 갱단 · 시민은 안 됨')
 OWNER = nil check(not call('open', 1), '포기하면 못 씀') OWNER = 'a'
 pos[1] = far check(not call('open', 1), '멀면 안 됨') pos[1] = at
