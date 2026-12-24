@@ -147,7 +147,13 @@ local function BuildHideoutPayload(Player, src)
             end
             return list
         end)(),
-        marketItems = Config.BlackMarketItems
+        marketItems = (function()   -- qb-core 아이템에 없는 물건(지금은 hacking_device)은 사도 받을 수 없어서 숨겨요
+            local list = {}
+            for _, it in ipairs(Config.BlackMarketItems) do
+                if QBCore.Shared.Items[it.id] then list[#list + 1] = it end
+            end
+            return list
+        end)()
     }
 end
 
@@ -418,13 +424,20 @@ RegisterNetEvent('bnd_hideout:server:BuyBlackMarketItem', function(data)
         end
     end
 
-    if not selectedItem then
+    if not selectedItem or not QBCore.Shared.Items[selectedItem.id] then
         TriggerClientEvent('QBCore:Notify', src, '암시장 목록에 없는 품목입니다.', 'error')
         return
     end
 
+    -- 개수: 여러 개 살 수 있는 분류만 Config.MarketBulk 개까지
+    local qty = 1
+    for _, c in ipairs(Config.MarketCats) do
+        if c.id == (selectedItem.cat or 'gear') and c.bulk then qty = math.max(1, math.min(Config.MarketBulk, math.floor(tonumber(data.qty) or 1))) end
+    end
+    local total = selectedItem.price * qty
+
     -- 가방이 꽉 찼으면 돈을 빼기 전에 멈춰요
-    local okC, can = pcall(function() return exports['qb-inventory']:CanAddItem(src, selectedItem.id, 1) end)
+    local okC, can = pcall(function() return exports['qb-inventory']:CanAddItem(src, selectedItem.id, qty) end)
     if okC and not can then
         TriggerClientEvent('QBCore:Notify', src, '가방이 꽉 차서 살 수 없어요.', 'error')
         return
@@ -432,28 +445,28 @@ RegisterNetEvent('bnd_hideout:server:BuyBlackMarketItem', function(data)
 
     if selectedItem.currency == 'dirty_money' and GetResourceState('bnd_dirtymoney') == 'started' then
         -- 검은돈 (검은돈 뭉치 · 거스름돈 포함, bnd_dirtymoney)
-        local okR, removed = pcall(function() return exports['bnd_dirtymoney']:RemoveDirtyMoney(src, selectedItem.price, 'bnd-hideout-blackmarket') end)
+        local okR, removed = pcall(function() return exports['bnd_dirtymoney']:RemoveDirtyMoney(src, total, 'bnd-hideout-blackmarket') end)
         if not okR or not removed then
             TriggerClientEvent('QBCore:Notify', src, '검은돈이 부족합니다.', 'error')
             return
         end
     elseif selectedItem.currency == 'dirty_money' then
-        if GetDirtyMoneyAmount(Player) < selectedItem.price then
+        if GetDirtyMoneyAmount(Player) < total then
             TriggerClientEvent('QBCore:Notify', src, '검은돈이 부족합니다.', 'error')
             return
         end
-        if not exports['qb-inventory']:RemoveItem(src, Config.DirtyMoneyItem, selectedItem.price, nil, nil, 'bnd-hideout-blackmarket') then
+        if not exports['qb-inventory']:RemoveItem(src, Config.DirtyMoneyItem, total, nil, nil, 'bnd-hideout-blackmarket') then
             TriggerClientEvent('QBCore:Notify', src, '결제 처리에 실패했습니다.', 'error')
             return
         end
     else
-        if not Player.Functions.RemoveMoney('cash', selectedItem.price, 'bnd-hideout-blackmarket') then
+        if not Player.Functions.RemoveMoney('cash', total, 'bnd-hideout-blackmarket') then
             TriggerClientEvent('QBCore:Notify', src, '현금이 부족합니다.', 'error')
             return
         end
     end
 
-    exports['qb-inventory']:AddItem(src, selectedItem.id, 1, false, false, 'bnd-hideout-blackmarket')
-    TriggerClientEvent('QBCore:Notify', src, ('암시장 거래 완료: [%s] 1개를 획득했습니다.'):format(selectedItem.name), 'success')
+    exports['qb-inventory']:AddItem(src, selectedItem.id, qty, false, false, 'bnd-hideout-blackmarket')
+    TriggerClientEvent('QBCore:Notify', src, ('암시장 거래 완료: [%s] %d개를 획득했습니다.'):format(selectedItem.name, qty), 'success')
     TriggerClientEvent('bnd_hideout:client:SyncData', src, BuildHideoutPayload(Player, src))
 end)

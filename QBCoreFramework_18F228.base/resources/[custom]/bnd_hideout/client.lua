@@ -346,31 +346,53 @@ end
 local function marketTalk(npcCfg, ped, data)
     local items = data.marketItems or {}
     local function cur(it) return it.currency == 'dirty_money' and '검은돈' or '현금' end
-    local function mainOpts()
+    local mainText = npcCfg.greeting or '찾는 물건이 있으면 조용히 말하세요.'
+    local cat, sel = nil, nil   -- 고른 분류 · 고른 물건
+    local function catOpts()
         local o = {}
-        for i, it in ipairs(items) do
-            o[#o + 1] = { id = 'it' .. i, label = ('%s · %s %s'):format(it.name, cur(it), won(it.price)), icon = 'cart' }
-        end
+        for _, c in ipairs(Config.MarketCats) do o[#o + 1] = { id = 'cat:' .. c.id, label = c.label, icon = 'store' } end
         o[#o + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
         return o
     end
-    local mainText = npcCfg.greeting or '찾는 물건이 있으면 조용히 말하세요.'
-    local sel = nil
-    exports.bnd_npc:Talk({ ped = ped, name = npcCfg.name, text = mainText, speech = false, options = mainOpts() }, function(id)
+    local function itemOpts()
+        local o = {}
+        for i, it in ipairs(items) do
+            if (it.cat or 'gear') == cat.id then o[#o + 1] = { id = 'it' .. i, label = ('%s · %s %s'):format(it.name, cur(it), won(it.price)), icon = 'cart' } end
+        end
+        o[#o + 1] = { id = 'back', label = '뒤로', icon = 'back' }
+        return o
+    end
+    exports.bnd_npc:Talk({ ped = ped, name = npcCfg.name, text = mainText, speech = false, options = catOpts() }, function(id)
+        id = tostring(id or '')
         if sel then
-            if id == 'buy' then TriggerServerEvent('bnd_hideout:server:BuyBlackMarketItem', { itemId = sel.id }) end
+            local n = tonumber(id:match('^buy(%d+)$'))
+            if n then TriggerServerEvent('bnd_hideout:server:BuyBlackMarketItem', { itemId = sel.id, qty = n }) end
             sel = nil
-            exports.bnd_npc:Say(id == 'buy' and '또 필요한 거 있어요?' or mainText, mainOpts())
+            exports.bnd_npc:Say(n and '또 필요한 거 있어요?' or '천천히 골라 보세요.', itemOpts())
             return true
         end
-        local i = tonumber(tostring(id or ''):match('^it(%d+)$'))
-        if i and items[i] then
-            sel = items[i]
-            exports.bnd_npc:Say(('%s\n%s · %s'):format(sel.description or sel.name, cur(sel), won(sel.price)), {
-                { id = 'buy', label = ('%s 사기'):format(won(sel.price)), icon = 'money' },
-                { id = 'back', label = '뒤로', icon = 'back' },
-            })
+        if cat then
+            local it = items[tonumber(id:match('^it(%d+)$')) or 0]
+            if it then
+                sel = it
+                local o = { { id = 'buy1', label = ('1개 사기 · %s'):format(won(it.price)), icon = 'money' } }
+                local n = Config.MarketBulk
+                if cat.bulk then o[#o + 1] = { id = 'buy' .. n, label = ('%d개 사기 · %s'):format(n, won(it.price * n)), icon = 'money' } end
+                o[#o + 1] = { id = 'back', label = '뒤로', icon = 'back' }
+                exports.bnd_npc:Say(('%s\n%s · 1개 %s'):format(it.description or it.name, cur(it), won(it.price)), o)
+                return true
+            end
+            if id ~= 'back' then return end
+            cat = nil
+            exports.bnd_npc:Say(mainText, catOpts())
             return true
+        end
+        for _, c in ipairs(Config.MarketCats) do
+            if id == 'cat:' .. c.id then
+                cat = c
+                exports.bnd_npc:Say('천천히 골라 보세요.', itemOpts())
+                return true
+            end
         end
     end)
 end

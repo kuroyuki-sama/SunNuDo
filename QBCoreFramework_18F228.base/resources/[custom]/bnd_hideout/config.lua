@@ -184,7 +184,15 @@ Config.PveOperations = {
 }
 -- siteId 는 bnd_pve/config.lua 의 Config.Sites 번호예요. minMembers 는 파티 인원(bnd_party, 파티가 없으면 1명) 기준으로 서버가 확인해요.
 
--- 암시장 판매 품목
+-- 암시장 분류 (장씨 첫 화면 · 대화 메뉴는 한 화면에 6줄까지라 분류마다 5개 이하로)
+Config.MarketCats = {
+    { id = 'gear', label = '특수 장비' },
+    { id = 'med', label = '약품 재료', bulk = true },   -- bulk = 여러 개 한 번에 사기
+    { id = 'gun', label = '총기 부품', bulk = true },
+}
+Config.MarketBulk = 5   -- 한 번에 여러 개 살 때 개수
+
+-- 암시장 판매 품목 (cat = 분류 · 없으면 gear)
 Config.BlackMarketItems = {
     {
         id = 'hacking_device',
@@ -217,6 +225,7 @@ Config.BlackMarketItems = {
     -- 판도라 약품 재료 (bnd_pandora 작업대) · 검은돈 1다발(1만 원) 단위로 정하세요
     {
         id = 'empty_syringe',
+        cat = 'med',
         name = '빈 주사기',
         price = 30000,
         currency = 'dirty_money',
@@ -224,9 +233,43 @@ Config.BlackMarketItems = {
     },
     {
         id = 'chem_reagent',
+        cat = 'med',
         name = '화학 시약',
         price = 50000,
         currency = 'dirty_money',
         description = '판도라 약품 작업대에서 쓰는 재료입니다.'
+    },
+    -- 총기 부품 (bnd_gunmaker 제작대)
+    {
+        id = 'gun_frame',
+        cat = 'gun',
+        name = '총기 몸통',
+        price = 800000,
+        currency = 'dirty_money',
+        description = '불법 총기 제작대에서 총을 만들 때 쓰는 부품입니다.'
+    },
+    {
+        id = 'gun_barrel',
+        cat = 'gun',
+        name = '총열',
+        price = 500000,
+        currency = 'dirty_money',
+        description = '불법 총기 제작대에서 총과 소음기를 만들 때 쓰는 부품입니다.'
+    },
+    {
+        id = 'gun_trigger',
+        cat = 'gun',
+        name = '격발 장치',
+        price = 400000,
+        currency = 'dirty_money',
+        description = '불법 총기 제작대에서 총과 탄창을 만들 때 쓰는 부품입니다.'
+    },
+    {
+        id = 'optic_lens',
+        cat = 'gun',
+        name = '광학 렌즈',
+        price = 200000,
+        currency = 'dirty_money',
+        description = '조준경과 손전등을 만들 때 쓰는 부품입니다.'
     }
 }

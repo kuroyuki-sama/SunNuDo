@@ -322,7 +322,7 @@ local function EquipWeaponAttachment(src, item)
     if not weaponName then return end
     local attachmentComponent = DoesWeaponTakeWeaponComponent(item, weaponName)
     if not attachmentComponent then
-        TriggerClientEvent('QBCore:Notify', src, 'This attachment is not valid for the selected weapon.', 'error')
+        TriggerClientEvent('QBCore:Notify', src, '지금 들고 있는 총에는 달 수 없는 부품이에요.', 'error')
         return
     end
     local Player = exports['qb-core']:GetPlayer(src)
@@ -332,8 +332,9 @@ local function EquipWeaponAttachment(src, item)
     weaponSlot.info.attachments = weaponSlot.info.attachments or {}
     local hasAttach, attachIndex = HasAttachment(attachmentComponent, weaponSlot.info.attachments)
     if hasAttach then
-        RemoveWeaponComponentFromPed(ped, selectedWeaponHash, attachmentComponent)
-        table.remove(weaponSlot.info.attachments, attachIndex)
+        -- 선누도: 원래는 달린 부품을 떼면서 돌려주지 않아 사라졌어요 → 그대로 두고 안내만
+        TriggerClientEvent('QBCore:Notify', src, '이미 달려 있어요. 떼려면 가방에서 총을 우클릭해 [부착물]을 눌러 주세요.', 'error')
+        return
     else
         weaponSlot.info.attachments[#weaponSlot.info.attachments + 1] = {
             component = attachmentComponent,

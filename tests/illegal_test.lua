@@ -33,7 +33,7 @@ check(EX.OwnerOf('pandora') == nil, '아직 주인 없음')
 local r = call('buy', 1, 'pandora')
 check(r.ok and r.data.list[1].mine and Ps[1].PlayerData.money.cash == 15e6 - cost and EX.OwnerOf('pandora') == 'a', '인수 (보스가 아니어도) · 돈 차감')
 check(not call('buy', 3, 'pandora').ok and Ps[3].PlayerData.money.cash == 15e6, '다른 갱단은 못 뺏음')
-Config.Businesses[2].ready = true
+Config.Businesses[2].ready = true Config.Businesses[2].cost = 1000
 check(not call('buy', 2, 'smuggle').ok, '갱단마다 하나만')
 check(not call('drop', 1, 'pandora').ok and not call('drop', 3, 'pandora').ok, '보스 아님 · 남의 갱단은 포기 못 함')
 dofile(R .. 'server.lua') check(EX.OwnerOf('pandora') == 'a', '재시작해도 유지')

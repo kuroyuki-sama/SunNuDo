@@ -104,7 +104,8 @@ Config.Jail = {
     MaxMinutes = 60,
     BringRange = 4.0,        -- 접수 데스크에서 이 거리 안에 있는 수갑 찬 사람만 구금할 수 있어요
     TakeWeapons = true,      -- 구금할 때 무기(총 · 쇠지렛대 등)를 압수해요 → 구금한 경찰 가방으로 (경찰서 데스크에서 팔 수 있어요)
-    SeizeItems = { 'drill', 'lockpick', 'advancedlockpick', 'limit_over_patch', 'h_patch' },   -- 무기 말고도 같이 압수할 범죄 도구
+    SeizeItems = { 'drill', 'lockpick', 'advancedlockpick', 'limit_over_patch', 'h_patch',
+        'gun_frame', 'gun_barrel', 'gun_trigger', 'smallscope_attachment', 'medscope_attachment', 'suppressor_attachment', 'clip_attachment', 'drum_attachment', 'flashlight_attachment', 'grip_attachment' },   -- 무기 말고도 같이 압수할 범죄 도구
     Bounty = 2000000,        -- 범죄자를 구금하면 구금한 경찰에게 포상금 (은행)
     BountyCooldown = 60,     -- 같은 사람을 다시 구금해서 포상금을 받으려면 이 시간(분)이 지나야 해요 (짜고 치기 방지)
     UseUniform = true,       -- 구금되면 죄수복, 풀려나면 원래 옷
@@ -149,6 +150,14 @@ Config.SeizedSell = {
     weapon_compactrifle = 10000000,  -- 소형 소총
     weapon_carbinerifle = 17500000,  -- 카빈 소총
     weapon_pumpshotgun = 5000000,
+    -- 불법 제작 총기 · 부품 (bnd_gunmaker): 재료값보다 싸게 두세요
+    weapon_snspistol = 800000,
+    weapon_heavypistol = 1200000,
+    weapon_machinepistol = 2000000,
+    weapon_assaultrifle = 6000000,
+    gun_frame = 400000, gun_barrel = 250000, gun_trigger = 200000,
+    smallscope_attachment = 200000, medscope_attachment = 400000, suppressor_attachment = 250000,
+    clip_attachment = 200000, drum_attachment = 400000, flashlight_attachment = 100000, grip_attachment = 50000,
     pistol_ammo = 50000,
     smg_ammo = 100000,
     rifle_ammo = 150000,
