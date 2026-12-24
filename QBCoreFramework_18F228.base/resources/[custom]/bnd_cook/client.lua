@@ -248,23 +248,23 @@ end)
 --   stress : 스트레스 감소량
 --   speed : 이동속도 +% (SPEED_SECONDS 동안)
 --------------------------------------------------------------------------------
-local SPEED_SECONDS = 300
+local SPEED_SECONDS = 90
 
 local Dishes = {
     isak_toast       = { health = 20, hunger = 60 },
     eternal_soup     = { health = 40, hunger = 100, thirst = 20 },
     hanjeong_seonjae = { stress = 10, hunger = 30 },
     yoajeong         = { stress = 10, hunger = 30 },
-    jiro_ramen       = { speed = 10, hunger = 70, thirst = 20 },
+    jiro_ramen       = { speed = 5, hunger = 70, thirst = 20 },
     gorgonzola_pizza = { health = 20, hunger = 60 },
     golden_apple     = { health = 30, hunger = 60 },
-    gwamegi          = { speed = 10, hunger = 60 },
+    gwamegi          = { speed = 5, hunger = 60 },
     goldfish         = { health = 10, hunger = 40 },
-    cheese_omelet    = { speed = 10, hunger = 50 },
-    unagi_don        = { speed = 15, hunger = 75 },
+    cheese_omelet    = { speed = 5, hunger = 50 },
+    unagi_don        = { speed = 7, hunger = 75 },
     vongole_pasta    = { stress = 15, hunger = 60 },
     janchi_guksu     = { health = 20, hunger = 70, thirst = 40 },
-    bomdong_bibimbap = { speed = 10, hunger = 60 },
+    bomdong_bibimbap = { speed = 5, hunger = 60 },
     gao_tangsuyuk    = { hunger = 60, speed = 10 },
 }
 
