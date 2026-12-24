@@ -159,6 +159,35 @@ local function kiosk(ri)
     end, ri)
 end
 
+local deliv, dBlip = nil, nil
+
+local function endDelivery()
+    deliv = nil
+    if dBlip then RemoveBlip(dBlip) dBlip = nil end
+end
+
+RegisterNetEvent('bnd_cook:client:delivery', function(o)
+    endDelivery()
+    deliv = o
+    local b = (Config.Delivery or {}).Blip or {}
+    dBlip = AddBlipForCoord(o.x, o.y, o.z)
+    SetBlipSprite(dBlip, b.sprite or 1)
+    SetBlipColour(dBlip, b.colour or 5)
+    SetBlipScale(dBlip, b.scale or 0.9)
+    SetBlipRoute(dBlip, true)
+    BeginTextCommandSetBlipName('STRING')
+    AddTextComponentString(b.name or '배달 목적지')
+    EndTextCommandSetBlipName(dBlip)
+    SetNewWaypoint(o.x, o.y)
+    QBCore.Functions.Notify(('배달 시작! %s 님에게 가져다 주세요. 지도에 표시했어요.'):format(o.who or '손님'), 'success', 7000)
+end)
+RegisterNetEvent('bnd_cook:client:deliveryEnd', endDelivery)
+
+local function deliveryNear()
+    if not deliv then return false end
+    return #(GetEntityCoords(PlayerPedId()) - vector3(deliv.x, deliv.y, deliv.z)) < ((Config.Delivery or {}).DeliverRange or 4.0)
+end
+
 CreateThread(function()
     while true do
         local sleep = 800
@@ -186,12 +215,24 @@ CreateThread(function()
                     end
                 end
             end
+            -- 배달 목적지 표시 (40m 안에서)
+            if deliv then
+                local dd = #(pos - vector3(deliv.x, deliv.y, deliv.z))
+                if dd < 40.0 then
+                    sleep = 0
+                    DrawMarker(1, deliv.x, deliv.y, deliv.z - 0.95, 0, 0, 0, 0, 0, 0, 1.6, 1.6, 0.4, 255, 200, 60, 150, false, false, 2, false, nil, nil, false)
+                end
+            end
         end
         if open and not exports.bnd_npc:IsTalking() then open = false end
+
         local isNpc = near and Config.Restaurants[near].npc
+        local atDest = deliveryNear()
         local text = near and (isNpc and '[E] 음식 주문하기' or '[E] 카운터')
-            or (fac and (fac.kind == 'fridge' and '[E] 냉장고' or '[E] 키오스크')) or nil
+            or (fac and (fac.kind == 'fridge' and '[E] 냉장고' or '[E] 키오스크'))
+            or (atDest and '[E] 배달 전달하기') or nil
         prompt(text ~= nil, text)
+
         if IsControlJustReleased(0, 38) then
             if near then
                 prompt(false)
@@ -199,6 +240,9 @@ CreateThread(function()
             elseif fac then
                 prompt(false)
                 if fac.kind == 'fridge' then TriggerServerEvent('bnd_cook:server:openFridge', fac.ri) else kiosk(fac.ri) end
+            elseif atDest then
+                prompt(false)
+                TriggerServerEvent('bnd_cook:server:deliverDone', deliv.id)
             end
         end
         Wait(sleep)
@@ -206,11 +250,8 @@ CreateThread(function()
 end)
 
 AddEventHandler('onResourceStop', function(res)
-    if res ~= GetCurrentResourceName() then return end
-    prompt(false)
-    for _, p in pairs(Peds) do if DoesEntityExist(p) then DeleteEntity(p) end end
+    if res == GetCurrentResourceName() then endDelivery() end
 end)
-
 --------------------------------------------------------------------------------
 -- 시설 프롭 (내 화면에서만 만들어요 · 가까이 가면 생기고 멀어지면 사라져요)
 --------------------------------------------------------------------------------

@@ -601,6 +601,32 @@ H['cook.collect'] = function(src, P, g, m)
     return { ok = true, amount = res.amount }
 end
 
+-- 배달 관리 탭 (식당 사업체, 직원 누구나)
+local function delivRes(res, fallback)
+    if not res or not res.ok then return fail(res and res.error or fallback) end
+    return res
+end
+H['deliv.orders'] = function(src, P, g, m)
+    if not cookIsRestaurant(g) then return fail('식당 사업체가 아니에요.') end
+    return delivRes(exports.bnd_cook:DeliveryOrders(cookBid(g)), '주문을 불러오지 못했어요.')
+end
+H['deliv.accept'] = function(src, P, g, m, d)
+    if not cookIsRestaurant(g) then return fail('식당 사업체가 아니에요.') end
+    local res = delivRes(exports.bnd_cook:DeliveryAccept(cookBid(g), tonumber(d.id)), '수락하지 못했어요.')
+    if res.ok then addLog(g, ('%s 님이 배달 주문 #%s을 수락했어요.'):format(m.name, tostring(d.id))) end
+    return res
+end
+H['deliv.reject'] = function(src, P, g, m, d)
+    if not cookIsRestaurant(g) then return fail('식당 사업체가 아니에요.') end
+    local res = delivRes(exports.bnd_cook:DeliveryReject(cookBid(g), tonumber(d.id)), '거절하지 못했어요.')
+    if res.ok then addLog(g, ('%s 님이 배달 주문 #%s을 거절했어요.'):format(m.name, tostring(d.id))) end
+    return res
+end
+H['deliv.start'] = function(src, P, g, m, d)
+    if not cookIsRestaurant(g) then return fail('식당 사업체가 아니에요.') end
+    return delivRes(exports.bnd_cook:DeliveryStart(src, cookBid(g), tonumber(d.id)), '배달을 시작하지 못했어요.')
+end
+
 QBCore.Functions.CreateCallback('bnd_group:server:rpc', function(src, cb, name, data)
     local P = QBCore.Functions.GetPlayer(src)
     local fn = type(name) == 'string' and H[name]
