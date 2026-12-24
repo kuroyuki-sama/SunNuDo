@@ -86,7 +86,7 @@ function draw() {
   if (!r) { $('side').innerHTML = ''; return; }
   $('side').innerHTML = `<div class="scroll"><div class="hero">${img(r.id)}</div><h2>${esc(r.label)}</h2><p>${esc(r.desc)}</p>
     <h3>필요한 재료</h3>${r.rows.map(m => `<div class="mat ${m.have >= m.need ? '' : 'no'}">${img(m.item)}${esc(m.label)}<b>${m.have} / ${m.need}</b></div>`).join('')}
-    <p class="tip">몸통 · 총열 · 격발 장치 · 렌즈는 장씨 암시장, 광석은 채광, 목재는 벌목에서 구해요.${r.kind === 'part' ? '<br>총을 들고 가방에서 부품을 사용하면 달려요.' : ''}</p>
+    <p class="tip">몸통 · 총열 · 격발 장치 · 렌즈는 강실장의 총기 창고 소탕, 광석은 채광, 목재는 벌목에서 구해요.${r.kind === 'part' ? '<br>총을 들고 가방에서 부품을 사용하면 달려요.' : ''}</p>
     </div><div class="foot"><div id="msg">${esc(msg)}</div><button class="btn" id="go" ${r.can && !busy ? '' : 'disabled'}>${r.can ? `만들기 (${r.seconds}초)` : '재료가 부족해요'}</button></div>`;
   $('go').onclick = async () => {
     if (busy) return;

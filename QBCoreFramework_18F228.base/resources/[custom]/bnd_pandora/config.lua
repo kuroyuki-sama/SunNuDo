@@ -18,7 +18,7 @@ Config.Bench = {
 }
 
 -- 제작법 (parts = 재료 · seconds = 만드는 시간 · count = 한 번에 나오는 개수)
---   빈 주사기 · 화학 시약: 언더그라운드 장씨 암시장 (bnd_hideout BlackMarketItems)
+--   빈 주사기 · 화학 시약: 약국 소탕 작전 (bnd_sweep · 강실장)
 --   붕대: 편의점 · 벌집 · 사과: 벌목하다 덤으로 · 구리광석 · 철광석: 채광
 Config.Recipes = {
     {

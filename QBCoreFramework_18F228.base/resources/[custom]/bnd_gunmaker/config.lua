@@ -18,7 +18,7 @@ Config.Bench = {
 }
 
 -- 제작법: kind = 'gun' 총기 · 'part' 총기 부품 (창의 탭) / seconds = 만드는 시간 / parts = 재료
---   총기 몸통 · 총열 · 격발 장치 · 광학 렌즈: 장씨 암시장 (bnd_hideout BlackMarketItems)
+--   총기 몸통 · 총열 · 격발 장치 · 광학 렌즈: 총기 창고 소탕 작전 (bnd_sweep · 강실장)
 --   철광석 · 구리광석: 채광 · 목재: 벌목
 --   총을 더 넣으려면 qb-core 아이템 이름(weapon_...)으로 한 줄 추가하면 돼요
 --   어떤 총에 어떤 부품이 달리는지는 qb-weapons/config.lua 의 WeaponAttachments 가 정해요

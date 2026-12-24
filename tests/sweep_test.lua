@@ -95,5 +95,7 @@ H['bnd_death:server:downed'](1) check(sent('ended', 1)[3] == false and total(1) 
 NOW = NOW + 1801 Log = {} begin() NOW = NOW + 901 H['bnd_sweep:tick']() check(sent('ended', 2)[3] == false, '시간 초과')
 NOW = NOW + 1801 begin() Players[1] = nil ev('server:sync', 2) source = 1 H.playerDropped() check(state(2).crew == 1, '접속 끊김') source = 2 ev('server:quit', 2) check(sent('ended', 2)[3] == false, '포기')
 at(3, A.Inside) at(9, A.Inside) H['bnd_sweep:rescue']() check(#(GetEntityCoords(3) - A.Street) < 0.1 and #(GetEntityCoords(9) - A.Inside) < 0.1, '안에 갇힌 사람 꺼내기 (관리자는 그대로)')
+Bag[9] = {} C['재료지급'](9, { '총기', '7' }) check(Bag[9].gun_frame == 7 and Bag[9].wood == 7 and not Bag[9].chem_reagent, '재료 지급')
+C['재료지급'](9, { '약국' }) check(Bag[9].chem_reagent == 10 and Bag[9].beehive == 10, '기본 10개') C['재료지급'](9, { '총기', '3', '3' }) check(Bag[3].gun_barrel == 3, '다른 사람에게')
 p0(('sweep: %d passed, %d failed'):format(pass, fail))
 if fail > 0 then os.exit(1) end

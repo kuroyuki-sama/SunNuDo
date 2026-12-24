@@ -12,6 +12,7 @@ Config = {}
 --     /sweeppoint inside             들어왔을 때 서는 자리 = 나가는 자리
 --     /sweeppoint street 약국         건물 앞 자리 (길에서는 이름을 꼭 써요)
 --     /sweeppoint undo loot · clear guard   마지막 하나 지우기 · 모두 지우기
+--     /재료지급 약국 [개수] [ID]     제작 재료 한 세트 받기 (제작이 되는지 확인용)
 --     /sweepshow 자리 표시 · /sweepstart 약국 바로 시작 · /sweepstop 모두 끝내기
 --------------------------------------------------------------------------------
 Config.MaxCrew = 4                 -- 크루(파티) 최대 인원
@@ -42,6 +43,7 @@ Config.Sites = {
             { item = 'chem_reagent',  min = 2, max = 4, weight = 55 },
             { item = 'empty_syringe', min = 1, max = 3, weight = 45 },
         },
+        TestExtra = { 'iron_ore', 'copper_ore', 'bandage', 'apple', 'beehive' },   -- /재료지급 때 같이 주는 다른 재료
         LootModels = { 'prop_cs_cardbox_01', 'hei_prop_heist_box' },
         Guard = { Health = 200, Armor = 25, Accuracy = 25, Ability = 1, Sight = 35.0, Damage = 1.0 },
         GuardModels = { 'g_m_m_chemwork_01', 's_m_m_chemsec_01' },
@@ -62,6 +64,7 @@ Config.Sites = {
             { item = 'gun_barrel',  min = 1, max = 1, weight = 25 },
             { item = 'optic_lens',  min = 1, max = 2, weight = 15 },
         },
+        TestExtra = { 'iron_ore', 'copper_ore', 'wood' },
         LootModels = { 'prop_box_guncase_03a', 'prop_box_guncase_01a', 'hei_prop_heist_box' },
         Guard = { Health = 200, Armor = 50, Accuracy = 30, Ability = 2, Sight = 45.0, Damage = 1.0 },
         GuardModels = { 's_m_y_blackops_01', 's_m_y_blackops_02' },

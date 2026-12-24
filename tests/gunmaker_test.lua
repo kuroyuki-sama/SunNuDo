@@ -95,8 +95,10 @@ check(try(function() ms = ms + 90000 OWNER = 'b' end), '도중에 주인이 바�
 check(try(function() ms = ms + 90000 full = true end), '가방 꽉 차면 환불')
 CMD.gunbench(1) check(benchSaved and benchSaved.w == 180.0, '제작대 옮기기')
 
--- 암시장 여러 개 사기 (구매 처리 부분만)
+-- 암시장 여러 개 사기 (구매 처리 부분만 · 재료 판매를 켰을 때)
 Config = market
+local sells = market.MarketMaterials
+market.MarketMaterials = true
 local s = read('[custom]/bnd_hideout/server.lua')
 local body = s:sub((s:find("RegisterNetEvent('bnd_hideout:server:BuyBlackMarketItem'", 1, true)))
 local e = setmetatable({ QBCore = QB, HasHideoutAccess = function() return true end, BuildHideoutPayload = function() end, GetDirtyMoneyAmount = function() return 0 end }, { __index = _G })
@@ -108,6 +110,7 @@ n, d = buy('gun_frame', 999, 9000000) check(n == 5 and d == 5000000, '최대 5�
 n, d = buy('gun_frame', -3, 9000000) check(n == 1 and d == 8200000, '이상한 개수는 1개')
 n, d = buy('hacking_device', 1, 9000000) check(n == 0 and d == 9000000, '없는 아이템은 돈 안 빠짐')
 n = buy('heavyarmor', 5, 9000000) check(n == 1, '특수 장비는 1개씩')
+market.MarketMaterials = false n, d = buy('gun_frame', 1, 9000000) check(sells == false and n == 0 and d == 9000000, '재료는 안 팔아요') market.MarketMaterials = true
 full = true n, d = buy('gun_frame', 5, 9000000) check(n == 0 and d == 9000000, '가방 꽉 차면 돈 안 빠짐')
 
 p0(('gunmaker: %d passed, %d failed'):format(pass, fail))

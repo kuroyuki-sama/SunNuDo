@@ -150,7 +150,7 @@ local function BuildHideoutPayload(Player, src)
         marketItems = (function()   -- qb-core 아이템에 없는 물건(지금은 hacking_device)은 사도 받을 수 없어서 숨겨요
             local list = {}
             for _, it in ipairs(Config.BlackMarketItems) do
-                if QBCore.Shared.Items[it.id] then list[#list + 1] = it end
+                if QBCore.Shared.Items[it.id] and (Config.MarketMaterials or (it.cat or 'gear') == 'gear') then list[#list + 1] = it end
             end
             return list
         end)()

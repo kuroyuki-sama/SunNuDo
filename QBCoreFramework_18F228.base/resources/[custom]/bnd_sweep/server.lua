@@ -497,6 +497,28 @@ QBCore.Commands.Add('sweepgo', '소탕 건물로 이동 (관리자): /sweepgo �
     if not id then return notify(src, '예: /sweepgo 약국 · /sweepgo 총기 · /sweepgo 총기 밖', 'error') end
     teleport(src, args[2] and pts(id).street or pts(id).inside)
 end, 'admin')
+-- 제작이 되는지 확인용: 소탕에서 나오는 재료 + 제작에 드는 다른 재료를 종류마다 n개씩
+QBCore.Commands.Add('재료지급', '제작 재료 지급 (관리자): /재료지급 약국 [개수] [ID] · /재료지급 총기 10', {
+    { name = '종류', help = '약국 (판도라) · 총기 (제작소)' }, { name = '개수', help = '종류마다 몇 개 (기본 10 · 최대 100)' }, { name = 'ID', help = '받을 사람 (안 쓰면 나)' },
+}, false, function(src, args)
+    local id = siteArg(args[1])
+    if not id then return notify(src, '예: /재료지급 약국 · /재료지급 총기 10 · /재료지급 총기 10 3', 'error') end
+    local n = math.max(1, math.min(100, math.floor(tonumber(args[2]) or 10)))
+    local to = tonumber(args[3]) or src
+    if not QBCore.Functions.GetPlayer(to) then return notify(src, '그 ID 의 플레이어가 없어요.', 'error') end
+    local S, items, full = Config.Sites[id], {}, {}
+    for _, l in ipairs(S.Loot) do items[#items + 1] = l.item end
+    for _, i in ipairs(S.TestExtra or {}) do items[#items + 1] = i end
+    for _, i in ipairs(items) do
+        if exports['qb-inventory']:AddItem(to, i, n, false, nil, 'bnd_sweep:admin') then
+            TriggerClientEvent('qb-inventory:client:ItemBox', to, (QBCore.Shared.Items or {})[i], 'add', n)
+        else full[#full + 1] = itemLabel(i) end
+    end
+    print(('[bnd_sweep] 관리자 %s 님이 %s 님에게 %s 재료 %d개씩 지급'):format(GetPlayerName(src) or src, GetPlayerName(to), S.BusinessName, n))
+    if #full > 0 then return notify(src, '가방이 꽉 차서 못 준 재료: ' .. table.concat(full, ', '), 'error', 9000) end
+    notify(src, ('%s 재료를 %d개씩 지급했어요.'):format(S.BusinessName, n), 'success')
+end, 'admin')
+
 QBCore.Commands.Add('sweepshow', '소탕 자리 표시 켜고 끄기 (관리자)', {}, false, function(src) TriggerClientEvent('bnd_sweep:client:show', src, allPoints()) end, 'admin')
 QBCore.Commands.Add('sweepstart', '소탕 작전 바로 시작 (관리자 테스트): /sweepstart 약국', { { name = '장소', help = '약국 · 총기' } }, false, function(src, args)
     local ok, err = start(src, siteArg(args[1]), true)

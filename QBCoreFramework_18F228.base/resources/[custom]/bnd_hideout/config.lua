@@ -209,8 +209,8 @@ Config.MarketCats = {
     { id = 'med', label = '약품 재료', bulk = true },   -- bulk = 여러 개 한 번에 사기
     { id = 'gun', label = '총기 부품', bulk = true },
 }
--- 장씨가 제작 재료(약품 재료 · 총기 부품)도 팔지 · false 면 소탕 작전(bnd_sweep)에서만 얻어요
-Config.MarketMaterials = true
+-- 장씨가 제작 재료(약품 재료 · 총기 부품)도 팔지 · false = 안 팔아요 (소탕 작전 bnd_sweep 에서만 · 관리자는 /재료지급)
+Config.MarketMaterials = false
 Config.MarketBulk = 5   -- 한 번에 여러 개 살 때 개수
 
 -- 암시장 판매 품목 (cat = 분류 · 없으면 gear)
