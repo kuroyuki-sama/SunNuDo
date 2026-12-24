@@ -25,6 +25,7 @@ QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_phone/html/music/*
 #   git 이 건드리지 않게 무시해요 (git stash -u · Discard · 업데이트 때 사라지지 않게)
 QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_casino/tables.json
 QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_raid/points.json
+QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_raid/heists.json
 QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_sweep/points.json
 QBCoreFramework_18F228.base/resources/[[]custom[]]/bnd_group/groups.json
 

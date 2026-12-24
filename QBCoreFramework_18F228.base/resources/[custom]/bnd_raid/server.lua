@@ -225,10 +225,16 @@ local function assign(src)
     print(('[bnd_raid] 습격 #%d 시작 · 크루 %d명 · 리더 %s'):format(Run.id, #crewList(Run), GetPlayerName(src) or src))
     return true
 end
-exports('AssignHeistContract', function(src) return assign(src) end)
+-- op = 강실장 작전 id · op_bank / op_military 는 heist_server.lua (T3 · T4), 나머지는 에이전시
+exports('AssignHeistContract', function(src, op)
+    if op and Config.Heists and Config.Heists[op] then return HeistAssign(src, op) end
+    return assign(src)
+end)
+exports('AgencyBusy', function(src) return Run ~= nil and Run.crew[tonumber(src)] == true end)
 
 -- 강실장 작전 창에 보여 줄 조건 (bnd_hideout): { { label, ok, text }, ... }
-exports('ContractStatus', function(src)
+exports('ContractStatus', function(src, op)
+    if op and Config.Heists and Config.Heists[op] then return HeistStatus(src, op) end
     local now = os.time()
     local rows = {}
     local members = partyOf(src)

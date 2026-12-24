@@ -134,7 +134,7 @@ RegisterNetEvent('bnd_raid:client:state', function(s)
     end
 end)
 RegisterNetEvent('bnd_raid:client:ended', function() cleanup() end)
-exports('Active', function() return InRun end)   -- F5 업무 종료 (bnd_quickslot)
+exports('Active', function() return InRun or (HeistInRun and HeistInRun()) end)   -- F5 업무 종료 (bnd_quickslot) · 은행 · 군사기지 습격도 (heist_client.lua)
 
 --------------------------------------------------------------------------------
 -- 진행표 (미니맵 위, 트럭 운송 · 화물선 밀수와 같은 모양)
