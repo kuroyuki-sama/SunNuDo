@@ -53,7 +53,7 @@ Config.Restaurants = {
         label = '업앤아톰 버거 (바인우드)',
         business = 'rest_1',   -- 사업체 사업장 (bnd_business) · 인수는 가게 앞 관리인 · 요리 · 진열은 그 사업체 직원
         blip = { pos = vector3(80.76, 273.01, 110.21), sprite = 106, colour = 1 },
-        price = 200000000,
+        price = 150000000,
         counter = vector4(81.5, 279.5, 110.21, 340.0),     -- ⚠️ 추정값 · /cookcounter 3
         stations = {
             vector4(85.0, 284.0, 110.21, 160.0),     -- 주방 그릴 1 (추정)
@@ -68,7 +68,7 @@ Config.Restaurants = {
         label = '모레오 타코 (베스푸치)',
         business = 'rest_2',
         blip = { pos = vector3(-1160.2, -1255.9, 6.0), sprite = 106, colour = 47 },
-        price = 180000000,
+        price = 150000000,
         counter = vector4(-1160.2, -1255.9, 5.2, 0.0),     -- ⚠️ 추정값 · /cookcounter 4
         stations = {
             vector4(-1164.0, -1262.0, 5.2, 180.0),   -- 주방 1 (추정)
@@ -113,6 +113,7 @@ Config.Ingredients = {
     { item = 'honey', label = '꿀' },
     { item = 'milk', label = '우유' },
     { item = 'vegetable', label = '채소' },
+    { item = 'meat', label = '고기'},
 }
 
 -- 조합 레시피 (직접 추가하세요. items 는 순서와 상관없이 3개가 맞으면 성공)
@@ -132,6 +133,7 @@ Config.Combos = {
     { id = 'vongole_pasta', label = '봉골레파스타', items = { 'fish', 'noodles', 'seasoning' }, result = { item = 'vongole_pasta', count = 1 } },
     { id = 'janchi_guksu', label = '잔치국수', items = { 'fish', 'broth', 'noodles' }, result = { item = 'janchi_guksu', count = 1 } },
     { id = 'bomdong_bibimbap', label = '봄동비빔밥', items = { 'vegetable', 'rice', 'seasoning' }, result = { item = 'bomdong_bibimbap', count = 1 } },
+    { id = 'gao_tangsuyuk', label = '가오 탕수육', items = { 'meat', 'rice', 'vegetable' }, result = { item = 'gao_tangsuyuk', count = 1 } },
 }
 
 Config.Rotten = { item = 'rotten_food', count = 1 }   -- 조합이 맞지 않을 때 나오는 썩은 음식
@@ -151,6 +153,11 @@ Config.IngredientShop = {
         { item = 'seasoning', label = '양념', price = 3000 },
         { item = 'broth', label = '국물', price = 1500 },
         { item = 'cheese', label = '치즈', price = 2000 },
+        { item = 'meat', label = '고기', price = 3000},
+        { item = 'rice', label = '쌀', price = 1500},
+        { item = 'noodles', label = '면사리', price = 2000},
+        { item = 'milk', label = '우유', price = 2500},
+        { item = 'vegetable', label = '채소', price = 2000},
     },
 }
 
