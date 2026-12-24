@@ -2,6 +2,16 @@ Config = Config or {}
 
 Config.ReloadTime = 1500   -- 선누도: 장전 시간 (원래 4~6초)
 
+-- 선누도: 레드도트 조준경을 단 총으로 조준하면 화면 가운데에 조준점
+Config.RedDot = {
+    Enabled = true,
+    Items = { 'smallscope_attachment' },   -- 조준점이 뜨는 부품 (홀로그램도 넣으려면 'holoscope_attachment' 추가)
+    Size = 3,                              -- 점 크기 (1080p 기준 반지름 픽셀)
+    Color = { 255, 30, 30 },               -- 빨강 · 초록 · 파랑 (0~255)
+    Alpha = 240,                           -- 진하기 (0~255)
+    Glow = true,                           -- 점 둘레 은은한 빛
+}
+
 Config.DurabilityBlockedWeapons = {
     'weapon_stungun',
     'weapon_nightstick',

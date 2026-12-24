@@ -33,7 +33,7 @@ Config.Recipes = {
         parts = { { item = 'gun_frame', count = 5 }, { item = 'gun_barrel', count = 2 }, { item = 'gun_trigger', count = 3 }, { item = 'iron_ore', count = 6 }, { item = 'copper_ore', count = 3 } } },
     { kind = 'gun', item = 'weapon_assaultrifle', label = '돌격소총 (AK)', seconds = 60, desc = '묵직한 자동 소총 · 소총 탄약',
         parts = { { item = 'gun_frame', count = 10 }, { item = 'gun_barrel', count = 5 }, { item = 'gun_trigger', count = 5 }, { item = 'iron_ore', count = 10 }, { item = 'wood', count = 5 } } },
-    { kind = 'part', item = 'smallscope_attachment', label = '레드도트 조준경', seconds = 20, desc = '마이크로 SMG · SMG · 돌격소총에 달아요.',
+    { kind = 'part', item = 'smallscope_attachment', label = '레드도트 조준경', seconds = 20, desc = '조준하면 화면 가운데에 빨간 점이 떠요. 마이크로 SMG · SMG · 돌격소총에 달아요.',
         parts = { { item = 'optic_lens', count = 2 }, { item = 'iron_ore', count = 1 }, { item = 'copper_ore', count = 1 } } },
     { kind = 'part', item = 'medscope_attachment', label = '중거리 스코프', seconds = 25, desc = '카빈 소총에 달아요.',
         parts = { { item = 'optic_lens', count = 4 }, { item = 'iron_ore', count = 2 }, { item = 'copper_ore', count = 2 } } },
