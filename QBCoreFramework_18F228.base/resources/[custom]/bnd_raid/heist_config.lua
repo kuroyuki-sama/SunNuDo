@@ -12,7 +12,7 @@ Config.Heists = {
         tier = 3,
         name = '퍼시픽 스탠다드 은행 털기',
         short = '은행',
-        minPolice = 4, maxRep = -750, minCrew = 3, maxCrew = 6,
+        minPolice = 2, maxRep = -750, minCrew = 3, maxCrew = 6,
         cooldown = 60 * 60,        -- 이 습격을 다시 열 때까지 (초, 끝난 뒤)
         playerCooldown = 60 * 60,  -- 크루 개인 대기 (초)
         timeLimit = 20 * 60,       -- 잠입부터 빠져나올 때까지 (초)
@@ -59,7 +59,7 @@ Config.Heists = {
         tier = 4,
         name = '포트 잔쿠도 무기고 습격',
         short = '군사기지',
-        minPolice = 5, maxRep = -1000, minCrew = 4, maxCrew = 8,
+        minPolice = 3, maxRep = -1000, minCrew = 4, maxCrew = 8,
         cooldown = 90 * 60,
         playerCooldown = 90 * 60,
         timeLimit = 25 * 60,

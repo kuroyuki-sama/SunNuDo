@@ -706,3 +706,50 @@ CreateThread(function()
         end
     end
 end)
+--------------------------------------------------------------------------------
+-- 배달 오토바이 (Faggio): 배달 중인 직원이 지정 자리에서 꺼내요 · 배달이 끝나거나 나가면 지워요
+--------------------------------------------------------------------------------
+local Bikes = {}   -- [src] = netId
+local function bikeCfg() return dcfg().Bike or {} end
+local function delivering(src)
+    for _, o in pairs(Orders) do if o.status == 'delivering' and o.courierSrc == src then return o end end
+end
+local function removeBike(src)
+    local net = Bikes[src]
+    Bikes[src] = nil
+    if not net then return end
+    local e = NetworkGetEntityFromNetworkId(net)
+    if e and e ~= 0 and DoesEntityExist(e) then DeleteEntity(e) end
+end
+exports('RemoveDeliveryBike', removeBike)
+
+RegisterNetEvent('bnd_cook:server:deliveryBike', function(i)
+    local src = source
+    local b = bikeCfg()
+    local sp = b.Spawns and b.Spawns[tonumber(i) or 0]
+    if not sp then return end
+    if not delivering(src) then return notify(src, '배달 중일 때만 배달 오토바이를 꺼낼 수 있어요.', 'error') end
+    if #(GetEntityCoords(GetPlayerPed(src)) - vector3(sp.x, sp.y, sp.z)) > (b.Range or 3.0) + 3.0 then return end
+    if Bikes[src] then
+        local e = NetworkGetEntityFromNetworkId(Bikes[src])
+        if e and e ~= 0 and DoesEntityExist(e) then return notify(src, '이미 배달 오토바이를 꺼냈어요.', 'error') end
+    end
+    local veh = CreateVehicleServerSetter(joaat(b.Model or 'faggio'), 'bike', sp.x, sp.y, sp.z, sp.w)
+    local t = GetGameTimer() + 3000
+    while not DoesEntityExist(veh) and GetGameTimer() < t do Wait(10) end
+    if not DoesEntityExist(veh) then return notify(src, '오토바이를 꺼내지 못했어요.', 'error') end
+    local plate = ('DELV%04d'):format(math.random(0, 9999))
+    SetVehicleNumberPlateText(veh, plate)
+    Bikes[src] = NetworkGetNetworkIdFromEntity(veh)
+    if GetResourceState('qb-vehiclekeys') == 'started' then pcall(function() exports['qb-vehiclekeys']:GiveKeys(src, plate) end) end
+    TriggerClientEvent('bnd_cook:client:deliveryBike', src, Bikes[src], plate)
+end)
+
+-- 배달이 끝나면 (전달 · 실패 · 만료) 오토바이도 정리
+AddEventHandler('playerDropped', function() removeBike(source) end)
+CreateThread(function()
+    while true do
+        Wait(10000)
+        for src in pairs(Bikes) do if not delivering(src) then removeBike(src) end end
+    end
+end)

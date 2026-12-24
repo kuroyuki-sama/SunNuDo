@@ -118,7 +118,11 @@ local function chopTarget(pos)
     local veh = nearestVehicle(pos, 4.0)
     if not veh or not emptyVehicle(veh) then return nil end
     local class = GetVehicleClass(veh)
-    if class > 12 then return nil end
+    if class > 12 then
+        local m = GetEntityModel(veh)
+        for name in pairs(Config.CarTheft.JobModels or {}) do if joaat(name) == m then return { kind = 'chop', veh = veh, class = class } end end   -- 공공 직업 차
+        return nil
+    end
     return { kind = 'chop', veh = veh, class = class }
 end
 

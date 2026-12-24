@@ -58,9 +58,9 @@ local P = B.points
 local function at(s, p) pos[s] = vector3(p.x, p.y, p.z) end
 
 -- 조건
-police = 2
+police = 0   -- 출근 경찰 9번 1명뿐
 local ok, err = HeistAssign(1, 'op_bank')
-check(not ok and err:find('경찰'), '경찰 4명 미만이면 못 함')
+check(not ok and err:find('경찰'), '경찰 2명 미만이면 못 함')
 police = 4 party = { 1, 2 }
 ok, err = HeistAssign(1, 'op_bank')
 check(not ok and err:find('3~6'), '크루 3명 미만이면 못 함')

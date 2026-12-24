@@ -467,7 +467,14 @@ RegisterNetEvent('bnd_crime:server:chop', function(netId, class)
     local sx, sy = vc.x - Shop.x, vc.y - Shop.y
     if math.sqrt(sx * sx + sy * sy) > Config.Shop.radius + 5.0 or not near(src, vc, 8.0) then return end
     if GetPedInVehicleSeat(veh, -1) ~= 0 then return notify(src, '차에서 다 내린 뒤에 분해할 수 있어요.', 'error') end
-    local price = cfg.Price[tonumber(class) or -1]
+    -- 값: 공공 직업 차(모델)면 JobModels · 아니면 차 종류 (종류는 서버가 직접 봐요)
+    local price
+    local m = GetEntityModel(veh)
+    for name, p in pairs(cfg.JobModels or {}) do if joaat(name) == m then price = p end end
+    if not price then
+        class = GetVehicleClass and GetVehicleClass(veh) or class
+        price = cfg.Price[tonumber(class) or -1]
+    end
     if not price then return notify(src, '이런 차는 안 받아.', 'error') end
 
     local plate = (GetVehicleNumberPlateText(veh) or ''):gsub('^%s+', ''):gsub('%s+$', '')
