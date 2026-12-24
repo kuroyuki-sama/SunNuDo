@@ -19,7 +19,7 @@ const navs = {
   ems:[['home','대시보드','▦'],['_g','업무'],['calls','디스패치','⌖'],['tasks','내 담당','✓'],['_g','조직'],['comms','통신','💬'],['joint','합동 채팅','🤝'],['bonus','보너스','🎁']],
   cityhall:[['home','대시보드','⌂'],['calls','민원 호출','📞'],['tasks','내 담당','✓'],['history','업무 기록','◷']],
   property:[['home','매물','🏠'],['my','내 집','🔑'],['detail','선택한 매물','▣']],
-  biz:[['home','대시보드','▦'],['_g','업무'],['notice','공지 사항','📢'],['chat','직원 통신','💬'],['cook','요리 메뉴','🍳'],['_g','운영'],['members','직원','👥'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
+  biz:[['home','대시보드','▦'],['_g','업무'],['notice','공지 사항','📢'],['chat','직원 통신','💬'],['cook','요리 메뉴','🍳'],['deliv','배달','🛵'],['_g','운영'],['members','직원','👥'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
   group:[['home','내 정보','⌂'],['members','구성원','👥'],['notice','공지 사항','📢'],['chat','전체 채팅방','💬'],['account','공용 계좌','₩'],['hr','인사 관리','✎'],['admin','관리자','▣']],
 };
 
@@ -137,7 +137,7 @@ function render(){
       ems:{home:orgEmsHome,calls:trafDispatch,tasks:jobTasks,comms:trafComms,joint:jointComms,bonus:bonusTab},
       cityhall:{home:jobHome,calls:jobCalls,tasks:jobTasks,history:jobHistory},
       property:{home:propertyHome,my:propertyMy,detail:propertyDetail},
-      group:{home:grpHome,members:grpMembers,notice:grpNotice,chat:grpChat,cook:grpCook,account:grpAccount,hr:grpHr,admin:grpAdmin},
+            group:{home:grpHome,members:grpMembers,notice:grpNotice,chat:grpChat,cook:grpCook,deliv:grpDeliv,account:grpAccount,hr:grpHr,admin:grpAdmin},
     }[viewRole]||{})[viewTab]||null;
     if(!fn){
       state.tab='home';

@@ -265,6 +265,7 @@ local Dishes = {
     vongole_pasta    = { stress = 15, hunger = 60 },
     janchi_guksu     = { health = 20, hunger = 70, thirst = 40 },
     bomdong_bibimbap = { speed = 10, hunger = 60 },
+    gao_tangsuyuk    = { hunger = 60, speed = 10 },
 }
 
 local function addNeed(kind, amount)

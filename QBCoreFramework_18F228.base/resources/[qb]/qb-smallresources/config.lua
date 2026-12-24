@@ -140,6 +140,7 @@ Config.Consumables = {
         ['vongole_pasta'] = dish('vongole_pasta', 6000),
         ['janchi_guksu'] = dish('janchi_guksu', 6000),
         ['bomdong_bibimbap'] = dish('bomdong_bibimbap', 6000),
+        ['gao_tangsuyuk'] = dish('gao_tangsuyuk', 6000),
     }
 }
 

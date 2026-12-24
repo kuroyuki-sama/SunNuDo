@@ -428,3 +428,281 @@ exports('CookCollect', function(src, bid)
     exports.bnd_group:BusinessDeposit(bid, money, nameOf(P), '가게 매출 (MDT 금고)')
     return { ok = true, amount = money }
 end)
+
+--------------------------------------------------------------------------------
+-- 배달 (휴대폰 사업체 앱 주문 → MDT 수락 → 직원 배달)
+--------------------------------------------------------------------------------
+local Orders, NextOrder = {}, 1
+local function dcfg() return Config.Delivery or {} end
+local ACTIVE = { pending = true, accepted = true, delivering = true }
+
+local function pname(P)
+    local ci = P and P.PlayerData.charinfo or {}
+    local n = (ci.lastname or '') .. (ci.firstname or '')
+    return n ~= '' and n or '시민'
+end
+local function funds(P) return (P.PlayerData.money.cash or 0) + (P.PlayerData.money.bank or 0) end
+
+local function activeOf(cid)
+    for _, o in pairs(Orders) do
+        if o.cid == cid and ACTIVE[o.status] then return o end
+    end
+end
+
+local function notifyCust(o, msg, kind)
+    local P = QBCore.Functions.GetPlayerByCitizenId(o.cid)
+    if P then notify(P.PlayerData.source, msg, kind or 'primary') end
+end
+
+local function viewOf(o)
+    local items = {}
+    for _, it in ipairs(o.items) do items[#items + 1] = { label = label(it.item), n = it.n, price = it.price } end
+    return { id = o.id, ri = o.ri, rest = o.rest, status = o.status, total = o.total, fee = o.fee,
+             items = items, who = o.name, courier = o.courierName, at = o.createdAt }
+end
+
+-- [손님] 음식점 목록
+exports('DeliveryList', function(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return { ok = false, error = '잠시 뒤에 다시 해 주세요.' } end
+    local list = {}
+    for ri, r in ipairs(Config.Restaurants or {}) do
+        if r.business ~= nil and r.price and not r.npc then
+            local info = bizInfo(r.business)
+            local d = Data[key(ri)]
+            local n = 0
+            if info and d and d.menu then
+                for item in pairs(d.menu) do if fridgeCount(ri, item) > 0 then n = n + 1 end end
+            end
+            list[#list + 1] = { ri = ri, label = info and info.label or r.label, open = info ~= nil and n > 0, count = n }
+        end
+    end
+    local mine = activeOf(P.PlayerData.citizenid)
+    return { ok = true, list = list, fee = dcfg().Fee or 0, mine = mine and viewOf(mine) or nil }
+end)
+
+-- [손님] 메뉴
+exports('DeliveryMenu', function(src, ri)
+    ri = tonumber(ri)
+    local r = ri and place(ri)
+    local d = r and Data[key(ri)]
+    if not r or r.npc or r.business == nil or not d or not bizInfo(r.business) then
+        return { ok = false, error = '지금은 주문할 수 없는 가게예요.' }
+    end
+    local list = {}
+    for item, m in pairs(d.menu or {}) do
+        local n = fridgeCount(ri, item)
+        if n > 0 then list[#list + 1] = { item = item, label = label(item), price = m.price, stock = math.min(n, dcfg().MaxPerItem or 5) } end
+    end
+    table.sort(list, function(a, b) return a.label < b.label end)
+    if #list == 0 then return { ok = false, error = '지금은 주문할 수 있는 음식이 없어요.' } end
+    return { ok = true, label = (bizInfo(r.business) or {}).label or r.label, list = list, fee = dcfg().Fee or 0 }
+end)
+
+-- [손님] 주문
+exports('DeliveryOrder', function(src, ri, items)
+    ri = tonumber(ri)
+    local P = QBCore.Functions.GetPlayer(src)
+    local r = ri and place(ri)
+    local d = r and Data[key(ri)]
+    if not P or not r or r.npc or r.business == nil or not d or not bizInfo(r.business) then
+        return { ok = false, error = '지금은 주문할 수 없는 가게예요.' }
+    end
+    local cid = P.PlayerData.citizenid
+    if activeOf(cid) then return { ok = false, error = '이미 진행 중인 주문이 있어요.' } end
+    if type(items) ~= 'table' or #items == 0 then return { ok = false, error = '음식을 골라 주세요.' } end
+
+    local maxEach, maxAll = dcfg().MaxPerItem or 5, dcfg().MaxTotal or 10
+    local list, sum, qty, seen = {}, 0, 0, {}
+    for _, it in ipairs(items) do
+        local item, n = tostring(it.item or ''), math.floor(tonumber(it.n) or 0)
+        local m = d.menu and d.menu[item]
+        if m and n > 0 and not seen[item] then
+            seen[item] = true
+            n = math.min(n, maxEach)
+            if fridgeCount(ri, item) < n then return { ok = false, error = ('%s 재고가 부족해요.'):format(label(item)) } end
+            qty = qty + n
+            sum = sum + m.price * n
+            list[#list + 1] = { item = item, n = n, price = m.price }
+        end
+    end
+    if #list == 0 then return { ok = false, error = '음식을 골라 주세요.' } end
+    if qty > maxAll then return { ok = false, error = ('한 번에 %d개까지 주문할 수 있어요.'):format(maxAll) } end
+
+    local fee = dcfg().Fee or 0
+    local total = sum + fee
+    if funds(P) < total then return { ok = false, error = ('돈이 모자라요. (%s 필요)'):format(won(total)) } end
+
+    local c = GetEntityCoords(GetPlayerPed(src))
+    local id = NextOrder
+    NextOrder = NextOrder + 1
+    Orders[id] = { id = id, ri = ri, rest = (bizInfo(r.business) or {}).label or r.label, cid = cid, name = pname(P),
+                   items = list, sum = sum, fee = fee, total = total,
+                   coords = { x = c.x, y = c.y, z = c.z }, status = 'pending', createdAt = os.time() }
+
+    for _, sid in ipairs(GetPlayers()) do
+        sid = tonumber(sid)
+        if sid and isOwner(sid, ri) then
+            notify(sid, ('새 배달 주문이 들어왔어요. (%s) 카운터 → MDT 배달 탭'):format(pname(P)), 'primary')
+        end
+    end
+    return { ok = true, id = id }
+end)
+
+-- [손님] 취소
+exports('DeliveryCancel', function(src, id)
+    local P = QBCore.Functions.GetPlayer(src)
+    local o = Orders[tonumber(id) or 0]
+    if not P or not o or o.cid ~= P.PlayerData.citizenid then return { ok = false, error = '주문을 찾지 못했어요.' } end
+    if o.status ~= 'pending' and o.status ~= 'accepted' then return { ok = false, error = '이미 배달이 시작돼서 취소할 수 없어요.' } end
+    o.status = 'cancelled'
+    return { ok = true }
+end)
+
+-- [직원] 주문 목록 (MDT)
+exports('DeliveryOrders', function(bid)
+    local ri = restaurantOfBusiness(bid)
+    if not ri then return { ok = false, error = '식당 사업체가 아니에요.' } end
+    local mine = {}
+    for _, o in pairs(Orders) do if o.ri == ri then mine[#mine + 1] = o end end
+    table.sort(mine, function(a, b) return a.id > b.id end)
+    local list = {}
+    for i = 1, math.min(#mine, 30) do list[#list + 1] = viewOf(mine[i]) end
+    return { ok = true, list = list }
+end)
+
+exports('DeliveryAccept', function(bid, id)
+    local ri = restaurantOfBusiness(bid)
+    local o = Orders[tonumber(id) or 0]
+    if not ri or not o or o.ri ~= ri or o.status ~= 'pending' then return { ok = false, error = '수락할 수 없는 주문이에요.' } end
+    for _, it in ipairs(o.items) do
+        if fridgeCount(ri, it.item) < it.n then
+            return { ok = false, error = ('%s 재고가 부족해요. 냉장고를 채워 주세요.'):format(label(it.item)) }
+        end
+    end
+    o.status = 'accepted'
+    notifyCust(o, ('%s이(가) 주문을 수락했어요. 곧 배달해요!'):format(o.rest), 'success')
+    return { ok = true }
+end)
+
+exports('DeliveryReject', function(bid, id)
+    local ri = restaurantOfBusiness(bid)
+    local o = Orders[tonumber(id) or 0]
+    if not ri or not o or o.ri ~= ri or (o.status ~= 'pending' and o.status ~= 'accepted') then
+        return { ok = false, error = '거절할 수 없는 주문이에요.' }
+    end
+    o.status = 'rejected'
+    notifyCust(o, ('%s이(가) 주문을 거절했어요.'):format(o.rest), 'error')
+    return { ok = true }
+end)
+
+-- [직원] 배달 시작: 냉장고 음식을 배달원 가방으로 옮기고 목적지를 알려줘요
+exports('DeliveryStart', function(src, bid, id)
+    local ri = restaurantOfBusiness(bid)
+    local o = Orders[tonumber(id) or 0]
+    local P = QBCore.Functions.GetPlayer(src)
+    if not ri or not o or not P or o.ri ~= ri or o.status ~= 'accepted' then
+        return { ok = false, error = '배달을 시작할 수 없는 주문이에요.' }
+    end
+    for _, x in pairs(Orders) do
+        if x.status == 'delivering' and x.courierSrc == src then return { ok = false, error = '이미 배달 중인 주문이 있어요.' } end
+    end
+
+    local fid = fridgeId(ri)
+    exports['qb-inventory']:CreateInventory(fid, fridgeData())
+    local moved = {}
+    for _, it in ipairs(o.items) do
+        for _ = 1, it.n do
+            local okR = exports['qb-inventory']:RemoveItem(fid, it.item, 1, false, 'bnd_cook:delivery')
+            local okA = okR and exports['qb-inventory']:AddItem(src, it.item, 1, false, nil, 'bnd_cook:delivery')
+            if not okA then
+                if okR then exports['qb-inventory']:AddItem(fid, it.item, 1, false, nil, 'bnd_cook:delivery-undo') end
+                for _, back in ipairs(moved) do
+                    exports['qb-inventory']:RemoveItem(src, back, 1, false, 'bnd_cook:delivery-undo')
+                    exports['qb-inventory']:AddItem(fid, back, 1, false, nil, 'bnd_cook:delivery-undo')
+                end
+                return { ok = false, error = '음식을 꺼내지 못했어요. 냉장고 재고와 내 가방 공간을 확인하세요.' }
+            end
+            moved[#moved + 1] = it.item
+        end
+    end
+
+    o.status, o.courierSrc, o.courierName = 'delivering', src, pname(P)
+    TriggerClientEvent('bnd_cook:client:delivery', src, { id = o.id, x = o.coords.x, y = o.coords.y, z = o.coords.z, who = o.name })
+    notifyCust(o, ('%s 배달이 출발했어요. 기다려 주세요!'):format(o.rest), 'success')
+    return { ok = true }
+end)
+
+-- [배달원] 목적지에서 전달 완료
+RegisterNetEvent('bnd_cook:server:deliverDone', function(id)
+    local src = source
+    local o = Orders[tonumber(id) or 0]
+    local C = QBCore.Functions.GetPlayer(src)
+    if not o or not C or o.status ~= 'delivering' or o.courierSrc ~= src then return end
+
+    local ped = GetPlayerPed(src)
+    local dst = vector3(o.coords.x, o.coords.y, o.coords.z)
+    if ped == 0 or #(GetEntityCoords(ped) - dst) > (dcfg().DeliverRange or 4.0) + 3.0 then
+        return notify(src, '목적지에서 전달해 주세요.', 'error')
+    end
+
+    local cust = QBCore.Functions.GetPlayerByCitizenId(o.cid)
+    if not cust then return notify(src, '손님이 접속해 있지 않아요. 음식은 냉장고에 돌려놓으세요.', 'error') end
+    local csrc = cust.PlayerData.source
+
+    for _, it in ipairs(o.items) do
+        local have = exports['qb-inventory']:GetItemCount(src, it.item) or 0
+        if have < it.n then return notify(src, ('가방에 %s이(가) 모자라요.'):format(label(it.item)), 'error') end
+        if not exports['qb-inventory']:CanAddItem(csrc, it.item, it.n) then
+            notify(csrc, '가방이 꽉 차서 배달을 받을 수 없어요. 자리를 비워 주세요.', 'error')
+            return notify(src, '손님 가방이 꽉 찼어요. 잠시 뒤에 다시 시도하세요.', 'error')
+        end
+    end
+
+    local paid = pay(cust, o.total, 'bnd-cook-delivery')
+    if not paid then
+        notify(csrc, ('배달 요금 %s이 모자라요.'):format(won(o.total)), 'error')
+        return notify(src, '손님이 요금을 낼 수 없어요. 잠시 뒤에 다시 시도하세요.', 'error')
+    end
+
+    for _, it in ipairs(o.items) do
+        exports['qb-inventory']:RemoveItem(src, it.item, it.n, false, 'bnd_cook:delivery')
+        exports['qb-inventory']:AddItem(csrc, it.item, it.n, false, nil, 'bnd_cook:delivery')
+        TriggerClientEvent('qb-inventory:client:ItemBox', csrc, QBCore.Shared.Items[it.item], 'add', it.n)
+    end
+
+    local d = slot(o.ri)
+    if d then d.safe = (d.safe or 0) + o.sum save() end
+    if o.fee > 0 then C.Functions.AddMoney('cash', o.fee, 'bnd-cook-delivery-fee') end
+
+    o.status = 'done'
+    notify(csrc, ('배달을 받았어요. (%s)'):format(won(o.total)), 'success')
+    notify(src, ('배달 완료! 배달비 %s을 받았어요.'):format(won(o.fee)), 'success')
+    TriggerClientEvent('bnd_cook:client:deliveryEnd', src)
+end)
+
+-- 배달원이 접속을 끊으면 실패 처리, 수락 전 주문은 시간이 지나면 만료
+AddEventHandler('playerDropped', function()
+    local src = source
+    for _, o in pairs(Orders) do
+        if o.status == 'delivering' and o.courierSrc == src then
+            o.status = 'failed'
+            notifyCust(o, '배달이 취소됐어요.', 'error')
+        end
+    end
+end)
+
+CreateThread(function()
+    while true do
+        Wait(30000)
+        local now = os.time()
+        for id, o in pairs(Orders) do
+            if o.status == 'pending' and now - o.createdAt > (dcfg().ExpireMinutes or 15) * 60 then
+                o.status = 'expired'
+                notifyCust(o, ('%s 주문이 수락되지 않아 취소됐어요.'):format(o.rest), 'error')
+            elseif not ACTIVE[o.status] and now - o.createdAt > 3600 then
+                Orders[id] = nil
+            end
+        end
+    end
+end)

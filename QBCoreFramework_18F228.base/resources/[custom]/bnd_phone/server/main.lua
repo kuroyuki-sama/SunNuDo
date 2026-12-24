@@ -2397,6 +2397,24 @@ end)
 -- ============================================================
 -- 사업체 앱 (bnd_business 연동)
 -- ============================================================
+-- 배달 주문 (사업체 앱 · 소속이 아닌 사람 · bnd_cook 연동)
+local function cookDown() return GetResourceState('bnd_cook') ~= 'started' end
+H['deliv.list'] = function(src, P)
+    if cookDown() then return { ok = false, error = '요리 모드가 꺼져 있어요.' } end
+    return exports.bnd_cook:DeliveryList(src)
+end
+H['deliv.menu'] = function(src, P, d)
+    if cookDown() then return { ok = false, error = '요리 모드가 꺼져 있어요.' } end
+    return exports.bnd_cook:DeliveryMenu(src, tonumber(d.ri))
+end
+H['deliv.order'] = function(src, P, d)
+    if cookDown() then return { ok = false, error = '요리 모드가 꺼져 있어요.' } end
+    return exports.bnd_cook:DeliveryOrder(src, tonumber(d.ri), d.items)
+end
+H['deliv.cancel'] = function(src, P, d)
+    if cookDown() then return { ok = false, error = '요리 모드가 꺼져 있어요.' } end
+    return exports.bnd_cook:DeliveryCancel(src, tonumber(d.id))
+end
 
 -- 사업체 정보 조회
 H['biz.info'] = function(src, P)
