@@ -361,6 +361,8 @@ function BND.NearBroker(src, keys)
     return false
 end
 
+exports('NearBroker', function(src, keys) return BND.NearBroker(src, keys) end)   -- bnd_illegal (불법 사업체 인수)
+
 QBCore.Functions.CreateCallback('bnd_ug:server:getBroker', function(src, cb)
     cb(Broker, brokerBlipFor(QBCore.Functions.GetPlayer(src)))
 end)

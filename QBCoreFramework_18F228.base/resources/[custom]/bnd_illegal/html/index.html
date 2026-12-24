@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: transparent; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #eef1f2; user-select: none; word-break: keep-all; }
+  button { font-family: inherit; }
+  #wrap { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+  #box { width: min(1080px, 92vw); height: min(780px, 90vh); display: flex; flex-direction: column; background: rgba(20,23,24,.95);
+         box-shadow: 0 24px 70px rgba(0,0,0,.55); clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); }
+  .top { display: flex; align-items: center; gap: 14px; padding: 20px 30px 16px 26px; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .top h1 { margin: 0; font-size: 21px; font-weight: 800; }
+  .top .sub { color: #9aa3a7; font-size: 13px; margin-top: 3px; }
+  .top .me { margin-left: auto; font-size: 13px; color: #9aa3a7; text-align: right; line-height: 1.6; }
+  .top .me b { color: #eef1f2; }
+  .x { width: 34px; height: 34px; border: 0; background: rgba(255,255,255,.06); color: #cfd5d8; font-size: 16px; cursor: pointer; }
+  .x:hover { background: rgba(255,255,255,.14); }
+  .main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 380px; }
+  #list { padding: 18px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
+  #list::-webkit-scrollbar, #side .scroll::-webkit-scrollbar { width: 6px; } #list::-webkit-scrollbar-thumb, #side .scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); }
+  .card { display: flex; gap: 14px; align-items: center; text-align: left; padding: 14px; min-height: 92px; color: inherit; cursor: pointer; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+  .card:hover { background: rgba(255,255,255,.08); }
+  .card.on { border-color: #e5534b; background: rgba(229,83,75,.10); }
+  .card.soon .ic, .card.soon .nm { opacity: .5; }
+  .ic { width: 52px; height: 52px; flex: none; display: flex; align-items: center; justify-content: center; background: rgba(229,83,75,.13); color: #ff8a80; }
+  .ic svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .nm { font-size: 16px; font-weight: 800; }
+  .st { margin-top: 5px; font-size: 13px; font-weight: 700; color: #3ddc84; }
+  .st.soon { color: #8f999d; font-weight: 500; } .st.own { color: #ffb547; }
+  #side { display: flex; flex-direction: column; min-height: 0; background: rgba(0,0,0,.22); border-left: 1px solid rgba(255,255,255,.07); }
+  #side .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 24px 8px; }
+  #side h2 { margin: 0; font-size: 21px; font-weight: 800; }
+  #side p { margin: 6px 0 0; font-size: 14px; line-height: 1.55; color: #b4bcc0; }
+  #side h3 { margin: 20px 0 8px; font-size: 13px; font-weight: 700; color: #9aa3a7; }
+  #side ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7; }
+  .items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .items div { font-size: 11.5px; line-height: 1.3; text-align: center; color: #c3cacd; }
+  .items img { display: block; width: 100%; height: 56px; padding: 6px; margin-bottom: 5px; object-fit: contain; background: rgba(255,255,255,.05); }
+  .row { display: flex; gap: 10px; padding: 8px 0; font-size: 13.5px; border-top: 1px solid rgba(255,255,255,.06); }
+  .row i { font-style: normal; font-weight: 800; width: 14px; color: #3ddc84; } .row.no i { color: #ff7a70; }
+  .row span { margin-left: auto; text-align: right; color: #9aa3a7; } .row.no span { color: #ff9a92; }
+  .foot { padding: 14px 24px 20px; }
+  .btn { width: 100%; min-height: 46px; border: 0; font-size: 15px; font-weight: 800; cursor: pointer; background: #e5534b; color: #fff; }
+  .btn:hover { filter: brightness(1.1); } .btn:disabled { background: #343a3d; color: #8f999d; cursor: default; filter: none; }
+  .btn.ghost { background: rgba(255,255,255,.08); color: #eef1f2; }
+  .two { display: flex; gap: 8px; }
+  #msg { min-height: 18px; margin-bottom: 8px; font-size: 13px; line-height: 1.4; color: #ff9a92; } #msg.ok { color: #3ddc84; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="box">
+  <div class="top">
+    <div><h1>불법 사업체 인수</h1><div class="sub">갱단마다 하나만 가질 수 있어요 · ESC 닫기</div></div>
+    <div class="me" id="me"></div>
+    <button class="x" id="close" aria-label="닫기">✕</button>
+  </div>
+  <div class="main"><div id="list"></div><div id="side"></div></div>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+const RES = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'bnd_illegal';
+const post = (n, d) => fetch(`https://${RES}/${n}`, { method: 'POST', body: JSON.stringify(d || {}) }).then(r => r.json()).catch(() => ({}));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const won = n => Math.floor(n || 0).toLocaleString('ko-KR') + '원';
+const I = {
+  flask: '<path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9"/>',
+  ship: '<path d="M3 14h18l-3 6H6zM6 14V8h8v6M9 8V4h3v4M14 11h4v3"/>',
+  gun: '<path d="M3 7h17v4h-8l-1 3H8l-1.5 5H3l2-8H3zM11 11v3"/>',
+  car: '<path d="M4 16v-4l2-5h12l2 5v4zM4 16v2h3v-2M17 16v2h3v-2M4 12h16"/>',
+  box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  ear: '<path d="M7 9a5 5 0 0 1 10 0c0 4-4 4.5-4 8a3 3 0 0 1-5.5 1.5M10 9.5a2 2 0 0 1 4 0c0 1.5-2 2-2 3.5"/>',
+  cash: '<path d="M3 6h18v12H3zM6 9v.01M18 15v.01"/><circle cx="12" cy="12" r="2.6"/>',
+};
+const icon = k => `<svg viewBox="0 0 24 24">${I[k] || I.box}</svg>`;
+let D = null, sel = null, ask = null, busy = false, msg = '', msgOk = false;
+
+function draw() {
+  $('me').innerHTML = `<b>${esc(D.gang || '갱단 없음')}</b> · 평판 <b>${D.rep}</b><br>${esc(D.payWith)} <b>${won(D.money)}</b>`;
+  $('list').innerHTML = D.list.map(b => {
+    const st = !b.ready ? ['soon', '준비 중'] : b.mine ? ['own', '우리 갱단 소유'] : b.owner ? ['own', `${b.owner} 소유`] : ['', won(b.cost)];
+    return `<button class="card ${b.id === sel ? 'on' : ''} ${b.ready ? '' : 'soon'}" data-id="${esc(b.id)}"><span class="ic">${icon(b.icon)}</span><span><div class="nm">${esc(b.name)}</div><div class="st ${st[0]}">${esc(st[1])}</div></span></button>`;
+  }).join('');
+  document.querySelectorAll('.card').forEach(el => el.onclick = () => { if (busy) return; sel = el.dataset.id; ask = null; msg = ''; draw(); });
+  side();
+}
+function side() {
+  const b = D.list.find(x => x.id === sel); if (!b) { $('side').innerHTML = ''; return; }
+  let btn;
+  if (!b.ready) btn = '<button class="btn" disabled>준비 중</button>';
+  else if (ask) btn = `<div class="two"><button class="btn ghost" id="no">취소</button><button class="btn" id="yes" ${busy ? 'disabled' : ''}>${ask === 'buy' ? '인수 확정' : '포기 확정'}</button></div>`;
+  else if (b.mine) btn = D.boss ? '<button class="btn ghost" data-ask="drop">사업체 포기</button>' : '<button class="btn" disabled>보스만 포기할 수 있어요</button>';
+  else btn = `<button class="btn" data-ask="buy" ${b.can ? '' : 'disabled'}>${b.can ? '인수하기' : '조건이 부족해요'}</button>`;
+  $('side').innerHTML = `<div class="scroll"><h2>${esc(b.name)}</h2><p>${esc(b.desc)}</p>
+    ${b.perks.length ? `<h3>인수하면</h3><ul>${b.perks.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
+    ${b.items.length ? `<div class="items">${b.items.map(i => `<div><img src="nui://qb-inventory/html/images/${esc(i.id)}.png" alt="">${esc(i.label)}</div>`).join('')}</div>` : ''}
+    ${b.ready && !b.mine ? `<h3>인수 조건</h3>${b.rows.map(r => `<div class="row ${r.ok ? '' : 'no'}"><i>${r.ok ? '✓' : '✕'}</i>${esc(r.label)}<span>${esc(r.text)}</span></div>`).join('')}` : ''}
+    </div><div class="foot"><div id="msg" class="${msgOk ? 'ok' : ''}">${esc(msg)}</div>${btn}</div>`;
+  document.querySelectorAll('[data-ask]').forEach(el => el.onclick = () => {
+    ask = el.dataset.ask; msgOk = false;
+    msg = ask === 'buy' ? `${D.payWith} ${won(b.cost)}을 내고 인수할까요?` : '포기해도 인수 비용은 돌려받지 못해요. 정말 포기할까요?';
+    side();
+  });
+  if ($('no')) $('no').onclick = () => { if (!busy) { ask = null; msg = ''; side(); } };
+  if ($('yes')) $('yes').onclick = async () => {
+    if (busy) return;
+    const kind = ask; busy = true; side();
+    const r = await post(kind, { id: b.id });
+    busy = false; ask = null;
+    if (r.data) D = r.data;
+    msgOk = !!r.ok; msg = r.ok ? (kind === 'buy' ? '인수했어요!' : '포기했어요.') : (r.error || '잠시 뒤에 다시 해 주세요.');
+    draw();
+  };
+}
+function close() { $('wrap').style.display = 'none'; post('close'); }
+$('close').onclick = close;
+addEventListener('keydown', e => { if (e.key === 'Escape' && D && $('wrap').style.display === 'flex') { if (ask && !busy) { ask = null; msg = ''; side(); } else if (!busy) close(); } });
+addEventListener('message', e => {
+  if (!e.data || e.data.action !== 'open') return;
+  D = e.data.data; ask = null; busy = false; msg = ''; msgOk = false;
+  sel = (D.list.find(b => b.mine) || D.list[0] || {}).id;
+  draw(); $('wrap').style.display = 'flex';
+});
+</script>
+</body>
+</html>

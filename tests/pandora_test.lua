@@ -29,6 +29,7 @@ local QB = { Shared = { Items = items, Gangs = { ug1 = { label = '미친개 청�
 local benchSaved
 exports = setmetatable({}, { __call = function(_, n, f) EV['x:' .. n] = f end, __index = function(_, r)
   if r == 'qb-core' then return { GetCoreObject = function() return QB end, GetShared = function() return QB.Shared.Gangs end } end
+  if r == 'bnd_illegal' then return { OwnerOf = function(_, id) return id == 'pandora' and OWNER or nil end } end
   if r == 'bnd_death' then return { IsDown = function(_, s) return down[s] == true end } end
   if r == 'bnd_dev' then return { CfgSetValue = function(_, _, p, v) assert(p == 'Bench.Coords') benchSaved = v end } end
   if r == 'qb-inventory' then return {
@@ -70,9 +71,9 @@ for s = 1, 3 do pos[s] = at end
 check(call('bnd_pandora:server:open', 1), '판도라 조직원은 열 수 있음')
 check(not call('bnd_pandora:server:open', 2), '시민은 못 엶')
 check(not call('bnd_pandora:server:open', 3), '다른 갱단은 못 엶')
-CMD.pandoraowner(1, { '미친개청소부' })
+OWNER = 'ug1'
 check(call('bnd_pandora:server:open', 3), '인수한 갱단은 열 수 있음')
-CMD.pandoraowner(1, { 'none' })
+OWNER = nil
 check(not call('bnd_pandora:server:open', 3), '인수 취소하면 못 엶')
 pos[1] = far check(not call('bnd_pandora:server:open', 1), '멀면 못 엶') pos[1] = at
 

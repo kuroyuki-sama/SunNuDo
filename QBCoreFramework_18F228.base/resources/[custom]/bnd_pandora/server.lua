@@ -12,15 +12,13 @@ local function count(src, item) return tonumber(exports['qb-inventory']:GetItemC
 local function box(src, item, kind, n) TriggerClientEvent('qb-inventory:client:ItemBox', src, itemInfo(item), kind, n or 1) end
 
 --------------------------------------------------------------------------------
--- 만들 수 있는 사람: 판도라 연구소 + /pandoraowner 로 정한 갱단
+-- 만들 수 있는 사람: Config.Gangs + 판도라 연구소를 인수한 갱단
 --------------------------------------------------------------------------------
-local function gangs()
-    local ok, g = pcall(function() return exports['qb-core']:GetShared('Gangs') end)
-    return (ok and type(g) == 'table') and g or (QBCore.Shared.Gangs or {})
-end
+-- 판도라 연구소를 인수한 갱단 (bnd_illegal: 언더그라운드 한실장 → 불법 사업체 인수)
 local function ownerGang()
-    local g = GetResourceKvpString('owner')
-    return g and g ~= '' and g or nil
+    if GetResourceState('bnd_illegal') ~= 'started' then return nil end
+    local ok, g = pcall(function() return exports['bnd_illegal']:OwnerOf('pandora') end)
+    return ok and g or nil
 end
 local function canCraft(src)
     local P = QBCore.Functions.GetPlayer(src)
@@ -50,7 +48,7 @@ end
 
 -- 막는 이유 (괜찮으면 nil)
 local function blocked(src)
-    if not canCraft(src) then return '판도라 연구소 조직원만 약품을 만들 수 있어요.' end
+    if not canCraft(src) then return '판도라 연구소를 인수한 갱단만 약품을 만들 수 있어요.' end
     if not atBench(src) then return '작업대 가까이에서 해 주세요.' end
     if isDown(src) then return '지금은 만들 수 없어요.' end
 end
@@ -249,26 +247,4 @@ QBCore.Commands.Add('pandorabench', '판도라 약품 작업대를 바라보는 
         return notify(src, ('저장하지 못했어요 (bnd_dev 확인). config.lua 의 Bench.Coords 에 vector4(%.2f, %.2f, %.2f, %.1f) 를 넣어 주세요.'):format(v.x, v.y, v.z, v.w), 'error', 12000)
     end
     notify(src, '판도라 작업대를 이 앞으로 옮겼어요.', 'success')
-end, 'admin')
-
-QBCore.Commands.Add('pandoraowner', '판도라를 인수한 갱단 정하기 (관리자)', { { name = '갱단', help = '갱단 이름 (한글 이름 또는 키) · none 이면 없음 · 비우면 지금 주인 보기' } }, false, function(src, args)
-    local g = #args > 0 and table.concat(args, ' ') or nil
-    local all = gangs()
-    if not g then
-        local o = ownerGang()
-        return notify(src, '판도라를 인수한 갱단: ' .. (o and ((all[o] and all[o].label or o) .. ' (' .. o .. ')') or '없음'), 'primary', 10000)
-    end
-    if g:lower() == 'none' then
-        DeleteResourceKvp('owner')
-        return notify(src, '판도라를 인수한 갱단을 없앴어요.', 'success')
-    end
-    if not all[g] then
-        local want = g:gsub('%s', '')
-        for k, v in pairs(all) do
-            if k ~= 'none' and v.label and v.label:gsub('%s', '') == want then g = k break end
-        end
-    end
-    if not all[g] then return notify(src, '없는 갱단이에요. 이름을 확인해 주세요.', 'error') end
-    SetResourceKvp('owner', g)
-    notify(src, ('이제 %s 조직원이 판도라 작업대를 쓸 수 있어요.'):format(all[g].label or g), 'success')
 end, 'admin')

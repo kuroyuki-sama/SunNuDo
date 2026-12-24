@@ -204,6 +204,7 @@ local function mainOptions(data)
         { id = 'loot', label = data.loot > 0 and commas(('장물 팔기 (%d개 · 모두 %d원)'):format(data.loot, data.lootValue or (data.loot * data.price))) or '장물 팔기 (가진 장물 없음)', icon = 'money', disabled = data.inChase or data.loot == 0 },
         { id = 'wash', label = '검은돈 세탁기 쓰기', icon = 'money', disabled = not (Config.Washer and Config.Washer.Enabled ~= false) or not atBroker() },
         { id = 'gang', label = '갱단 창설', icon = 'job', disabled = inGang },
+        { id = 'illegal', label = '불법 사업체 인수', icon = 'store', disabled = GetResourceState('bnd_illegal') ~= 'started' },
         { id = 'help', label = '갱단 명령어 안내', icon = 'info' },
         { id = 'exit', label = '나가기', icon = 'exit' },
     }
@@ -235,6 +236,8 @@ local function openMainMenu()
                 SetTimeout(250, function() TriggerEvent('bnd_dirtymoney:client:openWasher', 'ug') end)
             elseif id == 'gang' then
                 SetTimeout(250, function() TriggerEvent('bnd_ug:client:gangApply') end)
+            elseif id == 'illegal' then
+                SetTimeout(250, function() TriggerEvent('bnd_illegal:client:open') end)
             elseif id == 'help' then
                 page = 'help'
                 exports.bnd_npc:Say(table.concat(HELP, '\n'), { { id = 'back', label = '뒤로', icon = 'back' } })
