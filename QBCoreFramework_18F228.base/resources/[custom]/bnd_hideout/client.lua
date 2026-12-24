@@ -350,7 +350,7 @@ local function marketTalk(npcCfg, ped, data)
     local cat, sel = nil, nil   -- 고른 분류 · 고른 물건
     local function catOpts()
         local o = {}
-        for _, c in ipairs(Config.MarketCats) do o[#o + 1] = { id = 'cat:' .. c.id, label = c.label, icon = 'store' } end
+        for _, c in ipairs(Config.MarketCats) do if Config.MarketMaterials or not c.bulk then o[#o + 1] = { id = 'cat:' .. c.id, label = c.label, icon = 'store' } end end
         o[#o + 1] = { id = 'exit', label = '나가기', icon = 'exit' }
         return o
     end

@@ -180,7 +180,26 @@ Config.PveOperations = {
         rewardText = '마약 10개 (찾은 사람이 가져요 · 1개 100만 원) + 경찰을 따돌리면 400만 원 (크루가 똑같이)',
         description = '항구에서 목표 화물선을 찾고, 크루만 있는 세션에서 경비를 뚫고 마약 10개를 찾아요.\n운반 밴으로 목표 지점까지 옮기면(카르텔 추격조 주의), 타고 온 차로 10분 동안 경찰을 따돌려요.\n공용 목숨 2개 · 잡히면 마약을 압수당해요.',
         resource = 'bnd_smuggle',
-    }
+    },
+    -- 불법 사업체 재료 소탕 (bnd_sweep · id = sweep_장소): 그 사업체를 인수한 갱단만
+    {
+        id = 'sweep_pharmacy',
+        title = '약국 소탕',
+        difficulty = '보통',
+        minMembers = 1,
+        rewardText = '판도라 약품 재료 (화학 시약 · 빈 주사기 랜덤 · 찾은 사람이 가져요)',
+        description = '판도라 연구소의 재료 작전이에요. 약국 안 제조실에 크루(1~4명)만 들어가요.\n경비를 모두 소탕하고 재료 상자를 뒤져 약품 재료를 챙겨 나와요.\n공용 목숨 2개 · 실패하면 챙긴 재료는 사라져요.',
+        resource = 'bnd_sweep',
+    },
+    {
+        id = 'sweep_armory',
+        title = '총기 창고 소탕',
+        difficulty = '어려움',
+        minMembers = 1,
+        rewardText = '총기 부품 (총기 몸통 · 총열 · 격발 장치 · 광학 렌즈 랜덤 · 찾은 사람이 가져요)',
+        description = '불법 총기 제작소의 재료 작전이에요. 무기 창고에 크루(1~4명)만 들어가요.\n무장 경비를 모두 소탕하고 재료 상자를 뒤져 총기 부품을 챙겨 나와요.\n공용 목숨 2개 · 실패하면 챙긴 재료는 사라져요.',
+        resource = 'bnd_sweep',
+    },
 }
 -- siteId 는 bnd_pve/config.lua 의 Config.Sites 번호예요. minMembers 는 파티 인원(bnd_party, 파티가 없으면 1명) 기준으로 서버가 확인해요.
 
@@ -190,6 +209,8 @@ Config.MarketCats = {
     { id = 'med', label = '약품 재료', bulk = true },   -- bulk = 여러 개 한 번에 사기
     { id = 'gun', label = '총기 부품', bulk = true },
 }
+-- 장씨가 제작 재료(약품 재료 · 총기 부품)도 팔지 · false 면 소탕 작전(bnd_sweep)에서만 얻어요
+Config.MarketMaterials = true
 Config.MarketBulk = 5   -- 한 번에 여러 개 살 때 개수
 
 -- 암시장 판매 품목 (cat = 분류 · 없으면 gear)

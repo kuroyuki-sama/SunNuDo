@@ -137,7 +137,7 @@ local function BuildHideoutPayload(Player, src)
                         if GetResourceState(op.resource) ~= 'started' then
                             rows[#rows + 1] = { label = '작전 준비', ok = false, text = '지금은 못 해요' }
                         else
-                            local okS, extra = pcall(function() return exports[op.resource]:ContractStatus(src) end)
+                            local okS, extra = pcall(function() return exports[op.resource]:ContractStatus(src, op.id) end)
                             if okS and type(extra) == 'table' then for _, r in ipairs(extra) do rows[#rows + 1] = r end end
                         end
                     end
@@ -319,7 +319,7 @@ RegisterNetEvent('bnd_hideout:server:StartPveBriefing', function(data)
             TriggerClientEvent('QBCore:Notify', src, '지금은 이 작전을 할 수 없어요.', 'error')
             return
         end
-        local okR, done, err = pcall(function() return exports[selectedOp.resource]:AssignHeistContract(src) end)
+        local okR, done, err = pcall(function() return exports[selectedOp.resource]:AssignHeistContract(src, selectedOp.id) end)
         if not okR or not done then
             TriggerClientEvent('QBCore:Notify', src, (okR and err) or '작전을 배정하지 못했어요.', 'error')
         end
@@ -433,6 +433,10 @@ RegisterNetEvent('bnd_hideout:server:BuyBlackMarketItem', function(data)
     local qty = 1
     for _, c in ipairs(Config.MarketCats) do
         if c.id == (selectedItem.cat or 'gear') and c.bulk then qty = math.max(1, math.min(Config.MarketBulk, math.floor(tonumber(data.qty) or 1))) end
+    end
+    if (selectedItem.cat or 'gear') ~= 'gear' and not Config.MarketMaterials then
+        TriggerClientEvent('QBCore:Notify', src, '제작 재료는 이제 안 팔아요. 강실장의 소탕 작전에서 구하세요.', 'error')
+        return
     end
     local total = selectedItem.price * qty
 
