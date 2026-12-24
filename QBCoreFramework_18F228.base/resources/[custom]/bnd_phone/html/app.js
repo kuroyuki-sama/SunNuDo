@@ -160,7 +160,7 @@ const APPS = {
     sms:      { label: '문자', open: () => appSms() },
     camera:   { label: '카메라', open: () => openCamera() },
     gallery:  { label: '갤러리', open: () => appGallery() },
-    business: { label: '사업체', open: () => post('openMdt', { app: 'business' }) },   // 합법 사업체 그룹 MDT (다니는 사업체가 있을 때만 보여요 · 갱단은 /갱단)
+    business: { label: '사업체', open: () => (S.business ? post('openMdt', { app: 'business' }) : appDelivery()) },   // 소속이 있으면 MDT, 없으면 배달 주문
 };
 const HOME_APPS = ['insta', 'property', 'service', 'news', 'bank', 'talk', 'rec', 'memo', 'music', 'metro', 'bike', 'stats', 'unstuck', 'settings'];
 const DOCK_APPS = ['phone', 'sms', 'camera', 'gallery'];
@@ -237,7 +237,7 @@ async function metroWidgetLoad() {
 
 function renderHome() {
     const jobApp = ({ reporter: 'press', police: 'police', traffic: 'traffic', ambulance: 'ems', cityhall: 'cityhall' })[S.job];
-    const apps = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.business ? ['business'] : []);
+    const apps = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(['business']);
     // 첫 쪽은 위젯 아래 4줄 (16개), 다음 쪽부터 6줄 (24개)
     const pages = [apps.slice(0, 16)];
     for (let i = 16; i < apps.length; i += 24) pages.push(apps.slice(i, i + 24));
@@ -1608,6 +1608,88 @@ function recDetail(x, after) {
         if (r.ok) after();
     });
 }
+
+// ========================== 배달 주문 (사업체 앱 · 소속이 아닌 사람) =====================
+const DELIV_STATUS = { pending: '가게 확인 대기', accepted: '수락됨 · 배달 준비 중', delivering: '배달 중', done: '배달 완료', rejected: '가게가 거절했어요', expired: '시간이 지나 취소됐어요', cancelled: '취소했어요', failed: '배달에 실패했어요' };
+
+async function appDelivery() {
+    const v = view({ title: '배달 주문' });
+    const body = $('.body', v);
+
+    const drawList = async () => {
+        const r = await rpc('deliv.list', {}, true);
+        if (!r.ok) { body.innerHTML = `<div class="empty">${esc(r.error || '불러오지 못했어요.')}</div>`; return; }
+        let html = '';
+        if (r.mine) {
+            const o = r.mine;
+            html += `<div class="section-title">내 주문</div><div class="card"><div class="row"><div class="main">
+                <div class="t">${esc(o.rest)}</div>
+                <div class="s">${esc(o.items.map(i => `${i.label} x${i.n}`).join(', '))}</div>
+                <div class="s">${money(o.total)} · ${esc(DELIV_STATUS[o.status] || o.status)}${o.courier ? ` · ${esc(o.courier)}` : ''}</div>
+            </div></div></div>`;
+            if (o.status === 'pending' || o.status === 'accepted') html += `<button class="big" id="dv-cancel" style="background:#d9534f">주문 취소</button>`;
+            html += `<button class="big" id="dv-refresh" style="background:#17a673;margin-top:8px">새로고침</button>`;
+        }
+        html += `<div class="section-title">음식점 고르기</div><div class="card">${
+            r.list.map(x => `<div class="row" data-ri="${x.ri}"><div class="main"><div class="t">${esc(x.label)}</div>
+                <div class="s">${x.open ? `주문 가능 메뉴 ${x.count}개 · 배달비 ${money(r.fee)}` : '지금은 주문할 수 없어요'}</div></div>
+                <div class="r">${x.open ? '주문' : ''}</div></div>`).join('') || '<div class="empty">배달하는 음식점이 없어요.</div>'
+        }</div>`;
+        body.innerHTML = html;
+
+        $$('.row[data-ri]', body).forEach(row => row.onclick = () => {
+            const x = r.list.find(z => z.ri === +row.dataset.ri);
+            if (x && x.open) drawMenu(x.ri);
+        });
+        const c = $('#dv-cancel', body);
+        if (c) c.onclick = async () => { const s = await rpc('deliv.cancel', { id: r.mine.id }); if (s.ok) drawList(); };
+        const f = $('#dv-refresh', body);
+        if (f) f.onclick = () => drawList();
+    };
+
+    const drawMenu = async (ri) => {
+        const m = await rpc('deliv.menu', { ri }, true);
+        if (!m.ok) { showError(m.error || '메뉴를 불러오지 못했어요.'); return drawList(); }
+        const cart = {};
+        const draw = () => {
+            const qty = Object.values(cart).reduce((a, b) => a + b, 0);
+            const sum = m.list.reduce((s, x) => s + (cart[x.item] || 0) * x.price, 0);
+            body.innerHTML = `<div class="section-title">${esc(m.label)}</div><div class="card">${
+                m.list.map(x => `<div class="row"><div class="main"><div class="t">${esc(x.label)}</div>
+                    <div class="s">${money(x.price)} · 최대 ${x.stock}개</div></div>
+                    <div class="r" style="display:flex;gap:10px;align-items:center">
+                        <span data-minus="${esc(x.item)}" style="padding:4px 12px">−</span><b>${cart[x.item] || 0}</b><span data-plus="${esc(x.item)}" style="padding:4px 12px">＋</span>
+                    </div></div>`).join('')
+            }</div>
+            <div class="section-title">합계</div><div class="card"><div class="row"><div class="main">
+                <div class="t">${qty ? money(sum + m.fee) : '음식을 골라 주세요'}</div>
+                <div class="s">음식 ${money(sum)} + 배달비 ${money(m.fee)} · 배달이 끝나면 내요</div></div></div></div>
+            <button class="big" id="dv-order" style="background:#17a673" ${qty ? '' : 'disabled'}>주문하기</button>
+            <button class="big" id="dv-back" style="background:#555;margin-top:8px">뒤로</button>`;
+
+            $$('[data-plus]', body).forEach(b => b.onclick = () => {
+                const x = m.list.find(z => z.item === b.dataset.plus);
+                if ((cart[x.item] || 0) < x.stock) { cart[x.item] = (cart[x.item] || 0) + 1; draw(); }
+            });
+            $$('[data-minus]', body).forEach(b => b.onclick = () => {
+                const k = b.dataset.minus;
+                if ((cart[k] || 0) > 0) { cart[k] -= 1; draw(); }
+            });
+            $('#dv-back', body).onclick = () => drawList();
+            $('#dv-order', body).onclick = async () => {
+                const ok = await sheet({ title: '주문할까요?', sub: `${money(sum + m.fee)}을 배달이 끝나면 내요.`, ok: '주문' });
+                if (!ok) return;
+                const items = Object.entries(cart).filter(([, n]) => n > 0).map(([item, n]) => ({ item, n }));
+                const s = await rpc('deliv.order', { ri, items });
+                if (s.ok) drawList();
+            };
+        };
+        draw();
+    };
+
+    drawList();
+}
+
 // ========================== 사업체 =====================
 async function appBusiness() {
     const v = view({ title: '사업체' });

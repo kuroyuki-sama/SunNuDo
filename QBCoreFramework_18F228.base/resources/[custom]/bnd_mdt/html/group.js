@@ -43,7 +43,7 @@ async function grpLoad(seq, role, force) {
 }
 function grpNavAllowed(tab) {
   const g = state.cache.group; if (!g) return tab !== 'hr' && tab !== 'admin' && tab !== 'account' && tab !== 'cook';
-  if (tab === 'cook') return g.cook === true;
+  if (tab === 'cook' || tab === 'deliv') return g.cook === true;
   if (tab === 'hr') return g.perms.hire || g.perms.fire || g.perms.rank;
   if (tab === 'admin') return g.perms.admin;
   if (tab === 'account') return g.account !== false;
@@ -281,5 +281,36 @@ async function grpCook(seq = state.renderSeq, role = state.role, tab = state.tab
     const x = await groupRpc('cook.collect', {});
     if (x.ok) { toast(`${money(x.amount)}을 공용 계좌로 옮겼어요.`); state.cache.group = null; render(); }
   };
+  grpRail(g);
+}
+
+// 배달 관리 (식당 사업체 · bnd_cook 연동)
+const DELIV_LABEL = { pending: '수락 대기', accepted: '수락됨 · 배달 대기', delivering: '배달 중', done: '완료', rejected: '거절함', expired: '시간 초과', cancelled: '손님 취소', failed: '실패' };
+async function grpDeliv(seq = state.renderSeq, role = state.role, tab = state.tab) {
+  const g = await grpLoad(seq, role); if (!g || !viewActive(seq, role, tab)) return;
+  const r = await groupRpc('deliv.orders', {}, true); if (!viewActive(seq, role, tab)) return;
+  header('배달 관리', '손님이 휴대폰 사업체 앱으로 주문하면 여기에 떠요. 수락한 뒤 직원 한 명이 배달을 시작해요.');
+  if (!r.ok) { content.innerHTML = `<div class="empty">${esc(r.error || '주문을 불러오지 못했어요.')}</div>`; return grpRail(g); }
+  const rows = r.list.map((o, i) => `<tr>
+    <td>#${o.id}</td>
+    <td>${esc(o.who)}</td>
+    <td>${esc(o.items.map(x => `${x.label} x${x.n}`).join(', '))}</td>
+    <td>${money(o.total)}</td>
+    <td>${esc(DELIV_LABEL[o.status] || o.status)}${o.courier ? ` · ${esc(o.courier)}` : ''}</td>
+    <td>${o.status === 'pending' ? `<button class="mini" data-acc="${o.id}">수락</button> <button class="mini" data-rej="${o.id}">거절</button>` : ''}
+        ${o.status === 'accepted' ? `<button class="mini" data-start="${o.id}">배달 시작</button> <button class="mini" data-rej="${o.id}">거절</button>` : ''}</td>
+  </tr>`).join('');
+  content.innerHTML = `<div class="call-actions" style="margin:6px 0 10px"><button class="btn" id="gDelivRefresh">새로고침</button></div>
+    <div class="section"><div class="section-head"><b>배달 주문</b><span>${r.list.filter(o => o.status === 'pending').length}건 대기</span></div>
+    <table class="table"><thead><tr><th>번호</th><th>손님</th><th>음식</th><th>금액</th><th>상태</th><th></th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="6" class="muted">아직 주문이 없어요.</td></tr>'}</tbody></table></div>`;
+  const act = (sel, name, msg) => $$(sel, content).forEach(b => b.onclick = async () => {
+    const x = await groupRpc(name, { id: +b.dataset[Object.keys(b.dataset)[0]] });
+    if (x.ok) { toast(msg); render(); }
+  });
+  act('[data-acc]', 'deliv.accept', '주문을 수락했어요.');
+  act('[data-rej]', 'deliv.reject', '주문을 거절했어요.');
+  act('[data-start]', 'deliv.start', '배달을 시작했어요. 지도에 목적지가 표시돼요.');
+  $('#gDelivRefresh').onclick = () => render();
   grpRail(g);
 }

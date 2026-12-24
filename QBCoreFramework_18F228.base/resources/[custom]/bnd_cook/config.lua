@@ -174,3 +174,13 @@ Config.FacilityModels = {
     kiosk = { 'prop_till_01', 'prop_vend_snak_01', 'prop_atm_01' },
 }
 Config.MenuPriceMax = 500000     -- MDT에서 정할 수 있는 요리 최대 가격
+
+-- 배달
+Config.Delivery = {
+    Fee = 5000,                 -- 배달비 (손님이 내고 배달한 직원이 받아요, 임시)
+    MaxPerItem = 20,             -- 한 요리를 한 번에 주문할 수 있는 최대 개수
+    MaxTotal = 100,              -- 한 주문의 총 개수
+    ExpireMinutes = 10,         -- 직원이 수락하기 전 제한 시간
+    DeliverRange = 6.0,         -- 목적지에서 이 거리(m) 안에서 전달
+    Blip = { sprite = 1, colour = 5, scale = 0.9, name = '배달 목적지' },
+}
