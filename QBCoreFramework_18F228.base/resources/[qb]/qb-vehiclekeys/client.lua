@@ -69,7 +69,7 @@ local function robKeyLoop()
                         end
                     end
                     -- Parked car logic
-                elseif driver == 0 and entering ~= lastPickedVehicle and not HasKeys(plate) and not isTakingKeys then
+                elseif driver == 0 and entering ~= lastPickedVehicle and not HasKeys(plate) and not isTakingKeys and not isWorkVehicle(entering) then
                     QBCore.Functions.TriggerCallback('qb-vehiclekeys:server:checkPlayerOwned', function(playerOwned)
                         if not playerOwned then
                             if Config.LockNPCParkedCars then
@@ -130,6 +130,17 @@ local function robKeyLoop()
         Wait(sleep)
     end
 end
+
+-- 선누도: 업무차인지 (config WorkVehicle...)
+function isWorkVehicle(vehicle)
+    local state = Entity(vehicle).state
+    for _, key in ipairs(Config.WorkVehicleStates or {}) do if state[key] then return true end end
+    local plate = QBCore.Functions.GetPlate(vehicle) or ''
+    for _, p in ipairs(Config.WorkVehiclePlates or {}) do if plate:match(p) then return true end end
+    return false
+end
+-- 내가 L 로 잠근 차인지 (트럭 · 소환 차의 '저절로 잠김 풀기' 가 이 차는 건드리지 않아요)
+exports('LockedByMe', function(plate) return MyLocked[plate] == true end)
 
 function isBlacklistedVehicle(vehicle)
     local isBlacklisted = false

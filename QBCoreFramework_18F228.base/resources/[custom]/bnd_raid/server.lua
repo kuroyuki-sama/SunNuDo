@@ -230,6 +230,11 @@ exports('AssignHeistContract', function(src, op)
     if op and Config.Heists and Config.Heists[op] then return HeistAssign(src, op) end
     return assign(src)
 end)
+-- 경찰 추격전 중인지 (언더그라운드 출입 막기 · bnd_hideout) · 잡힌 사람은 추격이 끝난 거예요
+exports('AgencyPursuit', function(src)
+    src = tonumber(src)
+    return Run ~= nil and Run.stage == 4 and Run.crew[src] == true and not Run.caught[src]
+end)
 exports('AgencyBusy', function(src) return Run ~= nil and Run.crew[tonumber(src)] == true end)
 
 -- 강실장 작전 창에 보여 줄 조건 (bnd_hideout): { { label, ok, text }, ... }

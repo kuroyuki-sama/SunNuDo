@@ -361,11 +361,17 @@ end)
 
 exports('Stage', function() return Run and Run.stage or nil end)
 
--- 업무 차량은 내려도 잠기지 않게 (열쇠 모드가 잠가 버리는 경우 대비)
+-- 내가 L 로 잠근 트럭 (트레일러는 트럭을 따라가요)
+local function lockedByMe()
+    if not E.truck or not DoesEntityExist(E.truck) then return false end
+    local ok, r = pcall(function() return exports['qb-vehiclekeys']:LockedByMe(QBCore.Functions.GetPlate(E.truck)) end)
+    return ok and r == true
+end
+-- 업무 차량은 내려도 잠기지 않게 (열쇠 모드가 잠가 버리는 경우 대비 · 내가 L 로 잠갔으면 그대로)
 CreateThread(function()
     while true do
         Wait(700)
-        if Run then
+        if Run and not lockedByMe() then
             for _, v in ipairs({ E.truck, E.trailer }) do
                 if v and DoesEntityExist(v) and GetVehicleDoorLockStatus(v) ~= 1 then
                     SetVehicleDoorsLocked(v, 1)

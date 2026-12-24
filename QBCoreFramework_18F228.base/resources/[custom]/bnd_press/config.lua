@@ -75,7 +75,7 @@ Config.Workplace = {
     Job = 'reporter',
     VehicleNeedDuty = true,
     PlatePrefix = 'NEWS',
-    OwnerOnlyDrive = true,
+    OwnerOnlyDrive = false,   -- false = 안 잠긴 차는 누구나 운전석에 타요 (L 로 잠그면 못 타요) · true = 주인만
     MarkerColor = { 255, 179, 107 },
     ShowGarageBlip = true,
     DeskRange = 8.0,

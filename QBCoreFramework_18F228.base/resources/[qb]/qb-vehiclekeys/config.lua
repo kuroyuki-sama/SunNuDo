@@ -73,6 +73,11 @@ Config.ImmuneVehicles = {
     'stockade'
 }
 
+-- 선누도: 업무차 (경찰 · EMS · 교통공사 · 방송국 · 시민 일 차 · 트럭 · 배달 오토바이)
+--   열쇠 없는 사람이 타려고 해도 저절로 잠기지 않아요. 주인이 L 로 잠갔을 때만 잠겨요 (안 잠그면 누구나 타고 트렁크도 열어요)
+Config.WorkVehicleStates = { 'policeOwner', 'emsOwner', 'trafficOwner', 'pressOwner' }
+Config.WorkVehiclePlates = { '^WORK%d+$', '^SND%d+$', '^TRL%d+$', '^DELV%d+$', '^POL%d+$', '^EMS%d+$', '^TRF%d+$', '^NEWS%d+$' }
+
 -- These vehicles will never lock
 Config.NoLockVehicles = {}
 

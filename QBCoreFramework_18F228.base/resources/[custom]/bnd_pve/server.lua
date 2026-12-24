@@ -643,6 +643,11 @@ QBCore.Commands.Add('pvereset', '특정 PVE 거점 쿨타임 초기화 (관리�
     notify(src, ('%s 거점을 대기 상태로 초기화했어요.'):format(Config.Sites[sid].name), 'success')
 end, 'admin')
 
+-- 경찰 추격전 중인지 (언더그라운드 출입 막기 · bnd_hideout)
+exports('InPursuit', function(src)
+    local p = ActivePursuits[tonumber(src)]
+    return p ~= nil and os.time() < p.endsAt
+end)
 exports('GetSitesStatus', function()
     local snap = publicSnapshot()
     local list = {}

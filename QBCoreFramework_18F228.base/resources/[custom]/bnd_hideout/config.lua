@@ -228,6 +228,15 @@ Config.MarketCats = {
     { id = 'med', label = '약품 재료', bulk = true },   -- bulk = 여러 개 한 번에 사기
     { id = 'gun', label = '총기 부품', bulk = true },
 }
+-- 습격 뒤 경찰 추격전 중에는 언더그라운드에 못 들어가요 (관리자도 · 나가는 건 돼요)
+Config.BlockDuringPursuit = true
+Config.PursuitChecks = {   -- 추격전이 있는 습격 { 모드, 확인하는 export }
+    { 'bnd_raid', 'AgencyPursuit' },      -- 에이전시 본부 털기
+    { 'bnd_raid', 'HeistPursuit' },       -- 은행 · 무기고
+    { 'bnd_smuggle', 'InPursuit' },       -- 항구 마약 밀수
+    { 'bnd_pve', 'InPursuit' },           -- PVE 습격
+    { 'bnd_underground', 'InPursuit' },   -- 언더그라운드 1~5단계 습격
+}
 -- 장씨가 제작 재료(약품 재료 · 총기 부품)도 팔지 · false = 안 팔아요 (소탕 작전 bnd_sweep 에서만 · 관리자는 /재료지급)
 Config.MarketMaterials = false
 Config.MarketBulk = 5   -- 한 번에 여러 개 살 때 개수

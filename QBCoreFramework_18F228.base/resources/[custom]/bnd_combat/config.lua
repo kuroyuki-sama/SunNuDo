@@ -23,6 +23,16 @@ Config.Weapons = {
     weapon_compactrifle  = { head = 40, body = 24 },   -- 600만    3 / 5   ·  4 / 7  (연사)
     weapon_carbinerifle  = { head = 51, body = 30 },   -- 850만    2 / 4   ·  3 / 5
 }
+--------------------------------------------------------------------------------
+-- 주먹 · 둔기 (사람이 사람을 때릴 때만): 빠루 · 렌치 · 손전등 같은 도구로 때려도 주먹과 똑같이 아파요
+--   Damage : 한 대 데미지 (체력 100 → 10이면 10대) · 머리 · 몸 같아요 · 주먹도 이 값이에요
+--   Weapons: 주먹과 같게 할 도구 (목록에 없는 칼 · 도끼는 GTA 원래 데미지)
+--------------------------------------------------------------------------------
+Config.Melee = {
+    Damage = 10,
+    Weapons = { 'weapon_crowbar', 'weapon_wrench', 'weapon_hammer', 'weapon_bat', 'weapon_golfclub', 'weapon_nightstick',
+        'weapon_flashlight', 'weapon_poolcue', 'weapon_knuckle', 'weapon_bottle', 'weapon_candycane' },
+}
 -- 위 목록에 없는 총은 종류별로 (경찰 총 · 다른 곳에서 얻은 총)
 Config.Groups = {
     pistol  = { head = 34, body = 20 },

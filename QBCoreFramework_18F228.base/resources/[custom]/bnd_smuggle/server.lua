@@ -323,6 +323,11 @@ local function assign(src)
     print(('[bnd_smuggle] 작전 #%d 시작 · 크루 %d명 · 목표 %s'):format(Run.id, #crewList(Run), Run.drop.name))
     return true
 end
+-- 경찰 추격전 중인지 (언더그라운드 출입 막기 · bnd_hideout)
+exports('InPursuit', function(src)
+    src = tonumber(src)
+    return Run ~= nil and Run.stage == 3 and Run.crew[src] == true and not (Run.caught or {})[src]
+end)
 exports('AssignHeistContract', function(src) return assign(src) end)
 
 -- 강실장 작전 창에 보여 줄 조건 (bnd_hideout): { { label, ok, text }, ... }

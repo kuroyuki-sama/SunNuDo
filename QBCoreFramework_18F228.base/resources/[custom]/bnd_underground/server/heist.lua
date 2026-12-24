@@ -12,6 +12,8 @@ function BND.InChase(src)
     return Chase[src] ~= nil
 end
 
+exports('InPursuit', function(src) return BND.InChase(tonumber(src)) end)   -- 언더그라운드 출입 막기 (bnd_hideout)
+
 function BND.HeistActive()
     return Active ~= nil
 end

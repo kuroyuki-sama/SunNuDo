@@ -7,6 +7,10 @@ local GROUPS = {
     [GetHashKey('GROUP_PISTOL')] = 'pistol', [GetHashKey('GROUP_SMG')] = 'smg', [GetHashKey('GROUP_RIFLE')] = 'rifle',
     [GetHashKey('GROUP_MG')] = 'mg', [GetHashKey('GROUP_SHOTGUN')] = 'shotgun', [GetHashKey('GROUP_SNIPER')] = 'sniper',
 }
+-- 주먹 · 둔기는 한 값 (주먹 = 둔기)
+local Melee = { [GetHashKey('weapon_unarmed')] = true }
+for _, name in ipairs(Config.Melee.Weapons) do Melee[GetHashKey(name)] = true end
+local FIST = { head = Config.Melee.Damage, body = Config.Melee.Damage }
 local HEAD_BONES = { [31086] = true, [39317] = true }   -- 머리 · 목
 
 local function dmgFor(weapon)
@@ -37,12 +41,15 @@ for name, v in pairs(Config.Weapons) do
         if base > 0.0 then Caps[h] = math.min(1.0, v.body * 0.9 / base) end
     end
 end
+-- 둔기도 원래 데미지가 커서 낮춰 둬요 (체력이 조금 남았을 때 주먹보다 빨리 쓰러지는 것 막기)
+for _, name in ipairs(Config.Melee.Weapons) do Caps[GetHashKey(name)] = 0.15 end
 CreateThread(function()
     while next(Caps) do
         local held = GetSelectedPedWeapon(PlayerPedId())
         local atNpc = false
         if Caps[held] then
             local aim, ent = GetEntityPlayerIsFreeAimingAt(PlayerId())
+            if Melee[held] then ent = GetMeleeTargetForPed(PlayerPedId()) aim = ent ~= 0 end
             atNpc = aim and ent and ent ~= 0 and IsEntityAPed(ent) and not IsPedAPlayer(ent) or false
         end
         for h, m in pairs(Caps) do SetWeaponDamageModifier(h, (atNpc and h == held) and 1.0 or m) end
@@ -67,7 +74,8 @@ AddEventHandler('gameEventTriggered', function(name, args)
         if pl and pl ~= -1 then LocalPlayer.state:set('bnd_lastHitBy', { id = GetPlayerServerId(pl), t = GetGameTimer() }, false) end
     end
     local d = dmgFor(weapon)
-    if not d then return end   -- 총이 아니면 (주먹 · 칼 · 차) 원래대로
+    if Melee[weapon] and not npcMul then d = FIST end   -- 주먹 · 둔기는 같은 데미지 (사람이 때릴 때)
+    if not d then return end   -- 총도 둔기도 아니면 (칼 · 차) 원래대로
     if IsEntityDead(ped) then return end
     local _, bone = GetPedLastDamageBone(ped)
     local dmg = HEAD_BONES[bone] and d.head or d.body

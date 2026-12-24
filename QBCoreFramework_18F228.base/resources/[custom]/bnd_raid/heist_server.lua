@@ -508,6 +508,12 @@ AddEventHandler('playerDropped', function()
     if run then run.crew[source] = nil run.inside[source] = nil end
 end)
 
+-- 경찰 추격전 중인지 (은행 · 무기고)
+exports('HeistPursuit', function(src)
+    src = tonumber(src) or -1
+    local run = runOf(src)
+    return run ~= nil and run.stage == 3 and not run.caught[src]
+end)
 exports('HeistActive', function(src) return runOf(tonumber(src) or -1) ~= nil end)
 
 --------------------------------------------------------------------------------

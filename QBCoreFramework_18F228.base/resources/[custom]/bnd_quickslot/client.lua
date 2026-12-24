@@ -484,11 +484,13 @@ AddEventHandler('onResourceStop', function(res)
     if res == GetCurrentResourceName() then close() end
 end)
 
--- 소환한 직업 차량은 내려도 잠기지 않게
+-- 소환한 직업 차량은 내려도 잠기지 않게 (내가 L 로 잠갔으면 그대로)
 CreateThread(function()
     while true do
         Wait(800)
-        if jobVeh and DoesEntityExist(jobVeh) and GetVehicleDoorLockStatus(jobVeh) ~= 1 then
+        local mine = false
+        if jobVeh and DoesEntityExist(jobVeh) then pcall(function() mine = exports['qb-vehiclekeys']:LockedByMe(QBCore.Functions.GetPlate(jobVeh)) end) end
+        if jobVeh and not mine and DoesEntityExist(jobVeh) and GetVehicleDoorLockStatus(jobVeh) ~= 1 then
             SetVehicleDoorsLocked(jobVeh, 1)
             SetVehicleDoorsLockedForAllPlayers(jobVeh, false)
         end

@@ -163,7 +163,22 @@ QBCore.Functions.CreateCallback('bnd_hideout:server:GetPoints', function(_, cb)
 end)
 
 -- 소굴 문 (bnd_portal 5번 access): 3등급 시민 · 조직원 · 관리자만 들어가요
+--   습격 뒤 경찰 추격전 중이면 누구도 못 들어가요 (추격이 끝나거나 잡히면 풀려요)
+local function inPursuit(src)
+    if not Config.BlockDuringPursuit then return false end
+    for _, c in ipairs(Config.PursuitChecks or {}) do
+        if GetResourceState(c[1]) == 'started' then
+            local ok, r = pcall(function()
+                local res = exports[c[1]]
+                return res[c[2]](res, src)
+            end)
+            if ok and r == true then return true end
+        end
+    end
+    return false
+end
 exports('CanEnter', function(src)
+    if inPursuit(src) then return false, '경찰에게 쫓기는 중에는 언더그라운드에 들어갈 수 없어요. 추격을 따돌린 뒤에 오세요.' end
     local ok = HasHideoutAccess(QBCore.Functions.GetPlayer(src), src)
     return ok == true
 end)
