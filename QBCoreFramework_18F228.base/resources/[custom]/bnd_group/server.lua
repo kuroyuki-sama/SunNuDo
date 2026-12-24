@@ -1,7 +1,7 @@
 -- 선누도 그룹 시스템 (봉누도2식 그룹 MDT 서버)
 --  · 갱단: QBCore 갱단(PlayerData.gang)이 소속 기준 · 키 = 갱 이름
 --  · 사업체(합법): 플레이어 metadata.business = 사업체 id 가 소속 기준 · 키 = 'biz:' .. id (bnd_business 가 만들어요)
---  · 한 사람이 갱단 하나 + 사업체 하나에 같이 있을 수 있어요. MDT 요청마다 data._kind ('gang' | 'business') 로 골라요
+--  · 갱단과 사업체는 하나만 할 수 있어요 (Config.OneGroupOnly · false 면 둘 다 가능). MDT 요청마다 data._kind ('gang' | 'business') 로 골라요
 --  · 저장: bnd_group/groups.json
 local QBCore = exports['qb-core']:GetCoreObject()
 local RES = GetCurrentResourceName()
@@ -44,6 +44,15 @@ end
 local function trim(list, n) while #list > n do table.remove(list, 1) end end
 local function gangOf(P) local g = P and P.PlayerData.gang or {} return (g.name and g.name ~= 'none') and g.name or nil end
 local function bizOf(P) local b = P and P.PlayerData.metadata and P.PlayerData.metadata.business return (b and b ~= '' and b ~= false) and tostring(b) or nil end
+-- 갱단과 사업체 중 하나만: kind('gang' | 'business') 에 들어가려는데 다른 쪽에 이미 있으면 true
+local function conflictOf(P, kind)
+    if Config.OneGroupOnly == false or not P then return false end
+    if kind == 'business' then return gangOf(P) ~= nil end
+    return bizOf(P) ~= nil
+end
+local function conflictText(kind)
+    return kind == 'business' and '갱단에 들어가 있으면 사업체를 할 수 없어요. 먼저 갱단에서 나오세요.' or '사업체에 다니면 갱단을 할 수 없어요. 먼저 사업체에서 퇴사하세요.'
+end
 local function bizKey(id) return 'biz:' .. tostring(id) end
 -- 이 그룹에 지금 소속인지 (갱단은 갱 이름 · 사업체는 metadata.business)
 local function belongs(g, P)
@@ -416,7 +425,7 @@ H.players = function(src, P, g, m)
     local list = {}
     for s, OP in pairs(QBCore.Functions.GetQBPlayers()) do
         local free = g.type == 'business' and not bizOf(OP) or (g.type ~= 'business' and not gangOf(OP))
-        if free and s ~= src then list[#list + 1] = { id = s, name = charName(OP) } end
+        if free and s ~= src and not conflictOf(OP, g.type) then list[#list + 1] = { id = s, name = charName(OP) } end
     end
     table.sort(list, function(a, b) return a.id < b.id end)
     return { ok = true, list = list }
@@ -430,6 +439,8 @@ H.hire = function(src, P, g, m, d)
     if g.type == 'business' then
         if bizOf(T) then return fail('이미 다른 사업체에 다니는 사람이에요.') end
     elseif gangOf(T) then return fail('이미 다른 그룹에 있는 사람이에요.') end
+    -- 갱단인 걸 사장에게 알려 주지 않도록 이유는 뭉뚱그려 말해요
+    if conflictOf(T, g.type) then return fail('이미 다른 사업체나 조직에 소속된 사람이라 고용할 수 없어요.') end
     -- 갱단은 평판 조건 (봉누도2: 악명 · 흉악 · 극악만 가입)
     if g.type == 'gang' and GetResourceState('bnd_underground') == 'started' then
         local okRep, rep = pcall(function() return exports.bnd_underground:GetRep(T.PlayerData.source) end)
@@ -456,11 +467,12 @@ RegisterNetEvent('bnd_group:server:inviteAnswer', function(id, yes)
     syncMembers(g)
     local taken = g.type == 'business' and bizOf(T) or (g.type ~= 'business' and gangOf(T))
     if memberCount(g) >= Config.MaxMembers or taken then return TriggerClientEvent('QBCore:Notify', src, '들어갈 수 없어요. (정원 또는 이미 소속)', 'error') end
+    if conflictOf(T, g.type) then return TriggerClientEvent('QBCore:Notify', src, conflictText(g.type), 'error', 8000) end
     local r = lowestRank(g)
     if g.type == 'business' then T.Functions.SetMetaData('business', g.key:sub(5)) badgeRefresh(T.PlayerData.source) else T.Functions.SetGang(g.key, gradeForRank(g, r.id)) end
     g.members[T.PlayerData.citizenid] = { rank = r.id, name = charName(T), joined = now() }
     addLog(g, ('%s 님이 %s 님을 고용했어요. (%s)'):format(inv.fromName, charName(T), r.name))
-    TriggerClientEvent('QBCore:Notify', src, g.type == 'business' and ('%s에 입사했어요! 휴대폰의 사업체 앱을 열어 보세요.'):format(g.label) or ('%s에 들어왔어요! /갱단 으로 그룹 MDT 를 열 수 있어요.'):format(g.label), 'success', 7000)
+    TriggerClientEvent('QBCore:Notify', src, g.type == 'business' and ('%s에 입사했어요! 휴대폰의 사업체 앱을 열어 보세요.'):format(g.label) or ('%s에 들어왔어요! 휴대폰의 갱단 앱을 열어 보세요.'):format(g.label), 'success', 7000)
     pushMembers(g, 'members', {})
 end)
 
@@ -716,6 +728,7 @@ exports('CreateBusiness', function(src, id, label, partners)
     local P = QBCore.Functions.GetPlayer(src)
     if not P or not id then return false, '잘못된 요청이에요.' end
     if bizOf(P) then return false, '이미 다니는 사업체가 있어요. 먼저 퇴사하세요.' end
+    if conflictOf(P, 'business') then return false, conflictText('business') end
     local key = bizKey(id)
     if G[key] then return false, '이미 주인이 있는 사업장이에요.' end
     local ranks = {}
@@ -729,7 +742,7 @@ exports('CreateBusiness', function(src, id, label, partners)
     -- 함께 창업한 사람 (가장 낮은 직급 · 사장이 MDT 에서 직급을 바꿔요)
     for _, s in ipairs(partners or {}) do
         local T = QBCore.Functions.GetPlayer(s)
-        if T and s ~= src and not bizOf(T) then
+        if T and s ~= src and not bizOf(T) and not conflictOf(T, 'business') then
             G[key].members[T.PlayerData.citizenid] = { rank = lowestRank(G[key]).id, name = charName(T), joined = now() }
             T.Functions.SetMetaData('business', tostring(id))
             badgeRefresh(s)
@@ -759,6 +772,11 @@ exports('BusinessPerm', function(src, perm)
     local g, m = P and groupOf(P, 'business')
     if not g then return false end
     return permsOf(g, m)[perm or 'boss'] == true, g.key:sub(5)
+end)
+-- 갱단 · 사업체 중복 확인 (다른 모드에서): 막혀야 하면 true, 이유
+exports('GroupConflict', function(src, kind)
+    if conflictOf(QBCore.Functions.GetPlayer(src), kind) then return true, conflictText(kind) end
+    return false
 end)
 exports('BusinessOf', function(src) local P = QBCore.Functions.GetPlayer(src) return bizOf(P) end)
 exports('CloseBusiness', function(id, why) local g = G[bizKey(id)] if g then dissolveBusiness(g, why) return true end return false end)

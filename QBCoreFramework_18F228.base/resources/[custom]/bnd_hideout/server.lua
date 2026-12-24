@@ -296,6 +296,10 @@ RegisterNetEvent('bnd_hideout:server:InviteMember', function(data)
         return
     end
 
+    if GetResourceState('bnd_group') == 'started' then   -- 갱단과 사업체 중 하나만
+        local okC, conflict = pcall(function() return exports['bnd_group']:GroupConflict(targetId, 'gang') end)
+        if okC and conflict then return TriggerClientEvent('QBCore:Notify', src, '상대가 사업체에 다니고 있어서 영입할 수 없어요.', 'error') end
+    end
     TargetPlayer.Functions.SetGang(gang.name, 0)
     TriggerClientEvent('QBCore:Notify', src, ('ID %d 시민을 [%s] 조직원으로 영입했습니다.'):format(targetId, gang.label), 'success')
     TriggerClientEvent('QBCore:Notify', targetId, ('[%s] 조직에 영입되었습니다.'):format(gang.label), 'success')

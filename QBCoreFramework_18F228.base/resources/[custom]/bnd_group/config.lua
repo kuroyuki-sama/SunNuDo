@@ -4,6 +4,7 @@ Config = {}
 Config.MaxMembers = 8               -- 공무직 제외 모든 그룹 최대 인원 (봉누도2 기준)
 Config.MaxRanks = 8                 -- 계급은 최대 몇 개까지
 Config.InviteSeconds = 30           -- 고용(초대) 응답 시간
+Config.OneGroupOnly = true     -- 갱단과 사업체 중 하나만 할 수 있어요 (false 면 둘 다 가능)
 Config.GangJoinMaxRep = -200        -- 갱단은 평판이 이 값 이하(악명 · 흉악 · 극악)인 사람만 고용할 수 있어요
 
 -- 공용 계좌: 구성원이 번 돈의 몇 %가 자동으로 들어가요 (사장 · 두목이 MDT 에서 0~50% 로 바꿔요)

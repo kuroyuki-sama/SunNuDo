@@ -665,6 +665,14 @@ local function reportersOnline()
     return list
 end
 
+-- 갱단과 사업체 중 하나만 (bnd_group Config.OneGroupOnly)
+local function groupConflict(src, kind)
+    if GetResourceState('bnd_group') ~= 'started' then return false end
+    local ok, hit, why = pcall(function() return exports['bnd_group']:GroupConflict(src, kind) end)
+    if ok and hit then return true, why end
+    return false
+end
+
 local function canFound(Player)
     if BND.GetRep(Player) > Config.Gang.MaxRep then
         return false, ('평판이 %d(%s) 이하여야 갱단을 만들 수 있어요. (지금 %d)'):format(Config.Gang.MaxRep, Config.RankOf(Config.Gang.MaxRep).name, BND.GetRep(Player))
@@ -673,6 +681,8 @@ local function canFound(Player)
     if gang and gang.name and gang.name ~= 'none' then
         return false, '이미 다른 조직에 들어가 있어요. 먼저 /gangleave 로 나와야 해요.'
     end
+    local conflict, conflictWhy = groupConflict(Player.PlayerData.source, 'gang')
+    if conflict then return false, conflictWhy end
     if Config.Gang.Cost > 0 and (Player.PlayerData.money.cash or 0) < Config.Gang.Cost then
         return false, ('창설 비용 현금 %d원이 필요해요.'):format(Config.Gang.Cost)
     end
@@ -797,6 +807,7 @@ QBCore.Functions.CreateCallback('bnd_ug:server:gangPanel', function(source, cb)
     end
     local rows = {
         { label = ('창설자 평판 %d 이하'):format(Config.Gang.MaxRep), ok = rep <= Config.Gang.MaxRep, text = rep > Config.Gang.MaxRep and ('지금 %d'):format(rep) or nil },
+        { label = '다니는 사업체 없음', ok = not groupConflict(source, 'gang'), text = groupConflict(source, 'gang') and '먼저 퇴사' or nil },
         { label = '소속된 조직 없음', ok = not inGang, text = inGang and (gang.label or gang.name) or nil },
     }
     if Config.Gang.Cost > 0 then
@@ -974,6 +985,7 @@ QBCore.Commands.Add('ganginvite', '조직에 사람 초대하기', {
     local Target = target and QBCore.Functions.GetPlayer(target)
     if not Target then return BND.Notify(src, '그 번호의 플레이어가 없어요.', 'error') end
     if gangOf(Target) then return BND.Notify(src, '상대가 이미 다른 조직에 있어요.', 'error') end
+    if groupConflict(target, 'gang') then return BND.Notify(src, '상대가 사업체에 다니고 있어서 초대할 수 없어요.', 'error') end
     local srcC, tgtC = BND.PlayerCoords(src), BND.PlayerCoords(target)
     if not srcC or not tgtC or #(srcC - tgtC) > 10.0 then
         return BND.Notify(src, '초대할 사람이 가까이(10m 안) 있어야 해요.', 'error')
@@ -995,6 +1007,8 @@ QBCore.Commands.Add('gangaccept', '받은 조직 초대 수락하기', {}, false
         return BND.Notify(src, '받은 초대가 없거나 시간이 지났어요.', 'error')
     end
     if gangOf(Player) then return BND.Notify(src, '이미 조직에 들어가 있어요.', 'error') end
+    local conflict, why = groupConflict(src, 'gang')
+    if conflict then return BND.Notify(src, why, 'error', 8000) end
     if BND.CountGangMembers(inv.gang) >= Config.Gang.MaxMembers then
         return BND.Notify(src, '그 조직은 인원이 가득 찼어요.', 'error')
     end

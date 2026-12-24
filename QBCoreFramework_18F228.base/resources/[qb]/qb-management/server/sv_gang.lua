@@ -128,6 +128,14 @@ RegisterNetEvent('qb-gangmenu:server:HireMember', function(recruit)
 		return
 	end
 
+	-- 갱단과 사업체 중 하나만 (bnd_group)
+	if Target and GetResourceState('bnd_group') == 'started' then
+		local ok, conflict = pcall(function() return exports['bnd_group']:GroupConflict(Target.PlayerData.source, 'gang') end)
+		if ok and conflict then
+			TriggerClientEvent('QBCore:Notify', src, '상대가 사업체에 다니고 있어서 영입할 수 없어요.', 'error')
+			return
+		end
+	end
 	if Target and Target.Functions.SetGang(Player.PlayerData.gang.name, 0) then
 		TriggerClientEvent('QBCore:Notify', src, 'You hired ' .. (Target.PlayerData.charinfo.firstname .. ' ' .. Target.PlayerData.charinfo.lastname) .. ' come ' .. Player.PlayerData.gang.label .. '', 'success')
 		TriggerClientEvent('QBCore:Notify', Target.PlayerData.source, 'You have been hired as ' .. Player.PlayerData.gang.label .. '', 'success')

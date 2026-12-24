@@ -2,7 +2,7 @@ Config = {}
 
 -- MDT 열기 명령어
 Config.Command = 'mdt'
-Config.GangCommand = '갱단'     -- 갱단 그룹 MDT (휴대폰에는 사업체만 보여요)
+Config.GangCommand = '갱단'     -- 갱단 그룹 MDT (휴대폰 [갱단] 앱으로도 열려요)
 Config.BizCommand = '사업체'    -- 사업체 그룹 MDT
 
 -- 키를 쓰지 않고 명령어로만 열려면 빈 문자열로 두세요.

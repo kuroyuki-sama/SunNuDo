@@ -29,6 +29,7 @@ function AddEventHandler(n, f) handlers[n] = f end
 function TriggerEvent(n, ...) if handlers[n] then handlers[n](...) end end
 function TriggerClientEvent(n, s, a, b) sent[#sent + 1] = { n = n, s = s, a = a, b = b } end
 dofile('sunnudo/QBCoreFramework_18F228.base/resources/[custom]/bnd_group/config.lua')
+Config.OneGroupOnly = false   -- 앞부분은 둘 다 가능한 설정으로 시험 (하나만 규칙은 맨 아래)
 Config.Account = true   -- 공용 계좌 시험 (서버 기본값은 꺼짐)
 dofile('sunnudo/QBCoreFramework_18F228.base/resources/[custom]/bnd_group/server.lua')
 local function rpc(src, name, data) local out; CB['bnd_group:server:rpc'](src, function(r) out = r end, name, data or {}) return out end
@@ -76,4 +77,30 @@ check(rpc(3, 'overview', { _kind = 'business' }).count == 2 and rpc(2, 'overview
 local tg = ex.BusinessTag(2)
 check(tg and tg.label == '공동창업' and tg.rank == '직원', '이름표: 사업체 이름 · 직급')
 check(ex.BusinessTag(4) and ex.BusinessTag(4).rank == '사장', '이름표: 사장')
+-- 갱단과 사업체 중 하나만 (기본값)
+Config.OneGroupOnly = true
+for i = 5, 8 do Ps[i] = mk(i) end
+Ps[5].PlayerData.gang = { name = 'heuksu', grade = { level = 0 } }
+local function lastNotify(s) for i = #sent, 1, -1 do if sent[i].n == 'QBCore:Notify' and sent[i].s == s then return tostring(sent[i].a) end end return '' end
+local function invite(from, kind, target)
+  local r = rpc(from, 'hire', { target = target, _kind = kind })
+  local id for _, m in ipairs(sent) do if m.n == 'bnd_group:client:invite' then id = m.a.id end end
+  return r, id
+end
+local okG, whyG = ex.CreateBusiness(5, 'rest_9', 'x')
+check(okG == false and whyG:find('갱단'), '하나만: 갱단원은 사업체 인수 불가')
+check(ex.CreateBusiness(6, 'rest_9', '하나만', { 5, 7 }) and Ps[5].PlayerData.metadata.business == nil and Ps[7].PlayerData.metadata.business == 'rest_9', '하나만: 갱단원은 창업 멤버에서 빠짐')
+check(ex.GroupConflict(5, 'business') == true and ex.GroupConflict(6, 'gang') == true and ex.GroupConflict(8, 'gang') == false and ex.GroupConflict(8, 'business') == false, '하나만: 확인 함수')
+check(rpc(6, 'hire', { target = 5, _kind = 'business' }).ok == false, '하나만: 갱단원 고용 불가')
+check(rpc(1, 'hire', { target = 7, _kind = 'gang' }).ok == false, '하나만: 사업체 직원 갱단 초대 불가')
+local names = {} for _, x in ipairs(rpc(6, 'players', { _kind = 'business' }).list) do names[x.id] = true end
+check(names[8] and not names[5], '하나만: 고용 목록에서 갱단원 빠짐')
+-- 초대를 받은 뒤에 다른 쪽에 들어가도 수락할 때 다시 막아요
+local r8, id8 = invite(1, 'gang', 8)
+check(r8.ok, '하나만: 소속 없는 사람 갱단 초대')
+Ps[8].PlayerData.metadata.business = 'rest_9'
+_G.source = 8; EV['bnd_group:server:inviteAnswer'](id8, true)
+check(Ps[8].PlayerData.gang.name == 'none' and lastNotify(8):find('퇴사'), '하나만: 초대받은 뒤 입사해도 갱단 가입 막힘')
+Config.OneGroupOnly = false
+check(ex.GroupConflict(5, 'business') == false, '하나만: 끄면 둘 다 가능')
 print(('bizgroup: %d passed, %d failed'):format(pass, fail))

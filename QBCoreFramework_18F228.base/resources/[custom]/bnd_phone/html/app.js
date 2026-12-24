@@ -146,7 +146,7 @@ const APPS = {
     ems:      { label: 'EMS', open: () => post('openMdt', { app: 'ems' }) },
     cityhall: { label: '시청', open: () => post('openMdt', { app: 'cityhall' }) },
     property: { label: '부동산', open: () => post('openMdt', { app: 'property' }) },
-    group:    { label: '그룹', open: () => post('openMdt', { app: 'group' }) },   // 갱단 · 사업체 소속만 보여요 (그룹 MDT)
+    group:    { label: '갱단', open: () => post('openMdt', { app: 'group' }) },   // 갱단 MDT (갱단에 들어간 사람만 보여요)
     bank:     { label: '은행', open: () => appBank() },
     talk:     { label: '톡톡', open: () => appTalk() },
     rec:      { label: '녹음', open: () => appRec() },
@@ -237,7 +237,7 @@ async function metroWidgetLoad() {
 
 function renderHome() {
     const jobApp = ({ reporter: 'press', police: 'police', traffic: 'traffic', ambulance: 'ems', cityhall: 'cityhall' })[S.job];
-    const apps = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(['business']);
+    const apps = HOME_APPS.concat(jobApp ? [jobApp] : []).concat(S.gang && S.gang !== 'none' ? ['group'] : []).concat(['business']);
     // 첫 쪽은 위젯 아래 4줄 (16개), 다음 쪽부터 6줄 (24개)
     const pages = [apps.slice(0, 16)];
     for (let i = 16; i < apps.length; i += 24) pages.push(apps.slice(i, i + 24));

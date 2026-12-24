@@ -44,6 +44,13 @@ QBCore.Functions.CreateCallback('bnd_business:server:states', function(_, cb) cb
 -- 함께 창업할 사람 (사장 빼고)
 local function partyOn() return GetResourceState('bnd_party') == 'started' end
 local function noBiz(P) local b = P and P.PlayerData.metadata and P.PlayerData.metadata.business return not b or b == '' end
+-- 갱단과 사업체 중 하나만 (bnd_group Config.OneGroupOnly)
+local function groupConflict(src, kind)
+    if GetResourceState('bnd_group') ~= 'started' then return false end
+    local ok, hit, why = pcall(function() return exports['bnd_group']:GroupConflict(src, kind) end)
+    if ok and hit then return true, why end
+    return false
+end
 local function founders(src, b)
     local hub = vector3(b.hub.x, b.hub.y, b.hub.z)
     local list, leaderOk = {}, true
@@ -61,7 +68,7 @@ local function founders(src, b)
         if s ~= src then
             local T = QBCore.Functions.GetPlayer(s)
             local ped = GetPlayerPed(s)
-            if T and ped and ped ~= 0 and noBiz(T) and #(GetEntityCoords(ped) - hub) <= (Config.FoundRadius or 15.0) then
+            if T and ped and ped ~= 0 and noBiz(T) and not groupConflict(s, 'business') and #(GetEntityCoords(ped) - hub) <= (Config.FoundRadius or 15.0) then
                 list[#list + 1] = s
             end
         end
@@ -102,6 +109,7 @@ QBCore.Functions.CreateCallback('bnd_business:server:check', function(src, cb, i
     local R = {
         { label = '아직 주인이 없는 사업장', ok = infoOf(id) == nil, text = infoOf(id) and '주인 있음' or nil },
         { label = '다니는 사업체 없음', ok = not (mine and mine ~= ''), text = (mine and mine ~= '') and '먼저 퇴사' or nil },
+        { label = '갱단 소속 아님', ok = not groupConflict(src, 'business'), text = groupConflict(src, 'business') and '먼저 갱단 탈퇴' or nil },
         b.cook and { label = ('요리 전문성 %d레벨 이상'):format(Config.MinCookLevel), ok = cookLevel(src) >= Config.MinCookLevel, text = ('지금 %d레벨'):format(cookLevel(src)) } or nil,
         { label = ('인수 비용 %s (현금 + 계좌)'):format(won(Config.BusinessCost)), ok = money >= Config.BusinessCost, text = money < Config.BusinessCost and '돈 부족' or nil },
         { label = ('창업 인원 %d명 이상 (나 포함)'):format(need), ok = #fs + 1 >= need, text = ('지금 %d명'):format(#fs + 1) },
@@ -126,6 +134,8 @@ RegisterNetEvent('bnd_business:server:buy', function(id, name)
     local hub = vector3(b.hub.x, b.hub.y, b.hub.z)
     if #(GetEntityCoords(GetPlayerPed(src)) - hub) > 6.0 then return end
     if infoOf(id) then return notify(src, '이미 주인이 있는 사업장이에요.', 'error') end
+    local conflict, why = groupConflict(src, 'business')
+    if conflict then return notify(src, why, 'error', 9000) end
     if b.cook and cookLevel(src) < Config.MinCookLevel then
         return notify(src, ('요리 전문성 %d레벨 이상이어야 인수할 수 있어요. (지금 %d레벨)'):format(Config.MinCookLevel, cookLevel(src)), 'error', 9000)
     end
@@ -134,7 +144,7 @@ RegisterNetEvent('bnd_business:server:buy', function(id, name)
     local fs, leaderOk = founders(src, b)
     if not leaderOk then return notify(src, '파티장만 사업장을 인수할 수 있어요.', 'error') end
     if #fs + 1 < (Config.MinFounders or 2) then
-        return notify(src, ('창업 인원이 %d명 이상 필요해요. (지금 %d명)%s'):format(Config.MinFounders or 2, #fs + 1, partyOn() and ' 함께할 사람을 파티에 넣고 가게 앞으로 데려오세요.' or ' 함께할 사람을 가게 앞으로 데려오세요.'), 'error', 9000)
+        return notify(src, ('창업 인원이 %d명 이상 필요해요. (지금 %d명)%s'):format(Config.MinFounders or 2, #fs + 1, partyOn() and ' 함께할 사람을 파티에 넣고 가게 앞으로 데려오세요.' or ' 함께할 사람을 가게 앞으로 데려오세요.') .. ' (이미 사업체나 조직에 소속된 사람은 세지 않아요)', 'error', 9000)
     end
     local len = utf8 and utf8.len(name) or #name
     if (len or 0) < Config.NameMin or (len or 0) > Config.NameMax then return notify(src, ('사업체 이름은 %d~%d글자예요.'):format(Config.NameMin, Config.NameMax), 'error') end

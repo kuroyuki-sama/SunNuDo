@@ -72,7 +72,7 @@ RegisterCommand(Config.Command, function(_, args)
     openMdt(args and args[1] or nil, false)
 end, false)
 
--- 갱단 MDT (휴대폰에는 사업체만 보여요) · 사업체 MDT
+-- 갱단 MDT · 사업체 MDT (휴대폰 앱으로도 열려요)
 RegisterCommand(Config.GangCommand or '갱단', function() closeMdt() Wait(50) openMdt('gang', false) end, false)
 RegisterCommand(Config.BizCommand or '사업체', function() closeMdt() Wait(50) openMdt('business', false) end, false)
 
