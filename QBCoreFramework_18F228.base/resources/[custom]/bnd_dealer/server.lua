@@ -116,7 +116,7 @@ local function buildAll()
 end
 
 --------------------------------------------------------------------------------
--- 오늘 파는 차: 날짜로 정해지는 랜덤 (재시작해도 그날은 같아요, 자정에 바뀌어요) · 등급마다 N대
+-- 지금 파는 차: 시간 구간(RerollMinutes, 기본 48분)으로 정해지는 랜덤 (재시작해도 그 구간은 같아요) · 등급마다 N대
 --   N = /dealercount 로 바꾼 값 (KVP 저장) · 없으면 등급의 count
 --------------------------------------------------------------------------------
 local Stock = { key = nil, by = {} }   -- by[딜러] = { list, set }
@@ -127,7 +127,9 @@ local function tierCount(t)
     return t.count or 4
 end
 
-local function today() return os.date('%Y-%m-%d') end
+local function period() return math.floor(os.time() / ((Config.RerollMinutes or 48) * 60)) end
+local function today() return tostring(period()) end
+local function leftMin() local p = (Config.RerollMinutes or 48) * 60 return math.ceil((p - os.time() % p) / 60) end
 
 -- 판매소 순서 고정 (남부 · 북부가 서로 다른 차를 나눠 가져요)
 local function dealerIds()
@@ -142,7 +144,7 @@ local function rollStock()
     local day = today()
     local key = ('%s|%d|%s'):format(day, GetResourceKvpInt('dailyCount') or 0, BuiltKey)
     if Stock.key == key then return Stock end
-    local seed = tonumber((day:gsub('%-', ''))) * 100 + (GetResourceKvpInt('dailyCount') or 0)
+    local seed = period() * 100 + (GetResourceKvpInt('dailyCount') or 0)
     local st = seed % 2147483647
     local function nextInt(n) st = (st * 48271) % 2147483647 return (st % n) + 1 end
     local ids, by = dealerIds(), {}
@@ -165,14 +167,14 @@ local function rollStock()
         table.sort(by[id].list, function(a, b) if a.price ~= b.price then return a.price < b.price end return a.name < b.name end)
     end
     Stock = { key = key, day = day, by = by }
-    print(('[bnd_dealer] %s 오늘의 차를 골랐어요. 등급마다 %s대'):format(day, GetResourceKvpInt('dailyCount') > 0 and GetResourceKvpInt('dailyCount') or '4'))
+    print(('[bnd_dealer] 구간 %s 판매 차를 골랐어요. 등급마다 %s대'):format(day, GetResourceKvpInt('dailyCount') > 0 and GetResourceKvpInt('dailyCount') or '4'))
     return Stock
 end
 
 QBCore.Functions.CreateCallback('bnd_dealer:server:catalog', function(_, cb, dealerId)
     local s = rollStock()
     local mine = s.by[tostring(dealerId or '')] or { list = {} }
-    cb({ day = s.day, count = #mine.list, cars = mine.list })
+    cb({ day = ('%d분 뒤 바뀌어요'):format(leftMin()), count = #mine.list, cars = mine.list })
 end)
 
 -- 관리자 /dealerrate: 그 관리자 게임에서 후보 차 성능을 재서 보내 줘요

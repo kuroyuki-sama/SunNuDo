@@ -59,7 +59,7 @@
       <button class="x" id="close">✕</button>
     </div>
     <div id="grid"></div>
-    <div class="foot">판매 차량은 매일 자정에 바뀌어요 · 사면 바로 옆 빈자리에 꺼내 드리고 열쇠도 드려요 · ESC 닫기</div>
+    <div class="foot">판매 차량은 GTA 하루(48분)마다 바뀌어요 · 사면 바로 옆 빈자리에 꺼내 드리고 열쇠도 드려요 · ESC 닫기</div>
   </div>
 </div>
 <div id="ask">
@@ -141,7 +141,7 @@ window.addEventListener('message', e => {
   if (d.action === 'open') {
     S.cars = d.cars || []; S.img = d.img || '';
     $('title').textContent = d.name || '차량 판매소';
-    $('sub').textContent = `오늘의 차 ${S.cars.length}대 · ${d.day || ''}`;
+    $('sub').textContent = `지금 파는 차 ${S.cars.length}대 · ${d.day || ''}`;
     $('money').innerHTML = `은행 <b>${won(d.bank)}</b><br>현금 ${won(d.cash)}`;
     render();
     $('wrap').style.display = 'flex';

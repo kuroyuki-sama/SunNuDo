@@ -8,7 +8,8 @@ Config.Dealers = {
     north = { name = '차량 판매소 (북부)', pos = vector4(1224.70, 2728.20, 38.00, 180.0), garage = 'shoreparking',  garageName = '공영 주차장 (샌디 쇼어)' },   -- 래리스 RV (하모니)
 }
 
--- 등급 (매일 자정, 등급마다 count 대씩 랜덤 · 남부 · 북부는 서로 다른 차)
+Config.RerollMinutes = 48     -- 판매 차가 바뀌는 주기 (분) · 48 = GTA 하루
+-- 등급 (RerollMinutes 마다, 등급마다 count 대씩 랜덤 · 남부 · 북부는 서로 다른 차)
 --   어느 등급인지 · 값: 관리자가 /dealerrate 를 한 번 하면 차 성능(최고 속도 · 가속 · 제동 · 접지)으로 정해요
 --     → 성능 낮은 차부터 share 비율로 실속형 · 중급 · 하이엔드에 나누고, 등급 안에서 성능 순서대로 min ~ max 값
 --   /dealerrate 전에는: cats(차 종류)로 등급, 등급 안에서 qb-core 차 값 순서로 min ~ max 값
