@@ -183,4 +183,13 @@ Config.Delivery = {
     ExpireMinutes = 10,         -- 직원이 수락하기 전 제한 시간
     DeliverRange = 6.0,         -- 목적지에서 이 거리(m) 안에서 전달
     Blip = { sprite = 1, colour = 5, scale = 0.9, name = '배달 목적지' },
+    -- 배달 오토바이: 배달 중일 때 아래 자리에서 [E] 로 꺼내요 (한 사람에 한 대 · 배달이 끝나면 사라져요)
+    Bike = {
+        Model = 'faggio',
+        Spawns = {
+            vector4(-1167.17, -1271.13, 6.05, 111.64),
+            vector4(83.09, 268.74, 109.78, 156.02),
+        },
+        Range = 3.0,            -- 자리에서 이 거리(m) 안에서 [E]
+    },
 }

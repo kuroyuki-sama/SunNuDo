@@ -161,10 +161,46 @@ end
 
 local deliv, dBlip = nil, nil
 
+local bikeBlips = {}
 local function endDelivery()
     deliv = nil
     if dBlip then RemoveBlip(dBlip) dBlip = nil end
+    for _, b in ipairs(bikeBlips) do if DoesBlipExist(b) then RemoveBlip(b) end end
+    bikeBlips = {}
 end
+
+-- 배달 오토바이 자리 (배달 중일 때만 지도에)
+local function showBikeSpots()
+    for _, sp in ipairs(((Config.Delivery or {}).Bike or {}).Spawns or {}) do
+        local b = AddBlipForCoord(sp.x, sp.y, sp.z)
+        SetBlipSprite(b, 226) SetBlipColour(b, 5) SetBlipScale(b, 0.7) SetBlipAsShortRange(b, true)
+        BeginTextCommandSetBlipName('STRING') AddTextComponentString('배달 오토바이') EndTextCommandSetBlipName(b)
+        bikeBlips[#bikeBlips + 1] = b
+    end
+end
+local function bikeSpotNear()
+    if not deliv then return nil end
+    local B = (Config.Delivery or {}).Bike or {}
+    local pos = GetEntityCoords(PlayerPedId())
+    for i, sp in ipairs(B.Spawns or {}) do
+        local d = #(pos - vector3(sp.x, sp.y, sp.z))
+        if d < 30.0 then
+            DrawMarker(36, sp.x, sp.y, sp.z + 0.3, 0, 0, 0, 0, 0, sp.w, 0.8, 0.8, 0.8, 255, 200, 60, 190, true, false, 2, false, nil, nil, false)
+            if d < (B.Range or 3.0) then return i end
+        end
+    end
+end
+RegisterNetEvent('bnd_cook:client:deliveryBike', function(net, plate)
+    local t = GetGameTimer() + 4000
+    while not NetworkDoesNetworkIdExist(net) and GetGameTimer() < t do Wait(20) end
+    local veh = NetworkDoesNetworkIdExist(net) and NetworkGetEntityFromNetworkId(net) or 0
+    if veh == 0 then return end
+    SetVehicleNumberPlateText(veh, plate)
+    pcall(function() exports['bnd_fuel']:SetFuel(veh, 100.0) end)
+    SetVehicleEngineOn(veh, true, true, false)
+    TaskWarpPedIntoVehicle(PlayerPedId(), veh, -1)
+    QBCore.Functions.Notify('배달 오토바이를 꺼냈어요. 배달이 끝나면 사라져요.', 'success')
+end)
 
 RegisterNetEvent('bnd_cook:client:delivery', function(o)
     endDelivery()
@@ -179,7 +215,8 @@ RegisterNetEvent('bnd_cook:client:delivery', function(o)
     AddTextComponentString(b.name or '배달 목적지')
     EndTextCommandSetBlipName(dBlip)
     SetNewWaypoint(o.x, o.y)
-    QBCore.Functions.Notify(('배달 시작! %s 님에게 가져다 주세요. 지도에 표시했어요.'):format(o.who or '손님'), 'success', 7000)
+    showBikeSpots()
+    QBCore.Functions.Notify(('배달 시작! %s 님에게 가져다 주세요. 지도에 표시했어요. (배달 오토바이는 지도의 오토바이 자리에서 [E])'):format(o.who or '손님'), 'success', 9000)
 end)
 RegisterNetEvent('bnd_cook:client:deliveryEnd', endDelivery)
 
@@ -228,9 +265,11 @@ CreateThread(function()
 
         local isNpc = near and Config.Restaurants[near].npc
         local atDest = deliveryNear()
+        local bikeAt = (not near and not fac and not atDest and not IsPedInAnyVehicle(PlayerPedId(), false)) and bikeSpotNear() or nil
+        if deliv then sleep = math.min(sleep, 0) end
         local text = near and (isNpc and '[E] 음식 주문하기' or '[E] 카운터')
             or (fac and (fac.kind == 'fridge' and '[E] 냉장고' or '[E] 키오스크'))
-            or (atDest and '[E] 배달 전달하기') or nil
+            or (atDest and '[E] 배달 전달하기') or (bikeAt and '[E] 배달 오토바이 꺼내기') or nil
         prompt(text ~= nil, text)
 
         if IsControlJustReleased(0, 38) then
@@ -243,6 +282,9 @@ CreateThread(function()
             elseif atDest then
                 prompt(false)
                 TriggerServerEvent('bnd_cook:server:deliverDone', deliv.id)
+            elseif bikeAt then
+                prompt(false)
+                TriggerServerEvent('bnd_cook:server:deliveryBike', bikeAt)
             end
         end
         Wait(sleep)

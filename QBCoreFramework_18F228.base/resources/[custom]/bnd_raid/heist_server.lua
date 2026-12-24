@@ -1,0 +1,569 @@
+-- 습격 T3 (은행) · T4 (군사기지): heist_config.lua 의 Config.Heists 하나가 습격 하나
+--   흐름: 강실장 작전(AssignHeistContract) → 크루 브리핑 → 밖의 초록 원에서 잠입(크루 인스턴스) → 경비
+--         → 잠금 열기(보안 패널 · 단말기, 시간 + 아이템) → 금고 · 무기고 털기(찾은 사람이 가져요)
+--         → spawn 자리에서 빠져나가기 → 크루 모두 밖으로 · 평판 ↓ · 경찰 추격전 → 버티면 검은돈 보너스
+--   실패(시간 초과 · 목숨 다 씀 · F5 포기) = 챙긴 것 회수 · 추격전에서 잡히면 압수 + 근처 경찰 포상금
+local QBCore = exports['qb-core']:GetCoreObject({ 'Functions', 'Commands', 'Shared' })
+local H = Config.Heists or {}
+
+local function notify(src, msg, kind, ms) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'primary', ms or 6000) end
+local function won(n) local s = tostring(math.floor(n or 0)) local r repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
+local function itemLabel(item) return ((QBCore.Shared.Items or {})[item] or {}).label or item end
+local function v3(p) return vector3(p.x + 0.0, p.y + 0.0, p.z + 0.0) end
+local function near(src, p, r) return p ~= nil and #(GetEntityCoords(GetPlayerPed(src)) - v3(p)) <= (r or 3.0) end
+local function nameOf(s)
+    local P = QBCore.Functions.GetPlayer(s)
+    local c = P and P.PlayerData.charinfo
+    if c and (c.lastname or c.firstname) then return (c.lastname or '') .. (c.firstname or '') end
+    return GetPlayerName(s) or '크루'
+end
+
+--------------------------------------------------------------------------------
+-- 자리 (heists.json → 없으면 heist_config 값)
+--------------------------------------------------------------------------------
+local HP = {}
+local function loadHP()
+    local raw = LoadResourceFile(GetCurrentResourceName(), 'heists.json')
+    local saved = raw and json.decode(raw) or {}
+    for hid, h in pairs(H) do
+        local p = {}
+        for k, v in pairs(h.points) do p[k] = v end
+        for k, v in pairs((saved or {})[hid] or {}) do p[k] = v end
+        p.loot, p.guards = p.loot or {}, p.guards or {}
+        HP[hid] = p
+    end
+end
+local function saveHP()
+    SaveResourceFile(GetCurrentResourceName(), 'heists.json', json.encode(HP, { indent = true }), -1)
+    TriggerClientEvent('bnd_raid:h:points', -1, HP)
+end
+loadHP()
+RegisterNetEvent('bnd_raid:h:sync', function() TriggerClientEvent('bnd_raid:h:points', source, HP) end)
+
+--------------------------------------------------------------------------------
+-- 상태: 습격마다 한 크루 · stage 1 브리핑 · 2 안 · 3 경찰 추격전
+--------------------------------------------------------------------------------
+local Runs, ReadyAt, PlayerReady, NextId = {}, {}, {}, 0
+
+local function runOf(src)
+    for _, run in pairs(Runs) do if run.crew[src] then return run end end
+end
+local function crewList(run) local l = {} for s in pairs(run.crew) do l[#l + 1] = s end table.sort(l) return l end
+local function toCrew(run, ev, ...) for _, s in ipairs(crewList(run)) do TriggerClientEvent(ev, s, ...) end end
+local function crewSay(run, msg, kind, ms) for _, s in ipairs(crewList(run)) do notify(s, msg, kind, ms) end end
+
+local function isPoliceP(P)
+    local j = P and P.PlayerData.job or {}
+    for _, n in ipairs(Config.PoliceJobs or { 'police' }) do if j.name == n then return true end end
+    return j.type == 'leo'
+end
+local function countPolice()
+    local n = 0
+    for _, P in pairs(QBCore.Functions.GetQBPlayers()) do if isPoliceP(P) and P.PlayerData.job.onduty then n = n + 1 end end
+    return n
+end
+local function repOf(src)
+    if GetResourceState('bnd_underground') ~= 'started' then return nil end
+    local ok, r = pcall(function() return exports['bnd_underground']:GetRep(src) end)
+    return ok and tonumber(r) or nil
+end
+local function addRep(s, d) if GetResourceState('bnd_underground') == 'started' then pcall(function() exports['bnd_underground']:AddRep(s, d) end) end end
+local function track(s, title, msg, secs) if GetResourceState('bnd_police') == 'started' then pcall(function() exports['bnd_police']:TrackSuspect(s, title, msg, secs) end) end end
+local function stopTrack(s) if GetResourceState('bnd_police') == 'started' then pcall(function() exports['bnd_police']:StopTrack(s) end) end end
+local function partyOf(src)
+    local members = { src }
+    if GetResourceState('bnd_party') == 'started' then
+        local ok, list = pcall(function() return exports.bnd_party:GetPartyMembers(src) end)
+        if ok and type(list) == 'table' and #list > 0 then members = list end
+    end
+    return members
+end
+local function count(s, item)
+    local ok, n = pcall(function() return exports['qb-inventory']:GetItemCount(s, item) end)
+    return ok and tonumber(n) or 0
+end
+local function take(s, item, n)
+    if n <= 0 then return 0 end
+    local ok, r = pcall(function() return exports['qb-inventory']:RemoveItem(s, item, n, false, 'bnd_raid:heist') end)
+    if not ok or not r then return 0 end
+    local info = (QBCore.Shared.Items or {})[item]
+    if info then TriggerClientEvent('qb-inventory:client:ItemBox', s, info, 'remove', n) end
+    return n
+end
+local function dirtyAdd(s, amt) local ok, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(s, amt, 'bnd_raid:heist') end) return ok and r end
+local function dirtyTake(s, amt)
+    if amt <= 0 then return end
+    local have = 0
+    pcall(function() have = exports['bnd_dirtymoney']:GetDirtyMoney(s) or 0 end)
+    pcall(function() exports['bnd_dirtymoney']:RemoveDirtyMoney(s, math.min(amt, have), 'bnd_raid:heist_seize') end)
+    return math.min(amt, have)
+end
+
+local function mainTotal(hid) local n = 0 for _, p in ipairs(HP[hid].loot) do if p.main then n = n + 1 end end return n end
+local function publicState(run)
+    local h, now = H[run.hid], os.time()
+    local taken, mt = {}, 0
+    for i in pairs(run.taken) do taken[tostring(i)] = true if (HP[run.hid].loot[i] or {}).main then mt = mt + 1 end end
+    local inside = {}
+    for s in pairs(run.inside) do inside[tostring(s)] = true end
+    local left
+    if run.stage == 2 and run.endsAt then left = math.max(0, run.endsAt - now)
+    elseif run.stage == 3 and run.pursuitEnds then left = math.max(0, run.pursuitEnds - now) end
+    return { hid = run.hid, id = run.id, stage = run.stage, unlocked = run.unlocked, taken = taken, inside = inside, left = left,
+        lives = run.lives, crew = #crewList(run), mainTaken = mt, mainTotal = mainTotal(run.hid), name = h.name }
+end
+local function pushState(run)
+    local st = publicState(run)
+    for _, s in ipairs(crewList(run)) do if not run.caught[s] then TriggerClientEvent('bnd_raid:h:state', s, st) end end
+end
+
+local function takeBack(run)
+    for s, got in pairs(run.got) do
+        if GetPlayerName(s) then
+            for item, n in pairs(got.items or {}) do take(s, item, math.min(n, count(s, item))) end
+            dirtyTake(s, got.money or 0)
+        end
+    end
+end
+
+local function endRun(run, reason, ok)
+    if Runs[run.hid] ~= run then return end
+    Runs[run.hid] = nil
+    local street = HP[run.hid].street
+    for s in pairs(run.inside) do
+        if GetPlayerName(s) then
+            SetPlayerRoutingBucket(s, 0)
+            SetEntityCoords(GetPlayerPed(s), street.x + 0.0, street.y + 0.0, street.z + 0.0, false, false, false, false)
+        end
+    end
+    for _, net in ipairs(run.guardNets) do
+        local e = NetworkGetEntityFromNetworkId(net)
+        if e and e ~= 0 and DoesEntityExist(e) then DeleteEntity(e) end
+    end
+    if not ok and run.stage <= 2 then takeBack(run) end
+    toCrew(run, 'bnd_raid:h:ended', ok == true)
+    if reason then crewSay(run, reason, ok and 'success' or 'error', 9000) end
+    for s in pairs(run.crew) do stopTrack(s) end
+    local h = H[run.hid]
+    ReadyAt[run.hid] = os.time() + (h.cooldown or 0)
+    for _, cid in pairs(run.cids) do PlayerReady[cid] = os.time() + (h.playerCooldown or 0) end
+    print(('[bnd_raid] %s #%d 끝 (%s)'):format(h.name, run.id, ok and '성공' or tostring(reason)))
+end
+
+--------------------------------------------------------------------------------
+-- 강실장 작전: 조건 · 시작
+--------------------------------------------------------------------------------
+local function busyElsewhere(src)
+    for _, run in pairs(Runs) do if run.crew[src] then return true end end
+    local ok, a = pcall(function() return exports.bnd_raid:AgencyBusy(src) end)
+    return ok and a == true
+end
+
+function HeistStatus(src, hid)
+    local h = H[hid]
+    if not h then return {} end
+    local now, rows, members = os.time(), {}, partyOf(src)
+    rows[#rows + 1] = { label = '다른 크루가 작전 중이 아님', ok = Runs[hid] == nil, text = Runs[hid] and '진행 중' or nil }
+    rows[#rows + 1] = { label = '작전 대기 시간', ok = now >= (ReadyAt[hid] or 0), text = now < (ReadyAt[hid] or 0) and (math.ceil(((ReadyAt[hid] or 0) - now) / 60) .. '분 뒤') or nil }
+    local r = repOf(src)
+    rows[#rows + 1] = { label = ('파티장 평판 %d 이하'):format(h.maxRep), ok = r == nil or r <= h.maxRep, text = (r and r > h.maxRep) and '평판 부족' or nil }
+    local cops = countPolice()
+    rows[#rows + 1] = { label = ('출근한 경찰 %d명 이상'):format(h.minPolice), ok = cops >= h.minPolice, text = cops < h.minPolice and ('지금 %d명'):format(cops) or nil }
+    rows[#rows + 1] = { label = ('크루(파티) %d~%d명'):format(h.minCrew, h.maxCrew), ok = #members >= h.minCrew and #members <= h.maxCrew, text = ('지금 %d명'):format(#members) }
+    local wait = 0
+    for _, m in ipairs(members) do
+        local MP = QBCore.Functions.GetPlayer(tonumber(m) or -1)
+        if MP then wait = math.max(wait, (PlayerReady[MP.PlayerData.citizenid] or 0) - now) end
+    end
+    rows[#rows + 1] = { label = '크루 개인 대기 시간', ok = wait <= 0, text = wait > 0 and (math.ceil(wait / 60) .. '분 뒤') or nil }
+    return rows
+end
+
+function HeistAssign(src, hid, force)
+    local h = H[hid]
+    if not h then return false, '없는 작전이에요.' end
+    if not QBCore.Functions.GetPlayer(src) then return false, '플레이어 정보를 찾을 수 없어요.' end
+    if Runs[hid] then return false, '지금 다른 크루가 이 작전을 하고 있어요.' end
+    local now = os.time()
+    if not force then
+        if now < (ReadyAt[hid] or 0) then return false, ('경비가 강화돼서 %d분 뒤에 다시 열려요.'):format(math.ceil((ReadyAt[hid] - now) / 60)) end
+        local r = repOf(src)
+        if r and r > h.maxRep then return false, ('파티장 평판이 %d 이하여야 해요.'):format(h.maxRep) end
+        if countPolice() < h.minPolice then return false, ('출근한 경찰이 %d명 이상 있어야 해요.'):format(h.minPolice) end
+    end
+    local members = partyOf(src)
+    if not force and (#members < h.minCrew or #members > h.maxCrew) then return false, ('크루는 %d~%d명이에요. (지금 파티 %d명)'):format(h.minCrew, h.maxCrew, #members) end
+    local crew, cids = {}, {}
+    for _, m in ipairs(members) do
+        m = tonumber(m)
+        local MP = m and QBCore.Functions.GetPlayer(m)
+        if MP then
+            local cid = MP.PlayerData.citizenid
+            if not force and (PlayerReady[cid] or 0) > now then return false, ('%s 님은 %d분 뒤에 다시 할 수 있어요.'):format(nameOf(m), math.ceil((PlayerReady[cid] - now) / 60)) end
+            if busyElsewhere(m) then return false, ('%s 님은 다른 습격을 하고 있어요.'):format(nameOf(m)) end
+            crew[m], cids[m] = true, cid
+        end
+    end
+    if mainTotal(hid) == 0 or not HP[hid].lock then return false, '아직 털 자리 · 잠금 자리가 정해지지 않았어요. (관리자 /heistpoint)' end
+    NextId = NextId + 1
+    local run = { hid = hid, id = NextId, bucket = (Config.HeistBucketBase or 7000) + NextId, crew = crew, cids = cids, stage = 1, inside = {}, entered = {},
+        taken = {}, begin = {}, got = {}, guardNets = {}, guardsSpawned = false, unlocked = false, lives = h.lives or 2, caught = {}, startedAt = now }
+    Runs[hid] = run
+    SetRoutingBucketPopulationEnabled(run.bucket, false)
+    SetRoutingBucketEntityLockdownMode(run.bucket, 'inactive')
+    for m in pairs(crew) do
+        TriggerClientEvent('bnd_raid:h:brief', m, hid)
+        notify(m, ('[T%d · %s] 작전 시작! 지도에 찍힌 초록 원으로 가서 잠입하세요. (크루 %d명)'):format(h.tier, h.name, #crewList(run)), 'success', 10000)
+    end
+    pushState(run)
+    print(('[bnd_raid] %s #%d 시작 · 크루 %d명 · 리더 %s'):format(h.name, run.id, #crewList(run), GetPlayerName(src) or src))
+    return true
+end
+
+--------------------------------------------------------------------------------
+-- 잠입 · 나가기
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_raid:h:enter', function()
+    local src = source
+    local run = runOf(src)
+    if not run or run.inside[src] or run.stage > 2 then return end
+    local P = HP[run.hid]
+    if not near(src, P.street, 6.0) then return notify(src, '초록 원에서 잠입하세요.', 'error') end
+    if GetVehiclePedIsIn(GetPlayerPed(src), false) ~= 0 then return notify(src, '차에서 내려서 들어가요.', 'error') end
+    local h = H[run.hid]
+    if not run.endsAt then run.endsAt = os.time() + h.timeLimit end
+    run.stage, run.inside[src], run.entered[src] = 2, true, true
+    SetPlayerRoutingBucket(src, run.bucket)
+    SetEntityCoords(GetPlayerPed(src), P.spawn.x + 0.0, P.spawn.y + 0.0, P.spawn.z + 0.0, false, false, false, false)
+    SetEntityHeading(GetPlayerPed(src), (P.spawn.w or 0.0) + 0.0)
+    TriggerClientEvent('bnd_raid:h:snap', src)
+    if not run.guardsSpawned and #P.guards > 0 then
+        run.guardsSpawned = true
+        TriggerClientEvent('bnd_raid:h:spawnGuards', src, run.hid, P.guards)
+    end
+    notify(src, ('잠입 성공! %s 을(를) 열고 안쪽을 털어서 이 자리로 돌아와 빠져나가세요. (%d분)'):format(h.lock.label, math.floor(h.timeLimit / 60)), 'primary', 10000)
+    pushState(run)
+end)
+
+local function gotMain(run, s)
+    local g = run.got[s]
+    return g and (g.main or 0) > 0
+end
+
+local function startPursuit(run, by)
+    local h, P = H[run.hid], HP[run.hid]
+    run.stage = 3
+    run.pursuitEnds = os.time() + h.pursuit
+    for s in pairs(run.inside) do
+        if GetPlayerName(s) then
+            SetPlayerRoutingBucket(s, 0)
+            SetEntityCoords(GetPlayerPed(s), P.street.x + 0.0, P.street.y + 0.0, P.street.z + 0.0, false, false, false, false)
+        end
+    end
+    run.inside = {}
+    for _, s in ipairs(crewList(run)) do
+        addRep(s, -(h.repLoss or 0))
+        track(s, h.name, ('%s 일당이 도주 중이에요'):format(h.short or h.name), h.pursuit)
+    end
+    crewSay(run, ('%s 님이 털어서 빠져나왔어요! 경보가 울렸어요. %d분 동안 경찰에게 잡히지 마세요!'):format(nameOf(by), math.floor(h.pursuit / 60)), 'error', 12000)
+    pushState(run)
+end
+
+RegisterNetEvent('bnd_raid:h:exit', function()
+    local src = source
+    local run = runOf(src)
+    if not run or not run.inside[src] or not near(src, HP[run.hid].spawn, 3.0) then return end
+    if run.unlocked and gotMain(run, src) then return startPursuit(run, src) end
+    run.inside[src] = nil
+    SetPlayerRoutingBucket(src, 0)
+    local st = HP[run.hid].street
+    SetEntityCoords(GetPlayerPed(src), st.x + 0.0, st.y + 0.0, st.z + 0.0, false, false, false, false)
+    notify(src, '밖으로 나왔어요. 아직 금고 · 무기고를 안 털었어요. 다시 잠입할 수 있어요.', 'primary')
+    pushState(run)
+end)
+
+--------------------------------------------------------------------------------
+-- 잠금 열기 · 털기 (시작 → 시간 → 끝, 서버가 시간을 확인)
+--------------------------------------------------------------------------------
+local function give(run, s, item, n)
+    n = math.floor(n)
+    if n <= 0 then return 0 end
+    local ok = exports['qb-inventory']:AddItem(s, item, n, false, nil, 'bnd_raid:heist')
+    if not ok then return 0 end
+    local info = (QBCore.Shared.Items or {})[item]
+    if info then TriggerClientEvent('qb-inventory:client:ItemBox', s, info, 'add', n) end
+    run.got[s] = run.got[s] or { items = {}, money = 0, main = 0 }
+    run.got[s].items[item] = (run.got[s].items[item] or 0) + n
+    return n
+end
+local function roll(run, s, e)
+    if e.money then
+        local amt = math.floor((e.money + math.random(-(e.spread or 0), e.spread or 0)) / 10000) * 10000
+        if amt > 0 and dirtyAdd(s, amt) then
+            run.got[s] = run.got[s] or { items = {}, money = 0, main = 0 }
+            run.got[s].money = run.got[s].money + amt
+            return ('검은돈 %s'):format(won(amt))
+        end
+        return nil
+    end
+    local n = give(run, s, e.item, math.random(e.min or 1, e.max or 1))
+    return n > 0 and ('%s %d개'):format(itemLabel(e.item), n) or nil
+end
+
+RegisterNetEvent('bnd_raid:h:begin', function(kind, idx)
+    local src = source
+    local run = runOf(src)
+    if not run or not run.inside[src] then return end
+    local h, P = H[run.hid], HP[run.hid]
+    local secs
+    if kind == 'lock' then
+        if run.unlocked or not near(src, P.lock, 2.5) then return end
+        if (h.lock.item or '') ~= '' and count(src, h.lock.item) <= 0 then return notify(src, ('%s 이(가) 있어야 열 수 있어요.'):format(itemLabel(h.lock.item)), 'error') end
+        secs = h.lock.seconds
+    elseif kind == 'loot' then
+        idx = tonumber(idx)
+        local p = idx and P.loot[idx]
+        if not p or run.taken[idx] or (p.main and not run.unlocked) or not near(src, p, 2.5) then return end
+        secs = h.lootSeconds
+    else return end
+    run.begin[src] = { kind = kind, idx = idx, at = os.time(), secs = secs }
+    TriggerClientEvent('bnd_raid:h:progress', src, kind, idx, secs, kind == 'lock' and h.lock.label or nil)
+end)
+
+RegisterNetEvent('bnd_raid:h:finish', function(kind, idx)
+    local src = source
+    local run = runOf(src)
+    local b = run and run.begin[src]
+    if not b or b.kind ~= kind or not run.inside[src] then return end
+    run.begin[src] = nil
+    if os.time() - b.at < b.secs - 1 then return end
+    local h, P = H[run.hid], HP[run.hid]
+    if kind == 'lock' then
+        if run.unlocked or not near(src, P.lock, 3.0) then return end
+        if (h.lock.item or '') ~= '' then
+            if count(src, h.lock.item) <= 0 then return notify(src, ('%s 이(가) 없어요.'):format(itemLabel(h.lock.item)), 'error') end
+            if h.lock.consume then take(src, h.lock.item, 1) end
+        end
+        run.unlocked = true
+        crewSay(run, ('%s 님이 잠금을 열었어요! 안쪽을 털 수 있어요.'):format(nameOf(src)), 'success', 9000)
+    else
+        idx = tonumber(idx)
+        local p = P.loot[idx]
+        if idx ~= b.idx or not p or run.taken[idx] or (p.main and not run.unlocked) or not near(src, p, 3.0) then return end
+        run.taken[idx] = true
+        local got = {}
+        if p.main then
+            for _, e in ipairs(h.main) do local t = roll(run, src, e) if t then got[#got + 1] = t end end
+            run.got[src] = run.got[src] or { items = {}, money = 0, main = 0 }
+            run.got[src].main = run.got[src].main + 1
+        else
+            local t = roll(run, src, h.extra[math.random(#h.extra)])
+            if t then got[#got + 1] = t end
+        end
+        notify(src, #got > 0 and ('챙겼어요: ' .. table.concat(got, ', ')) or '가방이 가득 차서 못 챙겼어요.', #got > 0 and 'success' or 'error')
+    end
+    pushState(run)
+end)
+
+RegisterNetEvent('bnd_raid:h:guardNets', function(nets)
+    local src = source
+    local run = runOf(src)
+    if not run or type(nets) ~= 'table' then return end
+    for _, n in ipairs(nets) do if tonumber(n) then run.guardNets[#run.guardNets + 1] = tonumber(n) end end
+    if #nets == 0 then run.guardsSpawned = false end   -- 다음에 들어오는 크루원이 다시 만들어요
+end)
+
+--------------------------------------------------------------------------------
+-- 공용 목숨 · 포기 · 추격전
+--------------------------------------------------------------------------------
+local function reviveHere(s, msg) if GetResourceState('bnd_death') == 'started' then pcall(function() exports['bnd_death']:Revive(s, { msg = msg }) end) end end
+AddEventHandler('bnd_death:server:downed', function(s)
+    s = tonumber(s)
+    local run = s and runOf(s)
+    if not run or run.stage >= 3 then return end
+    local id = run.id
+    if not run.kitUsed and GetResourceState('bnd_pandora') == 'started' then
+        local okK, used = pcall(function() return exports['bnd_pandora']:UseReviveKit(s) end)
+        if okK and used then
+            run.kitUsed = true
+            crewSay(run, ('%s 님이 긴급 소생 팩으로 바로 일어나요! (이번 작전에서는 더 못 써요)'):format(nameOf(s)), 'success', 8000)
+            SetTimeout(500, function() reviveHere(s, '긴급 소생 팩으로 다시 일어났어요.') end)
+            return
+        end
+    end
+    if run.lives > 0 then
+        run.lives = run.lives - 1
+        local left = run.lives
+        crewSay(run, ('%s 님이 쓰러졌어요! 공용 목숨을 1개 써서 다시 일어나요. (남은 목숨 %d개)'):format(nameOf(s), left), left > 0 and 'primary' or 'error', 8000)
+        pushState(run)
+        SetTimeout(3000, function() if Runs[run.hid] and Runs[run.hid].id == id then reviveHere(s, ('공용 목숨으로 다시 일어났어요. (남은 목숨 %d개)'):format(left)) end end)
+    else
+        endRun(run, ('%s 님이 쓰러졌어요. 공용 목숨을 다 써서 작전 실패.'):format(nameOf(s)), false)
+        SetTimeout(3000, function() reviveHere(s, '작전 실패. 원래 세계로 돌아왔어요.') end)
+    end
+end)
+
+RegisterNetEvent('bnd_raid:server:quit', function()   -- F5 (에이전시와 같은 이벤트 · 내가 이 습격 크루일 때만)
+    local src = source
+    local run = runOf(src)
+    if not run then return end
+    if run.stage >= 3 then takeBack(run) end
+    endRun(run, ('%s 님이 작전을 포기했어요. 작전 실패. 이번에 챙긴 것은 사라져요.'):format(nameOf(src)), false)
+end)
+
+local function freeNow(s)
+    local MP = GetPlayerName(s) and QBCore.Functions.GetPlayer(s)
+    if not MP then return false end
+    local m = MP.PlayerData.metadata or {}
+    return not (m.isdead or m.inlaststand or m.ishandcuffed or (tonumber(m.bnd_jail) or 0) > 0)
+end
+
+local function payPolice(nearSrc, value, title)
+    if value <= 0 then return end
+    local all, close = {}, {}
+    local c = GetEntityCoords(GetPlayerPed(nearSrc))
+    for o, P in pairs(QBCore.Functions.GetQBPlayers()) do
+        if isPoliceP(P) and P.PlayerData.job.onduty ~= false then
+            all[#all + 1] = P
+            if #(GetEntityCoords(GetPlayerPed(o)) - c) <= (Config.SeizeShareRadius or 80.0) then close[#close + 1] = P end
+        end
+    end
+    local list = #close > 0 and close or all
+    if #list == 0 then return end
+    local each = math.floor(value / #list)
+    for _, P in ipairs(list) do
+        P.Functions.AddMoney('bank', each, 'bnd_raid:heist_seize')
+        notify(P.PlayerData.source, ('%s 일당 검거! 압수 포상금 %s 을(를) 계좌로 받았어요.'):format(title, won(each)), 'success', 9000)
+    end
+end
+
+local function seize(run, s)
+    local value, got = 0, {}
+    local g = run.got[s] or { items = {} }
+    for item, n in pairs(g.items or {}) do
+        local t = take(s, item, math.min(n, count(s, item)))
+        if t > 0 then value = value + t * (Config.HeistSell[item] or 0) got[#got + 1] = ('%s %d'):format(itemLabel(item), t) end
+    end
+    local m = dirtyTake(s, g.money or 0) or 0
+    if m > 0 then value = value + math.floor(m * 0.1) got[#got + 1] = '검은돈 ' .. won(m) end   -- 검은돈은 10% 만 포상금
+    if #got > 0 then
+        notify(s, '경찰에게 잡혀서 압수당했어요: ' .. table.concat(got, ', '), 'error', 9000)
+        payPolice(s, value, H[run.hid].short or H[run.hid].name)
+    end
+end
+
+local function finishPursuit(run)
+    local h = H[run.hid]
+    local winners = {}
+    for _, s in ipairs(crewList(run)) do if run.entered[s] and not run.caught[s] and freeNow(s) then winners[#winners + 1] = s end end
+    if #winners == 0 then return endRun(run, '크루 모두 경찰에게 잡히거나 쓰러졌어요. 작전 실패.', false) end
+    local each = math.floor((h.bonus or 0) / #winners / 10000) * 10000
+    for _, s in ipairs(winners) do
+        if each > 0 then dirtyAdd(s, each) end
+        notify(s, ('%s 성공! 경찰을 따돌렸어요. 보너스 검은돈 %s 을(를) 받았어요.'):format(h.name, won(each)), 'success', 12000)
+        TriggerClientEvent('bnd_raid:client:celebrate', s, { title = '작전 완료', top = ('T%d 습격'):format(h.tier), big = '완료', cash = each, cashTop = '보너스 검은돈', seconds = 11 })
+    end
+    endRun(run, nil, true)
+end
+
+local function tick()
+    local now = os.time()
+    for _, run in pairs(Runs) do
+        for s in pairs(run.crew) do if not GetPlayerName(s) then run.crew[s] = nil run.inside[s] = nil end end
+        if not next(run.crew) then endRun(run, nil, false)
+        elseif run.stage == 1 and now - run.startedAt > 3600 then endRun(run, '작전 시간이 지나 계약이 취소됐어요.', false)
+        elseif run.stage == 2 and run.endsAt and now > run.endsAt then endRun(run, '시간이 다 됐어요. 경비 지원이 도착했어요. 작전 실패.', false)
+        elseif run.stage == 3 then
+            if now >= run.pursuitEnds then finishPursuit(run)
+            else
+                local free = 0
+                for s in pairs(run.crew) do
+                    if run.entered[s] and not run.caught[s] and not freeNow(s) then
+                        run.caught[s] = true
+                        seize(run, s)
+                        stopTrack(s)
+                        TriggerClientEvent('bnd_raid:h:ended', s, false)
+                        crewSay(run, ('%s 님이 경찰에게 잡혔어요!'):format(nameOf(s)), 'error', 8000)
+                    end
+                    if run.entered[s] and not run.caught[s] then free = free + 1 end
+                end
+                if free == 0 then endRun(run, '크루 모두 경찰에게 잡혔어요. 작전 실패.', false) end
+            end
+        end
+        if Runs[run.hid] == run then pushState(run) end
+    end
+end
+AddEventHandler('bnd_raid:htick', tick)   -- 시험용
+CreateThread(function() while true do Wait(3000) tick() end end)
+
+AddEventHandler('bnd_police:server:pursuitGivenUp', function(srcs)
+    if type(srcs) ~= 'table' then return end
+    for _, s in ipairs(srcs) do
+        local run = runOf(tonumber(s) or -1)
+        if run and run.stage == 3 then crewSay(run, '경찰이 추격을 포기했어요! 도주 성공!', 'success', 9000) return finishPursuit(run) end
+    end
+end)
+AddEventHandler('playerDropped', function()
+    local run = runOf(source)
+    if run then run.crew[source] = nil run.inside[source] = nil end
+end)
+
+exports('HeistActive', function(src) return runOf(tonumber(src) or -1) ~= nil end)
+
+--------------------------------------------------------------------------------
+-- 관리자: /heiststart bank|military · /heiststop · /heistpoint
+--------------------------------------------------------------------------------
+local ALIAS = { bank = 'op_bank', military = 'op_military', t3 = 'op_bank', t4 = 'op_military' }
+local function hidOf(a) a = tostring(a or ''):lower() return ALIAS[a] or (H[a] and a) or nil end
+
+QBCore.Commands.Add('heiststart', '은행(T3) · 군사기지(T4) 습격 바로 시작 (관리자 테스트 · 조건 무시)', { { name = '습격', help = 'bank · military' } }, false, function(src, args)
+    local hid = hidOf(args[1])
+    if not hid then return notify(src, '예: /heiststart bank · /heiststart military', 'primary') end
+    ReadyAt[hid] = 0
+    local ok, err = HeistAssign(src, hid, true)
+    if not ok then notify(src, err, 'error') end
+end, 'admin')
+QBCore.Commands.Add('heiststop', '진행 중인 은행 · 군사기지 습격 끝내기 (관리자)', { { name = '습격', help = 'bank · military (비우면 모두)' } }, false, function(src, args)
+    local hid, n = hidOf(args[1]), 0
+    for k, run in pairs(Runs) do if not hid or k == hid then endRun(run, '관리자가 습격을 끝냈어요.', false) ReadyAt[k] = 0 n = n + 1 end end
+    notify(src, n > 0 and ('습격 %d개를 끝냈어요.'):format(n) or '진행 중인 습격이 없어요.')
+end, 'admin')
+
+QBCore.Commands.Add('heistpoint', '은행 · 군사기지 습격 자리 저장 (관리자): [bank|military] street · spawn · lock · loot [main] · guard · undo loot|guard · clear loot|guard · go 자리', {
+    { name = '습격', help = 'bank · military' }, { name = '종류', help = 'street · spawn · lock · loot · guard · undo · clear · go · list' }, { name = '옵션', help = 'loot main · undo/clear loot|guard · go street|spawn|lock' },
+}, false, function(src, args)
+    local hid = hidOf(args[1])
+    local kind, opt = tostring(args[2] or ''), tostring(args[3] or '')
+    if not hid then return notify(src, '예: /heistpoint bank lock · /heistpoint military loot main · /heistpoint bank go lock', 'primary', 9000) end
+    local P = HP[hid]
+    local ped = GetPlayerPed(src)
+    local c, hd = GetEntityCoords(ped), GetEntityHeading(ped)
+    local here = { x = math.floor(c.x * 100) / 100, y = math.floor(c.y * 100) / 100, z = math.floor(c.z * 100) / 100, w = math.floor(hd) }
+    if kind == 'street' or kind == 'spawn' or kind == 'lock' then
+        P[kind] = here saveHP()
+        return notify(src, ('%s %s 자리를 저장했어요.'):format(H[hid].short, kind), 'success')
+    elseif kind == 'loot' then
+        here.main = opt == 'main' or nil
+        P.loot[#P.loot + 1] = here saveHP()
+        return notify(src, ('털 자리 #%d 저장%s'):format(#P.loot, here.main and ' (잠금 연 뒤 · 금고/무기고)' or ' (서랍 · 보급품)'), 'success')
+    elseif kind == 'guard' then
+        P.guards[#P.guards + 1] = here saveHP()
+        return notify(src, ('경비 자리 #%d 저장'):format(#P.guards), 'success')
+    elseif (kind == 'undo' or kind == 'clear') and (opt == 'loot' or opt == 'guard') then
+        local key = opt == 'loot' and 'loot' or 'guards'
+        if kind == 'clear' then P[key] = {} elseif #P[key] > 0 then table.remove(P[key]) end
+        saveHP()
+        return notify(src, ('남은 %s 자리 %d개'):format(opt == 'loot' and '털' or '경비', #P[key]), 'success')
+    elseif kind == 'go' then
+        local p = P[opt ~= '' and opt or 'street']
+        if not p then return notify(src, 'go street · spawn · lock', 'primary') end
+        SetEntityCoords(ped, p.x + 0.0, p.y + 0.0, p.z + 0.0, false, false, false, false)
+        return
+    elseif kind == 'list' then
+        return notify(src, ('%s: 털 자리 %d개 (금고/무기고 %d) · 경비 %d명 · 잠금 %s'):format(H[hid].short, #P.loot, mainTotal(hid), #P.guards, P.lock and '있음' or '없음'), 'primary', 9000)
+    end
+    notify(src, '종류: street · spawn · lock · loot [main] · guard · undo loot|guard · clear loot|guard · go · list', 'primary', 9000)
+end, 'admin')
+QBCore.Commands.Add('heistshow', '은행 · 군사기지 습격 자리 표시 켜고 끄기 (관리자)', {}, false, function(src)
+    TriggerClientEvent('bnd_raid:h:toggleShow', src, HP)
+end, 'admin')
