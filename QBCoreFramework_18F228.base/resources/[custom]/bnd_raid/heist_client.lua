@@ -484,10 +484,11 @@ CreateThread(function()      -- 주머니 물건 · 지도 표시
                     delObj(BagProps[k])
                     local m = loadFirst({ D.bag, 'prop_cs_heist_bag_02' })
                     if m then
-                        local c, p, o = GetEntityCoords(ped), D.hold.pos, D.hold.rot
+                        local c, p, o = GetEntityCoords(ped), D.hand.pos, D.hand.rot
                         local obj = CreateObject(m, c.x, c.y, c.z, false, false, false)
+                        local _, top = GetModelDimensions(m)
                         SetEntityCollision(obj, false, false)
-                        AttachEntityToEntity(obj, ped, GetPedBoneIndex(ped, D.hold.bone), p.x + 0.0, p.y + 0.0, p.z + 0.0, o.x + 0.0, o.y + 0.0, o.z + 0.0, true, true, false, false, 1, true)
+                        AttachEntityToEntity(obj, ped, GetPedBoneIndex(ped, D.hand.bone), 0.05 + top.z + p.x, p.y + 0.0, p.z + 0.0, o.x + 0.0, o.y + 0.0, o.z + 0.0, true, true, false, false, 1, true)
                         BagProps[k] = obj
                     end
                 end
@@ -544,22 +545,20 @@ CreateThread(function()      -- 주머니 물건 · 지도 표시
     end
 end)
 
-CreateThread(function()      -- 들고 있는 동안: 양손 자세 · 뛰기 · 무기 · 차 타기 막기 · [X] 내려놓기
-    local was = false
+CreateThread(function()      -- 들고 있는 동안: 한 손이라 뛸 수 있고 권총만 · 차 타기 막기 · [X] 내려놓기
+    local toldAt = 0
     while true do
         if holding() then
-            was = true
             local ped = PlayerPedId()
-            if not IsPedRagdoll(ped) and not IsEntityPlayingAnim(ped, 'anim@heists@box_carry@', 'idle', 3) then
-                RequestAnimDict('anim@heists@box_carry@')
-                if HasAnimDictLoaded('anim@heists@box_carry@') then TaskPlayAnim(ped, 'anim@heists@box_carry@', 'idle', 6.0, -6.0, -1, 49, 0, false, false, false) end
+            local w = GetSelectedPedWeapon(ped)
+            if w ~= `WEAPON_UNARMED` and GetWeapontypeGroup(w) ~= `GROUP_PISTOL` then
+                SetCurrentPedWeapon(ped, `WEAPON_UNARMED`, true)
+                if GetGameTimer() > toldAt then toldAt = GetGameTimer() + 4000 QBCore.Functions.Notify('돈주머니를 든 손으로는 권총만 쓸 수 있어요.', 'error') end
             end
-            if GetSelectedPedWeapon(ped) ~= `WEAPON_UNARMED` then SetCurrentPedWeapon(ped, `WEAPON_UNARMED`, true) end
-            for _, k in ipairs({ 21, 22, 23, 24, 25, 37, 44, 73, 140, 141, 142, 257, 263 }) do DisableControlAction(0, k, true) end
+            for _, k in ipairs({ 23, 73 }) do DisableControlAction(0, k, true) end
             if IsDisabledControlJustPressed(0, 73) and not IsNuiFocused() then TriggerServerEvent('bnd_raid:h:bagDrop') Wait(400) end
             Wait(0)
         else
-            if was then was = false StopAnimTask(PlayerPedId(), 'anim@heists@box_carry@', 'idle', 2.0) end
             Wait(200)
         end
     end

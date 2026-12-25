@@ -33,7 +33,8 @@ Config.Heists = {
             cops = { enabled = true, delay = 30, cars = 3, crew = 2, models = { 'police', 'police2', 'police3' }, peds = { 's_m_y_cop_01', 's_f_y_cop_01' },
                 weapons = { 'weapon_pistol', 'weapon_smg' }, health = 200, armor = 50, accuracy = 20, ability = 1, damage = 0.7, escape = 450.0 },
             bag = 'prop_money_bag_01',
-            hold = { bone = 28422, pos = { x = 0.0, y = -0.08, z = -0.25 }, rot = { x = 0.0, y = 0.0, z = 0.0 } },   -- 손에 든 위치
+            -- 왼손에 들어요 (주머니 위쪽이 손에 오게 자동으로 맞춰요 · pos 로 조금씩 옮기기 · x 가 손끝 방향)
+            hand = { bone = 18905, pos = { x = 0.0, y = 0.0, z = 0.0 }, rot = { x = 0.0, y = 270.0, z = 0.0 } },
         },
         lock = { label = '금고 보안 패널 해킹 · 금고 문 열기', seconds = 45,   -- item = 'drill', consume = true 를 넣으면 드릴이 있어야 열려요
             -- 해킹 미니게임: 떨어지는 영단어를 입력해요 (지우면 seconds 만큼 기다리는 진행 막대로)
