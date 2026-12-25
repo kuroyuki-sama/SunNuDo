@@ -244,7 +244,7 @@ local function endRun(reason, ok, noRep)
     end
     toCrew(run, 'bnd_smuggle:client:ended', ok == true)
     if reason then crewSay(run, reason, ok and 'success' or 'error', 9000) end
-    if not ok and not noRep then for s in pairs(run.crew) do addRep(s, -Config.FailRepLoss) end end
+    if not ok and not noRep and (run.stage or 0) <= 2 then for s in pairs(run.crew) do addRep(s, -Config.FailRepLoss) end end
     for s in pairs(run.crew) do stopTrack(s) end
     ReadyAt = os.time() + (Config.Cooldown or 0)
     -- 끝나면 (성공 · 실패 · 중단) 그 크루 모두 개인 대기 시간
@@ -540,7 +540,7 @@ AddEventHandler('bnd_death:server:downed', function(s)
     end
 end)
 
--- 경찰이 경찰청 앱에서 추격을 포기하면: 추격전을 바로 끝내고 안 잡힌 크루에게 보상
+-- 경찰이 경찰청 앱에서 추격을 포기하면: 추격전을 바로 끝내요 (마약을 지킨 채로)
 AddEventHandler('bnd_police:server:pursuitGivenUp', function(srcs, cop)
     local run = Run
     if not run or run.stage ~= 3 or type(srcs) ~= 'table' then return end
@@ -556,7 +556,10 @@ RegisterNetEvent('bnd_smuggle:server:quit', function()
     local src = source
     local run = Run
     if not run or not run.crew[src] then return end
-    if (run.stage or 0) >= 3 then takeBackDrugs(run) end   -- 포기하면 추격전 중이어도 이번에 찾은 마약은 사라져요 (운반 전이면 endRun 이 거둬요)
+    if (run.stage or 0) >= 3 then   -- 추격전 중 포기: 이번에 찾은 마약은 사라져요 (운반 전이면 endRun 이 거둬요)
+        takeBackDrugs(run)
+        return endRun(('%s 님이 도주를 포기했어요. 이번에 찾은 마약은 사라져요. (이미 받은 돈은 그대로예요)'):format(nameOf(src)), false, true)
+    end
     endRun(('%s 님이 작전을 포기했어요. 작전 실패. 이번에 찾은 마약은 사라져요. (평판은 그대로예요)'):format(nameOf(src)), false, true)   -- 포기는 평판이 안 떨어져요
 end)
 
@@ -580,18 +583,21 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
     run.pursuitEnds = now + Config.PursuitSeconds
     run.endsAt = run.pursuitEnds
     run.carBy = src
-    -- 운반 성공 화면 (마약은 화물선에서 찾은 사람이 이미 갖고 있어요)
+    -- 습격 클리어: 바로 돈 지급 · 평판 하락 (추격전 결과와 상관없어요 · 추격전은 마약 지키기)
     local R = Config.Reward
     local list = crewList(run)
+    local cash = R.PerMember and R.Cash or math.floor(R.Cash / math.max(1, #list))
     for _, s in ipairs(list) do
-        celebrate(s, {
-            title = '운반 성공', top = '운반', big = '성공', ranks = ranks(run),
-        })
-    end
-    -- 운반 성공: 평판 대폭 하락 (악명 ↑)
-    for _, s in ipairs(list) do
-        addRep(s, -(Config.DeliverRepLoss or 200))
-        notify(s, '마약 운반 성공! 뒷세계에 이름이 퍼졌어요.', 'error', 8000)
+        local paid = false
+        if R.CashType == 'dirty' and GetResourceState('bnd_dirtymoney') == 'started' then
+            local ok, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(s, cash, 'bnd_smuggle:reward') end)
+            paid = ok and r
+        end
+        local MP = QBCore.Functions.GetPlayer(s)
+        if not paid and MP then MP.Functions.AddMoney('cash', cash, 'bnd_smuggle:reward') end
+        addRep(s, -((Config.DeliverRepLoss or 200) + (Config.RepLoss or 0)))
+        notify(s, ('마약 운반 성공! 돈 %s 을(를) 받았어요. 뒷세계에 이름이 퍼졌어요. (평판 하락)'):format(won(cash)), 'success', 12000)
+        celebrate(s, { title = '밀수 성공', top = '밀수', big = '성공', ranks = ranks(run), cash = cash, cashTop = '받은 돈' })
     end
     -- 도주 차량: 크루가 처음에 타고 온 차를 목표 지점 앞으로 (없으면 새 차)
     TriggerClientEvent('bnd_smuggle:client:getawaySpot', src, run.id, run.drop)
@@ -602,7 +608,7 @@ RegisterNetEvent('bnd_smuggle:server:deliver', function(runId)
             end)
         end
     end
-    crewSay(run, ('밴을 반납했어요! 3단계: 원래 세계로 돌아왔어요. 크루 도주 차량(%s)을 타고 %d분 동안 경찰을 따돌리세요!'):format(Config.GetawayPlate, math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
+    crewSay(run, ('밴을 반납했어요! 3단계: 원래 세계로 돌아왔어요. 크루 도주 차량(%s)을 타고 %d분 동안 경찰을 따돌리세요! 잡히면 마약을 빼앗겨요.'):format(Config.GetawayPlate, math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
     pushState(run)
 end)
 
@@ -638,7 +644,7 @@ RegisterNetEvent('bnd_smuggle:server:getaway', function(runId, net)
     pushState(run)
 end)
 
--- 추격전 끝: 잡히거나 쓰러지지 않은 사람에게 보상
+-- 추격전 끝: 돈은 밴을 반납했을 때 이미 줬어요. 안 잡힌 사람은 마약을 지킨 거예요
 freeNow = function(s)
     local MP = GetPlayerName(s) and QBCore.Functions.GetPlayer(s)
     if not MP then return false end
@@ -647,34 +653,15 @@ freeNow = function(s)
 end
 
 finishPursuit = function(run)
-    local R = Config.Reward
-    local winners = {}
-    for _, s in ipairs(crewList(run)) do if freeNow(s) and not (run.caught or {})[s] then winners[#winners + 1] = s end end
-    if #winners == 0 then
-        return endRun('크루 모두 잡히거나 쓰러졌어요. 작전 실패.', false)
-    end
-    local n = #crewList(run)    -- 크루 인원수로 똑같이 나눠요 (잡힌 사람 몫은 사라져요)
-    local cash = R.PerMember and R.Cash or math.floor(R.Cash / math.max(1, n))
-    for _, s in ipairs(winners) do
-        local MP = QBCore.Functions.GetPlayer(s)
-        local paid = false
-        if R.CashType == 'dirty' and GetResourceState('bnd_dirtymoney') == 'started' then
-            local ok, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(s, cash, 'bnd_smuggle:reward') end)
-            paid = ok and r
-        end
-        if not paid and MP then MP.Functions.AddMoney('cash', cash, 'bnd_smuggle:reward') end
-        addRep(s, -Config.RepLoss)
-        notify(s, ('밀수 작전 성공! 경찰을 따돌렸어요. 돈 %s 을(를) 받았어요. 마약은 언더그라운드 장물 팔기에서 팔 수 있어요.'):format(won(cash)), 'success', 12000)
-        celebrate(s, {
-            title = '작전 완료', top = '밀수', big = '성공', ranks = ranks(run),
-            cash = cash, cashTop = '받은 돈',
-        })
-    end
+    local winners = 0
     for _, s in ipairs(crewList(run)) do
-        local got = false
-        for _, w in ipairs(winners) do if w == s then got = true end end
-        if not got then notify(s, '추격전에서 잡히거나 쓰러져서 돈 보상을 못 받았어요.', 'error', 9000) end
+        if freeNow(s) and not (run.caught or {})[s] then
+            winners = winners + 1
+            notify(s, '경찰을 따돌렸어요! 마약을 지켰어요. 언더그라운드 장물 팔기에서 팔 수 있어요.', 'success', 12000)
+            celebrate(s, { title = '도주 성공', top = '도주', big = '성공', ranks = ranks(run) })
+        end
     end
+    if winners == 0 then return endRun('크루 모두 경찰에게 잡혔어요. 마약을 지키지 못했어요.', false) end
     endRun(nil, true)
 end
 
@@ -706,7 +693,7 @@ local function tick()
                         if not run.caught[s] then free = free + 1 end
                     end
                 end
-                if free == 0 then endRun('크루 모두 경찰에게 잡히거나 쓰러졌어요. 작전 실패.', false) end
+                if free == 0 then endRun('크루 모두 경찰에게 잡혔어요. 마약을 지키지 못했어요.', false) end
             end
         elseif os.time() >= run.endsAt then
             endRun('제한 시간이 지나서 작전에 실패했어요.', false)

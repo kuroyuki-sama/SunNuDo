@@ -1,7 +1,7 @@
 -- 습격 T3 (은행) · T4 (군사기지): heist_config.lua 의 Config.Heists 하나가 습격 하나
 --   흐름: 강실장 작전(AssignHeistContract) → 크루 브리핑 → 밖의 초록 원에서 잠입(크루 인스턴스) → 경비
 --         → 잠금 열기(보안 패널 · 단말기, 시간 + 아이템) → 금고 · 무기고 털기(찾은 사람이 가져요)
---         → spawn 자리에서 빠져나가기 → 크루 모두 밖으로 · 평판 ↓ · 경찰 추격전 → 버티면 검은돈 보너스
+--         → spawn 자리에서 빠져나가기 → 크루 모두 밖으로 · 검은돈 보상 · 평판 ↓ → 경찰 추격전 (챙긴 것 지키기)
 --   실패(시간 초과 · 목숨 다 씀 · F5 포기) = 챙긴 것 회수 · 추격전에서 잡히면 압수 + 근처 경찰 포상금
 local QBCore = exports['qb-core']:GetCoreObject({ 'Functions', 'Commands', 'Shared' })
 local H = Config.Heists or {}
@@ -261,11 +261,20 @@ local function startPursuit(run, by)
         end
     end
     run.inside = {}
+    -- 습격 클리어: 잠입한 크루에게 바로 보상 (추격전 결과와 상관없어요)
+    local team = {}
+    for _, s in ipairs(crewList(run)) do if run.entered[s] then team[#team + 1] = s end end
+    local each = math.floor((h.bonus or 0) / math.max(1, #team) / 10000) * 10000
+    for _, s in ipairs(team) do
+        if each > 0 then dirtyAdd(s, each) end
+        notify(s, ('%s 성공! 검은돈 %s 을(를) 받았어요.'):format(h.name, won(each)), 'success', 12000)
+        TriggerClientEvent('bnd_raid:client:celebrate', s, { title = '습격 성공', top = ('T%d 습격'):format(h.tier), big = '성공', cash = each, cashTop = '받은 검은돈', seconds = 11 })
+    end
     for _, s in ipairs(crewList(run)) do
         addRep(s, -(h.repLoss or 0))
         track(s, h.name, ('%s 일당이 도주 중이에요'):format(h.short or h.name), h.pursuit)
     end
-    crewSay(run, ('%s 님이 털어서 빠져나왔어요! 경보가 울렸어요. %d분 동안 경찰에게 잡히지 마세요!'):format(nameOf(by), math.floor(h.pursuit / 60)), 'error', 12000)
+    crewSay(run, ('%s 님이 털어서 빠져나왔어요! 경보가 울렸어요. %d분 동안 경찰에게 잡히면 챙긴 것을 빼앗겨요!'):format(nameOf(by), math.floor(h.pursuit / 60)), 'error', 12000)
     pushState(run)
 end
 
@@ -407,7 +416,10 @@ RegisterNetEvent('bnd_raid:server:quit', function()   -- F5 (에이전시와 같
     local src = source
     local run = runOf(src)
     if not run then return end
-    if run.stage >= 3 then takeBack(run) end
+    if run.stage >= 3 then
+        takeBack(run)
+        return endRun(run, ('%s 님이 도주를 포기했어요. 이번에 챙긴 것은 사라져요. (클리어 보상은 그대로예요)'):format(nameOf(src)), false)
+    end
     endRun(run, ('%s 님이 작전을 포기했어요. 작전 실패. 이번에 챙긴 것은 사라져요.'):format(nameOf(src)), false)
 end)
 
@@ -452,17 +464,17 @@ local function seize(run, s)
     end
 end
 
+-- 추격전 끝: 보상은 빠져나올 때 이미 줬어요. 안 잡힌 사람은 챙긴 것을 지킨 거예요
 local function finishPursuit(run)
-    local h = H[run.hid]
-    local winners = {}
-    for _, s in ipairs(crewList(run)) do if run.entered[s] and not run.caught[s] and freeNow(s) then winners[#winners + 1] = s end end
-    if #winners == 0 then return endRun(run, '크루 모두 경찰에게 잡히거나 쓰러졌어요. 작전 실패.', false) end
-    local each = math.floor((h.bonus or 0) / #winners / 10000) * 10000
-    for _, s in ipairs(winners) do
-        if each > 0 then dirtyAdd(s, each) end
-        notify(s, ('%s 성공! 경찰을 따돌렸어요. 보너스 검은돈 %s 을(를) 받았어요.'):format(h.name, won(each)), 'success', 12000)
-        TriggerClientEvent('bnd_raid:client:celebrate', s, { title = '작전 완료', top = ('T%d 습격'):format(h.tier), big = '완료', cash = each, cashTop = '보너스 검은돈', seconds = 11 })
+    local h, winners = H[run.hid], 0
+    for _, s in ipairs(crewList(run)) do
+        if run.entered[s] and not run.caught[s] and freeNow(s) then
+            winners = winners + 1
+            notify(s, ('경찰을 따돌렸어요! %s에서 챙긴 것을 모두 지켰어요.'):format(h.short or h.name), 'success', 12000)
+            TriggerClientEvent('bnd_raid:client:celebrate', s, { title = '도주 성공', top = ('T%d 습격'):format(h.tier), big = '완료', seconds = 11 })
+        end
     end
+    if winners == 0 then return endRun(run, '크루 모두 경찰에게 잡혔어요. 챙긴 것을 지키지 못했어요.', false) end
     endRun(run, nil, true)
 end
 
@@ -487,7 +499,7 @@ local function tick()
                     end
                     if run.entered[s] and not run.caught[s] then free = free + 1 end
                 end
-                if free == 0 then endRun(run, '크루 모두 경찰에게 잡혔어요. 작전 실패.', false) end
+                if free == 0 then endRun(run, '크루 모두 경찰에게 잡혔어요. 챙긴 것을 지키지 못했어요.', false) end
             end
         end
         if Runs[run.hid] == run then pushState(run) end

@@ -93,9 +93,10 @@ check(dirty[1] == 6000000 and inv[1].goldbar == 1, '금고 사물함: 검은돈 
 -- 빠져나가기 → 추격전 · 평판
 at(1, P.spawn) as(1, 'exit')
 check(bucket[1] == 0 and tracked[1] and rep[1] == -2000 - B.repLoss, '빠져나오면 추격전 · 경찰 추적 · 평판 ↓')
+check(dirty[1] == 6000000 + B.bonus and dirty[2] == 0, '빠져나오면 바로 보상 (잠입한 사람만)')
 -- 2번은 잠입 안 했으니 보너스 대상 아님 · 1번이 끝까지 버팀
 NOW = NOW + B.pursuit + 1 HANDLERS['bnd_raid:htick']()
-check(dirty[1] == 6000000 + B.bonus, '추격전을 버티면 보너스 검은돈 (잠입한 사람만 나눠요)')
+check(dirty[1] == 6000000 + B.bonus, '추격전이 끝나도 보상은 한 번만')
 check(not HeistAssign(1, 'op_bank'), '끝나면 대기 시간')
 
 -- 군사기지: 잡히면 압수 + 경찰 포상금
@@ -111,6 +112,6 @@ check(inv[2].weapon_carbinerifle == 1 and dirty[2] == 8000000, '무기 상자: �
 at(2, M.spawn) as(2, 'exit')
 Ps[2].PlayerData.metadata.ishandcuffed = true
 HANDLERS['bnd_raid:htick']()
-check(inv[2].weapon_carbinerifle == 0 and dirty[2] == 0, '잡히면 챙긴 것 압수')
+check(inv[2].weapon_carbinerifle == 0 and dirty[2] == Config.Heists.op_military.bonus, '잡히면 챙긴 것만 압수 · 보상은 그대로')
 check((Ps[9].bank or 0) > 0, '근처 출근 경찰 포상금')
 print(('heist: %d passed, %d failed'):format(pass, fail))

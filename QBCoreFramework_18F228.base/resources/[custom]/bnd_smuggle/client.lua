@@ -529,8 +529,8 @@ local function panel()
         { label = '화물선에서 마약 찾기', sub = (st >= 1) and ('(' .. (S.found or 0) .. '/' .. (S.need or Config.DrugsNeeded) .. ')') or nil },
         { label = '운반 차량 타기' },
         { label = '목표 지점으로 운반', sub = (st == 2 and S.drop) and S.drop.name or nil },
-        { label = '밴 반납하고 마약 넘기기' },
-        { label = ('%d분 동안 경찰 따돌리기'):format(math.floor(Config.PursuitSeconds / 60)) },
+        { label = '밴 반납하고 돈 받기' },
+        { label = ('%d분 동안 마약 지키기 (경찰 따돌리기)'):format(math.floor(Config.PursuitSeconds / 60)) },
     }
     local now = 1
     if st == 1 then now = 2 elseif st == 2 then now = (not InVan) and 3 or (NearDrop and 5 or 4) elseif st == 3 then now = 6 end
@@ -646,7 +646,7 @@ CreateThread(function()
                         DrawMarker(1, dp.x, dp.y, dp.z - 1.0, 0, 0, 0, 0, 0, 0, Config.DeliverRadius * 2, Config.DeliverRadius * 2, 1.0, 255, 60, 60, 90, false, false, 2, false, nil, nil, false)
                     end
                     if d < Config.DeliverRadius and van ~= 0 and GetVehiclePedIsIn(ped, false) == van then
-                        draw3D(dp.x, dp.y, dp.z + 1.0, '[E] 밴 반납하고 마약 넘기기')
+                        draw3D(dp.x, dp.y, dp.z + 1.0, '[E] 밴 반납하고 돈 받기')
                         if IsControlJustReleased(0, 38) then
                             TriggerServerEvent('bnd_smuggle:server:deliver', S.id)
                             Wait(1500)

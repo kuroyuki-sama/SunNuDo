@@ -214,7 +214,7 @@ check(Tracked[1] and Tracked[2], '크루 전원 경찰 추적 10분')
 check(Bag[1].smuggled_drug == byWho[1] and Bag[2].smuggled_drug == byWho[2], '반납해도 마약은 나누지 않음 (찾은 사람 것)')
 do
     local n, cel = sent('bnd_smuggle:client:celebrate')
-    check(n == 2 and cel.args[1].title == '운반 성공' and cel.args[1].cash == nil, '운반 성공 화면 (돈 표시 없음) ' .. tostring(n))
+    check(n == 2 and cel.args[1].title == '밀수 성공' and cel.args[1].cash == 2000000, '밀수 성공 화면 (받은 돈) ' .. tostring(n))
 end
 check(sent('bnd_smuggle:client:getawaySpot', 1) == 1, '도주 차량 자리 요청')
 fire('bnd_smuggle:server:getawaySpot', 1, runId, { x = drop.x + 500, y = drop.y, z = drop.z, h = 0 })
@@ -225,7 +225,8 @@ check(select(2, sent('bnd_smuggle:client:state', 1)).args[1].car == 300 and sent
 -- 10분 전에는 안 끝남
 NOW = NOW + 60
 Handlers['bnd_smuggle:tick']()
-check(Players[1].PlayerData.money.cash == 0, '추격전 도중엔 돈 없음')
+check(Players[1].PlayerData.money.cash == 2000000 and Players[2].PlayerData.money.cash == 2000000, '반납하면 바로 자기 몫 200만 원')
+check(Rep[1] == -Config.DeliverRepLoss - Config.RepLoss and Rep[2] == Rep[1], '반납하면 바로 평판 하락')
 -- 2번이 잡힘 → 경찰이 마약 압수
 local cop = mk(5)
 cop.PlayerData.job = { name = 'police', onduty = true }
@@ -240,13 +241,13 @@ Commands['마약압수'](5, {})
 check(Bag[2].smuggled_drug == 0 and cop.PlayerData.money.bank == byWho[2] * Config.Seize.PerDrug, '압수 · 경찰에게 1개당 포상금 ' .. tostring(cop.PlayerData.money.bank))
 NOW = NOW + Config.PursuitSeconds
 Handlers['bnd_smuggle:tick']()
-check(Players[1].PlayerData.money.cash == 2000000 and Bag[1].smuggled_drug == byWho[1], '버틴 사람은 자기 몫 200만 원 (마약은 그대로) ' .. Players[1].PlayerData.money.cash)
+check(Players[1].PlayerData.money.cash == 2000000 and Bag[1].smuggled_drug == byWho[1], '버티면 마약을 지켜요 (돈은 한 번만) ' .. Players[1].PlayerData.money.cash)
 do
     local _, cel = sent('bnd_smuggle:client:celebrate', 1)
-    check(cel.args[1].title == '작전 완료' and cel.args[1].cash == 2000000, '작전 완료 초록 화면')
+    check(cel.args[1].title == '도주 성공' and cel.args[1].cash == nil, '도주 성공 초록 화면')
 end
-check(Players[2].PlayerData.money.cash == 0, '잡힌 사람은 돈 없음')
-check(Rep[1] == -Config.DeliverRepLoss - Config.RepLoss and Rep[2] == -Config.DeliverRepLoss, '운반 성공 -200 · 버티면 -25 더 ' .. tostring(Rep[1]))
+check(Players[2].PlayerData.money.cash == 2000000, '잡힌 사람도 받은 돈은 그대로')
+check(Rep[1] == -Config.DeliverRepLoss - Config.RepLoss and Rep[2] == Rep[1], '추격전 뒤 평판은 더 안 바뀜 ' .. tostring(Rep[1]))
 check(Ents[101] == nil and Ents[300] ~= nil, '경비 정리 · 크루 차는 그대로')
 check(not Tracked[1], '경찰 추적 끝')
 
@@ -350,8 +351,9 @@ do
     fire('bnd_smuggle:server:deliver', 11, id)
     check(select(2, sent('bnd_smuggle:client:state', 11)).args[1].stage == 3, '추격전')
     Bag[11].smuggled_drug = Bag[11].smuggled_drug + 2   -- 원래 갖고 있던 마약 2개
-    local r0 = Rep[11] or 0
+    local r0, m0 = Rep[11] or 0, Players[11].PlayerData.money.cash
     fire('bnd_smuggle:server:quit', 11)
+    check(m0 == Config.Reward.Cash and Players[11].PlayerData.money.cash == m0, '포기해도 받은 돈은 그대로')
     check(Bag[11].smuggled_drug == 2 and (Rep[11] or 0) == r0, '추격전 중 포기: 이번 마약 10개만 사라지고 평판 그대로 ' .. Bag[11].smuggled_drug)
 end
 print(('smuggle tests (포기): %d passed, %d failed'):format(pass, fail))
@@ -464,9 +466,8 @@ do
     Ents[920] = { x = C.x, y = C.y, z = 6 } fire('bnd_smuggle:server:van', 41, id, 920)
     local drop = select(2, sent('bnd_smuggle:client:state', 41)).args[1].drop
     InVeh[41] = 920 Ents[920] = { x = drop.x, y = drop.y, z = drop.z } fire('bnd_smuggle:server:deliver', 41, id)
-    local c0 = Players[41].PlayerData.money.cash
     Handlers['bnd_police:server:pursuitGivenUp']({ 41 }, '김경찰')
     local _, e = sent('bnd_smuggle:client:ended', 41)
-    check(e and e.args[1] == true and Players[41].PlayerData.money.cash - c0 == Config.Reward.Cash, '경찰이 추격 포기 → 바로 성공 · 보상')
+    check(e and e.args[1] == true and Players[41].PlayerData.money.cash == Config.Reward.Cash, '경찰이 추격 포기 → 바로 성공 · 돈은 한 번만')
 end
 print(('smuggle tests (추격 포기): %d passed, %d failed'):format(pass, fail))

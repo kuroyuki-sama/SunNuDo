@@ -283,7 +283,10 @@ end, 'admin')
 RegisterNetEvent('bnd_raid:server:quit', function()
     local src = source
     if not Run or not Run.crew[src] then return end
-    if (Run.stage or 0) >= 4 then takeBack(Run) end
+    if (Run.stage or 0) >= 4 then
+        takeBack(Run)
+        return endRun(('%s 님이 도주를 포기했어요. 이번에 챙긴 장물은 사라져요. (이미 받은 돈은 그대로예요)'):format(nameOf(src)), false, true)
+    end
     endRun(('%s 님이 작전을 포기했어요. 작전 실패. 이번에 챙긴 장물은 사라져요.'):format(nameOf(src)), false, true)
 end)
 
@@ -525,6 +528,23 @@ local function celebrate(s, data)
     TriggerClientEvent('bnd_raid:client:celebrate', s, data)
 end
 
+-- 습격 클리어 보상: 크루 인원수로 똑같이 (추격전 결과와 상관없어요)
+local function payReward(run)
+    local R, list = Config.Reward, crewList(run)
+    local cash = math.floor(R.Cash / math.max(1, #list))
+    for _, s in ipairs(list) do
+        local paid = false
+        if R.CashType == 'dirty' and GetResourceState('bnd_dirtymoney') == 'started' then
+            local ok, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(s, cash, 'bnd_raid:reward') end)
+            paid = ok and r
+        end
+        local MP = QBCore.Functions.GetPlayer(s)
+        if not paid and MP then MP.Functions.AddMoney('cash', cash, 'bnd_raid:reward') end
+        notify(s, ('습격 성공! 돈 %s 을(를) 받았어요.'):format(won(cash)), 'success', 12000)
+    end
+    return cash
+end
+
 RegisterNetEvent('bnd_raid:server:deliver', function()
     local src = source
     local run = Run
@@ -541,12 +561,13 @@ RegisterNetEvent('bnd_raid:server:deliver', function()
     run.inside = {}
     local now = os.time()
     run.pursuitEnds = now + Config.PursuitSeconds
+    local cash = payReward(run)
     for _, s in ipairs(crewList(run)) do
         addRep(s, -Config.RepLoss)
-        celebrate(s, { title = '전달 성공', top = '습격', big = '성공', ranks = ranks(run) })
+        celebrate(s, { title = '습격 성공', top = '습격', big = '성공', ranks = ranks(run), cash = cash, cashTop = '받은 돈' })
         track(s, '에이전시 본부 침입 · 기밀 유출', '에이전시 본부에서 기밀을 빼돌린 일당이 도주 중이에요', Config.PursuitSeconds)
     end
-    crewSay(run, ('에이전트에게 기밀 USB 를 넘겼어요! 경찰이 쫓아와요. %d분 동안 잡히지 마세요!'):format(math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
+    crewSay(run, ('에이전트에게 기밀 USB 를 넘겼어요! 경찰이 쫓아와요. %d분 동안 잡히면 장물을 빼앗겨요!'):format(math.floor(Config.PursuitSeconds / 60)), 'error', 12000)
     pushState(run)
 end)
 
@@ -557,28 +578,17 @@ local function freeNow(s)
     return not (m.isdead or m.inlaststand or m.ishandcuffed or (tonumber(m.bnd_jail) or 0) > 0)
 end
 
+-- 추격전 끝: 돈은 습격을 클리어했을 때 이미 줬어요. 안 잡힌 사람은 장물을 지킨 거예요
 finishPursuit = function(run)
-    local R = Config.Reward
-    local n = #crewList(run)
-    local cash = math.floor(R.Cash / math.max(1, n))
     local winners = 0
     for _, s in ipairs(crewList(run)) do
         if freeNow(s) and not run.caught[s] then
             winners = winners + 1
-            local paid = false
-            if R.CashType == 'dirty' and GetResourceState('bnd_dirtymoney') == 'started' then
-                local ok, r = pcall(function() return exports['bnd_dirtymoney']:AddDirtyMoney(s, cash, 'bnd_raid:reward') end)
-                paid = ok and r
-            end
-            local MP = QBCore.Functions.GetPlayer(s)
-            if not paid and MP then MP.Functions.AddMoney('cash', cash, 'bnd_raid:reward') end
-            notify(s, ('습격 성공! 경찰을 따돌렸어요. 돈 %s 을(를) 받았어요. 장물은 언더그라운드 [장물 팔기] 에서 팔 수 있어요.'):format(won(cash)), 'success', 12000)
-            celebrate(s, { title = '작전 완료', top = '습격', big = '완료', ranks = ranks(run), cash = cash, cashTop = '받은 돈' })
-        else
-            notify(s, '추격전에서 잡히거나 쓰러져서 돈 보상을 못 받았어요.', 'error', 9000)
+            notify(s, '경찰을 따돌렸어요! 챙긴 장물을 지켰어요. 언더그라운드 [장물 팔기] 에서 팔 수 있어요.', 'success', 12000)
+            celebrate(s, { title = '도주 성공', top = '도주', big = '성공', ranks = ranks(run) })
         end
     end
-    if winners == 0 then return endRun('크루 모두 경찰에게 잡히거나 쓰러졌어요. 작전 실패.', false) end
+    if winners == 0 then return endRun('크루 모두 경찰에게 잡혔어요. 장물을 지키지 못했어요.', false) end
     endRun(nil, true)
 end
 
@@ -638,12 +648,12 @@ local function tick()
                 -- 잡힌 사람은 여기서 작전 끝 (마약 밀수와 같아요): 경찰 추적 · 작전 화면 끄기
                 stopTrack(s)
                 TriggerClientEvent('bnd_raid:client:ended', s, false)
-                notify(s, '경찰에게 잡혀서 작전에서 빠졌어요. 장물은 압수됐고 보상도 없어요.', 'error', 10000)
+                notify(s, '경찰에게 잡혀서 작전에서 빠졌어요. 가진 장물은 압수됐어요. (이미 받은 돈은 그대로예요)', 'error', 10000)
             end
             -- 남은 사람: 안 잡혔고, 실제로 건물에 들어왔던 크루 (파티만 같이 하고 안 온 사람은 빼요)
             if not run.caught[s] and (not anyEntered or run.entered[s]) then free = free + 1 end
         end
-        if free == 0 then return endRun('크루 모두 경찰에게 잡히거나 쓰러졌어요. 작전 실패.', false) end
+        if free == 0 then return endRun('크루 모두 경찰에게 잡혔어요. 장물을 지키지 못했어요.', false) end
     elseif run.stage == 3 then
         if run.deliverEnds and now > run.deliverEnds then return endRun('에이전트가 기다리다 떠났어요. 작전 실패.', false) end
     elseif run.stage == 2 then
@@ -678,7 +688,7 @@ RegisterNetEvent('bnd_raid:server:guardNets', function(nets, zone)
     end
 end)
 
--- 경찰이 경찰청 앱에서 추격을 포기하면: 추격전을 바로 끝내고 안 잡힌 크루에게 보상
+-- 경찰이 경찰청 앱에서 추격을 포기하면: 추격전을 바로 끝내요 (장물을 지킨 채로)
 AddEventHandler('bnd_police:server:pursuitGivenUp', function(srcs, cop)
     local run = Run
     if not run or run.stage ~= 4 or type(srcs) ~= 'table' then return end

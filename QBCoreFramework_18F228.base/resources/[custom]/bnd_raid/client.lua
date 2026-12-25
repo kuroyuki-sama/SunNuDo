@@ -150,7 +150,7 @@ CreateThread(function()
                 { label = '노트북 해킹해서 기밀 USB 얻기' },
                 { label = '건물에서 빠져나가기' },
                 { label = '에이전트에게 USB 전달', sub = (st == 3 and State.agent) and State.agent.name or nil },
-                { label = ('%d분 동안 경찰 따돌리기'):format(math.floor(Config.PursuitSeconds / 60)) },
+                { label = ('%d분 동안 장물 지키기 (경찰 따돌리기)'):format(math.floor(Config.PursuitSeconds / 60)) },
             }
             local now = 1
             if st == 2 then now = State.hacked and 3 or 2 elseif st == 3 then now = 4 elseif st == 4 then now = 5 end

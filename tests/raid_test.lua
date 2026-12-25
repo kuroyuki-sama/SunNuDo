@@ -157,6 +157,8 @@ at(1, s3.agent) fire('bnd_raid:server:deliver', 1)
 check(st(1).stage == 4 and Bag[1].classified_usb == 0, '전달 → 4단계 · USB 없어짐')
 check(sent('bnd_raid:client:celebrate', 1) == 1 and sent('bnd_raid:client:celebrate', 2) == 1, '미션 완료 화면 (크루 모두)')
 check(Tracked[1] and Tracked[2] and Rep[1] == -Config.RepLoss, '경찰 추적 10분 · 평판 하락')
+check(Players[1].PlayerData.money.cash == math.floor(Config.Reward.Cash / 2) and Players[2].PlayerData.money.cash == math.floor(Config.Reward.Cash / 2), '클리어하면 바로 모두 자기 몫')
+local _, cel4 = sent('bnd_raid:client:celebrate', 1) check(cel4.args[1].cash == math.floor(Config.Reward.Cash / 2), '성공 화면에 받은 돈')
 -- 추격전: 2번이 잡히면 장물 압수 → 근처 경찰 포상금
 local cop = mk(5) cop.PlayerData.job = { name = 'police', type = 'leo', onduty = true } cop.PlayerData.money.bank = 0
 at(2, { x = 0, y = 0, z = 0 }) at(5, { x = 3, y = 0, z = 0 }) at(1, { x = 900, y = 900, z = 0 })
@@ -169,7 +171,7 @@ check(sent('bnd_raid:client:ended', 2) == 1 and not Tracked[2], '잡힌 사람�
 Handlers['bnd_police:server:pursuitGivenUp']({ 99 }, '경찰')
 check(sent('bnd_raid:client:ended', 1) == 0, '다른 사건 추격 포기는 상관없음')
 Handlers['bnd_police:server:pursuitGivenUp']({ 1, 2 }, '김경찰')
-check(Players[1].PlayerData.money.cash == math.floor(Config.Reward.Cash / 2) and Players[2].PlayerData.money.cash == 0, '경찰이 추격 포기 → 바로 성공 · 안 잡힌 사람만 자기 몫')
+check(Players[1].PlayerData.money.cash == math.floor(Config.Reward.Cash / 2) and Players[2].PlayerData.money.cash == math.floor(Config.Reward.Cash / 2), '추격전이 끝나도 돈은 한 번만 · 잡힌 사람 돈도 그대로')
 local _, e = sent('bnd_raid:client:ended', 1)
 check(e and e.args[1] == true, '성공으로 끝')
 check(sent('bnd_raid:client:celebrate', 1) == 2, '작전 완료 화면')

@@ -196,7 +196,7 @@ CreateThread(function()
                 { label = h.lock.label .. ((h.lock.item or '') ~= '' and (' (%s 필요)'):format(((QBCore.Shared.Items or {})[h.lock.item] or {}).label or h.lock.item) or '') },
                 { label = hid == 'op_military' and '무기 상자 털기' or '금고 사물함 털기', sub = ('(%d/%d)'):format(S.mainTaken or 0, S.mainTotal or 0) },
                 { label = '들어온 자리로 빠져나가기' },
-                { label = ('%d분 동안 경찰 따돌리기'):format(math.floor(h.pursuit / 60)) },
+                { label = ('%d분 동안 장물 지키기 (경찰 따돌리기)'):format(math.floor(h.pursuit / 60)) },
             }
             local now = 1
             if st == 2 then now = not S.unlocked and 2 or ((S.mainTaken or 0) == 0 and 3 or 4) elseif st == 3 then now = 5 end

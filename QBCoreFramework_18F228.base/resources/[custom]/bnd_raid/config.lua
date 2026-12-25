@@ -26,7 +26,7 @@ Config.VaultModels = { 'p_v_43_safe_s', 'prop_ld_int_safe_01', 'h4_prop_h4_safe_
 Config.ConsumeVaultItem = true
 
 -- 흐름: 잠입 → 노트북 해킹(기밀 USB) · 장물 털기(찾은 사람이 가져요) → 건물 밖 → 에이전트에게 USB 전달
---       → 미션 완료 화면 → 경찰과 10분 추격전 (버티면 돈) · 장물은 언더그라운드 브로커 [장물 팔기] 에서 팔아요
+--       → 미션 완료 화면 · 돈 지급 · 평판 하락 → 경찰과 10분 추격전 (장물 지키기) · 장물은 언더그라운드 브로커 [장물 팔기] 에서 팔아요
 Config.PursuitSeconds = 10 * 60
 Config.DeliverSeconds = 20 * 60    -- USB 를 들고 나온 뒤 에이전트에게 전달할 때까지 (초)
 
@@ -42,7 +42,7 @@ Config.Agents = {
     { name = '미러 파크', x = 1093.6, y = -640.5, z = 56.8, w = 200.0 },
 }
 
--- 보상: 추격전을 10분 버티면 크루 인원수로 똑같이 나눠요 (잡히거나 쓰러진 사람 몫은 사라져요)
+-- 보상: USB 를 넘기면(클리어) 바로 크루 인원수로 똑같이 나눠요 · 그 뒤 추격전에서 잡히면 장물만 빼앗겨요
 Config.Reward = { Cash = 3000000, CashType = 'cash' }   -- 'dirty' 면 검은돈 (bnd_dirtymoney)
 Config.RepLoss = 120               -- USB 를 전달하면 크루 모두 평판이 떨어져요 (악명 ↑)
 

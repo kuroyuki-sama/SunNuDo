@@ -19,7 +19,7 @@ Config.Heists = {
         pursuit = 10 * 60,         -- 경찰 추격전 (초)
         lives = 2,                 -- 공용 목숨
         repLoss = 200,             -- 빠져나오면 크루 모두 평판 -200
-        bonus = 10000000,          -- 추격전을 버티면 크루가 나눠 받는 검은돈 (원)
+        bonus = 10000000,          -- 빠져나오면(클리어) 잠입한 크루가 바로 나눠 받는 검은돈 (원)
         lock = { label = '금고 보안 패널 해킹 · 금고 문 열기', seconds = 45, item = 'drill', consume = true },
         lootSeconds = 8,
         main = {                   -- 금고 안 사물함 1곳에서 나오는 것 (모두)
