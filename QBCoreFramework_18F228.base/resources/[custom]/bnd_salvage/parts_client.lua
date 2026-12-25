@@ -12,6 +12,12 @@ function BndTires()   -- 가방의 폐타이어 · 새 타이어 · 뺀 타이�
     return old, new, used
 end
 
+function BndDoors()   -- 가방의 새 문 수
+    local n = 0
+    for _, it in pairs((QBCore.Functions.GetPlayerData() or {}).items or {}) do if it and it.name == Config.Door.Item then n = n + (it.amount or 1) end end
+    return n
+end
+
 function BndHasStand()
     if not Config.StandItem then return true end
     for _, it in pairs((QBCore.Functions.GetPlayerData() or {}).items or {}) do if it and it.name == Config.StandItem then return true end end
@@ -69,6 +75,11 @@ local function menu(i)
         { header = ('새 타이어 사기  (-%s)'):format(man(T.BuyPrice)), txt = ('한 개를 사요 · 타이어는 %d개까지 들 수 있어요'):format(T.MaxTires), disabled = old + new + used >= T.MaxTires,
             params = { event = 'bnd_salvage:client:parts', args = { act = 'buy', shop = i } } },
     }
+    if Config.Door.Item then
+        local full = BndDoors() >= Config.Door.Max
+        list[#list + 1] = { header = ('새 문 사기  (-%s)'):format(man(Config.Door.Price)), txt = full and '이미 들고 있어요' or '폐차 수리에서 문을 달거나 교체할 때 써요', disabled = full,
+            params = { event = 'bnd_salvage:client:parts', args = { act = 'door', shop = i } } }
+    end
     if Config.StandItem then
         local has = BndHasStand()
         list[#list + 1] = { header = ('안전말목 세트 사기  (-%s)'):format(man(Config.StandPrice)), txt = has and '이미 가지고 있어요' or '타이어를 갈 때 차를 띄워요 · 한 번 사면 계속 써요', disabled = has,
@@ -132,11 +143,13 @@ CreateThread(function()
         local ped = PlayerPedId()
         local old, new, used = BndTires()
         local count = { [T.NewItem] = new, [T.UsedItem] = used, [T.OldItem] = old }
+        local door = Config.Door.Item
+        if door then count[door] = BndDoors() end
         if Last then
             for item, n in pairs(count) do
-                if n > Last[item] then   -- 새로 들어온 타이어는 손에 들어요
+                if n > (Last[item] or 0) then   -- 새로 들어온 부품은 손에 들어요
                     Stowed, Pick = false, item
-                    QBCore.Functions.Notify('[G] 를 누르면 타이어를 가방에 넣어요.', 'primary', 5000)
+                    QBCore.Functions.Notify('[G] 를 누르면 가방에 넣어요.', 'primary', 5000)
                 end
             end
         else
@@ -144,18 +157,24 @@ CreateThread(function()
         end
         Last = (QBCore.Functions.GetPlayerData() or {}).citizenid and count or nil   -- 캐릭터를 고르기 전에는 세지 않아요
         if Pick and count[Pick] < 1 then Pick = nil end
-        local want = not Stowed and (Pick or new > 0 and T.NewItem or used > 0 and T.UsedItem or old > 0 and T.OldItem) or nil
+        local want = not Stowed and (Pick or door and count[door] > 0 and door or new > 0 and T.NewItem or used > 0 and T.UsedItem or old > 0 and T.OldItem) or nil
         local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
         if want and (BndTireBusy or IsPedInAnyVehicle(ped, true) or IsEntityDead(ped) or md.isdead or md.inlaststand or md.ishandcuffed or IsPedSwimming(ped)) then want = nil end
         if HeldItem ~= want then letGo() end
         if want and not Held then
-            local h = load(want == T.OldItem and T.OldProp or T.NewProp) or load(T.FallbackProp)
+            local h = load(want == door and Config.Door.Prop or want == T.OldItem and T.OldProp or T.NewProp) or load(want == door and 'prop_car_door_02' or T.FallbackProp)
             if h then
                 SetCurrentPedWeapon(ped, joaat('WEAPON_UNARMED'), true)
                 local c = GetEntityCoords(ped)
                 local o = CreateObject(h, c.x, c.y, c.z + 0.2, true, true, false)
                 SetEntityCollision(o, false, false)
                 local p = T.CarryOffset
+                if want == door then   -- 문은 모델마다 기준점이 달라서 한가운데를 손에 맞추고, 긴 쪽이 몸 앞에 가로로 오게 돌려요
+                    local lo, hi = GetModelDimensions(h)
+                    local m, d = { (lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2 }, Config.Door.CarryOffset
+                    if hi.y - lo.y > hi.x - lo.x then p = { d[1] + m[2], d[2] - m[1], d[3] - m[3], 0.0, 0.0, 90.0 }
+                    else p = { d[1] - m[1], d[2] - m[2], d[3] - m[3], 0.0, 0.0, 0.0 } end
+                end
                 AttachEntityToEntity(o, ped, GetPedBoneIndex(ped, 28422), p[1], p[2], p[3], p[4], p[5], p[6], true, true, false, true, 1, true)
                 SetModelAsNoLongerNeeded(h)
                 Held, HeldItem = o, want

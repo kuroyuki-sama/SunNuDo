@@ -41,7 +41,7 @@ local function buy(src, P, item, price, label)
 end
 
 -- 가방에서 타이어 사용: 손에 들기 · 넣기
-for _, item in ipairs({ T.OldItem, T.NewItem, T.UsedItem }) do
+for _, item in ipairs({ T.OldItem, T.NewItem, T.UsedItem, Config.Door.Item or nil }) do
     QBCore.Functions.CreateUseableItem(item, function(src) TriggerClientEvent('bnd_salvage:client:holdTire', src, item) end)
 end
 
@@ -59,6 +59,10 @@ RegisterNetEvent('bnd_salvage:server:parts', function(act, n)
         local ok, why = BndTireRoom(src, T.NewItem)
         if not ok then return notify(src, why, 'error') end
         buy(src, P, T.NewItem, T.BuyPrice, '새 타이어를')
+    elseif act == 'door' and Config.Door.Item then
+        if BndTireCount(src, Config.Door.Item) >= Config.Door.Max then return notify(src, ('문은 %d개까지만 들 수 있어요.'):format(Config.Door.Max), 'error') end
+        if not exports['qb-inventory']:CanAddItem(src, Config.Door.Item, 1) then return notify(src, '가방이 꽉 찼거나 너무 무거워요.', 'error') end
+        buy(src, P, Config.Door.Item, Config.Door.Price, '새 문을')
     elseif act == 'stand' and Config.StandItem then
         if BndHasStand(src) then return notify(src, '안전말목이 이미 있어요. 한 번 사면 계속 쓸 수 있어요.', 'error') end
         if not exports['qb-inventory']:CanAddItem(src, Config.StandItem, 1) then return notify(src, '가방이 꽉 찼거나 너무 무거워요.', 'error') end

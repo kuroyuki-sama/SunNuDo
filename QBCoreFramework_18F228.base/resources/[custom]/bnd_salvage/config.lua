@@ -46,6 +46,15 @@ Config.Tire = {
     OldProp = 'prop_rub_tyre_01', NewProp = 'imp_prop_impexp_tyre_01a', FallbackProp = 'prop_wheel_tyre',
     CarryOffset = { 0.0, -0.10, -0.12, 0.0, 0.0, 0.0 },   -- 손에 든 자리 (x, y, z, 회전 x, y, z)
 }
+-- 문 달기 · 문 교체: 차량 부품 상점에서 새 문을 사서 들고 와야 해요
+Config.Door = {
+    Item = 'car_door',                      -- false 면 예전처럼 문 없이도 고칠 수 있어요
+    Price = 500000,                         -- 새 문 값 (현금 먼저, 모자라면 은행)
+    Max = 1,                                -- 들 수 있는 문 수
+    Prop = 'prop_car_door_01',
+    CarryOffset = { 0.0, 0.12, 0.0 },       -- 손에 든 자리 (문 한가운데 기준 x, y, z)
+}
+
 -- 아무 차나 타이어 빼기 · 끼우기 (업무차 · 시민 차 모두 · 누구나): 가방에서 안전말목 사용 → 바퀴 옆 [E]
 Config.FreeTire = {
     Enabled = true,

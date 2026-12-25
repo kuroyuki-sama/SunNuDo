@@ -54,6 +54,7 @@ local function raw(s, id, score, ms) ev('begin', s, id) clock = clock + (ms or 5
 -- 타이어는 말목 → 빼기 → 새 타이어 → 끼우기까지 한 번에
 local function play(s, id, score, ms)
     local x = st(s) local t = x and x.tasks[id]
+    if t and t.kind:find('door') then inv[s].car_door = 1 end
     if not t or t.kind ~= 'tire' then return raw(s, id, score, ms) end
     ev('raise', s) raw(s, id, score, ms) inv[s].old_tire = 0 inv[s].new_tire = 1 raw(s, id, score, ms)
 end
@@ -119,6 +120,15 @@ repeat now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) lo
         check(st(1).raised == (more == true), '다 갈면 차를 내림') EX.Quit(1) check(not cars[9001] and not cars[9002], '말목 치움')
     end until k
 check(CMD.partspoint == 'admin', '/partspoint 관리자')
+-- 문
+repeat now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) local k for i, t in ipairs(s.tasks) do if t.kind:find('door') then k = i end end
+    if k then
+        seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('arrive', 1) inv[1] = { jack_stand = 1 }
+        raw(1, k, 100) check(not st(1).tasks[k].done and not st(1).tasks[k].step, '새 문 없으면 못 닮')
+        local was, sp, m = pos.p1, Config.PartsShops[2].pos, Ps[1].PlayerData.money pos.p1 = vector3(sp.x, sp.y, sp.z) m.cash = 2000000
+        ev('parts', 1, 'door', 2) ev('parts', 1, 'door', 2) check(inv[1].car_door == 1 and m.cash == 1500000, '새 문 -50만원 · 하나만') pos.p1 = was
+        ev('begin', 1, k) check(st(1).tasks[k].step == 'fit' and inv[1].car_door == 0, '문을 가져다 댐') raw(1, k, 90) check(st(1).tasks[k].done and st(1).tasks[k].score == 90, '문 완료') EX.Quit(1)
+    end until k
 -- 도색 순서
 repeat now = now + 601 EX.Start(1) local s = st(1) local p = s.tasks[#s.tasks] seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('arrive', 1)
     if p.kind == 'paint' then play(1, p.id, 100) check(not st(1).tasks[#s.tasks].done, '도색 먼저 못 함') end EX.Quit(1) until p.kind == 'paint'

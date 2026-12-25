@@ -303,6 +303,13 @@ RegisterNetEvent('bnd_salvage:server:begin', function(id)
             push(src)
         end
     end
+    if (t.kind == 'door_attach' or t.kind == 'door_swap') and Config.Door.Item and not t.step then
+        if BndTireCount(src, Config.Door.Item) < 1 or not BndTireTake(src, Config.Door.Item) then
+            return notify(src, '새 문이 필요해요. 차량 부품 상점에서 사 오세요.', 'error')
+        end
+        t.step = 'fit'   -- 문을 가져다 댔어요: 도중에 끊겨도 문을 또 살 필요는 없어요
+        push(src)
+    end
     j.now = { id = t.id, at = GetGameTimer() }
     TriggerClientEvent('bnd_salvage:client:game', src, t)
 end)
