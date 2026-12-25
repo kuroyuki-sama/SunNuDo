@@ -295,7 +295,7 @@ QBCore.Commands.Add('크리스마스', '크리스마스 이벤트 시작 · 종�
     if a == '시작' then
         if #Points == 0 then return notify(src, '선물 자리가 없어요. 먼저 원하는 곳에 서서 /선물추가 를 해 주세요.', 'error', 8000) end
         start()
-        TriggerClientEvent('QBCore:Notify', -1, '메리 크리스마스! 선누도 곳곳에 선물상자가 숨겨져 있어요.' .. (Config.ShowArea and ' 지도의 원 안을 찾아보세요!' or ' 찾아서 열어 보세요!'), 'success', 15000)
+        TriggerClientEvent('QBCore:Notify', -1, '메리 크리스마스! 선누도 곳곳에 선물상자가 숨겨져 있어요.' .. (Config.ShowArea and ' 근처에 가면 지도에 원이 떠요. 그 안을 찾아보세요!' or ' 찾아서 열어 보세요!'), 'success', 15000)
         notify(src, ('선물상자 %d개가 나왔어요.'):format(countBoxes()), 'primary')
     elseif a == '종료' then
         stop()

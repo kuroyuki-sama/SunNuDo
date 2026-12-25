@@ -16,6 +16,7 @@ Config.Glow = true             -- 상자 주변에 은은한 빛
 -- 지도에 대략적인 범위 (원 안 어딘가에 상자가 있어요 · 가운데가 상자 자리는 아니에요)
 Config.ShowArea = true         -- false 면 지도에 아무것도 안 보여요
 Config.AreaRadius = 100.0      -- 원 반지름 (m)
+Config.AreaShowDistance = 150.0 -- 원 가장자리에서 이 거리(m) 안에 와야 지도에 원이 보여요 · 0 = 원 안에 들어가야 · -1 = 어디서나
 Config.AreaColor = 1           -- 원 색 (1 빨강 · 2 초록 · 5 노랑)
 Config.AreaAlpha = 90          -- 원 진하기 (0~255)
 

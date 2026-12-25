@@ -23,17 +23,25 @@ local function dropArea(id)
     if Areas[id] then RemoveBlip(Areas[id]) Areas[id] = nil end
 end
 local function drawAreas()
-    for id in pairs(Areas) do if not Boxes[id] then dropArea(id) end end
+    for id in pairs(Areas) do if not Boxes[id] or not Config.ShowArea then dropArea(id) end end
     if not Config.ShowArea then return end
+    local pos = GetEntityCoords(PlayerPedId())
+    local radius, show = Config.AreaRadius or 100.0, Config.AreaShowDistance or 150.0
     for id, b in pairs(Boxes) do
-        if not Areas[id] and b.ax then
-            local a = AddBlipForRadius(b.ax + 0.0, b.ay + 0.0, b.z + 0.0, (Config.AreaRadius or 100.0) + 0.0)
-            SetBlipColour(a, Config.AreaColor or 1)
-            SetBlipAlpha(a, Config.AreaAlpha or 90)
-            Areas[id] = a
+        if b.ax then
+            local d = math.sqrt((pos.x - b.ax) ^ 2 + (pos.y - b.ay) ^ 2) - radius   -- 원 가장자리까지 (원 안이면 음수)
+            if not Areas[id] and (show < 0 or d <= show) then
+                local a = AddBlipForRadius(b.ax + 0.0, b.ay + 0.0, b.z + 0.0, radius + 0.0)
+                SetBlipColour(a, Config.AreaColor or 1)
+                SetBlipAlpha(a, Config.AreaAlpha or 90)
+                Areas[id] = a
+            elseif Areas[id] and show >= 0 and d > show + 20.0 then   -- 경계에서 깜빡이지 않게 20m 더 멀어지면 꺼요
+                dropArea(id)
+            end
         end
     end
 end
+CreateThread(function() while true do Wait(1000) drawAreas() end end)
 
 RegisterNetEvent('bnd_xmas:client:boxes', function(list)
     Boxes = type(list) == 'table' and list or {}
