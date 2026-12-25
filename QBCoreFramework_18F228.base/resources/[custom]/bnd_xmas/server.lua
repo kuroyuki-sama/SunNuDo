@@ -72,7 +72,9 @@ local function fill()
     for i = 1, math.min(#fresh, (Config.ActiveCount or 10) - countBoxes()) do
         local p = fresh[i]
         BoxSeq = BoxSeq + 1
-        Boxes[tostring(BoxSeq)] = { id = tostring(BoxSeq), point = p.id, x = p.x, y = p.y, z = p.z, h = p.h, model = Config.Models[math.random(#Config.Models)] }
+        -- 지도 원의 가운데: 상자에서 아무 쪽으로 반지름의 20~80% 비켜 둬요 (상자는 항상 원 안)
+        local a, d = math.random() * 2 * math.pi, (0.2 + math.random() * 0.6) * (Config.AreaRadius or 100.0)
+        Boxes[tostring(BoxSeq)] = { id = tostring(BoxSeq), point = p.id, x = p.x, y = p.y, z = p.z, h = p.h, ax = p.x + math.cos(a) * d, ay = p.y + math.sin(a) * d, model = Config.Models[math.random(#Config.Models)] }
         added = added + 1
     end
     LastUsed = {}
@@ -293,7 +295,7 @@ QBCore.Commands.Add('크리스마스', '크리스마스 이벤트 시작 · 종�
     if a == '시작' then
         if #Points == 0 then return notify(src, '선물 자리가 없어요. 먼저 원하는 곳에 서서 /선물추가 를 해 주세요.', 'error', 8000) end
         start()
-        TriggerClientEvent('QBCore:Notify', -1, '메리 크리스마스! 선누도 곳곳에 선물상자가 숨겨져 있어요. 찾아서 열어 보세요!', 'success', 15000)
+        TriggerClientEvent('QBCore:Notify', -1, '메리 크리스마스! 선누도 곳곳에 선물상자가 숨겨져 있어요.' .. (Config.ShowArea and ' 지도의 원 안을 찾아보세요!' or ' 찾아서 열어 보세요!'), 'success', 15000)
         notify(src, ('선물상자 %d개가 나왔어요.'):format(countBoxes()), 'primary')
     elseif a == '종료' then
         stop()

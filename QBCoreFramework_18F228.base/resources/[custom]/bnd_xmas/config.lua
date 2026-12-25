@@ -13,6 +13,12 @@ Config.OpenSeconds = 3         -- 상자 여는 시간 (초)
 Config.OpenDistance = 1.8      -- [E] 가 뜨는 거리 (m)
 Config.Glow = true             -- 상자 주변에 은은한 빛
 
+-- 지도에 대략적인 범위 (원 안 어딘가에 상자가 있어요 · 가운데가 상자 자리는 아니에요)
+Config.ShowArea = true         -- false 면 지도에 아무것도 안 보여요
+Config.AreaRadius = 100.0      -- 원 반지름 (m)
+Config.AreaColor = 1           -- 원 색 (1 빨강 · 2 초록 · 5 노랑)
+Config.AreaAlpha = 90          -- 원 진하기 (0~255)
+
 -- 상자 모양 (랜덤). 게임에 없는 모델이면 ModelFallback 을 써요
 Config.Models = { 'm23_2_prop_m32_giftbox_small_01a', 'm23_2_prop_m32_giftbox_long_01a' }   -- 작은 · 긴 선물상자
 Config.ModelFallback = 'prop_cs_cardbox_01'

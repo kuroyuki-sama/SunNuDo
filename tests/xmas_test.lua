@@ -52,6 +52,7 @@ CMD['크리스마스'].fn(1, { '시작' }) check(kvp.on ~= 1, '자리 없으면 
 for i = 1, 15 do pos[1] = vector3(i * 10, 0, 0) CMD['선물추가'].fn(1, {}) end
 CMD['선물추가'].fn(1, {}) check(boxes() == 0, '꺼져 있으면 상자 없음')
 CMD['크리스마스'].fn(1, { '시작' }) local k, B = boxes() check(k == 10, '15곳 중 10개만 나옴')
+for _, b in pairs(B) do local d = math.sqrt((b.ax - b.x) ^ 2 + (b.ay - b.y) ^ 2) check(d >= 19.9 and d <= 80.1, '원 안 · 가운데는 아님') end
 -- 열기
 local function openOne(src, id, b)
     pos[src] = vector3(b.x, b.y, b.z) _G.source = src

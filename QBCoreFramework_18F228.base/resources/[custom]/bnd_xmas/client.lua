@@ -17,14 +17,34 @@ local function dropProp(id)
     BoxTrees[id] = nil
 end
 
+-- 지도의 대략적인 범위 (상자를 열면 그 원도 사라져요)
+local Areas = {}
+local function dropArea(id)
+    if Areas[id] then RemoveBlip(Areas[id]) Areas[id] = nil end
+end
+local function drawAreas()
+    for id in pairs(Areas) do if not Boxes[id] then dropArea(id) end end
+    if not Config.ShowArea then return end
+    for id, b in pairs(Boxes) do
+        if not Areas[id] and b.ax then
+            local a = AddBlipForRadius(b.ax + 0.0, b.ay + 0.0, b.z + 0.0, (Config.AreaRadius or 100.0) + 0.0)
+            SetBlipColour(a, Config.AreaColor or 1)
+            SetBlipAlpha(a, Config.AreaAlpha or 90)
+            Areas[id] = a
+        end
+    end
+end
+
 RegisterNetEvent('bnd_xmas:client:boxes', function(list)
     Boxes = type(list) == 'table' and list or {}
     for id in pairs(Props) do if not Boxes[id] then dropProp(id) end end
     if Near and not Boxes[Near] then Near = nil end
+    drawAreas()
 end)
 RegisterNetEvent('bnd_xmas:client:remove', function(id)
     Boxes[id] = nil
     dropProp(id)
+    dropArea(id)
     if Near == id then Near = nil end
 end)
 
@@ -209,6 +229,7 @@ AddEventHandler('onResourceStop', function(r)
     if r ~= GetCurrentResourceName() then return end
     for id in pairs(Props) do dropProp(id) end
     dropTrees()
+    for id in pairs(Areas) do dropArea(id) end
     for _, b in ipairs(PointBlips) do RemoveBlip(b) end
     setPrompt(false)
 end)
