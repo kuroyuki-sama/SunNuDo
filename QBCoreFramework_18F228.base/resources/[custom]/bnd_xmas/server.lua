@@ -14,6 +14,13 @@ do
     local ok, t = pcall(function() return raw and json.decode(raw) end)
     if ok and type(t) == 'table' then Points = t end
 end
+local Trees = {}       -- 큰 트리 { x, y, z, h }
+do
+    local raw = LoadResourceFile(RES, 'trees.json')
+    local ok, t = pcall(function() return raw and json.decode(raw) end)
+    if ok and type(t) == 'table' then Trees = t end
+end
+local function saveTrees() SaveResourceFile(RES, 'trees.json', json.encode(Trees, { indent = true }), -1) end
 local function savePoints() SaveResourceFile(RES, 'points.json', json.encode(Points, { indent = true }), -1) end
 local function nextPointId()
     local m = 0
@@ -44,6 +51,7 @@ end
 local Boxes, BoxSeq, NextAt, LastUsed = {}, 0, 0, {}   -- Boxes[id] = { id, point, x, y, z, h, model } · LastUsed[자리] = 방금 열린 자리
 local Rolls = {}   -- Rolls[상자] = 나올 보상 (가방이 꽉 차서 못 열어도 다시 뽑지 않아요)
 
+local function syncTrees(to) TriggerClientEvent('bnd_xmas:client:trees', to or -1, On and Trees or {}) end
 local function sync(to) TriggerClientEvent('bnd_xmas:client:boxes', to or -1, On and Boxes or {}) end
 local function countBoxes() local n = 0 for _ in pairs(Boxes) do n = n + 1 end return n end
 local function shuffle(t) for i = #t, 2, -1 do local j = math.random(i) t[i], t[j] = t[j], t[i] end return t end
@@ -77,11 +85,13 @@ local function start()
     fill()
     NextAt = os.time() + (Config.RespawnMinutes or 10) * 60
     sync()
+    syncTrees()
 end
 local function stop()
     On, Boxes, Rolls = false, {}, {}
     SetResourceKvpInt('on', 0)
     sync()
+    syncTrees()
 end
 
 CreateThread(function()
@@ -96,7 +106,7 @@ CreateThread(function()
     end
 end)
 
-RegisterNetEvent('bnd_xmas:server:sync', function() sync(source) end)
+RegisterNetEvent('bnd_xmas:server:sync', function() local src = source sync(src) syncTrees(src) end)
 
 --------------------------------------------------------------------------------
 -- 보상 뽑기 · 주기
@@ -251,6 +261,31 @@ end, 'admin')
 QBCore.Commands.Add('선물보기', '저장한 선물상자 자리를 내 지도에 보기 · 끄기 (관리자)', {}, false, function(src)
     TriggerClientEvent('bnd_xmas:client:points', src, Points, true)
     notify(src, ('선물 자리 %d곳 · 지금 나와 있는 상자 %d개'):format(#Points, countBoxes()), 'primary')
+end, 'admin')
+
+-- 큰 트리: 이벤트가 꺼져 있으면 놓은 관리자에게만 미리 보여요
+local function showTrees(src) if On then syncTrees() else TriggerClientEvent('bnd_xmas:client:trees', src, Trees) end end
+QBCore.Commands.Add('트리추가', '바라보는 방향 앞에 큰 크리스마스 트리 놓기 (관리자)', {}, false, function(src)
+    local ped = GetPlayerPed(src)
+    local c, h = GetEntityCoords(ped), GetEntityHeading(ped)
+    local r, d = math.rad(h), Config.BigTreeAhead or 4.0
+    Trees[#Trees + 1] = { x = c.x - math.sin(r) * d, y = c.y + math.cos(r) * d, z = c.z, h = h }
+    saveTrees()
+    showTrees(src)
+    notify(src, ('큰 트리를 놓았어요. (모두 %d그루%s)'):format(#Trees, On and '' or ' · 지금은 나만 보여요, 이벤트를 시작하면 모두에게 보여요'), 'success', 8000)
+end, 'admin')
+
+QBCore.Commands.Add('트리삭제', '가장 가까운 큰 크리스마스 트리 지우기 (관리자, 15m 안)', {}, false, function(src)
+    local c, best, bd = GetEntityCoords(GetPlayerPed(src)), nil, 15.0
+    for i, t in ipairs(Trees) do
+        local d = #(c - vector3(t.x, t.y, t.z))
+        if d <= bd then best, bd = i, d end
+    end
+    if not best then return notify(src, '15m 안에 큰 트리가 없어요.', 'error') end
+    table.remove(Trees, best)
+    saveTrees()
+    showTrees(src)
+    notify(src, ('큰 트리를 지웠어요. (남은 트리 %d그루)'):format(#Trees), 'success')
 end, 'admin')
 
 QBCore.Commands.Add('크리스마스', '크리스마스 이벤트 시작 · 종료 (관리자)', { { name = '시작/종료', help = '비워 두면 지금 상태' } }, false, function(src, args)

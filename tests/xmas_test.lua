@@ -95,5 +95,13 @@ for it in pairs(kind) do check(seen[it], '나온 적 있음 ' .. it) end
 -- 차가 없거나 판매소가 꺼져 있으면 현금
 Config.Rewards = { by['차량'] }
 for _, m in ipairs({ 'none', 'err' }) do carMode = m cash[1] = 0 local i, bb = next(restart()) quiet(openOne, 1, i, bb) check(cash[1] == 10000000, '차 대신 현금 ' .. m) end
+local function trees() local t, to for _, m in ipairs(sent) do if m.n == 'bnd_xmas:client:trees' then t, to = m.a, m.s end end return #(t or {}), to, t end
+for _, m in ipairs(Config.Models) do check(m:find('giftbox_small') or m:find('giftbox_long'), '작은 · 긴 상자만') end check(#Config.Models == 2, '상자 2종')
+CMD['크리스마스'].fn(1, { '종료' }) pos[1] = vector3(500, 0, 30) CMD['트리추가'].fn(1, {}) local tn, to, tl = trees()
+check(tn == 1 and to == 1 and math.abs(tl[1].y - 4) < 1e-6, '꺼져 있으면 관리자만 미리보기 · 4m 앞')
+quiet(CMD['크리스마스'].fn, 1, { '시작' }) tn, to = trees() check(tn == 1 and to == -1, '시작하면 모두에게 트리')
+pos[1] = vector3(900, 0, 30) CMD['트리삭제'].fn(1, {}) check(trees() == 1, '멀면 안 지움') pos[1] = vector3(500, 0, 30) CMD['트리삭제'].fn(1, {}) check(trees() == 0, '트리 삭제')
+CMD['트리추가'].fn(1, {}) CMD['크리스마스'].fn(1, { '종료' }) check(trees() == 0, '종료하면 트리도 사라짐')
+check(CMD['트리추가'].perm == 'admin' and CMD['트리삭제'].perm == 'admin', '트리 명령 관리자 전용')
 CMD['크리스마스'].fn(1, { '종료' }) check(boxes() == 0 and kvp.on == 0, '종료')
 print(('xmas: %d passed, %d failed'):format(pass, fail))
