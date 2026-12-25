@@ -440,6 +440,7 @@ local function sameAuth(a, b)
 	return true
 end
 exports('DoorExists', function(id) return Config.DoorList[id] ~= nil end)
+exports('DoorPos', function(id) local d = Config.DoorList[id] return d and (d.objCoords or d.doors and d.doors[1] and d.doors[1].objCoords) or nil end)   -- 습격 (bnd_raid)
 exports('IsDoorLocked', function(id) local d = Config.DoorList[id] return d and d.locked == true end)
 exports('SetDoorAuth', function(id, cids)
 	local d = Config.DoorList[id]

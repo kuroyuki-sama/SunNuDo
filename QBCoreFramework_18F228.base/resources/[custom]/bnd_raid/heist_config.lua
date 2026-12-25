@@ -20,7 +20,16 @@ Config.Heists = {
         lives = 2,                 -- 공용 목숨
         repLoss = 200,             -- 빠져나오면 크루 모두 평판 -200
         bonus = 10000000,          -- 빠져나오면(클리어) 잠입한 크루가 바로 나눠 받는 검은돈 (원)
-        lock = { label = '금고 보안 패널 해킹 · 금고 문 열기', seconds = 45, item = 'drill', consume = true },
+        lock = { label = '금고 보안 패널 해킹 · 금고 문 열기', seconds = 45, item = 'drill', consume = true,
+            -- 해킹 미니게임: 떨어지는 영단어를 입력해요 (지우면 seconds 만큼 기다리는 진행 막대로)
+            --   words 성공할 단어 수 · lives 기회 · seconds 제한 시간 · fall 한 단어가 빨간 선까지 내려오는 시간 · every 새 단어가 나오는 간격 (초)
+            typing = { words = 15, lives = 3, seconds = 45, fall = 11.0, every = 2.0 } },
+        -- 안쪽 잠긴 문 (qb-doorlock 에 등록된 문): 자물쇠 따기 미니게임으로 열어요 · 이 크루에게만 열려요
+        --   picks 락픽 개수 (다 부러지면 실패 · 바로 다시 할 수 있어요) · pad 맞는 각도 여유 (클수록 쉬워요)
+        pickDoors = { picks = 3, pad = 6 },
+        -- 금고 문: 해킹에 성공하면 천천히 열리고 습격이 끝날 때까지 열려 있어요
+        --   closed · open 방향 · seconds 열리는 시간 · camera 해킹한 사람에게 문 열리는 장면 보여주기
+        vault = { model = 'v_ilev_bk_vaultdoor', x = 255.23, y = 223.98, z = 102.39, closed = 160.0, open = 70.0, seconds = 7.0, camera = true },
         lootSeconds = 8,
         main = {                   -- 금고 안 사물함 1곳에서 나오는 것 (모두)
             { money = 4500000, spread = 1500000 },          -- 검은돈 300~600만 원 (bnd_dirtymoney)
@@ -39,7 +48,6 @@ Config.Heists = {
             street = { x = 229.3, y = 214.3, z = 105.55, w = 115.0 },
             spawn  = { x = 236.5, y = 217.6, z = 106.29, w = 295.0 },
             lock   = { x = 253.29, y = 228.4, z = 101.68, w = 70.0 },
-            door   = { model = 'v_ilev_bk_vaultdoor', x = 255.23, y = 223.98, z = 102.39, turn = -100.0 },   -- 열리면 돌아가는 금고 문 (맵에 있는 물건)
             loot = {
                 { x = 258.25, y = 218.47, z = 101.68, main = true }, { x = 259.59, y = 217.96, z = 101.68, main = true },
                 { x = 261.65, y = 216.63, z = 101.68, main = true }, { x = 259.46, y = 213.81, z = 101.68, main = true },
@@ -103,7 +111,7 @@ Config.Heists = {
         },
     },
 }
-Config.HeistBucketBase = 7000          -- 크루 인스턴스 번호 (에이전시 6000 대와 안 겹치게)
+Config.HeistBucketBase = 7500          -- 크루 인스턴스 번호 (에이전시 6000 · 소탕 6500 · 마약 밀수 7000 대와 안 겹치게)
 Config.HeistSell = {                   -- 추격전에서 잡히면 압수 · 근처 출근 경찰 포상금 (1개 값)
     goldbar = 150000, diamond = 120000, rolex = 35000, goldchain = 25000,
     weapon_carbinerifle = 17500000, rifle_ammo = 150000, heavyarmor = 50000, bandage = 5000,

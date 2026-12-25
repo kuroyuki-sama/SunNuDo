@@ -5,7 +5,7 @@ RegisterNetEvent('qb-bankrobbery:client:ClearTimeoutDoors', function()
         SetEntityHeading(PaletoObject, Config.BigBanks['paleto']['heading'].closed)
     end
     local object = GetClosestObjectOfType(Config.BigBanks['pacific']['coords'][2]['x'], Config.BigBanks['pacific']['coords'][2]['y'], Config.BigBanks['pacific']['coords'][2]['z'], 20.0, Config.BigBanks['pacific']['object'], false, false, false)
-    if object ~= 0 then
+    if object ~= 0 and not LocalPlayer.state.bndVault then
         SetEntityHeading(object, Config.BigBanks['pacific']['heading'].closed)
     end
     for k in pairs(Config.BigBanks['pacific']['lockers']) do
@@ -43,7 +43,7 @@ CreateThread(function()
         end
 
         -- Pacific Check
-        if PacificDist < 50 then
+        if PacificDist < 50 and not LocalPlayer.state.bndVault then   -- 선누도: 습격 (bnd_raid) 에서 연 금고 문은 건드리지 않아요
             if Config.BigBanks['pacific']['isOpened'] then
                 local object = GetClosestObjectOfType(Config.BigBanks['pacific']['coords'][2]['x'], Config.BigBanks['pacific']['coords'][2]['y'], Config.BigBanks['pacific']['coords'][2]['z'], 20.0, Config.BigBanks['pacific']['object'], false, false, false)
                 if object ~= 0 then

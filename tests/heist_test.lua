@@ -25,6 +25,7 @@ local INV = {
 exports = setmetatable({}, { __index = function(_, r)
   if r == 'qb-core' then return { GetCoreObject = function() return QB end } end
   if r == 'qb-inventory' then return INV end
+  if r == 'qb-doorlock' then return { DoorPos = function(_, id) return id == 7 and vector3(257.4, 220.2, 106.4) or nil end } end
   if r == 'bnd_party' then return { GetPartyMembers = function() return party end } end
   if r == 'bnd_underground' then return { GetRep = function(_, s) return rep[s] or -2000 end, AddRep = function(_, s, d) rep[s] = (rep[s] or -2000) + d end } end
   if r == 'bnd_police' then return { TrackSuspect = function(_, s) tracked[s] = true end, StopTrack = function(_, s) tracked[s] = nil end } end
@@ -43,7 +44,7 @@ function SetEntityCoords(e, x, y, z) pos[e] = vector3(x, y, z) end function SetE
 function GetVehiclePedIsIn() return 0 end
 function SetRoutingBucketPopulationEnabled() end function SetRoutingBucketEntityLockdownMode() end
 function NetworkGetEntityFromNetworkId() return 0 end function DoesEntityExist() return false end function DeleteEntity() end
-function TriggerClientEvent(n, s, m) if n == 'QBCore:Notify' then notes[#notes + 1] = tostring(m) end end
+function TriggerClientEvent(n, s, m) if n == 'QBCore:Notify' then notes[#notes + 1] = tostring(m) elseif n == 'bnd_raid:h:state' then LAST = m end end
 function RegisterNetEvent(n, f) EV[n] = f end
 local HANDLERS = {} function AddEventHandler(n, f) HANDLERS[n] = f end
 function CreateThread() end function SetTimeout() end function Wait() end
@@ -84,9 +85,14 @@ check(dirty[1] == 0, '잠금 전엔 금고 사물함 못 털어요')
 at(1, P.lock) as(1, 'begin', 'lock')
 check(notes[#notes]:find('있어야 열 수'), '드릴 없으면 못 열어요')
 inv[1].drill = 1
-as(1, 'begin', 'lock') NOW = NOW + 10 as(1, 'finish', 'lock')
-check(inv[1].drill == 1, '시간이 모자라면 안 열려요')
-as(1, 'begin', 'lock') NOW = NOW + B.lock.seconds as(1, 'finish', 'lock')
+as(1, 'begin', 'lock') NOW = NOW + 2 as(1, 'finish', 'lock')
+check(inv[1].drill == 1, '너무 빨리 끝내면 안 열려요')
+as(1, 'begin', 'lock') NOW = NOW + B.lock.typing.seconds + 20 as(1, 'finish', 'lock')
+check(inv[1].drill == 1, '제한 시간을 넘기면 안 열려요')
+as(1, 'door', 7) check(#LAST.doors == 0, '멀면 문 못 따요')
+at(1, { x = 257, y = 220, z = 106 }) as(1, 'door', 7) as(1, 'door', 7) as(1, 'door', 99) check(#LAST.doors == 1 and LAST.doors[1] == 7, '딴 문은 크루 상태에 한 번만')
+as(2, 'door', 7) at(1, P.lock)
+as(1, 'begin', 'lock') NOW = NOW + 30 as(1, 'finish', 'lock')
 check(inv[1].drill == 0, '잠금 열림 · 드릴 1개 씀')
 at(1, P.loot[1]) as(1, 'begin', 'loot', 1) NOW = NOW + B.lootSeconds as(1, 'finish', 'loot', 1)
 check(dirty[1] == 6000000 and inv[1].goldbar == 1, '금고 사물함: 검은돈 600만 + 금괴')

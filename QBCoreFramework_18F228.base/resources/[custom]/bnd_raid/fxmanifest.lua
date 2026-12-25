@@ -7,7 +7,7 @@ description '선누도 습격: 에이전시 본부 털기 (크루 전용 인스�
 version '1.0.0'
 
 ui_page 'html/index.html'
-files { 'html/index.html' }
+files { 'html/index.html', 'html/games.js' }
 
 shared_script 'config.lua'
 shared_script 'heist_config.lua'   -- 습격 T3 은행 · T4 군사기지

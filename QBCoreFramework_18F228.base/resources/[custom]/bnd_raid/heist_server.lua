@@ -109,7 +109,7 @@ local function publicState(run)
     local left
     if run.stage == 2 and run.endsAt then left = math.max(0, run.endsAt - now)
     elseif run.stage == 3 and run.pursuitEnds then left = math.max(0, run.pursuitEnds - now) end
-    return { hid = run.hid, id = run.id, stage = run.stage, unlocked = run.unlocked, taken = taken, inside = inside, left = left,
+    return { hid = run.hid, id = run.id, doors = run.doors, stage = run.stage, unlocked = run.unlocked, taken = taken, inside = inside, left = left,
         lives = run.lives, crew = #crewList(run), mainTaken = mt, mainTotal = mainTotal(run.hid), name = h.name }
 end
 local function pushState(run)
@@ -207,7 +207,7 @@ function HeistAssign(src, hid, force)
     if mainTotal(hid) == 0 or not HP[hid].lock then return false, '아직 털 자리 · 잠금 자리가 정해지지 않았어요. (관리자 /heistpoint)' end
     NextId = NextId + 1
     local run = { hid = hid, id = NextId, bucket = (Config.HeistBucketBase or 7000) + NextId, crew = crew, cids = cids, stage = 1, inside = {}, entered = {},
-        taken = {}, begin = {}, got = {}, guardNets = {}, guardsSpawned = false, unlocked = false, lives = h.lives or 2, caught = {}, startedAt = now }
+        taken = {}, begin = {}, got = {}, doors = {}, guardNets = {}, guardsSpawned = false, unlocked = false, lives = h.lives or 2, caught = {}, startedAt = now }
     Runs[hid] = run
     SetRoutingBucketPopulationEnabled(run.bucket, false)
     SetRoutingBucketEntityLockdownMode(run.bucket, 'inactive')
@@ -328,7 +328,7 @@ RegisterNetEvent('bnd_raid:h:begin', function(kind, idx)
     if kind == 'lock' then
         if run.unlocked or not near(src, P.lock, 2.5) then return end
         if (h.lock.item or '') ~= '' and count(src, h.lock.item) <= 0 then return notify(src, ('%s 이(가) 있어야 열 수 있어요.'):format(itemLabel(h.lock.item)), 'error') end
-        secs = h.lock.seconds
+        secs = h.lock.typing and 6 or h.lock.seconds   -- 미니게임은 최소 6초
     elseif kind == 'loot' then
         idx = tonumber(idx)
         local p = idx and P.loot[idx]
@@ -339,6 +339,19 @@ RegisterNetEvent('bnd_raid:h:begin', function(kind, idx)
     TriggerClientEvent('bnd_raid:h:progress', src, kind, idx, secs, kind == 'lock' and h.lock.label or nil)
 end)
 
+-- 자물쇠 따기에 성공한 문: 이 크루에게만 열려요 (세계의 문은 그대로 잠겨 있어요)
+RegisterNetEvent('bnd_raid:h:door', function(id)
+    local src = source
+    local run = runOf(src)
+    if not run or not run.inside[src] or not H[run.hid].pickDoors or (type(id) ~= 'number' and type(id) ~= 'string') then return end
+    for _, d in ipairs(run.doors) do if d == id then return end end
+    local ok, p = pcall(function() return exports['qb-doorlock']:DoorPos(id) end)
+    if not ok or not p or not near(src, p, 6.0) or #run.doors >= 40 then return end
+    run.doors[#run.doors + 1] = id
+    crewSay(run, ('%s 님이 잠긴 문을 땄어요!'):format(nameOf(src)), 'success', 5000)
+    pushState(run)
+end)
+
 RegisterNetEvent('bnd_raid:h:finish', function(kind, idx)
     local src = source
     local run = runOf(src)
@@ -347,6 +360,7 @@ RegisterNetEvent('bnd_raid:h:finish', function(kind, idx)
     run.begin[src] = nil
     if os.time() - b.at < b.secs - 1 then return end
     local h, P = H[run.hid], HP[run.hid]
+    if kind == 'lock' and h.lock.typing and os.time() - b.at > (h.lock.typing.seconds or 45) + 10 then return end
     if kind == 'lock' then
         if run.unlocked or not near(src, P.lock, 3.0) then return end
         if (h.lock.item or '') ~= '' then

@@ -200,7 +200,7 @@ local function updateDoors(specificDoor)
 								end
 								AddDoorToSystem(v.doorHash, v.objName or v.objHash, v.objCoords.x, v.objCoords.y, v.objCoords.z, false, false, false)
 								nearbyDoors[doorID] = true
-								if data.locked then
+								if data.locked and not data.localOpen then
 									DoorSystemSetDoorState(v.doorHash, 4, false, false)
 									DoorSystemSetDoorState(v.doorHash, 1, false, false)
 								else
@@ -239,7 +239,7 @@ local function updateDoors(specificDoor)
 							data.objCoords = GetEntityCoords(data.object)
 							AddDoorToSystem(data.doorHash, data.objName or data.objHash, data.objCoords.x, data.objCoords.y, data.objCoords.z, false, false, false)
 							nearbyDoors[doorID] = true
-							if data.locked then
+							if data.locked and not data.localOpen then
 								DoorSystemSetDoorState(data.doorHash, 4, false, false)
 								DoorSystemSetDoorState(data.doorHash, 1, false, false)
 							else
@@ -367,6 +367,7 @@ RegisterNetEvent('qb-doorlock:client:setState', function(serverId, doorID, state
 	Config.DoorList[doorID].locked = state
 	updateDoors(doorID)
 	local current = Config.DoorList[doorID]
+	if current.localOpen then return end   -- 선누도: 습격 크루에게만 열려 있는 문
 	while true do
 		if current.doors then
 			if not current.doorType then current.doorType = 'double' end
@@ -920,16 +921,17 @@ CreateThread(function()
 							local authorized = isAuthorized(closestDoor.data)
 							local displayText = ''
 
+							local isLocked = closestDoor.data.locked and not closestDoor.data.localOpen
 							if not closestDoor.data.hideLabel and Config.UseDoorLabelText and closestDoor.data.doorLabel then
 								displayText = closestDoor.data.doorLabel
 							else
-								if not closestDoor.data.locked and not authorized then
+								if not isLocked and not authorized then
 									displayText = Lang:t('general.unlocked')
-								elseif not closestDoor.data.locked and authorized then
+								elseif not isLocked and authorized then
 									displayText = Lang:t('general.unlocked_button')
-								elseif closestDoor.data.locked and not authorized then
+								elseif isLocked and not authorized then
 									displayText = Lang:t('general.locked')
-								elseif closestDoor.data.locked and authorized then
+								elseif isLocked and authorized then
 									displayText = Lang:t('general.locked_button')
 								end
 							end
@@ -970,4 +972,31 @@ end)
 exports('IsNearDoor', function()
 	if not closestDoor.data or not next(closestDoor.data) or not closestDoor.distance then return false end
 	return closestDoor.distance <= (closestDoor.data.distance or closestDoor.data.maxDistance or 2.0)
+end)
+
+-- 선누도: 습격 (bnd_raid) 자물쇠 따기 · 이 플레이어 화면에서만 문을 열어요 (세계의 문 상태는 그대로)
+exports('LockedDoorNear', function(r)
+	local pos, best, bd = GetEntityCoords(PlayerPedId()), nil, r or 1.8
+	for k in pairs(nearbyDoors) do
+		local d = Config.DoorList[k]
+		if d and d.locked and not d.localOpen and d.textCoords then
+			local dist = #(pos - d.textCoords)
+			if d.objCoords then dist = math.min(dist, #(pos - d.objCoords)) end
+			if dist < bd then best, bd = k, dist end
+		end
+	end
+	return best
+end)
+exports('LocalOpen', function(id, on)
+	local d = Config.DoorList[id]
+	if not d then return end
+	if on then
+		d.localOpen = true
+		for _, v in pairs(d.doors or { d }) do
+			if v.doorHash and IsDoorRegisteredWithSystem(v.doorHash) and DoorSystemGetDoorState(v.doorHash) ~= 0 then DoorSystemSetDoorState(v.doorHash, 0, false, false) end
+		end
+	elseif d.localOpen then
+		d.localOpen = nil
+		TriggerEvent('qb-doorlock:client:setState', 0, id, d.locked, false, false, false)
+	end
 end)

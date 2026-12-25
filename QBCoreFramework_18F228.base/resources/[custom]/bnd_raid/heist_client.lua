@@ -8,7 +8,8 @@ local Blip = nil
 local Guards, Boxes = {}, {}
 local shown = nil
 local LeftAt, BoxAt = 0, 0
-local DoorDone = false
+local Game, GameId = nil, 0   -- 지금 하는 미니게임 { id, done }
+local Hacked = false          -- 내가 방금 해킹했는지 (금고 문 장면)
 
 function HeistInRun() return hid ~= nil end   -- client.lua 의 exports Active (F5) 가 같이 봐요
 
@@ -37,7 +38,8 @@ end
 
 local function clearBoxes() for i, o in pairs(Boxes) do if DoesEntityExist(o) then DeleteEntity(o) end Boxes[i] = nil end end
 local function cleanup()
-    hid, S, Busy, DoorDone = nil, nil, false, false
+    if Game then SendNUIMessage({ action = 'gameStop' }) end
+    hid, S, Busy, Hacked = nil, nil, false, false
     if Blip and DoesBlipExist(Blip) then RemoveBlip(Blip) end
     Blip = nil
     for _, ped in ipairs(Guards) do if DoesEntityExist(ped) and NetworkHasControlOfEntity(ped) then DeleteEntity(ped) end end
@@ -133,8 +135,68 @@ end)
 --------------------------------------------------------------------------------
 -- 진행 (서버가 시간을 다시 확인해요)
 --------------------------------------------------------------------------------
+-- 미니게임 (html/games.js): 끝나면 done(성공)
+local function playGame(msg, done)
+    GameId = GameId + 1
+    local g = { id = GameId, done = done }
+    Game = g
+    msg.id = g.id
+    SendNUIMessage(msg)
+    SetNuiFocus(true, true)
+    CreateThread(function()      -- 쓰러지거나 습격이 끝나면 닫아요
+        while Game == g do
+            local m = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
+            if not hid or m.isdead or m.inlaststand or m.ishandcuffed or IsEntityDead(PlayerPedId()) or (g.lock and S and S.unlocked) then SendNUIMessage({ action = 'gameStop' }) end
+            Wait(300)
+        end
+    end)
+    return g
+end
+RegisterNUICallback('heistGame', function(d, cb)
+    cb('ok')
+    local g = Game
+    if not g or tonumber(d.id) ~= g.id then return end
+    Game = nil
+    SetNuiFocus(false, false)
+    g.done(d.ok == true)
+end)
+local function playAnim(dict, name)
+    RequestAnimDict(dict)
+    local t = GetGameTimer() + 2000
+    while not HasAnimDictLoaded(dict) and GetGameTimer() < t do Wait(20) end
+    if HasAnimDictLoaded(dict) then TaskPlayAnim(PlayerPedId(), dict, name, 4.0, 4.0, -1, 1, 0, false, false, false) end
+end
+local function pickDoor(id)
+    local c = Config.Heists[hid].pickDoors
+    Busy = true
+    prompt(nil)
+    playAnim('veh@break_in@0h@p_m_one@', 'low_force_entry_ds')
+    playGame({ action = 'lockpick', picks = c.picks, pad = c.pad }, function(ok)
+        Busy = false
+        ClearPedTasks(PlayerPedId())
+        if ok then TriggerServerEvent('bnd_raid:h:door', id) else QBCore.Functions.Notify('자물쇠를 못 땄어요. 다시 해 보세요.', 'error') end
+    end)
+end
+
 RegisterNetEvent('bnd_raid:h:progress', function(kind, idx, seconds, label)
     if Busy then return end
+    local T = kind == 'lock' and hid and Config.Heists[hid].lock.typing
+    if T then
+        Busy = true
+        prompt(nil)
+        playAnim('anim@heists@prison_heiststation@cop_reactions', 'cop_b_idle')
+        playGame({ action = 'typing', words = T.words, lives = T.lives, seconds = T.seconds, fall = T.fall, every = T.every, name = Config.Heists[hid].short .. ' 금고' }, function(ok)
+            Busy = false
+            ClearPedTasks(PlayerPedId())
+            if ok then
+                Hacked = true
+                TriggerServerEvent('bnd_raid:h:finish', 'lock')
+            elseif not (S and S.unlocked) then
+                QBCore.Functions.Notify('해킹에 실패했어요. 다시 해 보세요.', 'error')
+            end
+        end).lock = true
+        return
+    end
     Busy = true
     prompt(nil)
     local anim = kind == 'lock' and { animDict = 'anim@heists@prison_heiststation@cop_reactions', anim = 'cop_b_idle', flags = 1 }
@@ -145,17 +207,94 @@ RegisterNetEvent('bnd_raid:h:progress', function(kind, idx, seconds, label)
         function() Busy = false ClearPedTasks(PlayerPedId()) QBCore.Functions.Notify('그만뒀어요.', 'error') end)
 end)
 
--- 금고 문 (은행): 잠금이 풀리면 내 화면에서 문을 돌려 열어요 (크루 인스턴스 안 · 각자 화면)
-local function openDoor(d)
-    local obj = GetClosestObjectOfType(d.x + 0.0, d.y + 0.0, d.z + 0.0, 3.0, GetHashKey(d.model), false, false, false)
-    if obj ~= 0 then
-        FreezeEntityPosition(obj, false)
-        SetEntityHeading(obj, GetEntityHeading(obj) + (d.turn or -100.0))
-        FreezeEntityPosition(obj, true)
-        return true
-    end
-    return false
+-- 금고 문 · 안쪽 잠긴 문: 내 화면에서만 열어요 (크루 인스턴스 안 · 크루 모두 같은 상태를 받아요)
+local Vault = nil          -- { at = 열리기 시작한 때 (nil = 처음부터 열려 있음) }
+local OpenDoors = {}       -- [문 번호] = true (qb-doorlock)
+local function vaultObj(v) return GetClosestObjectOfType(v.x + 0.0, v.y + 0.0, v.z + 0.0, 6.0, GetHashKey(v.model), false, false, false) end
+local function vaultHeading(v)
+    local k = Vault.at and math.min(1.0, math.max(0.0, (GetGameTimer() - Vault.at - 900) / ((v.seconds or 7.0) * 1000 - 900))) or 1.0
+    k = k * k * (3.0 - 2.0 * k)      -- 천천히 시작해서 천천히 멈춰요
+    return v.closed + (v.open - v.closed) * k, k < 1.0
 end
+-- 해킹한 사람에게 문 열리는 장면 (맞으면 바로 끝나요)
+local function vaultScene(v)
+    CreateThread(function()
+        local ped = PlayerPedId()
+        local c, hp = GetEntityCoords(ped), GetEntityHealth(ped)
+        local d = vector3(v.x, v.y, v.z) - c
+        local n = #d
+        if n > 15.0 or n < 0.5 then return end
+        local cam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
+        SetCamCoord(cam, c.x + d.x / n * 0.6, c.y + d.y / n * 0.6, c.z + 0.75)
+        PointCamAtCoord(cam, v.x, v.y, v.z)
+        SetCamFov(cam, 60.0)
+        ShakeCam(cam, 'ROAD_VIBRATION_SHAKE', 0.4)
+        RenderScriptCams(true, true, 700, true, true)
+        local t = GetGameTimer() + math.floor((v.seconds or 7.0) * 1000) - 500
+        while GetGameTimer() < t and GetEntityHealth(ped) >= hp do Wait(50) end
+        RenderScriptCams(false, true, 600, true, true)
+        Wait(650)
+        DestroyCam(cam, false)
+    end)
+end
+local function closeAll()
+    if next(OpenDoors) then
+        for id in pairs(OpenDoors) do pcall(function() exports['qb-doorlock']:LocalOpen(id, false) end) end
+        OpenDoors = {}
+    end
+    if Vault then
+        Vault = nil
+        LocalPlayer.state:set('bndVault', false, false)
+        for _, h in pairs(Config.Heists) do
+            if h.vault then
+                local obj = vaultObj(h.vault)
+                if obj ~= 0 then SetEntityHeading(obj, h.vault.closed + 0.0) end
+            end
+        end
+    end
+end
+CreateThread(function()
+    local wasLocked, doorAt = false, 0
+    while true do
+        local sleep = 500
+        local h = hid and Config.Heists[hid]
+        if h and S and S.inside and S.inside[me()] then
+            if h.vault then
+                if S.unlocked and not Vault then
+                    Vault = { at = wasLocked and GetGameTimer() or nil }
+                    LocalPlayer.state:set('bndVault', true, false)     -- qb-bankrobbery 가 문을 다시 닫지 않게
+                    local far = #(GetEntityCoords(PlayerPedId()) - vector3(h.vault.x, h.vault.y, h.vault.z))
+                    if Vault.at and far < 45.0 then
+                        SendNUIMessage({ action = 'vault', seconds = h.vault.seconds or 7.0, volume = math.max(0.05, 0.6 * (1.0 - far / 45.0)) })
+                        if Hacked and h.vault.camera ~= false then vaultScene(h.vault) end
+                    end
+                    Hacked = false
+                end
+                wasLocked = not S.unlocked
+                if Vault then
+                    local want, moving = vaultHeading(h.vault)
+                    if moving then sleep = 0 else sleep = 200 end
+                    local obj = vaultObj(h.vault)
+                    if obj ~= 0 and math.abs((GetEntityHeading(obj) - want + 180.0) % 360.0 - 180.0) > 0.05 then
+                        FreezeEntityPosition(obj, true)
+                        SetEntityHeading(obj, want)
+                    end
+                end
+            end
+            if h.pickDoors and GetGameTimer() > doorAt then      -- 멀어졌다 오면 다시 잠길 수 있어서 계속 맞춰요
+                doorAt = GetGameTimer() + 500
+                for _, id in ipairs(S.doors or {}) do
+                    OpenDoors[id] = true
+                    pcall(function() exports['qb-doorlock']:LocalOpen(id, true) end)
+                end
+            end
+        else
+            wasLocked = false
+            closeAll()
+        end
+        Wait(sleep)
+    end
+end)
 
 -- 털 자리 상자 · 트롤리 (안 털린 곳만 · 내 화면에만)
 local function syncBoxes()
@@ -229,7 +368,6 @@ CreateThread(function()
             local function at(p, r) return p and #(pos - v3(p)) <= (r or 1.8) end
             if not inside then
                 if next(Boxes) then clearBoxes() end
-                DoorDone = false
                 if (S.stage or 1) <= 2 and #(pos - v3(P.street)) < 150.0 then
                     sleep = 0
                     ring(P.street, 1.6, 61, 220, 132)
@@ -238,10 +376,12 @@ CreateThread(function()
             else
                 sleep = 0
                 if GetGameTimer() > BoxAt then BoxAt = GetGameTimer() + 1000 syncBoxes() end
-                if S.unlocked and P.door and not DoorDone then DoorDone = openDoor(P.door) end
                 ring(P.spawn, 0.9, 61, 220, 132)
                 if not S.unlocked and #(pos - v3(P.lock)) < 60.0 then ring(P.lock, 0.8, 90, 160, 255) end
-                if at(P.spawn, 1.6) then
+                local door = Config.Heists[hid].pickDoors and GetResourceState('qb-doorlock') == 'started' and exports['qb-doorlock']:LockedDoorNear(1.8) or nil
+                if door then
+                    text, action = '[E] 자물쇠 따기', function() pickDoor(door) end
+                elseif at(P.spawn, 1.6) then
                     text, action = (S.unlocked and (S.mainTaken or 0) > 0) and '[E] 털고 빠져나가기 (경찰 추격전 시작)' or '[E] 밖으로 나가기', function() TriggerServerEvent('bnd_raid:h:exit') end
                 elseif not S.unlocked and at(P.lock, 1.6) then
                     text, action = '[E] ' .. Config.Heists[hid].lock.label, function() TriggerServerEvent('bnd_raid:h:begin', 'lock') end
@@ -296,5 +436,7 @@ AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     for _, ped in ipairs(Guards) do if DoesEntityExist(ped) then DeleteEntity(ped) end end
     clearBoxes()
+    closeAll()
+    if Game then SetNuiFocus(false, false) end
     prompt(nil)
 end)
