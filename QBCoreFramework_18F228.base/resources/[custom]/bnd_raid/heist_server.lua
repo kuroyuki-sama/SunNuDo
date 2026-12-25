@@ -133,7 +133,7 @@ local function endRun(run, reason, ok)
     for s in pairs(run.inside) do
         if GetPlayerName(s) then
             SetPlayerRoutingBucket(s, 0)
-            SetEntityCoords(GetPlayerPed(s), street.x + 0.0, street.y + 0.0, street.z + 0.0, false, false, false, false)
+            if not H[run.hid].walkIn then SetEntityCoords(GetPlayerPed(s), street.x + 0.0, street.y + 0.0, street.z + 0.0, false, false, false, false) end
         end
     end
     for _, net in ipairs(run.guardNets) do
@@ -213,7 +213,7 @@ function HeistAssign(src, hid, force)
     SetRoutingBucketEntityLockdownMode(run.bucket, 'inactive')
     for m in pairs(crew) do
         TriggerClientEvent('bnd_raid:h:brief', m, hid)
-        notify(m, ('[T%d · %s] 작전 시작! 지도에 찍힌 초록 원으로 가서 잠입하세요. (크루 %d명)'):format(h.tier, h.name, #crewList(run)), 'success', 10000)
+        notify(m, ('[T%d · %s] 작전 시작! ' .. (h.walkIn and '지도에 찍힌 건물로 걸어서 들어가세요.' or '지도에 찍힌 초록 원으로 가서 잠입하세요.') .. ' (크루 %d명)'):format(h.tier, h.name, #crewList(run)), 'success', 10000)
     end
     pushState(run)
     print(('[bnd_raid] %s #%d 시작 · 크루 %d명 · 리더 %s'):format(h.name, run.id, #crewList(run), GetPlayerName(src) or src))
@@ -223,23 +223,40 @@ end
 --------------------------------------------------------------------------------
 -- 잠입 · 나가기
 --------------------------------------------------------------------------------
+local function zoneDist(src, W)   -- 건물 가운데에서 떨어진 거리 (위아래로 많이 벗어나면 밖)
+    local c = GetEntityCoords(GetPlayerPed(src))
+    if math.abs(c.z - W.z) > (W.height or 25.0) then return 9999.0 end
+    return math.sqrt((c.x - W.x) ^ 2 + (c.y - W.y) ^ 2)
+end
 RegisterNetEvent('bnd_raid:h:enter', function()
     local src = source
     local run = runOf(src)
     if not run or run.inside[src] or run.stage > 2 then return end
     local P = HP[run.hid]
-    if not near(src, P.street, 6.0) then return notify(src, '초록 원에서 잠입하세요.', 'error') end
-    if GetVehiclePedIsIn(GetPlayerPed(src), false) ~= 0 then return notify(src, '차에서 내려서 들어가요.', 'error') end
     local h = H[run.hid]
+    local W = h.walkIn
+    if W then
+        if zoneDist(src, W) > W.enter + 6.0 or GetVehiclePedIsIn(GetPlayerPed(src), false) ~= 0 then return end
+    else
+        if not near(src, P.street, 6.0) then return notify(src, '초록 원에서 잠입하세요.', 'error') end
+        if GetVehiclePedIsIn(GetPlayerPed(src), false) ~= 0 then return notify(src, '차에서 내려서 들어가요.', 'error') end
+    end
+    local again = run.entered[src]
     if not run.endsAt then run.endsAt = os.time() + h.timeLimit end
     run.stage, run.inside[src], run.entered[src] = 2, true, true
     SetPlayerRoutingBucket(src, run.bucket)
-    SetEntityCoords(GetPlayerPed(src), P.spawn.x + 0.0, P.spawn.y + 0.0, P.spawn.z + 0.0, false, false, false, false)
-    SetEntityHeading(GetPlayerPed(src), (P.spawn.w or 0.0) + 0.0)
-    TriggerClientEvent('bnd_raid:h:snap', src)
+    if not W then
+        SetEntityCoords(GetPlayerPed(src), P.spawn.x + 0.0, P.spawn.y + 0.0, P.spawn.z + 0.0, false, false, false, false)
+        SetEntityHeading(GetPlayerPed(src), (P.spawn.w or 0.0) + 0.0)
+        TriggerClientEvent('bnd_raid:h:snap', src)
+    end
     if not run.guardsSpawned and #P.guards > 0 then
         run.guardsSpawned = true
         TriggerClientEvent('bnd_raid:h:spawnGuards', src, run.hid, P.guards)
+    end
+    if W then
+        if not again then notify(src, ('작전 구역에 들어왔어요. 지금부터는 크루만 있는 따로 세션이에요. %s 을(를) 열고 안쪽을 턴 뒤 건물 밖으로 빠져나가세요. (%d분)'):format(h.lock.label, math.floor(h.timeLimit / 60)), 'primary', 10000) end
+        return pushState(run)
     end
     notify(src, ('잠입 성공! %s 을(를) 열고 안쪽을 털어서 이 자리로 돌아와 빠져나가세요. (%d분)'):format(h.lock.label, math.floor(h.timeLimit / 60)), 'primary', 10000)
     pushState(run)
@@ -257,7 +274,7 @@ local function startPursuit(run, by)
     for s in pairs(run.inside) do
         if GetPlayerName(s) then
             SetPlayerRoutingBucket(s, 0)
-            SetEntityCoords(GetPlayerPed(s), P.street.x + 0.0, P.street.y + 0.0, P.street.z + 0.0, false, false, false, false)
+            if not h.walkIn then SetEntityCoords(GetPlayerPed(s), P.street.x + 0.0, P.street.y + 0.0, P.street.z + 0.0, false, false, false, false) end
         end
     end
     run.inside = {}
@@ -278,9 +295,23 @@ local function startPursuit(run, by)
     pushState(run)
 end
 
+-- 걸어서 건물 밖으로: 금고를 턴 사람이면 클리어 · 아니면 원래 세계로 (다시 들어갈 수 있어요)
+local function walkOut(run, src)
+    if run.unlocked and gotMain(run, src) then return startPursuit(run, src) end
+    run.inside[src] = nil
+    SetPlayerRoutingBucket(src, 0)
+    notify(src, '작전 구역 밖으로 나왔어요. 다시 들어가면 이어서 할 수 있어요.', 'primary')
+    pushState(run)
+end
+
 RegisterNetEvent('bnd_raid:h:exit', function()
     local src = source
     local run = runOf(src)
+    local W = run and H[run.hid].walkIn
+    if W then
+        if run.inside[src] and zoneDist(src, W) > W.enter then walkOut(run, src) end
+        return
+    end
     if not run or not run.inside[src] or not near(src, HP[run.hid].spawn, 3.0) then return end
     if run.unlocked and gotMain(run, src) then return startPursuit(run, src) end
     run.inside[src] = nil
@@ -496,6 +527,12 @@ local function tick()
     local now = os.time()
     for _, run in pairs(Runs) do
         for s in pairs(run.crew) do if not GetPlayerName(s) then run.crew[s] = nil run.inside[s] = nil end end
+        local W = H[run.hid].walkIn
+        if W and run.stage == 2 then      -- 순간이동 등으로 나가면 여기서 정리
+            for _, s in ipairs(crewList(run)) do
+                if run.stage == 2 and run.inside[s] and zoneDist(s, W) > W.leave + 15.0 then walkOut(run, s) end
+            end
+        end
         if not next(run.crew) then endRun(run, nil, false)
         elseif run.stage == 1 and now - run.startedAt > 3600 then endRun(run, '작전 시간이 지나 계약이 취소됐어요.', false)
         elseif run.stage == 2 and run.endsAt and now > run.endsAt then endRun(run, '시간이 다 됐어요. 경비 지원이 도착했어요. 작전 실패.', false)

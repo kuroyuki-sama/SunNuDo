@@ -77,8 +77,13 @@ check(ok, '은행 습격 시작')
 check(not HeistAssign(4, 'op_bank'), '한 번에 한 크루')
 
 -- 잠입 · 잠금 (드릴 필요 없음) · 금고는 잠금 뒤
-at(1, P.street) as(1, 'enter')
-check(bucket[1] and bucket[1] >= 7000, '잠입 → 크루 인스턴스')
+local W = B.walkIn
+at(1, { x = W.x - 60, y = W.y, z = 106 }) as(1, 'enter') check((bucket[1] or 0) == 0, '멀면 세션에 안 들어가요')
+at(1, { x = W.x - 25, y = W.y, z = 106 }) as(1, 'enter')
+check(pos[1].x == W.x - 25, '순간이동 없음')
+at(1, { x = W.x - 30, y = W.y, z = 106 }) as(1, 'exit') check(bucket[1] == 0 and not next(LAST.inside), '안 털고 나가면 원래 세계')
+at(1, { x = W.x - 25, y = W.y, z = 106 }) as(1, 'enter') as(1, 'exit') check(LAST.inside['1'], '건물 안에서는 안 나가져요')
+check(bucket[1] and bucket[1] > 7500, '잠입 → 크루 인스턴스')
 at(1, P.loot[1]) as(1, 'begin', 'loot', 1)
 NOW = NOW + 20 as(1, 'finish', 'loot', 1)
 check(dirty[1] == 0, '잠금 전엔 금고 사물함 못 털어요')
@@ -98,7 +103,8 @@ at(1, P.loot[1]) as(1, 'begin', 'loot', 1) NOW = NOW + B.lootSeconds as(1, 'fini
 check(dirty[1] == 6000000 and inv[1].goldbar == 1, '금고 사물함: 검은돈 600만 + 금괴')
 
 -- 빠져나가기 → 추격전 · 평판
-at(1, P.spawn) as(1, 'exit')
+at(1, { x = W.x - 60, y = W.y, z = 106 }) HANDLERS['bnd_raid:htick']()   -- 나가기 알림이 없어도 서버가 정리
+check(pos[1].x == W.x - 60, '나갈 때도 순간이동 없음')
 check(bucket[1] == 0 and tracked[1] and rep[1] == -2000 - B.repLoss, '빠져나오면 추격전 · 경찰 추적 · 평판 ↓')
 check(dirty[1] == 6000000 + B.bonus and dirty[2] == 0, '빠져나오면 바로 보상 (잠입한 사람만)')
 -- 2번은 잠입 안 했으니 보너스 대상 아님 · 1번이 끝까지 버팀

@@ -24,6 +24,9 @@ Config.Heists = {
             -- 해킹 미니게임: 떨어지는 영단어를 입력해요 (지우면 seconds 만큼 기다리는 진행 막대로)
             --   words 성공할 단어 수 · lives 기회 · seconds 제한 시간 · fall 한 단어가 빨간 선까지 내려오는 시간 · every 새 단어가 나오는 간격 (초)
             typing = { words = 15, lives = 3, seconds = 45, fall = 11.0, every = 2.0 } },
+        -- 걸어서 들어가는 건물: 순간이동 없이 enter(m) 안으로 걸어오면 크루만 있는 세션 · leave(m) 밖으로 나가면 원래 세계
+        --   금고를 턴 사람이 leave 밖으로 나가면 클리어 (보상 → 추격전). 지우면 예전처럼 초록 원에서 순간이동해요
+        walkIn = { x = 250.0, y = 218.0, z = 106.0, enter = 28.0, leave = 36.0, height = 25.0 },
         -- 안쪽 잠긴 문 (qb-doorlock 에 등록된 문): 자물쇠 따기 미니게임으로 열어요 · 이 크루에게만 열려요
         --   picks 락픽 개수 (다 부러지면 실패 · 바로 다시 할 수 있어요) · pad 맞는 각도 여유 (클수록 쉬워요)
         pickDoors = { picks = 3, pad = 6 },

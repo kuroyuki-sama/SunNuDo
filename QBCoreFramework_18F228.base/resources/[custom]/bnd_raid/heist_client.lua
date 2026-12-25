@@ -7,7 +7,7 @@ local Busy, Show = false, false
 local Blip = nil
 local Guards, Boxes = {}, {}
 local shown = nil
-local LeftAt, BoxAt = 0, 0
+local LeftAt, BoxAt, ZoneAt = 0, 0, 0
 local Game, GameId = nil, 0   -- 지금 하는 미니게임 { id, done }
 local Hacked = false          -- 내가 방금 해킹했는지 (금고 문 장면)
 
@@ -36,6 +36,11 @@ local function loadFirst(list)
     end
 end
 
+-- 걸어서 들어가는 건물 (Config.Heists[..].walkIn): 가운데에서 떨어진 거리
+local function zoneDist(W, c)
+    if math.abs(c.z - W.z) > (W.height or 25.0) then return 9999.0 end
+    return #(vector2(c.x, c.y) - vector2(W.x, W.y))
+end
 local function clearBoxes() for i, o in pairs(Boxes) do if DoesEntityExist(o) then DeleteEntity(o) end Boxes[i] = nil end end
 local function cleanup()
     if Game then SendNUIMessage({ action = 'gameStop' }) end
@@ -123,6 +128,24 @@ RegisterNetEvent('bnd_raid:h:spawnGuards', function(id, list)
             Entity(ped).state:set('bnd_npcDmg', G.damage or 1.0, true)
             GiveWeaponToPed(ped, GetHashKey(weapon), 250, false, true)
             SetCurrentPedWeapon(ped, GetHashKey(weapon), true)
+            if h.walkIn then      -- 밖에서 만들면 건물 바닥이 아직 없어서 떨어질 수 있어요 → 바닥이 생길 때까지 고정
+                FreezeEntityPosition(ped, true)
+                CreateThread(function()
+                    local limit = GetGameTimer() + 120000
+                    while DoesEntityExist(ped) and GetGameTimer() < limit do
+                        local close = GetInteriorFromEntity(PlayerPedId()) ~= 0
+                        if not close then
+                            local c = GetEntityCoords(ped)
+                            for _, p in ipairs(GetActivePlayers()) do if #(GetEntityCoords(GetPlayerPed(p)) - c) < 15.0 then close = true end end
+                        end
+                        if close and HasCollisionLoadedAroundEntity(ped) then break end
+                        Wait(200)
+                    end
+                    local t = GetGameTimer() + 3000
+                    while DoesEntityExist(ped) and not NetworkHasControlOfEntity(ped) and GetGameTimer() < t do NetworkRequestControlOfEntity(ped) Wait(50) end
+                    if DoesEntityExist(ped) then FreezeEntityPosition(ped, false) end
+                end)
+            end
             TaskGuardCurrentPosition(ped, 10.0, 10.0, true)
             SetModelAsNoLongerNeeded(mh)
             Guards[#Guards + 1] = ped
@@ -290,7 +313,22 @@ CreateThread(function()
             end
         else
             wasLocked = false
-            closeAll()
+            -- 걸어서 들어가는 건물은 추격전이 시작돼도 안에 있는 크루가 갇히지 않게, 건물 밖으로 나갈 때까지 열어 둬요
+            local stay = false
+            if Vault or next(OpenDoors) then
+                local c = GetEntityCoords(PlayerPedId())
+                for _, x in pairs(Config.Heists) do
+                    if x.walkIn and zoneDist(x.walkIn, c) < x.walkIn.enter then
+                        stay = true
+                        if x.vault and Vault then
+                            local obj = vaultObj(x.vault)
+                            if obj ~= 0 then SetEntityHeading(obj, x.vault.open + 0.0) end
+                        end
+                    end
+                end
+            end
+            if stay then for id in pairs(OpenDoors) do pcall(function() exports['qb-doorlock']:LocalOpen(id, true) end) end
+            else closeAll() end
         end
         Wait(sleep)
     end
@@ -331,10 +369,10 @@ CreateThread(function()
             local st = S.stage or 1
             local inside = S.inside and S.inside[me()]
             local steps = {
-                { label = st == 1 and '지도의 초록 원에서 잠입하기' or '잠입하기' },
+                { label = h.walkIn and '은행으로 들어가기' or st == 1 and '지도의 초록 원에서 잠입하기' or '잠입하기' },
                 { label = h.lock.label .. ((h.lock.item or '') ~= '' and (' (%s 필요)'):format(((QBCore.Shared.Items or {})[h.lock.item] or {}).label or h.lock.item) or '') },
                 { label = hid == 'op_military' and '무기 상자 털기' or '금고 사물함 털기', sub = ('(%d/%d)'):format(S.mainTaken or 0, S.mainTotal or 0) },
-                { label = '들어온 자리로 빠져나가기' },
+                { label = h.walkIn and '은행 밖으로 빠져나가기' or '들어온 자리로 빠져나가기' },
                 { label = ('%d분 동안 장물 지키기 (경찰 따돌리기)'):format(math.floor(h.pursuit / 60)) },
             }
             local now = 1
@@ -365,10 +403,20 @@ CreateThread(function()
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
             local inside = S.inside and S.inside[me()]
+            local W = Config.Heists[hid].walkIn
             local function at(p, r) return p and #(pos - v3(p)) <= (r or 1.8) end
             if not inside then
                 if next(Boxes) then clearBoxes() end
-                if (S.stage or 1) <= 2 and #(pos - v3(P.street)) < 150.0 then
+                if W then
+                    local d = zoneDist(W, pos)
+                    if (S.stage or 1) <= 2 and d < 200.0 then
+                        sleep = 200
+                        if d <= W.enter then
+                            if IsPedInAnyVehicle(ped, false) then text = '차에서 내려서 들어가세요'
+                            elseif GetGameTimer() > ZoneAt then ZoneAt = GetGameTimer() + 2000 TriggerServerEvent('bnd_raid:h:enter') end
+                        end
+                    end
+                elseif (S.stage or 1) <= 2 and #(pos - v3(P.street)) < 150.0 then
                     sleep = 0
                     ring(P.street, 1.6, 61, 220, 132)
                     if at(P.street, 2.4) then text, action = '[E] 잠입하기', function() TriggerServerEvent('bnd_raid:h:enter') end end
@@ -376,12 +424,19 @@ CreateThread(function()
             else
                 sleep = 0
                 if GetGameTimer() > BoxAt then BoxAt = GetGameTimer() + 1000 syncBoxes() end
-                ring(P.spawn, 0.9, 61, 220, 132)
+                local out = W and zoneDist(W, pos) or 0.0
+                if W then
+                    if out > W.leave and GetGameTimer() > ZoneAt then ZoneAt = GetGameTimer() + 1500 TriggerServerEvent('bnd_raid:h:exit') end
+                else
+                    ring(P.spawn, 0.9, 61, 220, 132)
+                end
                 if not S.unlocked and #(pos - v3(P.lock)) < 60.0 then ring(P.lock, 0.8, 90, 160, 255) end
                 local door = Config.Heists[hid].pickDoors and GetResourceState('qb-doorlock') == 'started' and exports['qb-doorlock']:LockedDoorNear(1.8) or nil
                 if door then
                     text, action = '[E] 자물쇠 따기', function() pickDoor(door) end
-                elseif at(P.spawn, 1.6) then
+                elseif W and out > W.enter - 4.0 and S.unlocked and (S.mainTaken or 0) > 0 then
+                    text = '이대로 나가면 습격 성공 · 경찰 추격전 시작'
+                elseif not W and at(P.spawn, 1.6) then
                     text, action = (S.unlocked and (S.mainTaken or 0) > 0) and '[E] 털고 빠져나가기 (경찰 추격전 시작)' or '[E] 밖으로 나가기', function() TriggerServerEvent('bnd_raid:h:exit') end
                 elseif not S.unlocked and at(P.lock, 1.6) then
                     text, action = '[E] ' .. Config.Heists[hid].lock.label, function() TriggerServerEvent('bnd_raid:h:begin', 'lock') end
