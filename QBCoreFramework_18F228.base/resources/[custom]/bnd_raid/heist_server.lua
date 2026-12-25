@@ -874,6 +874,54 @@ QBCore.Commands.Add('heistpoint', '은행 · 군사기지 습격 자리 저장 (
     end
     notify(src, '종류: street · spawn · lock · loot [main] · guard · undo loot|guard · clear loot|guard · go · list', 'primary', 9000)
 end, 'admin')
+-- 은행 경비 · 장물 자리: 서 있는 자리에 추가 · 가까운 것 지우기 (돈주머니 자리는 안 건드려요)
+local function bankSpots(kind)
+    local P = HP.op_bank
+    return kind == 'guard' and P.guards or P.loot, kind == 'guard' and '경비' or '장물'
+end
+local function spotCount(kind)
+    local n = 0
+    for _, p in ipairs((bankSpots(kind))) do if not p.main then n = n + 1 end end
+    return n
+end
+local function addSpot(kind)
+    return function(src)
+        local list, name = bankSpots(kind)
+        if spotCount(kind) >= 40 then return notify(src, ('%s 자리는 40곳까지예요.'):format(name), 'error') end
+        local c, h = GetEntityCoords(GetPlayerPed(src)), GetEntityHeading(GetPlayerPed(src))
+        list[#list + 1] = { x = math.floor(c.x * 100) / 100, y = math.floor(c.y * 100) / 100, z = math.floor(c.z * 100) / 100, w = math.floor(h) }
+        saveHP()
+        notify(src, ('은행 %s 자리를 저장했어요. (모두 %d곳 · 다음 습격부터)'):format(name, spotCount(kind)), 'success')
+    end
+end
+local function delSpot(kind)
+    return function(src, args)
+        if Runs.op_bank then return notify(src, '은행 습격이 진행 중일 때는 지울 수 없어요. (/heiststop)', 'error') end
+        local list, name = bankSpots(kind)
+        local c, bi, bd = GetEntityCoords(GetPlayerPed(src)), nil, 5.0
+        for i = #list, 1, -1 do
+            if not list[i].main then
+                if args and args[1] == '전부' then table.remove(list, i)
+                else
+                    local d = #(c - vector3(list[i].x + 0.0, list[i].y + 0.0, list[i].z + 0.0))
+                    if d <= bd then bi, bd = i, d end
+                end
+            end
+        end
+        if not (args and args[1] == '전부') then
+            if not bi then return notify(src, ('5m 안에 %s 자리가 없어요. /heistshow 로 찾아보세요.'):format(name), 'error') end
+            table.remove(list, bi)
+        end
+        saveHP()
+        notify(src, ('은행 %s 자리를 지웠어요. (남은 %d곳)'):format(name, spotCount(kind)), 'success')
+    end
+end
+local ALL = { { name = '전부', help = '비우면 5m 안 가장 가까운 한 곳 · 전부 = 모두 지우기' } }
+QBCore.Commands.Add('은행경비추가', '서 있는 자리를 은행 경비 자리로 저장 (관리자)', {}, false, addSpot('guard'), 'admin')
+QBCore.Commands.Add('은행경비삭제', '가까운 은행 경비 자리 지우기 (관리자)', ALL, false, delSpot('guard'), 'admin')
+QBCore.Commands.Add('은행장물추가', '서 있는 자리를 은행 장물 자리로 저장 (관리자)', {}, false, addSpot('loot'), 'admin')
+QBCore.Commands.Add('은행장물삭제', '가까운 은행 장물 자리 지우기 (관리자)', ALL, false, delSpot('loot'), 'admin')
+
 QBCore.Commands.Add('heistshow', '은행 · 군사기지 습격 자리 표시 켜고 끄기 (관리자)', {}, false, function(src)
     TriggerClientEvent('bnd_raid:h:toggleShow', src, HP)
 end, 'admin')

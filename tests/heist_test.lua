@@ -181,4 +181,12 @@ Ps[2].PlayerData.metadata.ishandcuffed = true
 HANDLERS['bnd_raid:htick']()
 check(inv[2].weapon_carbinerifle == 0 and dirty[2] == Config.Heists.op_military.bonus, '잡히면 챙긴 것만 압수 · 보상은 그대로')
 check((Ps[9].bank or 0) > 0, '근처 출근 경찰 포상금')
+-- 경비 · 장물 자리 명령
+local BP, m0 = {}, mainBags(B)
+HeistStatus(1, 'op_bank')
+at(1, { x = 240, y = 220, z = 106 }) CMD['은행경비삭제'](1, { '전부' }) CMD['은행경비추가'](1, {}) CMD['은행경비추가'](1, {})
+check(notes[#notes]:find('모두 2곳'), '경비: 전부 지우고 2곳 추가') CMD['은행경비삭제'](1, {}) check(notes[#notes]:find('남은 1곳'), '가까운 경비 하나 삭제')
+CMD['은행장물삭제'](1, { '전부' }) check(notes[#notes]:find('남은 0곳') and mainBags({ points = { loot = B.points.loot } }) == m0, '장물만 지우고 돈주머니 자리는 그대로')
+CMD['은행장물추가'](1, {}) check(notes[#notes]:find('모두 1곳'), '장물 추가')
+at(1, { x = 0, y = 0, z = 0 }) CMD['은행장물삭제'](1, {}) check(notes[#notes]:find('5m 안에'), '멀면 못 지워요')
 print(('heist: %d passed, %d failed'):format(pass, fail))
