@@ -76,14 +76,14 @@ ok = HeistAssign(1, 'op_bank')
 check(ok, '은행 습격 시작')
 check(not HeistAssign(4, 'op_bank'), '한 번에 한 크루')
 
--- 잠입 · 잠금 (드릴 필요) · 금고는 잠금 뒤
+-- 잠입 · 잠금 (드릴 필요 없음) · 금고는 잠금 뒤
 at(1, P.street) as(1, 'enter')
 check(bucket[1] and bucket[1] >= 7000, '잠입 → 크루 인스턴스')
 at(1, P.loot[1]) as(1, 'begin', 'loot', 1)
 NOW = NOW + 20 as(1, 'finish', 'loot', 1)
 check(dirty[1] == 0, '잠금 전엔 금고 사물함 못 털어요')
 at(1, P.lock) as(1, 'begin', 'lock')
-check(notes[#notes]:find('있어야 열 수'), '드릴 없으면 못 열어요')
+check(not notes[#notes]:find('있어야 열 수'), '드릴 없어도 해킹 시작')
 inv[1].drill = 1
 as(1, 'begin', 'lock') NOW = NOW + 2 as(1, 'finish', 'lock')
 check(inv[1].drill == 1, '너무 빨리 끝내면 안 열려요')
@@ -93,7 +93,7 @@ as(1, 'door', 7) check(#LAST.doors == 0, '멀면 문 못 따요')
 at(1, { x = 257, y = 220, z = 106 }) as(1, 'door', 7) as(1, 'door', 7) as(1, 'door', 99) check(#LAST.doors == 1 and LAST.doors[1] == 7, '딴 문은 크루 상태에 한 번만')
 as(2, 'door', 7) at(1, P.lock)
 as(1, 'begin', 'lock') NOW = NOW + 30 as(1, 'finish', 'lock')
-check(inv[1].drill == 0, '잠금 열림 · 드릴 1개 씀')
+check(inv[1].drill == 1, '드릴 없이 잠금 열림 (가진 드릴도 그대로)')
 at(1, P.loot[1]) as(1, 'begin', 'loot', 1) NOW = NOW + B.lootSeconds as(1, 'finish', 'loot', 1)
 check(dirty[1] == 6000000 and inv[1].goldbar == 1, '금고 사물함: 검은돈 600만 + 금괴')
 

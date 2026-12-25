@@ -20,7 +20,7 @@ Config.Heists = {
         lives = 2,                 -- 공용 목숨
         repLoss = 200,             -- 빠져나오면 크루 모두 평판 -200
         bonus = 10000000,          -- 빠져나오면(클리어) 잠입한 크루가 바로 나눠 받는 검은돈 (원)
-        lock = { label = '금고 보안 패널 해킹 · 금고 문 열기', seconds = 45, item = 'drill', consume = true,
+        lock = { label = '금고 보안 패널 해킹 · 금고 문 열기', seconds = 45,   -- item = 'drill', consume = true 를 넣으면 드릴이 있어야 열려요
             -- 해킹 미니게임: 떨어지는 영단어를 입력해요 (지우면 seconds 만큼 기다리는 진행 막대로)
             --   words 성공할 단어 수 · lives 기회 · seconds 제한 시간 · fall 한 단어가 빨간 선까지 내려오는 시간 · every 새 단어가 나오는 간격 (초)
             typing = { words = 15, lives = 3, seconds = 45, fall = 11.0, every = 2.0 } },
