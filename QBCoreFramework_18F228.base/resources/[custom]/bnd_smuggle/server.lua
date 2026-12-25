@@ -409,7 +409,7 @@ end
 
 local function addNets(run, nets)
     for _, n in ipairs(type(nets) == 'table' and nets or {}) do
-        if tonumber(n) and #run.nets < 40 then run.nets[#run.nets + 1] = tonumber(n) end
+        if tonumber(n) and #run.nets < 200 then run.nets[#run.nets + 1] = tonumber(n) end
     end
 end
 
@@ -494,7 +494,7 @@ RegisterNetEvent('bnd_smuggle:server:nets', function(runId, nets)
     local src = source
     local run = Run
     if not run or run.id ~= runId or not run.crew[src] or type(nets) ~= 'table' then return end
-    for _, n in ipairs(nets) do if tonumber(n) and #run.nets < 40 then run.nets[#run.nets + 1] = tonumber(n) end end
+    for _, n in ipairs(nets) do if tonumber(n) and #run.nets < 200 then run.nets[#run.nets + 1] = tonumber(n) end end
 end)
 
 -- 차량이 부서지면 실패
@@ -799,7 +799,7 @@ QBCore.Commands.Add('smugpoint', '밀수 자리 저장: 화물 상자 · 경비 
 
     local list, max, label
     if kind == 'crate' then list, max, label = Crates, 20, '화물 상자'
-    elseif kind == 'guard' then list, max, label = Guards, 20, '경비'
+    elseif kind == 'guard' then list, max, label = Guards, math.floor(tonumber(Config.MaxGuards) or 50), '경비'
     elseif kind == 'drop' then list, max, label = Drops, 10, '목표 지점'
     else return notify(src, HELP, 'error', 9000) end
 

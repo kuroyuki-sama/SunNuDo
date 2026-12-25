@@ -50,7 +50,8 @@ Config.SearchSeconds = 5        -- 상자 하나 뒤지는 시간 (초)
 Config.CrateModel = 'prop_box_wood02a'
 
 -- 경비 (갑판 위)
-Config.GuardCount = 7
+Config.GuardCount = 7           -- 자동 배치일 때 경비 수 (/smugpoint guard 로 찍은 자리가 있으면 그 수만큼 나와요)
+Config.MaxGuards = 50           -- /smugpoint guard 로 찍을 수 있는 최대 수 (한곳에 너무 많으면 렉이 생길 수 있어요)
 Config.GuardModels = { 'g_m_m_mexboss_01', 'g_m_y_mexgoon_02', 'g_m_y_mexgoon_03', 'g_m_m_armgoon_01' }
 Config.GuardWeapons = { 'weapon_carbinerifle', 'weapon_smg', 'weapon_pistol', 'weapon_pumpshotgun' }
 -- ★ 경비 NPC 능력치 (게임 안 F9 › 설정 탭에서도 바로 바꿀 수 있어요 · 다음에 나오는 경비부터 적용)

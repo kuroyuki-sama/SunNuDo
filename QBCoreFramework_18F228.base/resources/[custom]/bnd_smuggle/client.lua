@@ -210,6 +210,7 @@ RegisterNetEvent('bnd_smuggle:client:setup', function(runId, manual)
             local h = loadModel(Config.GuardModels[((i - 1) % #Config.GuardModels) + 1])
             if h then
                 RequestCollisionAtCoord(p.x, p.y, p.z)
+                if i % 5 == 0 then Wait(100) end   -- 많이 나올 때 한꺼번에 몰리지 않게
                 local ped = CreatePed(4, h, p.x, p.y, p.z, (p.w or math.random(0, 359)) + 0.0, true, true)
                 armPed(ped, g, Config.GuardWeapons[((i - 1) % #Config.GuardWeapons) + 1])
                 TaskGuardCurrentPosition(ped, 10.0, 10.0, true)
