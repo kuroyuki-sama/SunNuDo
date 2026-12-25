@@ -3,7 +3,8 @@
 AddEventHandler('entityCreating', function(handle)
     local entityModel = GetEntityModel(handle)
 
-    if Config.BlacklistedVehs[entityModel] or Config.BlacklistedPeds[entityModel] then
+    -- 선누도: 은행 운송 중에는 경찰 NPC 추격조 (bnd_raid) 를 막지 않아요
+    if Config.BlacklistedVehs[entityModel] or (Config.BlacklistedPeds[entityModel] and not GlobalState.bndHeistCops) then
         CancelEvent()
     end
 end)

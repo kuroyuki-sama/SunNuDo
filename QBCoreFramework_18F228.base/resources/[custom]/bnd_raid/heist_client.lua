@@ -480,6 +480,120 @@ CreateThread(function()      -- 들고 있는 동안: 양손 자세 · 뛰기 ·
     end
 end)
 
+-- 경찰 NPC 추격조 (트럭 운전하는 사람 게임이 만들어요 · 크루 세션 안에만 있어요)
+local function copTarget(v)      -- 트럭에 탄 크루 → 없으면 가장 가까운 크루
+    for seat = -1, 2 do
+        local p = GetPedInVehicleSeat(v, seat)
+        if p ~= 0 and IsPedAPlayer(p) and not IsPedDeadOrDying(p, true) then return p end
+    end
+    local best, bd = nil, 300.0
+    for _, pl in ipairs(GetActivePlayers()) do
+        local p = GetPlayerPed(pl)
+        local d = #(GetEntityCoords(p) - GetEntityCoords(v))
+        if d < bd and not IsPedDeadOrDying(p, true) then best, bd = p, d end
+    end
+    return best
+end
+local function copChase(c, target)
+    local onFoot = not IsPedInAnyVehicle(target, false)
+    for i, p in ipairs(c.peds) do
+        if DoesEntityExist(p) and not IsPedDeadOrDying(p, true) then
+            if i == 1 and not onFoot and IsPedInVehicle(p, c.car, false) then
+                TaskVehicleChase(p, target)
+                SetTaskVehicleChaseBehaviorFlag(p, 1, true)
+                SetTaskVehicleChaseIdealPursuitDistance(p, 12.0)
+            else TaskCombatPed(p, target, 0, 16) end
+        end
+    end
+    c.target, c.foot = target, onFoot
+end
+RegisterNetEvent('bnd_raid:h:cops', function(net)
+    local K = hid and Config.Heists[hid].delivery and Config.Heists[hid].delivery.cops
+    local v = NetworkDoesNetworkIdExist(net) and NetworkGetEntityFromNetworkId(net) or 0
+    if not K or v == 0 or not DoesEntityExist(v) then return TriggerServerEvent('bnd_raid:h:copNets', {}) end
+    local runId = S and S.id
+    local _, group = AddRelationshipGroup('BND_HEIST_COPS')
+    SetRelationshipBetweenGroups(5, group, GetHashKey('PLAYER'))
+    SetRelationshipBetweenGroups(5, GetHashKey('PLAYER'), group)
+    SetRelationshipBetweenGroups(0, group, group)
+    local nets, cars = {}, {}
+    for k = 1, K.cars do
+        local m = loadFirst({ K.models[((k - 1) % #K.models) + 1], 'police' })
+        local pos, node, head
+        for _, back in ipairs({ 90.0 + k * 15.0, 55.0 + k * 12.0 }) do      -- 트럭 뒤쪽 도로
+            local b = GetOffsetFromEntityInWorldCoords(v, 0.0, -back, 0.0)
+            local ok, n, h = GetClosestVehicleNodeWithHeading(b.x, b.y, b.z, 1, 3.0, 0)
+            if ok and #(n - GetEntityCoords(v)) > 35.0 then node, head = n, h break end
+            pos = b
+        end
+        if not node then
+            local ok, z = GetGroundZFor_3dCoord(pos.x, pos.y, pos.z + 50.0, false)
+            node, head = vector3(pos.x, pos.y, ok and z or pos.z), GetEntityHeading(v)
+        end
+        -- 트럭 쪽을 보게 + 차끼리 안 겹치게
+        local to = GetEntityCoords(v) - node
+        local face = GetHeadingFromVector_2d(to.x, to.y)
+        if math.abs((head - face + 180.0) % 360.0 - 180.0) > 90.0 then head = head + 180.0 end
+        for _, c in ipairs(cars) do
+            if #(GetEntityCoords(c.car) - node) < 6.0 then local r = math.rad(head) node = node - vector3(-math.sin(r), math.cos(r), 0.0) * 8.0 end
+        end
+        if m then
+            local car = CreateVehicle(m, node.x, node.y, node.z + 0.3, head, true, true)
+            SetEntityAsMissionEntity(car, true, true)
+            SetVehicleOnGroundProperly(car)
+            SetVehicleEngineOn(car, true, true, false)
+            SetVehicleSiren(car, true)
+            SetVehicleDoorsLocked(car, 1)
+            local c = { car = car, peds = {} }
+            nets[#nets + 1] = NetworkGetNetworkIdFromEntity(car)
+            for i = 1, K.crew or 2 do
+                local ph = loadFirst({ K.peds[((i + k) % #K.peds) + 1] })
+                local p = ph and CreatePedInsideVehicle(car, 6, ph, i - 2, true, true) or 0
+                if p ~= 0 then
+                    SetEntityAsMissionEntity(p, true, true)
+                    SetPedRelationshipGroupHash(p, group)
+                    SetPedMaxHealth(p, K.health or 200) SetEntityHealth(p, K.health or 200)
+                    SetPedArmour(p, K.armor or 50) SetPedAccuracy(p, K.accuracy or 20)
+                    SetPedCombatAbility(p, math.floor(K.ability or 1))
+                    SetPedCombatAttributes(p, 46, true) SetPedCombatAttributes(p, 5, true) SetPedCombatAttributes(p, 2, true)
+                    SetPedFleeAttributes(p, 0, false)
+                    SetPedDropsWeaponsWhenDead(p, false)
+                    SetDriverAbility(p, 1.0) SetDriverAggressiveness(p, 0.7)
+                    Entity(p).state:set('bnd_npcDmg', K.damage or 0.7, true)
+                    local w = GetHashKey(K.weapons[((i - 1) % #K.weapons) + 1])
+                    GiveWeaponToPed(p, w, 500, false, true)
+                    SetCurrentPedWeapon(p, w, true)
+                    c.peds[#c.peds + 1] = p
+                    nets[#nets + 1] = NetworkGetNetworkIdFromEntity(p)
+                    SetModelAsNoLongerNeeded(ph)
+                end
+            end
+            SetModelAsNoLongerNeeded(m)
+            if #c.peds > 0 then copChase(c, copTarget(v) or PlayerPedId()) end
+            cars[#cars + 1] = c
+        end
+    end
+    TriggerServerEvent('bnd_raid:h:copNets', nets)
+    CreateThread(function()      -- 목표 다시 잡기 · 따돌리면 포기 (치우는 건 서버도 해요)
+        while S and S.id == runId and S.stage == 2 and #cars > 0 and DoesEntityExist(v) do
+            Wait(2000)
+            local t = DoesEntityExist(v) and copTarget(v)
+            for i = #cars, 1, -1 do
+                local c = cars[i]
+                if not DoesEntityExist(c.car) then table.remove(cars, i)
+                elseif t then
+                    if #(GetEntityCoords(c.car) - GetEntityCoords(v)) > (K.escape or 450.0) then
+                        for _, e in ipairs({ c.peds[1], c.peds[2], c.peds[3], c.peds[4], c.car }) do
+                            if e and DoesEntityExist(e) then NetworkRequestControlOfEntity(e) SetEntityAsMissionEntity(e, true, true) DeleteEntity(e) end
+                        end
+                        table.remove(cars, i)
+                    elseif t ~= c.target or c.foot ~= not IsPedInAnyVehicle(t, false) then copChase(c, t) end
+                end
+            end
+        end
+    end)
+end)
+
 -- 지금 할 수 있는 운송 행동: 글자, 할 일
 local function deliveryAct(ped, pos)
     local h = Config.Heists[hid]

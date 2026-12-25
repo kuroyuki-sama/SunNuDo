@@ -143,6 +143,12 @@ local function freeCars(run, owner)
         end
     end
 end
+-- 경찰 NPC 추격조 치우기
+local function clearCops(run)
+    for _, n in ipairs(run.copNets or {}) do delNet(n) end
+    run.copNets = nil
+    if run.copsBy then GlobalState.bndHeistCops = false end
+end
 -- 추격전 동안 받은 검은돈 잠그기 (qb-inventory · bnd_trade · bnd_dirtymoney 가 봐요)
 local function lockDirty(s, on) if GetPlayerName(s) then Player(s).state:set('dirtyLock', on == true, true) end end
 
@@ -150,6 +156,7 @@ local function endRun(run, reason, ok)
     if Runs[run.hid] ~= run then return end
     Runs[run.hid] = nil
     delNet(run.vanNet)
+    clearCops(run)
     freeCars(run)
     if H[run.hid].delivery then for s in pairs(run.crew) do lockDirty(s, false) end end
     if run.getaway then
@@ -540,9 +547,46 @@ function SpawnHeistVan(run, p)
     run.vanMaking = nil
     if Runs[run.hid] ~= run then return delNet(net) end
     if not net then return end      -- 못 만들면 tick 이 다시 해요
-    run.vanNet = net
+    run.vanNet, run.vanFrom = net, vector3(p.x + 0.0, p.y + 0.0, p.z + 0.0)
     pushState(run)
 end
+
+-- 트럭 출발 확인 → delay 초 뒤 운전하는 사람 게임이 경찰 NPC 추격조를 만들어요
+--   출발 = 다 싣고 운전석에 앉음 · 덜 실었어도 처음 자리에서 60m 넘게 가면
+local function watchCops(run, now)
+    local h = H[run.hid]
+    local C = h.delivery and h.delivery.cops
+    if not C or C.enabled == false or run.copsSent or run.vanBags <= 0 then return end
+    local van = entOf(run.vanNet)
+    if not van then return end
+    local seat, driver = GetPedInVehicleSeat(van, -1), nil
+    if seat and seat ~= 0 then for s in pairs(run.inside) do if GetPlayerPed(s) == seat then driver = s end end end
+    if not run.departAt then
+        if driver and (run.vanBags >= mainTotal(run.hid) or #(GetEntityCoords(van) - run.vanFrom) > 60.0) then run.departAt = now end
+        return
+    end
+    if now - run.departAt < (C.delay or 30) then return end
+    local who, bd = driver, 200.0
+    if not who then      -- 운전석이 비었으면 트럭에서 가장 가까운 크루
+        for s in pairs(run.inside) do
+            local d = #(GetEntityCoords(GetPlayerPed(s)) - GetEntityCoords(van))
+            if d < bd then who, bd = s, d end
+        end
+    end
+    if not who then return end
+    run.copsSent, run.copsBy = true, who
+    GlobalState.bndHeistCops = true
+    TriggerClientEvent('bnd_raid:h:cops', who, run.vanNet)
+end
+RegisterNetEvent('bnd_raid:h:copNets', function(nets)
+    local run = runOf(source)
+    if not run or run.copsBy ~= source or type(nets) ~= 'table' then return end
+    run.copNets = run.copNets or {}
+    for _, n in ipairs(nets) do if tonumber(n) and #run.copNets < 40 then run.copNets[#run.copNets + 1] = tonumber(n) end end
+    if run.stage ~= 2 then return clearCops(run) end      -- 그사이 운송이 끝났으면 바로 치워요
+    if #nets == 0 and (run.copTry or 0) < 5 then run.copTry, run.copsSent = (run.copTry or 0) + 1, false return end
+    if #nets > 0 then crewSay(run, '경찰 추격조가 따라붙었어요! 트럭을 지키면서 목표 지점까지 가세요!', 'error', 8000) end
+end)
 RegisterNetEvent('bnd_raid:h:vanSpot', function(p)      -- 은행 앞 도로 자리 (해킹한 사람 게임이 찾아요)
     local run = runOf(source)
     if not run or run.vanAsk ~= source or type(p) ~= 'table' then return end
@@ -569,6 +613,7 @@ RegisterNetEvent('bnd_raid:h:deliver', function()
     local heading, net = GetEntityHeading(van), run.vanNet
     run.vanNet, run.held, run.ground = nil, {}, {}
     delNet(net)
+    clearCops(run)
     freeCars(run)
     for s in pairs(run.inside) do if GetPlayerName(s) then SetPlayerRoutingBucket(s, 0) end end
     run.inside = {}
@@ -716,6 +761,7 @@ local function tick()
             if P.van then CreateThread(function() SpawnHeistVan(run, P.van) end)
             elseif who then run.vanAsk = who TriggerClientEvent('bnd_raid:h:vanSpot', who, P.street) end
         end
+        if run.vanNet and run.stage == 2 and Runs[run.hid] == run then watchCops(run, now) end
         if W and run.stage == 2 and Runs[run.hid] == run then      -- 순간이동 등으로 나가면 여기서 정리
             for _, s in ipairs(crewList(run)) do
                 if run.stage == 2 and run.inside[s] and zoneDist(s, W) > W.leave + 15.0 then walkOut(run, s) end
@@ -831,6 +877,7 @@ AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     for _, run in pairs(Runs) do
         delNet(run.vanNet)
+        clearCops(run)
         freeCars(run)
         for s in pairs(run.crew) do lockDirty(s, false) end
     end

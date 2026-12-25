@@ -28,6 +28,10 @@ Config.Heists = {
             bank = 10000000, perBag = 15000000,
             radius = 12.0,                             -- 목표 지점에서 이 거리(m) 안에 세우면 운송 완료
             getaway = 'buffalo2', getawayPlate = 'SUNBANK',   -- 운송이 끝나면 나오는 도주 차량
+            -- 경찰 NPC 추격조: 트럭이 출발하고 delay 초 뒤 뒤에서 cars 대가 붙어요 (운송을 끝내면 사라져요)
+            --   능력치 뜻은 경비 guard 와 같아요 · escape(m) 넘게 따돌리면 그 차는 포기해요
+            cops = { enabled = true, delay = 30, cars = 3, crew = 2, models = { 'police', 'police2', 'police3' }, peds = { 's_m_y_cop_01', 's_f_y_cop_01' },
+                weapons = { 'weapon_pistol', 'weapon_smg' }, health = 200, armor = 50, accuracy = 20, ability = 1, damage = 0.7, escape = 450.0 },
             bag = 'prop_money_bag_01',
             hold = { bone = 28422, pos = { x = 0.0, y = -0.08, z = -0.25 }, rot = { x = 0.0, y = 0.0, z = 0.0 } },   -- 손에 든 위치
         },

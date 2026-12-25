@@ -44,7 +44,7 @@ function SetEntityCoords(e, x, y, z) pos[e] = vector3(x, y, z) end function SetE
 function GetVehiclePedIsIn() return 0 end
 function SetRoutingBucketPopulationEnabled() end function SetRoutingBucketEntityLockdownMode() end
 function NetworkGetEntityFromNetworkId() return 0 end function DoesEntityExist() return false end function DeleteEntity() end
-function TriggerClientEvent(n, s, m) if n == 'QBCore:Notify' then notes[#notes + 1] = tostring(m) elseif n == 'bnd_raid:h:state' then LAST = m end end
+function TriggerClientEvent(n, s, m) if n == 'bnd_raid:h:cops' then COPS = s end if n == 'QBCore:Notify' then notes[#notes + 1] = tostring(m) elseif n == 'bnd_raid:h:state' then LAST = m end end
 function RegisterNetEvent(n, f) EV[n] = f end
 local HANDLERS = {} function AddEventHandler(n, f) HANDLERS[n] = f end
 function CreateThread() end function SetTimeout() end function Wait() end
@@ -59,6 +59,7 @@ function SetVehicleNumberPlateText() end function GetVehicleEngineHealth(e) retu
 function GetPedInVehicleSeat(e, i) return i == -1 and seat[e] or 0 end
 function GetEntityHeading(e) return VEH[e] and VEH[e].w or 0 end
 function Entity() return { state = { set = function() end } } end
+GlobalState = {}
 function Player(s) return { state = { set = function(_, k, v) lockState[s] = v end } } end
 math.random = function(a, b) if not a then return 0.5 end if not b then return a end return b end   -- 언제나 최대
 dofile(R .. 'heist_server.lua')
@@ -135,7 +136,14 @@ at(1, { x = 1000, y = 900, z = 60 }) as(1, 'exit') HANDLERS['bnd_raid:htick']() 
 -- 운송
 as(1, 'deliver') check(LAST.stage == 2, '트럭을 안 몰면 안 돼요')
 seat[van] = 1 pos[van] = vector3(1000, 900, 60) as(1, 'deliver') check(LAST.stage == 2, '목표 지점에서 멀면 안 돼요')
+HANDLERS['bnd_raid:htick']() check(COPS == nil, '출발 바로는 추격조 없음')
+NOW = NOW + 29 HANDLERS['bnd_raid:htick']() check(COPS == nil, '30초 전엔 없음') NOW = NOW + 2 HANDLERS['bnd_raid:htick']()
+check(COPS == 1 and GlobalState.bndHeistCops == true, '30초 뒤 운전자에게 경찰 추격조')
+COPS = nil HANDLERS['bnd_raid:htick']() check(COPS == nil, '한 번만')
+as(1, 'copNets', {}) HANDLERS['bnd_raid:htick']() check(COPS == 1, '못 만들었으면 다시')
+VEH[2001], VEH[2002] = {}, {} as(1, 'copNets', { 2001, 2002 })
 pos[van] = vector3(2835, 1465, 25) as(1, 'deliver')
+check(not VEH[2001] and not VEH[2002] and GlobalState.bndHeistCops == false, '운송을 끝내면 추격조가 사라져요')
 check(LAST.stage == 3 and not VEH[van] and bucket[1] == 0 and tracked[1] and not tracked[2], '운송 성공 · 원래 세계 · 추격전')
 check(LAST.left == 15 * 60, '추격전 15분')
 check(Ps[1].bank == 10000000 and (Ps[2].bank or 0) == 0, '계좌로 1000만 (잠입한 크루만)')
