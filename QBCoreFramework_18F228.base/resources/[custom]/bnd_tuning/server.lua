@@ -58,6 +58,7 @@ local function vehicleValue(plate)
     return { base = base, tuning = tuning, total = base + tuning }
 end
 exports('VehicleValue', vehicleValue)
+exports('Shops', function() return Config.Shops end)   -- 폐차 수리 (bnd_salvage) 자리
 
 -- 열기: 차 값을 알려 줘요 (화면 값 계산용)
 QBCore.Functions.CreateCallback('bnd_tuning:server:open', function(src, cb, net)

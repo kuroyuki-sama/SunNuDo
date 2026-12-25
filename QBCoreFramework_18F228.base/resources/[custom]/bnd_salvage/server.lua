@@ -1,0 +1,294 @@
+-- 선누도 폐차 수리 (서버): 의뢰 · 차 만들기 · 도착 · 고칠 곳 · 보상은 모두 서버가 정해요
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local function notify(src, msg, kind, ms) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'primary', ms or 7000) end
+local function won(n) local s = tostring(math.floor(n or 0)) local r repeat s, r = s:gsub('^(%d+)(%d%d%d)', '%1,%2') until r == 0 return s .. '원' end
+local function shuffle(t) for i = #t, 2, -1 do local j = math.random(i) t[i], t[j] = t[j], t[i] end return t end
+
+local Jobs, Ready, Seq = {}, {}, 0   -- Jobs[src] = 지금 의뢰 · Ready[citizenid] = 다시 받을 수 있는 시각
+-- job.stage: 1 = 가져오는 중 · 2 = 정비소에서 수리 중
+
+local function isStaff(src)
+    local ok, id = pcall(function() return exports.bnd_group:BusinessOf(src) end)
+    return ok and id == Config.Business
+end
+local function shops()
+    local ok, l = pcall(function() return exports.bnd_tuning:Shops() end)
+    return ok and type(l) == 'table' and l or {}
+end
+
+--------------------------------------------------------------------------------
+-- 랜덤한 폐차 상태
+--------------------------------------------------------------------------------
+local TIRES = { { 0, '운전석 앞' }, { 1, '조수석 앞' }, { 4, '운전석 뒤' }, { 5, '조수석 뒤' } }
+local SIDES = { [0] = '운전석', [1] = '조수석' }
+
+local function pickGrade()
+    local total = 0
+    for _, g in ipairs(Config.Grades) do total = total + g.chance end
+    local x = math.random() * total
+    for _, g in ipairs(Config.Grades) do
+        x = x - g.chance
+        if x < 0 then return g end
+    end
+    return Config.Grades[1]
+end
+
+local function makeTasks(n)
+    local tires = shuffle({ table.unpack(TIRES) })
+    local side, gside = math.random(0, 1), math.random(0, 1)
+    local pool = shuffle({
+        { kind = 'tire', idx = tires[1][1], label = tires[1][2] .. ' 타이어 교체' },
+        { kind = 'tire', idx = tires[2][1], label = tires[2][2] .. ' 타이어 교체' },
+        math.random(2) == 1 and { kind = 'door_attach', idx = side, label = SIDES[side] .. ' 문 달기' }
+            or { kind = 'door_swap', idx = side, label = SIDES[side] .. ' 문 교체' },
+        { kind = 'glass', idx = gside, label = SIDES[gside] .. ' 유리 교체' },
+        { kind = 'rust', label = '녹 제거' },
+        { kind = 'paint', label = '도색' },
+    })
+    local out = { math.random(2) == 1 and { kind = 'engine_fix', label = '엔진 수리' } or { kind = 'engine_swap', label = '엔진 교체' } }
+    local paint
+    for i = 1, math.min(#pool, math.max(1, n - 1)) do
+        if pool[i].kind == 'paint' then paint = pool[i] else out[#out + 1] = pool[i] end
+    end
+    if paint then
+        paint.color = Config.PaintColors[math.random(#Config.PaintColors)]
+        paint.label = ('도색 (%s)'):format(paint.color.name)
+        out[#out + 1] = paint   -- 도색은 항상 마지막
+    end
+    for i, t in ipairs(out) do t.id = i end
+    return out
+end
+
+local function average(job)
+    local sum, n = 0, 0
+    for _, t in ipairs(job.tasks) do sum, n = sum + (t.score or 0), n + 1 end
+    return n > 0 and sum / n or 0
+end
+local function rewardOf(job)
+    local share = Config.MinShare + (1 - Config.MinShare) * average(job) / 100
+    local r = math.floor(job.grade.reward * share / Config.Round + 0.5) * Config.Round
+    return math.max(0, math.min(Config.MaxReward, r))
+end
+
+--------------------------------------------------------------------------------
+-- 상태 보내기 · 끝내기
+--------------------------------------------------------------------------------
+local function push(src)
+    local j = Jobs[src]
+    if not j then return TriggerClientEvent('bnd_salvage:client:state', src, nil) end
+    local list = {}
+    for i, s in ipairs(shops()) do list[i] = { name = s.name, x = s.pos.x, y = s.pos.y, z = s.pos.z } end
+    TriggerClientEvent('bnd_salvage:client:state', src, {
+        id = j.id, stage = j.stage, net = j.net, name = j.name, grade = j.grade.label, spot = j.spot, tasks = j.tasks, worn = j.worn, hits = j.hits,
+        shops = list, left = math.max(0, j.endsAt - os.time()), max = j.grade.reward,
+    })
+end
+
+local function finish(src, msg, kind)
+    local j = Jobs[src]
+    if not j then return end
+    Jobs[src] = nil
+    Ready[j.cid] = os.time() + Config.CooldownMinutes * 60
+    if j.veh and DoesEntityExist(j.veh) then DeleteEntity(j.veh) end
+    pcall(function() exports['qb-vehiclekeys']:RemoveKeys(src, j.plate) end)
+    TriggerClientEvent('bnd_salvage:client:state', src, nil)
+    if msg then notify(src, msg, kind or 'error', 10000) end
+end
+
+local function cooldown(cid) return math.max(0, (Ready[cid] or 0) - os.time()) end
+
+--------------------------------------------------------------------------------
+-- 의뢰 받기 (사업체 MDT 에서 · bnd_group 이 불러요)
+--------------------------------------------------------------------------------
+local function freeSpot()
+    local cars = GetAllVehicles()
+    local list = {}
+    for _, s in ipairs(Config.Spots) do list[#list + 1] = s end
+    for _, s in ipairs(shuffle(list)) do
+        local at, free = vector3(s.pos.x, s.pos.y, s.pos.z), true
+        for _, v in ipairs(cars) do if #(GetEntityCoords(v) - at) < 3.5 then free = false break end end
+        if free then return s end
+    end
+end
+
+local Starting = {}
+local function start(src)
+    src = tonumber(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P or not isStaff(src) then return { ok = false, error = '튜닝샵 직원만 할 수 있어요.' } end
+    if Jobs[src] or Starting[src] then return { ok = false, error = '이미 폐차 수리 의뢰를 하고 있어요.' } end
+    local cid = P.PlayerData.citizenid
+    local cd = cooldown(cid)
+    if cd > 0 then return { ok = false, error = ('%d분 %02d초 뒤에 다시 받을 수 있어요.'):format(cd // 60, cd % 60) } end
+    local md = P.PlayerData.metadata or {}
+    if md.isdead or md.inlaststand or md.ishandcuffed then return { ok = false, error = '지금은 할 수 없어요.' } end
+    if GetResourceState('bnd_work') == 'started' then
+        local ok, why = pcall(function() return exports.bnd_work:BlockReason(src, 'salvage') end)
+        if ok and why then return { ok = false, error = why } end
+    end
+    if #shops() == 0 then return { ok = false, error = '튜닝샵 자리를 찾지 못했어요.' } end
+    local spot = freeSpot()
+    if not spot then return { ok = false, error = '지금은 빈 주차장이 없어요. 잠시 후 다시 해 주세요.' } end
+
+    Starting[src] = true
+    local ok, res = pcall(function()
+        local g = pickGrade()
+        local model = g.models[math.random(#g.models)]
+        local veh = CreateVehicleServerSetter(joaat(model), 'automobile', spot.pos.x, spot.pos.y, spot.pos.z, spot.pos.w)
+        local t = GetGameTimer() + 5000
+        while (not veh or veh == 0 or not DoesEntityExist(veh)) and GetGameTimer() < t do Wait(10) end
+        if not veh or veh == 0 or not DoesEntityExist(veh) then return { ok = false, error = '차를 준비하지 못했어요. 다시 해 주세요.' } end
+        if not QBCore.Functions.GetPlayer(src) then DeleteEntity(veh) return { ok = false, error = '나갔어요.' } end
+        Seq = Seq + 1
+        local plate = ('SLV%05d'):format(math.random(0, 99999))
+        SetVehicleNumberPlateText(veh, plate)
+        Entity(veh).state:set('salvageOwner', cid, true)      -- 이 사람만 운전할 수 있어요
+        Entity(veh).state:set('fuel', 45.0, true)
+        local info = (QBCore.Shared.Vehicles or {})[model] or {}
+        local hits = {}
+        for i = 1, 7 do hits[i] = { x = (math.random() - 0.5) * 1.8, y = (math.random() - 0.5) * 4.0, z = math.random() * 0.6 } end
+        Jobs[src] = {
+            id = Seq, cid = cid, stage = 1, grade = g, model = model, name = ((info.brand or '') .. ' ' .. (info.name or model)):gsub('^ ', ''),
+            veh = veh, net = NetworkGetNetworkIdFromEntity(veh), plate = plate, tasks = makeTasks(g.parts), hits = hits,
+            worn = Config.WornColors[math.random(#Config.WornColors)],
+            spot = { name = spot.name, x = spot.pos.x, y = spot.pos.y, z = spot.pos.z }, endsAt = os.time() + Config.DriveMinutes * 60,
+        }
+        pcall(function() exports['qb-vehiclekeys']:GiveKeys(src, plate) end)
+        return { ok = true }
+    end)
+    Starting[src] = nil
+    if not ok then print('^1[bnd_salvage] ' .. tostring(res) .. '^7') return { ok = false, error = '오류가 났어요. 다시 해 주세요.' } end
+    if not res.ok then return res end
+    local j = Jobs[src]
+    push(src)
+    notify(src, ('%s에 폐차 직전인 %s (%s)이(가) 있어요. 조심해서 LS 커스텀으로 몰고 오세요.'):format(j.spot.name, j.name, j.grade.label), 'success', 12000)
+    print(('[bnd_salvage] %s(%s) 의뢰: %s %s · %s'):format(GetPlayerName(src) or src, cid, j.grade.label, j.model, j.spot.name))
+    return { ok = true }
+end
+exports('Start', start)
+
+local function quit(src)
+    src = tonumber(src)
+    if not Jobs[src] then return { ok = false, error = '하고 있는 의뢰가 없어요.' } end
+    finish(src, ('폐차 수리를 그만뒀어요. %d분 뒤에 다시 받을 수 있어요.'):format(Config.CooldownMinutes))
+    return { ok = true }
+end
+exports('Quit', quit)
+RegisterNetEvent('bnd_salvage:server:quit', function() quit(source) end)
+
+-- MDT 화면용
+exports('Info', function(src)
+    src = tonumber(src)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return { ok = false } end
+    local j, grades, total = Jobs[src], {}, 0
+    for _, g in ipairs(Config.Grades) do total = total + g.chance end
+    for i, g in ipairs(Config.Grades) do
+        grades[i] = { label = g.label, chance = math.floor(g.chance / total * 100 + 0.5), parts = g.parts, max = math.min(Config.MaxReward, g.reward),
+            min = math.floor(g.reward * Config.MinShare / Config.Round) * Config.Round }
+    end
+    local job
+    if j then
+        local tasks = {}
+        for i, t in ipairs(j.tasks) do tasks[i] = { label = t.label, done = t.done == true, score = t.score } end
+        job = { name = j.name, grade = j.grade.label, stage = j.stage, spot = j.spot.name, left = math.max(0, j.endsAt - os.time()), tasks = tasks }
+    end
+    return { ok = true, cooldown = cooldown(P.PlayerData.citizenid), cooldownMin = Config.CooldownMinutes, grades = grades, job = job }
+end)
+exports('IsWorking', function(src) return Jobs[tonumber(src)] ~= nil end)
+
+--------------------------------------------------------------------------------
+-- 정비소 도착 → 부위마다 수리
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_salvage:server:ready', function()   -- 의뢰한 사람 게임이 차를 망가뜨려 놨어요 → 이제부터 엔진을 봐요
+    local j = Jobs[source]
+    if j then j.ready = true end
+end)
+
+RegisterNetEvent('bnd_salvage:server:arrive', function()
+    local src = source
+    local j = Jobs[src]
+    if not j or j.stage ~= 1 or not DoesEntityExist(j.veh) then return end
+    if GetPedInVehicleSeat(j.veh, -1) ~= GetPlayerPed(src) then return end
+    local at, shop, name = GetEntityCoords(j.veh), nil, nil
+    for i, s in ipairs(shops()) do
+        if #(at - vector3(s.pos.x, s.pos.y, s.pos.z)) <= Config.ArriveRange + 4.0 then shop, name = i, s.name break end
+    end
+    if not shop then return notify(src, '튜닝샵 자리에 차를 세워 주세요.', 'error') end
+    for _, o in pairs(Jobs) do
+        if o ~= j and o.stage == 2 and o.shop == shop then return notify(src, '다른 직원이 여기서 폐차를 고치고 있어요. 다른 LS 커스텀으로 가 주세요.', 'error') end
+    end
+    j.stage, j.shop, j.endsAt = 2, shop, os.time() + Config.RepairMinutes * 60
+    push(src)
+    notify(src, ('%s에 도착했어요. 차에서 내려 표시된 곳을 고치세요.'):format(name), 'success')
+end)
+
+local function taskOf(j, id)
+    for _, t in ipairs(j.tasks) do if t.id == id then return t end end
+end
+local function nearCar(src, j)
+    return DoesEntityExist(j.veh) and #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(j.veh)) <= 8.0
+end
+
+RegisterNetEvent('bnd_salvage:server:begin', function(id)
+    local src = source
+    local j = Jobs[src]
+    local t = j and j.stage == 2 and taskOf(j, tonumber(id))
+    if not t or t.done or not nearCar(src, j) then return end
+    if t.kind == 'paint' then
+        for _, o in ipairs(j.tasks) do if o ~= t and not o.done then return notify(src, '도색은 다른 곳을 다 고친 뒤 마지막에 해요.', 'error') end end
+    end
+    j.now = { id = t.id, at = GetGameTimer() }
+    TriggerClientEvent('bnd_salvage:client:game', src, t)
+end)
+
+RegisterNetEvent('bnd_salvage:server:score', function(id, score)
+    local src = source
+    local j = Jobs[src]
+    if not j or j.stage ~= 2 or not j.now or j.now.id ~= tonumber(id) then return end
+    local began = j.now.at
+    j.now = nil
+    if GetGameTimer() - began < Config.MinGameSeconds * 1000 or not nearCar(src, j) then return notify(src, '제대로 고치지 못했어요. 다시 해 주세요.', 'error') end
+    local t = taskOf(j, tonumber(id))
+    score = tonumber(score) or 0
+    if score ~= score then score = 0 end
+    t.score, t.done = math.floor(math.max(0, math.min(100, score)) + 0.5), true
+    local left = 0
+    for _, o in ipairs(j.tasks) do if not o.done then left = left + 1 end end
+    push(src)
+    if left > 0 then return end
+
+    -- 다 고쳤어요: 먼저 의뢰를 끝내고 돈을 줘요 (두 번 못 받게)
+    local P = QBCore.Functions.GetPlayer(src)
+    local pay, avg = rewardOf(j), math.floor(average(j) + 0.5)
+    local veh = j.veh
+    j.veh = nil
+    finish(src)
+    SetTimeout(4000, function() if DoesEntityExist(veh) then DeleteEntity(veh) end end)   -- 다 고친 차를 잠깐 구경
+    if P then P.Functions.AddMoney('bank', pay, 'bnd-salvage') end
+    notify(src, ('수리 완료! %s (%s) · 평균 %d점 → %s이 은행으로 들어왔어요.'):format(j.name, j.grade.label, avg, won(pay)), 'success', 12000)
+    print(('[bnd_salvage] %s(%s) 완료: %s %s · %d점 · %s'):format(GetPlayerName(src) or src, j.cid, j.grade.label, j.model, avg, won(pay)))
+end)
+
+--------------------------------------------------------------------------------
+-- 지켜보기: 시간 초과 · 차가 완전히 고장
+--------------------------------------------------------------------------------
+function BndSalvageCheck()
+    for src, j in pairs(Jobs) do
+        if os.time() >= j.endsAt then
+            finish(src, '시간이 다 돼서 폐차 수리에 실패했어요.')
+        elseif not j.veh or not DoesEntityExist(j.veh) then
+            finish(src, '폐차가 사라져서 의뢰가 취소됐어요.')
+        elseif j.stage == 1 and j.ready and GetVehicleEngineHealth(j.veh) <= Config.DeadEngine then
+            finish(src, '차가 완전히 고장 나서 폐차 수리에 실패했어요.')
+        end
+    end
+end
+CreateThread(function() while true do Wait(3000) BndSalvageCheck() end end)
+
+AddEventHandler('playerDropped', function() finish(source) end)
+AddEventHandler('onResourceStop', function(r)
+    if r ~= GetCurrentResourceName() then return end
+    for _, j in pairs(Jobs) do if j.veh and DoesEntityExist(j.veh) then DeleteEntity(j.veh) end end
+end)

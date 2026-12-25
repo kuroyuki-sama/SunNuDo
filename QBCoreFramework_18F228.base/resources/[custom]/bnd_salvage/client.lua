@@ -1,0 +1,339 @@
+-- 선누도 폐차 수리 (게임 쪽)
+local QBCore = exports['qb-core']:GetCoreObject()
+
+local J = nil                       -- 지금 의뢰 (서버가 보내 준 상태)
+local Applied, Blip, Gaming = nil, nil, false
+local Prompt = nil
+
+local function prompt(text)
+    if Prompt == text then return end
+    if text then exports['qb-core']:DrawText(text, 'left') elseif Prompt then exports['qb-core']:HideText() end
+    Prompt = text
+end
+exports('Active', function() return J ~= nil end)   -- F5 업무 종료 (bnd_quickslot)
+
+local function car()
+    if not J or not NetworkDoesNetworkIdExist(J.net) then return nil end
+    local v = NetworkGetEntityFromNetworkId(J.net)
+    return v and v ~= 0 and DoesEntityExist(v) and v or nil
+end
+local function control(veh)
+    local t = GetGameTimer() + 2500
+    while DoesEntityExist(veh) and not NetworkHasControlOfEntity(veh) and GetGameTimer() < t do NetworkRequestControlOfEntity(veh) Wait(20) end
+    return DoesEntityExist(veh) and NetworkHasControlOfEntity(veh)
+end
+
+--------------------------------------------------------------------------------
+-- 차 모습: 싹 고친 다음, 아직 안 고친 곳만 다시 망가뜨려요
+--------------------------------------------------------------------------------
+local function dress(veh, job)
+    if not control(veh) then return false end
+    local todo, metal = {}, false
+    for _, t in ipairs(job.tasks) do
+        if not t.done then
+            todo[t.kind] = true
+            if t.kind ~= 'paint' and t.kind ~= 'tire' then metal = true end
+        end
+    end
+    SetVehicleFixed(veh)
+    SetVehicleDeformationFixed(veh)
+    SetVehicleModKit(veh, 0)
+    if metal then
+        for _, h in ipairs(job.hits) do SetVehicleDamage(veh, h.x + 0.0, h.y + 0.0, h.z + 0.0, 260.0, 90.0, true) end
+    end
+    local color, paint = job.worn, nil
+    for _, t in ipairs(job.tasks) do
+        if not t.done then
+            if t.kind == 'tire' then SetVehicleTyreBurst(veh, t.idx, false, 600.0)
+            elseif t.kind == 'door_attach' then SetVehicleDoorBroken(veh, t.idx, true)
+            elseif t.kind == 'door_swap' then SetVehicleDoorOpen(veh, t.idx, true, false)
+            elseif t.kind == 'glass' then SmashVehicleWindow(veh, t.idx) end
+        elseif t.kind == 'paint' then paint = t.color.id end
+    end
+    SetVehicleColours(veh, paint or color, paint or color)
+    SetVehicleDirtLevel(veh, (todo.rust or job.stage == 1) and 15.0 or 0.0)
+    local engine = (todo.engine_fix or todo.engine_swap) and Config.StartEngine or 1000.0
+    SetVehicleEngineHealth(veh, engine + 0.0)
+    SetVehicleBodyHealth(veh, metal and 350.0 or 1000.0)
+    SetVehiclePetrolTankHealth(veh, 1000.0)
+    if job.stage == 1 then SetVehicleMaxSpeed(veh, Config.MaxSpeed + 0.0) end
+    return true
+end
+
+--------------------------------------------------------------------------------
+-- 지도 표시
+--------------------------------------------------------------------------------
+local BlipKey
+local function setBlip(key, x, y, z, name, route)
+    if BlipKey == key then return end
+    if Blip then RemoveBlip(Blip) Blip = nil end
+    BlipKey = key
+    if not key then return end
+    Blip = AddBlipForCoord(x, y, z)
+    SetBlipSprite(Blip, 326) SetBlipColour(Blip, 5) SetBlipScale(Blip, 0.95)
+    if route then SetBlipRoute(Blip, true) SetBlipRouteColour(Blip, 5) end
+    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(name) EndTextCommandSetBlipName(Blip)
+end
+local function nearestShop(pos)
+    local best, bd
+    for i, s in ipairs(J.shops) do
+        local d = #(pos - vector3(s.x, s.y, s.z))
+        if not bd or d < bd then best, bd = i, d end
+    end
+    return best, bd or 99999.0
+end
+
+--------------------------------------------------------------------------------
+-- 진행표
+--------------------------------------------------------------------------------
+local function panel(driving)
+    if not J then return SendNUIMessage({ action = 'hide' }) end
+    local steps, done = {}, 0
+    if J.stage == 1 then
+        steps = { { label = J.spot.name .. '에서 폐차 타기', done = driving, now = not driving }, { label = 'LS 커스텀으로 몰고 가기', now = driving } }
+    else
+        for i, t in ipairs(J.tasks) do
+            steps[i] = { label = t.label, done = t.done, sub = t.done and (t.score .. '점') or nil, now = not t.done }
+            if t.done then done = done + 1 end
+        end
+    end
+    SendNUIMessage({ action = 'panel', title = '폐차 수리 · ' .. J.grade, name = J.name, steps = steps,
+        progress = J.stage == 1 and (driving and '1/2' or '0/2') or ('%d/%d'):format(done, #J.tasks), left = math.max(0, math.floor((J.till - GetGameTimer()) / 1000)) })
+end
+
+RegisterNetEvent('bnd_salvage:client:state', function(s)
+    local before = J
+    if not s then
+        J, Applied = nil, nil
+        setBlip(nil) prompt(nil) panel()
+        if Gaming then Gaming = false SetNuiFocus(false, false) SendNUIMessage({ action = 'stopGame' }) ClearPedTasks(PlayerPedId()) end
+        -- 마지막으로 고친 모습까지 보여 주고 차는 서버가 치워요
+        if before and before.stage == 2 then
+            local v = NetworkDoesNetworkIdExist(before.net) and NetworkGetEntityFromNetworkId(before.net) or 0
+            if v ~= 0 and DoesEntityExist(v) and NetworkHasControlOfEntity(v) then FreezeEntityPosition(v, true) end
+        end
+        return
+    end
+    s.till = GetGameTimer() + (s.left or 0) * 1000
+    J = s
+    if before and before.id ~= s.id then Applied = nil end
+    panel(J.stage == 1 and car() ~= nil and GetPedInVehicleSeat(car(), -1) == PlayerPedId())
+    if J.stage == 2 then
+        setBlip(nil)
+        local v = car()
+        if v then
+            local ped = PlayerPedId()
+            if not before or before.stage == 1 then   -- 방금 도착: 내리고 차를 고정
+                SetVehicleEngineOn(v, false, true, true)
+                TaskLeaveVehicle(ped, v, 0)
+                local t = GetGameTimer() + 4000
+                while IsPedInVehicle(ped, v, false) and GetGameTimer() < t do Wait(100) end
+                if J and control(v) then
+                    SetVehicleOnGroundProperly(v)
+                    FreezeEntityPosition(v, true)
+                    SetEntityInvincible(v, true)
+                    for i = 0, 5 do SetVehicleDoorShut(v, i, true) end
+                end
+            end
+            dress(v, s)   -- 마지막 수리 뒤에도 고친 모습이 보이게 받은 상태로 입혀요
+        end
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 고칠 곳 자리 (차 크기에 맞춰서)
+--------------------------------------------------------------------------------
+local WHEEL = { [0] = 'wheel_lf', [1] = 'wheel_rf', [4] = 'wheel_lr', [5] = 'wheel_rr' }
+local function spotOf(veh, t)
+    local lo, hi = GetModelDimensions(GetEntityModel(veh))
+    local out = 0.45
+    if t.kind == 'tire' then
+        local b = GetEntityBoneIndexByName(veh, WHEEL[t.idx])
+        local o = b ~= -1 and GetOffsetFromEntityGivenWorldCoords(veh, GetWorldPositionOfEntityBone(veh, b)) or vector3((t.idx % 2 == 0) and lo.x or hi.x, t.idx < 2 and hi.y * 0.6 or lo.y * 0.6, 0.0)
+        return GetOffsetFromEntityInWorldCoords(veh, (o.x < 0 and lo.x - out or hi.x + out), o.y, 0.0)
+    end
+    local rear = false
+    local e = GetEntityBoneIndexByName(veh, 'engine')
+    if e ~= -1 then rear = GetOffsetFromEntityGivenWorldCoords(veh, GetWorldPositionOfEntityBone(veh, e)).y < -0.2 end
+    if t.kind == 'engine_fix' or t.kind == 'engine_swap' then return GetOffsetFromEntityInWorldCoords(veh, 0.0, rear and lo.y - out or hi.y + out, 0.2) end
+    if t.kind == 'paint' then return GetOffsetFromEntityInWorldCoords(veh, 0.0, rear and hi.y + out or lo.y - out, 0.2) end
+    if t.kind == 'rust' then return GetOffsetFromEntityInWorldCoords(veh, rear and lo.x * 0.6 or hi.x * 0.6, rear and hi.y + out or lo.y - out, 0.2) end
+    local x = t.idx == 0 and lo.x - out or hi.x + out
+    return GetOffsetFromEntityInWorldCoords(veh, x, t.kind == 'glass' and -0.45 or 0.55, t.kind == 'glass' and 0.4 or 0.0)
+end
+
+local function text3D(p, text, big)
+    SetDrawOrigin(p.x, p.y, p.z + 0.25, 0)
+    SetTextScale(0.0, big and 0.36 or 0.29) SetTextFont(0) SetTextCentre(true) SetTextOutline()
+    SetTextColour(255, 255, 255, big and 255 or 190)
+    BeginTextCommandDisplayText('STRING') AddTextComponentSubstringPlayerName(text) EndTextCommandDisplayText(0.0, 0.0)
+    ClearDrawOrigin()
+end
+
+--------------------------------------------------------------------------------
+-- 미니게임 (화면은 html/games.js)
+--------------------------------------------------------------------------------
+RegisterNetEvent('bnd_salvage:client:game', function(t)
+    if not J or Gaming then return end
+    local v = car()
+    if not v then return end
+    Gaming = true
+    prompt(nil)
+    local ped = PlayerPedId()
+    TaskTurnPedToFaceEntity(ped, v, 600)
+    if t.kind:find('engine') and control(v) then
+        local e = GetEntityBoneIndexByName(v, 'engine')
+        local rear = e ~= -1 and GetOffsetFromEntityGivenWorldCoords(v, GetWorldPositionOfEntityBone(v, e)).y < -0.2
+        SetVehicleDoorOpen(v, rear and 5 or 4, false, false)
+    end
+    Wait(600)
+    if not J then Gaming = false return end
+    local dict = 'mini@repair'
+    RequestAnimDict(dict)
+    local till = GetGameTimer() + 2000
+    while not HasAnimDictLoaded(dict) and GetGameTimer() < till do Wait(10) end
+    if HasAnimDictLoaded(dict) then TaskPlayAnim(ped, dict, 'fixing_a_ped', 4.0, -4.0, -1, 1, 0.0, false, false, false) RemoveAnimDict(dict) end
+    SetNuiFocus(true, true)
+    SendNUIMessage({ action = 'game', kind = t.kind, label = t.label, id = t.id, color = t.color })
+end)
+
+RegisterNUICallback('done', function(d, cb)
+    cb('ok')
+    if not Gaming then return end
+    Gaming = false
+    SetNuiFocus(false, false)
+    ClearPedTasks(PlayerPedId())
+    TriggerServerEvent('bnd_salvage:server:score', d.id, d.score)
+end)
+
+-- 쓰러지면 미니게임 닫기 (점수는 안 매기고 다시 할 수 있어요)
+CreateThread(function()
+    while true do
+        Wait(500)
+        if Gaming then
+            local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
+            if IsEntityDead(PlayerPedId()) or md.isdead or md.inlaststand or md.ishandcuffed then
+                Gaming = false
+                SetNuiFocus(false, false)
+                SendNUIMessage({ action = 'stopGame' })
+            end
+        end
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 의뢰 진행
+--------------------------------------------------------------------------------
+CreateThread(function()
+    local wasDriving
+    while true do
+        local sleep = 500
+        if J then
+            local ped = PlayerPedId()
+            local pos, v = GetEntityCoords(ped), car()
+            if J.stage == 1 then
+                if v and Applied ~= J.id and #(pos - GetEntityCoords(v)) < 120.0 and HasCollisionLoadedAroundEntity(v) then
+                    if control(v) then
+                        SetVehicleOnGroundProperly(v)
+                        SetVehicleDoorsLocked(v, 1)
+                        local job = J
+                        if job and dress(v, job) and J == job then Applied = job.id TriggerServerEvent('bnd_salvage:server:ready') end
+                    end
+                end
+                if J then
+                    local driving = v ~= nil and GetPedInVehicleSeat(v, -1) == ped
+                    if driving ~= wasDriving then wasDriving = driving panel(driving) end
+                    if driving then
+                        local i, d = nearestShop(pos)
+                        local s = J.shops[i]
+                        if s then setBlip('shop' .. i, s.x, s.y, s.z, '폐차 수리 · ' .. s.name, true) end
+                        if d <= Config.ArriveRange and GetEntitySpeed(v) < 1.5 then
+                            sleep = 0
+                            prompt('[E] 폐차 수리 시작')
+                            if IsControlJustReleased(0, 38) and not IsNuiFocused() then prompt(nil) TriggerServerEvent('bnd_salvage:server:arrive') Wait(1000) end
+                        else
+                            prompt(nil)
+                            if d < 40.0 then sleep = 150 end
+                        end
+                    else
+                        prompt(nil)
+                        if v then
+                            local c = GetEntityCoords(v)
+                            setBlip(('car%d_%d'):format(c.x // 5, c.y // 5), c.x, c.y, c.z, '폐차 · ' .. J.name, true)
+                            if #(pos - c) < 25.0 then
+                                sleep = 0
+                                DrawMarker(2, c.x, c.y, c.z + 1.6, 0.0, 0.0, 0.0, 180.0, 0.0, 0.0, 0.35, 0.35, 0.35, 255, 211, 77, 200, true, true, 2, false, nil, nil, false)
+                            end
+                        else
+                            setBlip('spot', J.spot.x, J.spot.y, J.spot.z, '폐차 · ' .. J.spot.name, true)
+                        end
+                    end
+                end
+            elseif v and not Gaming and not IsPedInAnyVehicle(ped, false) and #(pos - GetEntityCoords(v)) < 15.0 then
+                sleep = 0
+                local best, bd, others = nil, Config.TaskRange, 0
+                for _, t in ipairs(J.tasks) do if not t.done and t.kind ~= 'paint' then others = others + 1 end end
+                for _, t in ipairs(J.tasks) do
+                    if not t.done and (t.kind ~= 'paint' or others == 0) then
+                        local p = spotOf(v, t)
+                        local d = #(vector3(pos.x, pos.y, 0.0) - vector3(p.x, p.y, 0.0))
+                        t.at = p
+                        if d < bd then best, bd = t, d end
+                    else t.at = nil end
+                end
+                for _, t in ipairs(J.tasks) do
+                    if t.at then
+                        DrawMarker(28, t.at.x, t.at.y, t.at.z, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.09, 0.09, 0.09, t == best and 61 or 255, t == best and 220 or 211, t == best and 132 or 77, 210, false, false, 2, false, nil, nil, false)
+                        text3D(t.at, t.label, t == best)
+                    end
+                end
+                if best and not IsEntityDead(ped) then
+                    prompt('[E] ' .. best.label)
+                    if IsControlJustReleased(0, 38) and not IsNuiFocused() then prompt(nil) TriggerServerEvent('bnd_salvage:server:begin', best.id) Wait(900) end
+                else
+                    prompt(nil)
+                end
+            else
+                prompt(nil)
+            end
+        else
+            wasDriving = nil
+        end
+        Wait(sleep)
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 다른 사람은 이 차를 못 몰아요 (락픽 · 배선 잇기로도)
+--------------------------------------------------------------------------------
+CreateThread(function()
+    while true do
+        local ped, sleep = PlayerPedId(), 300
+        local try = GetVehiclePedIsTryingToEnter(ped)
+        local v = try ~= 0 and try or GetVehiclePedIsIn(ped, false)
+        if v ~= 0 then
+            local owner = Entity(v).state.salvageOwner
+            if owner and owner ~= ((QBCore.Functions.GetPlayerData() or {}).citizenid) then
+                sleep = 50
+                if try ~= 0 and GetSeatPedIsTryingToEnter(ped) == -1 then
+                    ClearPedTasks(ped)
+                    QBCore.Functions.Notify('튜닝샵에서 수리를 맡은 폐차라 몰 수 없어요.', 'error')
+                    sleep = 800
+                elseif GetPedInVehicleSeat(v, -1) == ped then
+                    SetVehicleEngineOn(v, false, true, true)
+                    TaskLeaveVehicle(ped, v, 16)
+                    QBCore.Functions.Notify('튜닝샵에서 수리를 맡은 폐차라 몰 수 없어요.', 'error')
+                    sleep = 800
+                end
+            end
+        end
+        Wait(sleep)
+    end
+end)
+
+AddEventHandler('onResourceStop', function(r)
+    if r ~= GetCurrentResourceName() then return end
+    if Blip then RemoveBlip(Blip) end
+    prompt(nil)
+    if Gaming then SetNuiFocus(false, false) end
+end)

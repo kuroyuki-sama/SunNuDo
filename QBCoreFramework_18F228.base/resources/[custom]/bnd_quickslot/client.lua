@@ -452,6 +452,7 @@ local function activeJobs()
     if try('bnd_smuggle', 'Active') then list[#list + 1] = { label = '화물선 마약 밀수 (크루 전체 작전 실패 · 이번에 찾은 마약은 사라져요)', run = function() TriggerServerEvent('bnd_smuggle:server:quit') end } end
     local sw = try('bnd_sweep', 'Active')
     if sw then list[#list + 1] = { label = sw .. ' (크루 전체 작전 실패 · 이번에 챙긴 재료는 사라져요)', run = function() TriggerServerEvent('bnd_sweep:server:quit') end } end
+    if try('bnd_salvage', 'Active') then list[#list + 1] = { label = '폐차 수리 (차는 사라지고 10분 뒤에 다시 받을 수 있어요)', run = function() TriggerServerEvent('bnd_salvage:server:quit') end } end
     if try('bnd_metro', 'Driving') then list[#list + 1] = { label = '지하철 운행', run = function() try('bnd_metro', 'StopDriving') end } end
     local rj = try('bnd_work', 'RouteJob')
     if rj then list[#list + 1] = { label = rj .. ' (보증금은 회사 앞에서 끝내야 돌려받아요)', run = function() try('bnd_work', 'QuitRoute') end } end

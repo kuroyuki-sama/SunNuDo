@@ -160,7 +160,7 @@ CreateThread(function()
         local near = false
         if S then
             if not DoesEntityExist(S.veh) or GetVehiclePedIsIn(ped, false) ~= S.veh then close(false) end
-        elseif veh ~= 0 and GetPedInVehicleSeat(veh, -1) == ped then
+        elseif veh ~= 0 and GetPedInVehicleSeat(veh, -1) == ped and not Entity(veh).state.salvageOwner then   -- 폐차 수리 차는 튜닝 안내를 안 띄워요
             local pos = GetEntityCoords(veh)
             for _, s in ipairs(Config.Shops) do
                 local d = #(pos - vector3(s.pos.x, s.pos.y, s.pos.z))

@@ -1,0 +1,77 @@
+-- 폐차 수리 (bnd_salvage). resources/[custom] 에서 실행
+local V = {} V.__index = V V.__sub = function(a, b) return vector3(a.x - b.x, a.y - b.y, a.z - b.z) end V.__len = function(a) return math.sqrt(a.x ^ 2 + a.y ^ 2 + a.z ^ 2) end
+function vector3(x, y, z) return setmetatable({ x = x, y = y, z = z }, V) end function vector4(x, y, z, w) local v = vector3(x, y, z) v.w = w return v end
+local pass, fail = 0, 0
+local function check(c, l) if c then pass = pass + 1 else fail = fail + 1 io.stderr:write('FAIL ' .. l .. '\n') end end
+dofile('bnd_salvage/config.lua')
+local EV, EX, sent, bank, biz, clock, now = {}, {}, {}, {}, { [1] = 'tuning', [2] = 'tuning', [3] = 'rest_1' }, 0, 1800000000
+os.time = function() return now end function GetGameTimer() return clock end function Wait() end function CreateThread() end function SetTimeout() end function print() end
+function RegisterNetEvent(n, f) EV[n] = f end function AddEventHandler(n, f) EV[n] = f end function GetCurrentResourceName() return 'bnd_salvage' end
+function TriggerClientEvent(n, s, a) sent[#sent + 1] = { n = n, s = s, a = a } end
+local cars, pos, seat, eng, states, keysOf = {}, { p1 = vector3(0, 0, 0), p2 = vector3(0, 0, 0), p3 = vector3(0, 0, 0) }, {}, {}, {}, {}
+function GetPlayerPed(s) return 'p' .. s end function GetPlayerName() return 'x' end function GetEntityCoords(e) return pos[e] end function GetResourceState() return 'started' end
+function GetAllVehicles() local l = {} for v in pairs(cars) do l[#l + 1] = v end return l end
+local seq = 100
+function CreateVehicleServerSetter(h, _, x, y, z) seq = seq + 1 cars[seq] = true pos[seq] = vector3(x, y, z) eng[seq] = 1000 return seq end
+function DoesEntityExist(v) return cars[v] == true end function DeleteEntity(v) cars[v] = nil end function joaat(s) return s end
+function SetVehicleNumberPlateText() end function NetworkGetNetworkIdFromEntity(v) return v end function GetPedInVehicleSeat(v) return seat[v] or 0 end function GetVehicleEngineHealth(v) return eng[v] end
+function Entity(v) states[v] = states[v] or {} return { state = { set = function(_, k, x) states[v][k] = x end } } end
+local function mk(s) return { PlayerData = { source = s, citizenid = 'C' .. s, metadata = {} }, Functions = { AddMoney = function(t, n) assert(t == 'bank') bank[s] = (bank[s] or 0) + n end } } end
+local Ps, blocked = { mk(1), mk(2), mk(3) }, nil
+local QB = { Shared = { Vehicles = {} }, Functions = { GetPlayer = function(s) return Ps[s] end } }
+local shop = vector4(-337, -136, 38, 0)
+exports = setmetatable({}, { __call = function(_, n, f) EX[n] = f end, __index = function(_, r)
+    if r == 'qb-core' then return { GetCoreObject = function() return QB end } end
+    if r == 'bnd_group' then return { BusinessOf = function(_, s) return biz[s] end } end
+    if r == 'bnd_tuning' then return { Shops = function() return { { name = 'A', pos = shop }, { name = 'B', pos = vector4(1000, 1000, 0, 0) } } end } end
+    if r == 'bnd_work' then return { BlockReason = function() return blocked end } end
+    if r == 'qb-vehiclekeys' then return { GiveKeys = function(_, s, p) keysOf[s] = p end, RemoveKeys = function(_, s) keysOf[s] = nil end } end
+end })
+dofile('bnd_salvage/server.lua')
+local function st(s) for i = #sent, 1, -1 do if sent[i].n == 'bnd_salvage:client:state' and sent[i].s == s then return sent[i].a end end end
+local function ev(n, s, ...) _G.source = s EV['bnd_salvage:server:' .. n](...) end
+check(EX.Start(3).ok == false, '다른 사업체 직원은 못 받아요')
+blocked = '출근 중' check(EX.Start(1).error == '출근 중', '다른 일 중이면 막힘') blocked = nil
+check(EX.Start(1).ok, '의뢰 받기') local a = st(1) local v = a.net
+check(states[v].salvageOwner == 'C1' and keysOf[1], '내 차 표시 · 열쇠') check(EX.Start(1).ok == false, '두 번 못 받아요')
+-- 도착
+ev('arrive', 1) check(st(1).stage == 1, '운전석이 아니면 안 됨') seat[v] = 'p1' ev('arrive', 1) check(st(1).stage == 1, '정비소가 아니면 안 됨')
+pos[v] = vector3(-337, -136, 38) pos.p1 = pos[v] ev('begin', 1, 1) check(#sent > 0 and sent[#sent].n ~= 'bnd_salvage:client:game', '도착 전엔 못 고침')
+ev('arrive', 1) check(st(1).stage == 2, '도착')
+EX.Start(2) local b = st(2) seat[b.net] = 'p2' pos[b.net] = pos[v] pos.p2 = pos[v] ev('arrive', 2) check(st(2).stage == 1, '같은 정비소는 한 대씩')
+EX.Quit(2) check(not cars[b.net] and keysOf[2] == nil and EX.Start(2).ok == false, '포기 → 차 · 열쇠 정리 · 쿨타임') now = now + 599 check(EX.Start(2).ok == false, '9분 59초') now = now + 1 check(EX.Start(2).ok, '10분 뒤') EX.Quit(2)
+-- 점수
+local function play(s, id, score, ms) ev('begin', s, id) clock = clock + (ms or 5000) ev('score', s, id, score) end
+ev('score', 1, 1, 100) check(not st(1).tasks[1].done, '시작 없이 점수 못 보냄') play(1, 1, 100, 1000) check(not st(1).tasks[1].done, '너무 빠르면 무효')
+pos.p1 = vector3(0, 0, 0) play(1, 1, 100) check(not st(1).tasks[1].done, '멀면 못 고침') pos.p1 = pos[v]
+ev('begin', 1, 1) ev('score', 1, 1, 0 / 0)
+local tasks = st(1).tasks local g = st(1).max
+for _, t in ipairs(tasks) do play(1, t.id, 9999) end
+check(bank[1] == g, '9999점을 보내도 등급 최고 보상까지만 ' .. tostring(bank[1])) check(st(1) == nil and EX.Info(1).cooldown == 600, '끝나면 쿨타임')
+local paid = bank[1] play(1, 1, 100) check(bank[1] == paid, '두 번 못 받음')
+-- 여러 번: 상태 · 보상 범위
+local kinds, grades, okR, okT = {}, {}, true, true
+for i = 1, 3000 do
+    now = now + 601 cars = {} assert(EX.Start(1).ok) local s = st(1) seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('arrive', 1) s = st(1)
+    grades[s.grade] = (grades[s.grade] or 0) + 1
+    local want = ({ ['실속형'] = 4, ['중급'] = 5, ['하이엔드'] = 6 })[s.grade] if #s.tasks ~= want then okT = false end
+    local tire = {}
+    for k, t in ipairs(s.tasks) do kinds[t.kind] = true
+        if t.kind == 'paint' and (k ~= #s.tasks or not t.color) then okT = false end
+        if t.kind == 'tire' then if tire[t.idx] then okT = false end tire[t.idx] = true end end
+    if not s.tasks[1].kind:find('engine') then okT = false end
+    local sc = (i % 3) * 50 bank[1] = 0
+    for _, t in ipairs(s.tasks) do play(1, t.id, sc) end
+    if bank[1] ~= math.floor(s.max * (0.4 + 0.6 * sc / 100) + 0.5) or bank[1] > 30000000 then okR = false end
+end
+check(okR, '보상 = 등급 × (40% + 점수 60%) · 최대 3천만원') check(okT, '고칠 곳 구성 · 도색은 마지막')
+for _, k in ipairs({ 'engine_fix', 'engine_swap', 'tire', 'door_attach', 'door_swap', 'glass', 'rust', 'paint' }) do check(kinds[k], '나온 적 있음 ' .. k) end
+for k, p in pairs({ ['실속형'] = 50, ['중급'] = 35, ['하이엔드'] = 15 }) do check(math.abs((grades[k] or 0) / 30 - p) < 4, k .. ' 확률') end
+-- 도색 순서
+repeat now = now + 601 EX.Start(1) local s = st(1) local p = s.tasks[#s.tasks] seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('arrive', 1)
+    if p.kind == 'paint' then play(1, p.id, 100) check(not st(1).tasks[#s.tasks].done, '도색 먼저 못 함') end EX.Quit(1) until p.kind == 'paint'
+-- 실패
+now = now + 601 EX.Start(1) local s = st(1) eng[s.net] = 50 BndSalvageCheck() check(st(1), '망가뜨리기 전엔 엔진 안 봄') ev('ready', 1) BndSalvageCheck() check(st(1) == nil and not cars[s.net], '엔진이 죽으면 실패')
+now = now + 601 EX.Start(1) now = now + 1201 BndSalvageCheck() check(st(1) == nil, '20분 지나면 실패')
+now = now + 601 EX.Start(1) s = st(1) _G.source = 1 EV.playerDropped() check(not cars[s.net], '나가면 차 정리')
+io.write(('salvage: %d passed, %d failed\n'):format(pass, fail))

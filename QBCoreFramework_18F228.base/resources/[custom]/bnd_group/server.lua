@@ -255,6 +255,9 @@ local function cookIsRestaurant(g)
     return ok and ri ~= nil
 end
 
+-- 폐차 수리 탭 (튜닝샵 사업체만 · bnd_salvage 연동)
+local function salvageShop(g) return g.type == 'business' and cookBid(g) == 'tuning' and GetResourceState('bnd_salvage') == 'started' end
+
 local function overview(src, P, g, m)
     syncMembers(g)
     local on = onlineByCid()
@@ -275,7 +278,7 @@ local function overview(src, P, g, m)
     for i, r in ipairs(g.ranks) do ranks[i] = { id = r.id, name = r.name, boss = r.boss, perms = r.perms or {} } end
     local myRank = rankById(g, m.rank)
     return {
-        ok = true, cook = cookIsRestaurant(g), key = g.key, label = g.label, type = g.type, emoji = g.emoji or '', balance = g.balance, rate = g.rate,
+        ok = true, cook = cookIsRestaurant(g), salvage = salvageShop(g), key = g.key, label = g.label, type = g.type, emoji = g.emoji or '', balance = g.balance, rate = g.rate,
         account = Config.Account ~= false or (g.balance or 0) > 0,
         max = Config.MaxMembers, members = list, count = #list, ranks = ranks, perms = permsOf(g, m), permLabels = Config.PermLabels,
         me = { cid = P.PlayerData.citizenid, name = m.name, rank = m.rank, rankName = myRank and myRank.name or '', duty = Duty[P.PlayerData.citizenid] == true, joined = m.joined },
@@ -611,6 +614,16 @@ H['cook.collect'] = function(src, P, g, m)
     local res = exports.bnd_cook:CookCollect(src, cookBid(g))
     if not res or not res.ok then return fail(res and res.error or '받지 못했어요.') end
     return { ok = true, amount = res.amount }
+end
+
+-- 폐차 수리 탭 (튜닝샵, 직원 누구나)
+for name, fn in pairs({ info = 'Info', start = 'Start', quit = 'Quit' }) do
+    H['salvage.' .. name] = function(src, P, g, m)
+        if not salvageShop(g) then return fail('튜닝샵 사업체가 아니에요.') end
+        local res = exports.bnd_salvage[fn](nil, src)
+        if not res or not res.ok then return fail(res and res.error or '처리하지 못했어요.') end
+        return res
+    end
 end
 
 -- 배달 관리 탭 (식당 사업체, 직원 누구나)

@@ -45,6 +45,11 @@ function WorkConflictMsg(src, jobId)
         pcall(function() busy = exports.bnd_trucking:IsWorking(src) == true end)
         if busy then return '트럭 운송을 하는 중이에요. 운송을 끝낸 뒤에 다른 일을 할 수 있어요.' end
     end
+    if jobId ~= 'salvage' and GetResourceState('bnd_salvage') == 'started' then
+        local busy = false
+        pcall(function() busy = exports.bnd_salvage:IsWorking(src) == true end)
+        if busy then return '폐차 수리를 하는 중이에요. 끝내거나 그만둔(F5) 뒤에 다른 일을 할 수 있어요.' end
+    end
     if jobId ~= 'construction' and ConstructionActive and ConstructionActive(src) then
         return '노가다를 하는 중이에요. 노가다를 끝낸(F5) 뒤에 다른 일을 할 수 있어요.'
     end

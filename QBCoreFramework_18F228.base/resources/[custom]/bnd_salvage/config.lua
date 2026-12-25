@@ -1,0 +1,54 @@
+Config = {}
+
+--------------------------------------------------------------------------------
+-- 선누도 폐차 수리 (bnd_salvage)
+--   튜닝샵 직원: /사업체 › [폐차 수리] 탭에서 의뢰 받기 → 주차장의 폐차를 몰고 LS 커스텀으로 → 부위마다 미니게임으로 수리 → 개인 은행으로 보상
+--   수리하는 자리는 bnd_tuning 의 튜닝샵 자리예요 (/tuningpoint)
+--------------------------------------------------------------------------------
+Config.Business = 'tuning'          -- 이 사업체 직원만 (bnd_business id)
+Config.CooldownMinutes = 10         -- 끝나고(성공 · 실패 · 포기) 다시 받을 때까지 (분, 사람마다)
+Config.DriveMinutes = 20            -- 차를 가져올 제한 시간 (분)
+Config.RepairMinutes = 15           -- 정비소에 온 뒤 다 고칠 제한 시간 (분)
+
+-- 등급 (chance = 나올 비중 · reward = 미니게임을 완벽하게 했을 때 보상 · parts = 고칠 곳 수)
+Config.Grades = {
+    { label = '실속형',   chance = 50, reward = 12000000, parts = 4, models = { 'asea', 'premier', 'stanier', 'ingot', 'emperor', 'regina', 'primo', 'blista' } },
+    { label = '중급',     chance = 35, reward = 20000000, parts = 5, models = { 'sultan', 'buffalo', 'fugitive', 'tailgater', 'schafter2', 'oracle2', 'felon', 'jackal' } },
+    { label = '하이엔드', chance = 15, reward = 30000000, parts = 6, models = { 'zentorno', 'infernus', 'vacca', 'cheetah', 'entityxf', 'turismor' } },
+}
+Config.MaxReward = 30000000         -- 한 대 최고 보상 (무슨 일이 있어도 이 값을 안 넘어요)
+Config.MinShare = 0.4               -- 미니게임을 다 망쳐도 받는 비율 (0.4 = 40%) · 나머지는 평균 점수만큼
+Config.Round = 10000
+
+-- 차 상태
+Config.StartEngine = 400.0          -- 처음 엔진 체력 (1000 이 멀쩡)
+Config.DeadEngine = 100.0           -- 가져오는 중 이보다 낮아지면 완전히 고장 (실패)
+Config.MaxSpeed = 28.0              -- 최고 속도 (m/s · 28 = 약 100km/h)
+Config.WornColors = { 21, 46, 48, 108 }   -- 낡은 차 색 (GTA 색 번호)
+Config.PaintColors = {              -- 도색 의뢰 색
+    { id = 27, name = '빨강', hex = '#c00e1a' }, { id = 38, name = '주황', hex = '#f78616' }, { id = 88, name = '노랑', hex = '#f5d72c' },
+    { id = 55, name = '연두', hex = '#66b81f' }, { id = 70, name = '하늘', hex = '#2f7fd6' }, { id = 145, name = '보라', hex = '#7d2a96' },
+    { id = 135, name = '분홍', hex = '#f21f99' }, { id = 111, name = '흰색', hex = '#f0f0f0' },
+}
+
+Config.ArriveRange = 6.0            -- 튜닝샵 자리에서 이 거리(m) 안에 세우면 [E] 수리 시작
+Config.TaskRange = 1.9              -- 고칠 곳에서 이 거리(m) 안에서 [E]
+Config.MinGameSeconds = 3           -- 미니게임을 이보다 빨리 끝내면 무효 (초)
+
+-- 폐차가 나오는 주차장 (qb-garages 공영 주차장 자리)
+Config.Spots = {
+    { name = '모텔 주차장',            pos = vector4(265.96, -332.30, 44.51, 250.68) },
+    { name = '카지노 주차장',          pos = vector4(895.39, -4.75, 78.35, 146.85) },
+    { name = '샌안드레아스가 주차장',  pos = vector4(-341.57, -767.45, 33.56, 92.61) },
+    { name = '스패니시가 주차장',      pos = vector4(-1145.20, -745.42, 19.26, 108.22) },
+    { name = '시저스 24 주차장 (북)',  pos = vector4(60.80, 17.54, 68.82, 339.70) },
+    { name = '시저스 24 주차장 (서)',  pos = vector4(-472.39, -787.71, 30.14, 180.52) },
+    { name = '라구나 주차장',          pos = vector4(375.09, 294.66, 102.86, 164.04) },
+    { name = '공항 주차장',            pos = vector4(-779.77, -2040.18, 8.47, 315.34) },
+    { name = '해변 주차장',            pos = vector4(-1188.14, -1487.95, 3.97, 124.06) },
+    { name = '모터 호텔 주차장',       pos = vector4(1127.70, 2647.84, 37.58, 1.41) },
+    { name = '리쿼 주차장 (샌디)',     pos = vector4(898.38, 3649.41, 32.36, 90.75) },
+    { name = '샌디 쇼어 주차장',       pos = vector4(1725.40, 3716.78, 34.15, 20.54) },
+    { name = '항구 주차장',            pos = vector4(168.34, -3236.10, 5.43, 272.05) },
+    { name = '필박스 공영 주차장',     pos = vector4(232.33, -807.97, 30.02, 69.17) },
+}

@@ -42,8 +42,9 @@ async function grpLoad(seq, role, force) {
   return r.ok ? r : null;
 }
 function grpNavAllowed(tab) {
-  const g = state.cache.group; if (!g) return tab !== 'hr' && tab !== 'admin' && tab !== 'account' && tab !== 'cook';
+  const g = state.cache.group; if (!g) return tab !== 'hr' && tab !== 'admin' && tab !== 'account' && tab !== 'cook' && tab !== 'salvage';
   if (tab === 'cook' || tab === 'deliv') return g.cook === true;
+  if (tab === 'salvage') return g.salvage === true;
   if (tab === 'hr') return g.perms.hire || g.perms.fire || g.perms.rank;
   if (tab === 'admin') return g.perms.admin;
   if (tab === 'account') return g.account !== false;
@@ -312,5 +313,28 @@ async function grpDeliv(seq = state.renderSeq, role = state.role, tab = state.ta
   act('[data-rej]', 'deliv.reject', '주문을 거절했어요.');
   act('[data-start]', 'deliv.start', '배달을 시작했어요. 지도에 목적지가 표시돼요.');
   $('#gDelivRefresh').onclick = () => render();
+  grpRail(g);
+}
+// 폐차 수리 (튜닝샵 사업체 · bnd_salvage 연동): 의뢰 받기 · 진행 상황 · 그만두기
+async function grpSalvage(seq = state.renderSeq, role = state.role, tab = state.tab) {
+  const g = await grpLoad(seq, role); if (!g || !viewActive(seq, role, tab)) return;
+  const r = await groupRpc('salvage.info', {}, true); if (!viewActive(seq, role, tab)) return;
+  header('폐차 수리', '폐차 직전의 차를 정비소로 몰고 와서 고치면 개인 은행으로 보상이 들어와요.');
+  if (!r.ok) { content.innerHTML = `<div class="empty">${esc(r.error || '불러오지 못했어요.')}</div>`; return grpRail(g); }
+  const mmss = s => `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`;
+  const j = r.job, best = Math.max(...r.grades.map(x => x.max));
+  content.innerHTML = `<div class="hero"><div><h2>${j ? esc(`${j.name} (${j.grade})`) : '폐차 수리 의뢰'}</h2><p>${j
+      ? (j.stage === 1 ? `${esc(j.spot)}에서 차를 타고 LS 커스텀으로 몰고 오세요.` : '차 옆에 표시된 곳을 하나씩 고치세요.') + ` 남은 시간 ${mmss(j.left)}`
+      : r.cooldown > 0 ? `${mmss(r.cooldown)} 뒤에 다시 받을 수 있어요.` : '랜덤한 주차장에 폐차 직전의 차가 나와요. 조심해서 몰고 오세요.'}</p></div><div class="big">최대 ${money(best)}</div></div>
+    <div class="call-actions" style="margin:10px 0">${j ? '<button class="btn" id="gSalvQuit">그만두기</button>' : `<button class="btn primary" id="gSalvGo" ${r.cooldown > 0 ? 'disabled' : ''}>의뢰 받기</button>`}</div>
+    ${j ? `<div class="section"><div class="section-head"><b>고칠 곳</b><span>${j.tasks.filter(t => t.done).length}/${j.tasks.length}</span></div>
+      <table class="table"><tbody>${j.tasks.map(t => `<tr><td><b>${esc(t.label)}</b></td><td>${t.done ? `<span class="pill good">${t.score}점</span>` : '<span class="pill">고장</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="section"><div class="section-head"><b>차 등급별 보상</b><span>미니게임 평균 점수로 정해져요</span></div>
+    <table class="table"><thead><tr><th>등급</th><th>나올 확률</th><th>고칠 곳</th><th>보상</th></tr></thead><tbody>${r.grades.map(x =>
+      `<tr><td><b>${esc(x.label)}</b></td><td>${x.chance}%</td><td>${x.parts}곳</td><td>${money(x.min)} ~ ${money(x.max)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="notice" style="margin-top:10px">의뢰가 끝나면 (실패 · 포기 포함) ${r.cooldownMin}분 뒤에 다시 받을 수 있어요. 다른 사람은 이 차를 몰 수 없어요.</div>`;
+  const go = $('#gSalvGo'), quit = $('#gSalvQuit');
+  if (go) go.onclick = async () => { go.disabled = true; const x = await groupRpc('salvage.start'); if (x.ok) toast('의뢰를 받았어요. 지도에 위치를 표시했어요.'); if (viewActive(seq, role, tab)) render(); };
+  if (quit) quit.onclick = async () => { if (!await ask('폐차 수리를 그만둘까요? 차는 사라져요.')) return; const x = await groupRpc('salvage.quit'); if (x.ok) toast('의뢰를 그만뒀어요.'); if (viewActive(seq, role, tab)) render(); };
   grpRail(g);
 }

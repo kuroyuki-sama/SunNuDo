@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  body { margin: 0; overflow: hidden; font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; background: transparent; color: #eef1f2; user-select: none; }
+  #p { position: absolute; left: 1.46vw; bottom: 24.8vh; width: 16.2vw; min-width: 250px; background: rgba(38,40,40,.88); padding-bottom: 10px; display: none;
+       clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); }
+  .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; padding: 11px 24px 9px 14px; background: rgba(20,22,22,.92); }
+  .hd b { font-size: 15px; } .hd span { font-size: 11px; color: #9aa; }
+  #list, .ft { padding: 0 14px; }
+  .row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; color: #ddd; }
+  .bx { width: 11px; height: 11px; border: 1.6px solid #888; border-radius: 3px; flex: none; }
+  .row.now { color: #fff; font-weight: 700; } .row.now .bx { border-color: #ffd34d; }
+  .row.done { color: #8b9498; } .row.done .bx { border-color: #3ddc84; background: #3ddc84; }
+  .row i { margin-left: auto; font-style: normal; color: #ffd34d; font-weight: 700; }
+  .ft { margin-top: 7px; font-size: 11.5px; color: #9aa; display: flex; justify-content: space-between; }
+  .ft b { color: #ffd34d; } .ft b.late { color: #ff6b6b; }
+
+  #g { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 620px; background: rgba(20,23,24,.95); box-shadow: 0 24px 70px rgba(0,0,0,.55);
+       clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); }
+  .top { padding: 18px 40px 12px 24px; border-bottom: 1px solid rgba(255,255,255,.07); display: flex; align-items: baseline; }
+  .top h1 { margin: 0; font-size: 20px; font-weight: 800; } .top span { margin-left: auto; font-size: 13px; color: #9aa3a7; }
+  #tip { padding: 11px 24px 0; font-size: 14px; color: #cfd6d8; min-height: 20px; }
+  #tip b { color: #3ddc84; }
+  #cv { display: block; margin: 12px 24px 0; width: 572px; height: 300px; background: #111516; border-radius: 6px; }
+  .bar { height: 5px; margin: 12px 24px 0; background: rgba(255,255,255,.08); border-radius: 3px; overflow: hidden; } .bar div { height: 100%; width: 100%; background: #3ddc84; }
+  .bot { display: flex; padding: 12px 24px 18px; font-size: 12px; color: #8b9498; } .bot b { margin-left: auto; font-size: 15px; color: #ffd34d; }
+</style></head>
+<body>
+<div id="p"><div class="hd"><b id="pt"></b><span id="pg"></span></div><div id="list"></div><div class="ft"><span id="pn"></span><span>남은 시간 <b id="tm">--:--</b></span></div></div>
+<div id="g">
+  <div class="top"><h1 id="gt"></h1><span id="gr"></span></div>
+  <div id="tip"></div>
+  <canvas id="cv" width="572" height="300"></canvas>
+  <div class="bar"><div id="tb"></div></div>
+  <div class="bot"><span>ESC: 여기까지만 하고 끝내기 (지금 점수로)</span><b id="gs"></b></div>
+</div>
+<script src="games.js"></script>
+</body></html>
