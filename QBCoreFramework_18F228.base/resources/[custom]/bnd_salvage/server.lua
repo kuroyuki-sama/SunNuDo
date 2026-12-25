@@ -268,6 +268,7 @@ RegisterNetEvent('bnd_salvage:server:raise', function()
     if not j or j.stage ~= 2 or j.raised or not nearCar(src, j) then return end
     for _, t in ipairs(j.tasks) do
         if t.kind == 'tire' and not t.done then
+            if not BndHasStand(src) then return notify(src, '안전말목 세트가 필요해요. 차량 부품 상점에서 사 오세요.', 'error') end
             j.raised = true
             push(src)
             return notify(src, '안전말목을 설치했어요. 이제 타이어를 뺄 수 있어요.', 'success')

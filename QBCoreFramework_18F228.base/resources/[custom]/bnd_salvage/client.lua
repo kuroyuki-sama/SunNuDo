@@ -352,6 +352,7 @@ end)
 
 -- 안전말목 놓기 (진행바)
 local function setStands()
+    if not BndHasStand() then return QBCore.Functions.Notify('안전말목 세트가 필요해요. 차량 부품 상점에서 사 오세요.', 'error', 7000) end
     BndTireBusy = true
     SetTimeout(Config.StandSeconds * 1000 + 3000, function() if not Gaming then BndTireBusy = false end end)
     QBCore.Functions.Progressbar('bnd_salvage_stand', '안전말목 설치하는 중...', Config.StandSeconds * 1000, false, true, {
@@ -370,7 +371,9 @@ end
 local function repairBlip(pos, v)
     local need, _, new = 0, BndTires()
     for _, t in ipairs(J.tasks) do if t.kind == 'tire' and t.step == 'off' and not t.done then need = need + 1 end end
-    if need > 0 and new == 0 then
+    local stand = false   -- 말목이 없어서 타이어를 못 가는 중
+    if not J.raised and not BndHasStand() then for _, t in ipairs(J.tasks) do if t.kind == 'tire' and not t.done then stand = true end end end
+    if stand or (need > 0 and new == 0) then
         local best, bd
         for i, s in ipairs(Config.PartsShops) do
             local d = #(pos - vector3(s.pos.x, s.pos.y, s.pos.z))
@@ -448,7 +451,7 @@ CreateThread(function()
                 for _, t in ipairs(J.tasks) do
                     t.text = t.label
                     if t.kind == 'tire' then
-                        t.text = not J.raised and '안전말목 설치' or t.step == 'off' and (new > 0 and '새 타이어 끼우기' or '새 타이어 필요 (부품 상점)') or t.step == 'mount' and '나사 조이기' or t.label
+                        t.text = not J.raised and (BndHasStand() and '안전말목 설치' or '안전말목 필요 (부품 상점)') or t.step == 'off' and (new > 0 and '새 타이어 끼우기' or '새 타이어 필요 (부품 상점)') or t.step == 'mount' and '나사 조이기' or t.label
                     end
                     if t.at then
                         DrawMarker(28, t.at.x, t.at.y, t.at.z, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.09, 0.09, 0.09, t == best and 61 or 255, t == best and 220 or 211, t == best and 132 or 77, 210, false, false, 2, false, nil, nil, false)

@@ -36,7 +36,7 @@ local INV = { GetItemCount = function(_, s, i) return inv[s][i] or 0 end, CanAdd
     RemoveItem = function(_, s, i) if (inv[s][i] or 0) < 1 then return false end inv[s][i] = inv[s][i] - 1 return true end }
 local mt = getmetatable(exports) local base = mt.__index mt.__index = function(t, r) if r == 'qb-inventory' then return INV end return base(t, r) end
 for s = 1, 3 do Ps[s].PlayerData.money = { cash = 0, bank = 0 } Ps[s].Functions.RemoveMoney = function(t, n) local m = Ps[s].PlayerData.money if m[t] < n then return false end m[t] = m[t] - n return true end end
-dofile('bnd_salvage/parts_server.lua') dofile('bnd_salvage/server.lua')
+for s = 1, 3 do inv[s].jack_stand = 1 end dofile('bnd_salvage/parts_server.lua') dofile('bnd_salvage/server.lua')
 local function st(s) for i = #sent, 1, -1 do if sent[i].n == 'bnd_salvage:client:state' and sent[i].s == s then return sent[i].a end end end
 local function ev(n, s, ...) _G.source = s EV['bnd_salvage:server:' .. n](...) end
 check(EX.Start(3).ok == false, '다른 사업체 직원은 못 받아요')
@@ -97,9 +97,10 @@ for k, p in pairs({ ['실속형'] = 50, ['중급'] = 35, ['하이엔드'] = 15 }
 repeat now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) local k for i, t in ipairs(s.tasks) do if t.kind == 'tire' then k = i end end
     if k then
         seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('raise', 1) check(not st(1).raised, '도착 전엔 못 띄움') ev('arrive', 1) inv[1] = {}
+        ev('raise', 1) check(not st(1).raised, '말목 아이템 없으면 못 띄움') inv[1].jack_stand = 1
         raw(1, k, 100) check(not st(1).tasks[k].step, '말목 없이는 못 뺌') ev('raise', 1) check(st(1).raised, '말목')
         ev('stands', 1, { 9001, 9002 }) cars[9001] = true cars[9002] = true
-        inv[1].old_tire = 2 raw(1, k, 80) check(not st(1).tasks[k].step, '두 개 들고 있으면 못 뺌') inv[1] = {}
+        inv[1].old_tire = 2 raw(1, k, 80) check(not st(1).tasks[k].step, '두 개 들고 있으면 못 뺌') inv[1] = { jack_stand = 1 }
         room = false raw(1, k, 80) check(not st(1).tasks[k].step, '가방 꽉 차면 못 뺌') room = true
         raw(1, k, 80) check(st(1).tasks[k].step == 'off' and inv[1].old_tire == 1 and not st(1).tasks[k].done, '폐타이어 지급')
         raw(1, k, 100) check(st(1).tasks[k].step == 'off', '새 타이어 없으면 못 끼움')
@@ -110,6 +111,8 @@ repeat now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) lo
         ev('parts', 1, 'sell', 1) ev('parts', 1, 'sell', 1) check(got == 500000 and inv[1].old_tire == 0, '폐타이어 +50만원 한 번만')
         ev('parts', 1, 'buy', 1) check((inv[1].new_tire or 0) == 0, '돈 없으면 못 삼') Ps[1].PlayerData.money.bank = 1500000 ev('parts', 1, 'buy', 1)
         check(inv[1].new_tire == 1 and Ps[1].PlayerData.money.bank == 500000, '새 타이어 -100만원') Ps[1].PlayerData.money.cash = 5000000 ev('parts', 1, 'buy', 1) ev('parts', 1, 'buy', 1) check(inv[1].new_tire == 2, '두 개까지만')
+        local c0 = Ps[1].PlayerData.money.cash ev('parts', 1, 'stand', 1) check(inv[1].jack_stand == 1 and Ps[1].PlayerData.money.cash == c0, '이미 있으면 안 삼')
+        inv[1].jack_stand = 0 ev('parts', 1, 'stand', 1) check(inv[1].jack_stand == 1 and Ps[1].PlayerData.money.cash == c0 - 300000, '말목 사기')
         pos.p1 = was ev('begin', 1, k) check(st(1).tasks[k].step == 'mount' and inv[1].new_tire == 1, '끼우면 새 타이어를 씀')
         raw(1, k, 60) check(st(1).tasks[k].done and st(1).tasks[k].score == 70 and inv[1].new_tire == 1, '빼기 · 끼우기 평균 점수 · 두 번 안 씀')
         local more for _, t in ipairs(st(1).tasks) do if t.kind == 'tire' and not t.done then more = true end end

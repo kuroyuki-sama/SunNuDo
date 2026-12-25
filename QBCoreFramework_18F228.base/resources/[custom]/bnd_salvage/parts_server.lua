@@ -26,6 +26,20 @@ function BndTireTake(src, item)
     return true
 end
 
+function BndHasStand(src) return not Config.StandItem or BndTireCount(src, Config.StandItem) > 0 end
+
+-- 물건 사기: 현금 먼저, 모자라면 은행
+local function buy(src, P, item, price, label)
+    local m = P.PlayerData.money
+    local pay = (m.cash or 0) >= price and 'cash' or (m.bank or 0) >= price and 'bank' or nil
+    if not pay or not P.Functions.RemoveMoney(pay, price, 'bnd-parts-buy') then return notify(src, ('돈이 모자라요. (%s 필요)'):format(won(price)), 'error') end
+    if not BndTireGive(src, item) then
+        P.Functions.AddMoney(pay, price, 'bnd-parts-refund')
+        return notify(src, '가방에 넣지 못해서 돈을 돌려드렸어요.', 'error')
+    end
+    notify(src, ('%s 샀어요. (%s · %s)'):format(label, won(price), pay == 'cash' and '현금' or '은행'), 'success')
+end
+
 RegisterNetEvent('bnd_salvage:server:parts', function(act, n)
     local src = source
     local s, P = Config.PartsShops[tonumber(n) or 0], QBCore.Functions.GetPlayer(src)
@@ -39,14 +53,11 @@ RegisterNetEvent('bnd_salvage:server:parts', function(act, n)
     elseif act == 'buy' then
         local ok, why = BndTireRoom(src, T.NewItem)
         if not ok then return notify(src, why, 'error') end
-        local m = P.PlayerData.money
-        local pay = (m.cash or 0) >= T.BuyPrice and 'cash' or (m.bank or 0) >= T.BuyPrice and 'bank' or nil
-        if not pay or not P.Functions.RemoveMoney(pay, T.BuyPrice, 'bnd-parts-buy') then return notify(src, ('돈이 모자라요. (%s 필요)'):format(won(T.BuyPrice)), 'error') end
-        if not BndTireGive(src, T.NewItem) then
-            P.Functions.AddMoney(pay, T.BuyPrice, 'bnd-parts-refund')
-            return notify(src, '가방에 넣지 못해서 돈을 돌려드렸어요.', 'error')
-        end
-        notify(src, ('새 타이어를 샀어요. (%s · %s)'):format(won(T.BuyPrice), pay == 'cash' and '현금' or '은행'), 'success')
+        buy(src, P, T.NewItem, T.BuyPrice, '새 타이어를')
+    elseif act == 'stand' and Config.StandItem then
+        if BndHasStand(src) then return notify(src, '안전말목이 이미 있어요. 한 번 사면 계속 쓸 수 있어요.', 'error') end
+        if not exports['qb-inventory']:CanAddItem(src, Config.StandItem, 1) then return notify(src, '가방이 꽉 찼거나 너무 무거워요.', 'error') end
+        buy(src, P, Config.StandItem, Config.StandPrice, '안전말목 세트를')
     end
 end)
 

@@ -46,6 +46,8 @@ Config.Tire = {
     OldProp = 'prop_rub_tyre_01', NewProp = 'imp_prop_impexp_tyre_01a', FallbackProp = 'prop_wheel_tyre',
     CarryOffset = { 0.0, -0.10, -0.12, 0.0, 0.0, 0.0 },   -- 손에 든 자리 (x, y, z, 회전 x, y, z)
 }
+Config.StandItem = 'jack_stand'      -- 안전말목 세트 아이템 (한 번 사면 계속 써요 · false 면 없어도 띄울 수 있어요)
+Config.StandPrice = 300000          -- 부품 상점에서 파는 값
 Config.StandModel = 'imp_prop_axel_stand_01a'   -- 안전말목
 Config.StandSeconds = 5             -- 안전말목 놓는 시간 (초)
 Config.LiftHeight = 0.32            -- 차를 띄우는 높이 (m)

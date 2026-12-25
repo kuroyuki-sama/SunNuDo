@@ -11,6 +11,12 @@ function BndTires()   -- 가방의 폐타이어 · 새 타이어 수
     return old, new
 end
 
+function BndHasStand()
+    if not Config.StandItem then return true end
+    for _, it in pairs((QBCore.Functions.GetPlayerData() or {}).items or {}) do if it and it.name == Config.StandItem then return true end end
+    return false
+end
+
 local function load(model)
     local h = joaat(model)
     if not IsModelInCdimage(h) then return nil end
@@ -55,14 +61,20 @@ end
 local function man(n) return tostring(n // 10000) .. '만원' end
 local function menu(i)
     local old, new = BndTires()
-    exports['qb-menu']:openMenu({
+    local list = {
         { header = '차량 부품 상점', txt = ('가진 것: 폐타이어 %d개 · 새 타이어 %d개'):format(old, new), isMenuHeader = true },
         { header = ('폐타이어 팔기  (+%s)'):format(man(T.SellPrice)), txt = old > 0 and '한 개를 팔고 현금을 받아요' or '팔 폐타이어가 없어요', disabled = old < 1,
             params = { event = 'bnd_salvage:client:parts', args = { act = 'sell', shop = i } } },
         { header = ('새 타이어 사기  (-%s)'):format(man(T.BuyPrice)), txt = ('한 개를 사요 · 타이어는 %d개까지 들 수 있어요'):format(T.MaxTires), disabled = old + new >= T.MaxTires,
             params = { event = 'bnd_salvage:client:parts', args = { act = 'buy', shop = i } } },
-        { header = '닫기', params = { event = 'qb-menu:client:closeMenu' } },
-    })
+    }
+    if Config.StandItem then
+        local has = BndHasStand()
+        list[#list + 1] = { header = ('안전말목 세트 사기  (-%s)'):format(man(Config.StandPrice)), txt = has and '이미 가지고 있어요' or '타이어를 갈 때 차를 띄워요 · 한 번 사면 계속 써요', disabled = has,
+            params = { event = 'bnd_salvage:client:parts', args = { act = 'stand', shop = i } } }
+    end
+    list[#list + 1] = { header = '닫기', params = { event = 'qb-menu:client:closeMenu' } }
+    exports['qb-menu']:openMenu(list)
 end
 RegisterNetEvent('bnd_salvage:client:parts', function(d)
     TriggerServerEvent('bnd_salvage:server:parts', d.act, d.shop)
