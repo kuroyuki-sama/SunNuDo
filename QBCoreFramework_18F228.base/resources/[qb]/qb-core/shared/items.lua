@@ -451,6 +451,8 @@ QBCore.Shared.Items = {
     vongole_pasta                = { name = 'vongole_pasta', label = '봉골레파스타', weight = 300, type = 'item', image = 'vongole_pasta.png', unique = false, useable = true, shouldClose = true, description = 'A Bong골뤠Pㅏ스ㅌr 하노r~ [스트레스 -15]' },
     janchi_guksu                 = { name = 'janchi_guksu', label = '잔치국수', weight = 300, type = 'item', image = 'janchi_guksu.png', unique = false, useable = true, shouldClose = true, description = '이건 무슨 잔치인가요? ㄴ아뇨 장례식입니다. [체력 +100]' },
     bomdong_bibimbap             = { name = 'bomdong_bibimbap', label = '봄동비빔밥', weight = 300, type = 'item', image = 'bomdong_bibimbap.png', unique = false, useable = true, shouldClose = true, description = '강호동이 먹은 봄동비빔밥은 사실 봄동이 아니라 얼갈이가 들어갔었습니다. [이동속도 +3%]' },
+    christmas_cookie             = { name = 'christmas_cookie', label = '크리스마스 쿠키', weight = 100, type = 'item', image = 'christmas_cookie.png', unique = false, useable = true, shouldClose = true, description = '메리 크리스마스!' },
+    christmas_candy              = { name = 'christmas_candy', label = '크리스마스 사탕', weight = 100, type = 'item', image = 'christmas_candy.png', unique = false, useable = true, shouldClose = true, description = '메리 크리스마스!' },
     rotten_food                  = { name = 'rotten_food', label = '썩은 음식', weight = 300, type = 'item', image = 'rotten_food.png', unique = false, useable = false, shouldClose = true, description = '상해서 먹을 수 없어요. 버리세요.' },
     gao_tangsuyuk                = { name = 'gao_tangsuyuk', label = '가오 탕수육', weight = 300, type = 'item', image = 'gao_tangsuyuk.png', unique = false, useable = true, shouldClose = true, description = '원래 찍먹이 기본이다. (단, 나이 많은 형님이 부먹이라 하면 즉시 부어드림) [이동속도 +3%]'},
 

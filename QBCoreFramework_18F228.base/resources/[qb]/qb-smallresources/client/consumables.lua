@@ -147,6 +147,7 @@ local USE_PROPS = {
     water_bottle = 'vw_prop_casino_water_bottle_01a', kurkakola = 'prop_ecola_can', coffee = 'p_amb_coffeecup_01',
     beer = 'prop_cs_beer_bot_40oz', whiskey = 'prop_whiskey_bottle', vodka = 'prop_vodka_bottle',
     wine = 'prop_wine_bot_01',
+    christmas_cookie = 'prop_choc_ego', christmas_candy = 'prop_choc_ego',
     apple = 'ng_proc_food_aple1a',   -- 손에 든 사과 (없는 모델이면 소품 없이 먹기만)
 }
 local function startUse(dict, anim, model, bone, off, rot)

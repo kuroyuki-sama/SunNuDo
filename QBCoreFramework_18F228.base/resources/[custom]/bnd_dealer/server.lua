@@ -475,3 +475,24 @@ RegisterNetEvent('bnd_dealer:server:answer', function(yes)
 end)
 
 AddEventHandler('playerDropped', function() Busy[source] = nil Offers[source] = nil end)
+
+--------------------------------------------------------------------------------
+-- 이벤트 선물 (bnd_xmas 등 서버 모드에서만): 판매소에서 파는 차 중 maxPrice 이하 한 대를 랜덤으로 공영 주차장에 넣어 줘요
+--   돌려주는 값: { name, model, plate, garage, price } · 줄 차가 없으면 nil
+--------------------------------------------------------------------------------
+exports('GiveRandomCar', function(src, maxPrice, why)
+    local P = QBCore.Functions.GetPlayer(src)
+    if not P then return nil end
+    buildAll()
+    local pool = {}
+    for _, c in pairs(ByModel) do if c.price <= (tonumber(maxPrice) or 0) then pool[#pool + 1] = c end end
+    if #pool == 0 then return nil end
+    local car, d = pool[math.random(#pool)], Config.Dealers.south
+    local plate = randomPlate()
+    if not plate then return nil end
+    MySQL.insert.await('INSERT INTO player_vehicles (license, citizenid, vehicle, hash, mods, plate, garage, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', {
+        P.PlayerData.license, P.PlayerData.citizenid, car.model, tostring(joaat(car.model)), '{}', plate, d.garage, 1,
+    })
+    print(('[bnd_dealer] %s(%s) 에게 %s 를 줬어요 (%s) · %s'):format(GetPlayerName(src) or src, P.PlayerData.citizenid, car.model, why or '선물', plate))
+    return { name = (car.brand .. ' ' .. car.name):gsub('^ ', ''), model = car.model, plate = plate, garage = d.garageName, price = car.price }
+end)
