@@ -3,12 +3,13 @@ local QBCore = exports['qb-core']:GetCoreObject()
 local T = Config.Tire
 local Peds, Blips, Shown = {}, {}, false
 
-function BndTires()   -- 가방의 폐타이어 · 새 타이어 수
-    local old, new = 0, 0
+function BndTires()   -- 가방의 폐타이어 · 새 타이어 · 뺀 타이어 수
+    local old, new, used = 0, 0, 0
     for _, it in pairs((QBCore.Functions.GetPlayerData() or {}).items or {}) do
-        if it and it.name == T.OldItem then old = old + (it.amount or 1) elseif it and it.name == T.NewItem then new = new + (it.amount or 1) end
+        if it and it.name == T.OldItem then old = old + (it.amount or 1) elseif it and it.name == T.NewItem then new = new + (it.amount or 1)
+        elseif it and it.name == T.UsedItem then used = used + (it.amount or 1) end
     end
-    return old, new
+    return old, new, used
 end
 
 function BndHasStand()
@@ -60,12 +61,12 @@ end
 
 local function man(n) return tostring(n // 10000) .. '만원' end
 local function menu(i)
-    local old, new = BndTires()
+    local old, new, used = BndTires()
     local list = {
         { header = '차량 부품 상점', txt = ('가진 것: 폐타이어 %d개 · 새 타이어 %d개'):format(old, new), isMenuHeader = true },
         { header = ('폐타이어 팔기  (+%s)'):format(man(T.SellPrice)), txt = old > 0 and '한 개를 팔고 현금을 받아요' or '팔 폐타이어가 없어요', disabled = old < 1,
             params = { event = 'bnd_salvage:client:parts', args = { act = 'sell', shop = i } } },
-        { header = ('새 타이어 사기  (-%s)'):format(man(T.BuyPrice)), txt = ('한 개를 사요 · 타이어는 %d개까지 들 수 있어요'):format(T.MaxTires), disabled = old + new >= T.MaxTires,
+        { header = ('새 타이어 사기  (-%s)'):format(man(T.BuyPrice)), txt = ('한 개를 사요 · 타이어는 %d개까지 들 수 있어요'):format(T.MaxTires), disabled = old + new + used >= T.MaxTires,
             params = { event = 'bnd_salvage:client:parts', args = { act = 'buy', shop = i } } },
     }
     if Config.StandItem then
@@ -125,13 +126,13 @@ CreateThread(function()
     while true do
         local sleep = 500
         local ped = PlayerPedId()
-        local old, new = BndTires()
-        local want = new > 0 and T.NewItem or old > 0 and T.OldItem or nil
+        local old, new, used = BndTires()
+        local want = new > 0 and T.NewItem or used > 0 and T.UsedItem or old > 0 and T.OldItem or nil
         local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
         if want and (BndTireBusy or IsPedInAnyVehicle(ped, true) or IsEntityDead(ped) or md.isdead or md.inlaststand or md.ishandcuffed or IsPedSwimming(ped)) then want = nil end
         if HeldItem ~= want then letGo() end
         if want and not Held then
-            local h = load(want == T.NewItem and T.NewProp or T.OldProp) or load(T.FallbackProp)
+            local h = load(want == T.OldItem and T.OldProp or T.NewProp) or load(T.FallbackProp)
             if h then
                 SetCurrentPedWeapon(ped, joaat('WEAPON_UNARMED'), true)
                 local c = GetEntityCoords(ped)

@@ -292,6 +292,7 @@ A.fix = function()
     local veh = GetVehiclePedIsIn(PlayerPedId(), false)
     if veh == 0 then return notify('차에 타 주세요.', 'error') end
     SetVehicleFixed(veh) SetVehicleDeformationFixed(veh) SetVehicleDirtLevel(veh, 0.0)
+    if Entity(veh).state.tiresOff then Entity(veh).state:set('tiresOff', nil, true) end   -- 빠진 바퀴 (bnd_salvage)
     SetVehicleEngineHealth(veh, 1000.0) SetVehicleBodyHealth(veh, 1000.0) SetVehiclePetrolTankHealth(veh, 1000.0)
     SetVehicleFuelLevel(veh, 100.0)
     if GetResourceState('LegacyFuel') == 'started' then pcall(function() exports['LegacyFuel']:SetFuel(veh, 100.0) end) end

@@ -39,12 +39,18 @@ Config.PaintColors = {              -- 도색 의뢰 색
 -- 타이어 교체: 안전말목 → 나사 1~5 풀기 → 폐타이어(아이템) → 부품 상점에서 새 타이어 → 끼우고 나사 5~1 조이기
 --------------------------------------------------------------------------------
 Config.Tire = {
-    OldItem = 'old_tire', NewItem = 'new_tire',
+    OldItem = 'old_tire', NewItem = 'new_tire', UsedItem = 'used_tire',   -- 폐타이어 · 새 타이어 · 아무 차에서 뺀 타이어
     SellPrice = 500000,                     -- 폐타이어 파는 값 (현금으로 받아요)
     BuyPrice = 1000000,                     -- 새 타이어 사는 값 (현금 먼저, 모자라면 은행)
     MaxTires = 2,                           -- 들 수 있는 타이어 수 (폐타이어 + 새 타이어)
     OldProp = 'prop_rub_tyre_01', NewProp = 'imp_prop_impexp_tyre_01a', FallbackProp = 'prop_wheel_tyre',
     CarryOffset = { 0.0, -0.10, -0.12, 0.0, 0.0, 0.0 },   -- 손에 든 자리 (x, y, z, 회전 x, y, z)
+}
+-- 아무 차나 타이어 빼기 · 끼우기 (업무차 · 시민 차 모두 · 누구나): 가방에서 안전말목 사용 → 바퀴 옆 [E]
+Config.FreeTire = {
+    Enabled = true,
+    -- 되는 차 종류 (GTA 차 종류 번호 · 바퀴 4개인 차): 소형 세단 SUV 쿠페 머슬 클래식 스포츠 슈퍼 / 오프로드 / 유틸 밴 / 서비스 긴급
+    Classes = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [9] = true, [11] = true, [12] = true, [17] = true, [18] = true },
 }
 Config.StandItem = 'jack_stand'      -- 안전말목 세트 아이템 (한 번 사면 계속 써요 · false 면 없어도 띄울 수 있어요)
 Config.StandPrice = 300000          -- 부품 상점에서 파는 값

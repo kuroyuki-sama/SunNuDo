@@ -47,8 +47,9 @@ local target, targetCost = nil, 0
 -- 터진 타이어 수 (0 앞왼쪽 · 1 앞오른쪽 · 4 뒤왼쪽 · 5 뒤오른쪽)
 local function burstTires(veh)
     local n = 0
+    local off = Entity(veh).state.tiresOff or {}   -- 빠진 바퀴도 타이어 값으로 쳐요 (bnd_salvage)
     for _, i in ipairs({ 0, 1, 4, 5 }) do
-        if IsVehicleTyreBurst(veh, i, false) then n = n + 1 end
+        if off[tostring(i)] or IsVehicleTyreBurst(veh, i, false) then n = n + 1 end
     end
     return n
 end
@@ -70,6 +71,7 @@ local function fixVehicle(veh)
     SetVehicleBodyHealth(veh, 1000.0)
     SetVehiclePetrolTankHealth(veh, 1000.0)
     SetVehicleUndriveable(veh, false)
+    if Entity(veh).state.tiresOff then Entity(veh).state:set('tiresOff', nil, true) end   -- 빠진 바퀴도 새로 달았어요
 end
 
 -- 서버가 '이 차 주인 게임이니 고쳐 줘' 할 때 (수리 기사가 아닌 운전자 쪽)

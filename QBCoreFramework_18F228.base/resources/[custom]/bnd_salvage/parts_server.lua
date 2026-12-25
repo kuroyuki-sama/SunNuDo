@@ -9,7 +9,7 @@ local function box(src, item, kind) TriggerClientEvent('qb-inventory:client:Item
 function BndTireCount(src, item) return exports['qb-inventory']:GetItemCount(src, item) or 0 end
 -- 타이어를 하나 더 들 수 있는지 (양손으로 들어야 해서 폐타이어 + 새 타이어 합쳐 MaxTires 개까지)
 function BndTireRoom(src, item)
-    if BndTireCount(src, T.OldItem) + BndTireCount(src, T.NewItem) >= T.MaxTires then
+    if BndTireCount(src, T.OldItem) + BndTireCount(src, T.NewItem) + BndTireCount(src, T.UsedItem) >= T.MaxTires then
         return false, ('타이어는 %d개까지만 들 수 있어요. 트렁크에 넣거나 부품 상점에 파세요.'):format(T.MaxTires)
     end
     if not exports['qb-inventory']:CanAddItem(src, item, 1) then return false, '가방이 꽉 찼거나 너무 무거워요.' end

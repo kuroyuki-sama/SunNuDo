@@ -201,15 +201,15 @@ function startGame(d) {
   if (cur.full) { cur.ready = 0.5; bv.width = innerWidth; bv.height = innerHeight; $('bt').textContent = d.label; $('bi').innerHTML = cur.tip; $('b').style.display = 'block'; }
   else { $('gt').textContent = d.label; $('tip').innerHTML = cur.tip; $('g').style.display = 'block'; }
 }
-function endGame() {
+function endGame(full) {
   if (!cur || cur.over) return;
-  cur.over = true; cur.final = Math.round(clamp(cur.score(), 0, 100)); cur.t = 0;
+  cur.over = true; cur.full100 = full === true; cur.final = Math.round(clamp(cur.score(), 0, 100)); cur.t = 0;
   $('gs').textContent = $('bs').textContent = cur.final + '점';
   if (cur.full) b.clearRect(0, 0, bv.width, bv.height);
 }
 function closeGame(send) {
   const g = cur; cur = null; $('g').style.display = $('b').style.display = 'none';
-  if (g && send) post('done', { id: g.id, score: g.final });
+  if (g && send) post('done', { id: g.id, score: g.final, full: g.full100 });
 }
 
 let prev = performance.now();
@@ -228,7 +228,7 @@ function frame(now) {
       const done = cur.tick(dt);
       $('gr').textContent = $('br').textContent = cur.round(); if (cur.now) $('gs').textContent = cur.now() + '점';
       $('tb').style.width = $('bb').style.width = clamp(100 - cur.t / cur.limit * 100, 0, 100) + '%';
-      if (done || cur.t >= cur.limit) endGame();
+      if (done || cur.t >= cur.limit) endGame(done === true);
     }
   }
   requestAnimationFrame(frame);

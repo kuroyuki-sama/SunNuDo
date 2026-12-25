@@ -3,6 +3,7 @@ local QBCore = exports['qb-core']:GetCoreObject()
 
 local J = nil                       -- 지금 의뢰 (서버가 보내 준 상태)
 local Applied, Blip, Gaming = nil, nil, false
+local OnDone = nil                  -- 폐차 수리가 아닌 나사 게임이 끝나면 부를 함수
 local Dressing = false              -- 차 모습을 바꾸는 중
 local Cam = nil                     -- 바퀴를 크게 보는 카메라
 local function stopCam()
@@ -184,7 +185,7 @@ RegisterNetEvent('bnd_salvage:client:state', function(s)
         dropStands()
         Base, LiftNow = nil, 0.0
         setBlip(nil) prompt(nil) panel()
-        if Gaming then Gaming, BndTireBusy = false, false SetNuiFocus(false, false) stopCam() SendNUIMessage({ action = 'stopGame' }) ClearPedTasks(PlayerPedId()) end
+        if Gaming and not BndWheelBusy() then Gaming, BndTireBusy = false, false SetNuiFocus(false, false) stopCam() SendNUIMessage({ action = 'stopGame' }) ClearPedTasks(PlayerPedId()) end
         -- 마지막으로 고친 모습까지 보여 주고 차는 서버가 치워요
         if before and before.stage == 2 then
             local v = NetworkDoesNetworkIdExist(before.net) and NetworkGetEntityFromNetworkId(before.net) or 0
@@ -235,13 +236,16 @@ end)
 -- 고칠 곳 자리 (차 크기에 맞춰서)
 --------------------------------------------------------------------------------
 local WHEEL = { [0] = 'wheel_lf', [1] = 'wheel_rf', [4] = 'wheel_lr', [5] = 'wheel_rr' }
+function BndWheelBusy() return OnDone ~= nil end
 local WheelAt = {}   -- 바퀴를 빼면 뼈대 자리를 못 읽을 수 있어서 처음 본 자리를 기억해요
 local function wheelOffset(veh, t)
-    local key = J.id .. ':' .. t.idx
+    local key = GetEntityModel(veh) .. ':' .. t.idx
     if not WheelAt[key] then
         local lo, hi = GetModelDimensions(GetEntityModel(veh))
         local b = GetEntityBoneIndexByName(veh, WHEEL[t.idx])
-        WheelAt[key] = b ~= -1 and GetOffsetFromEntityGivenWorldCoords(veh, GetWorldPositionOfEntityBone(veh, b)) or vector3((t.idx % 2 == 0) and lo.x or hi.x, t.idx < 2 and hi.y * 0.6 or lo.y * 0.6, 0.0)
+        local o = b ~= -1 and GetOffsetFromEntityGivenWorldCoords(veh, GetWorldPositionOfEntityBone(veh, b))
+        if o and math.abs(o.x) < 0.25 then o = nil end   -- 이미 빠진 바퀴라 자리를 못 읽었어요 → 차 크기로 어림
+        WheelAt[key] = o or vector3((t.idx % 2 == 0) and lo.x or hi.x, t.idx < 2 and hi.y * 0.6 or lo.y * 0.6, 0.0)
     end
     return WheelAt[key]
 end
@@ -324,6 +328,28 @@ RegisterNetEvent('bnd_salvage:client:game', function(t)
     SendNUIMessage({ action = 'game', kind = t.kind, label = t.label, id = t.id, color = t.color, pts = pts, mount = t.step == 'mount' })
 end)
 
+-- 다른 파일(tires_client.lua)에서 쓰는 나사 게임: 끝나면 cb(다 했는지) · 시작 못 하면 false
+function BndWheelSpot(veh, idx) return spotOf(veh, { kind = 'tire', idx = idx }) end
+function BndWheelGame(veh, idx, label, mount, cb)
+    if Gaming then return false end
+    Gaming, BndTireBusy, OnDone = true, true, cb
+    local ped = PlayerPedId()
+    TaskTurnPedToFaceEntity(ped, veh, 500)
+    Wait(500)
+    RequestAnimDict('mini@repair')
+    local till = GetGameTimer() + 2000
+    while not HasAnimDictLoaded('mini@repair') and GetGameTimer() < till do Wait(10) end
+    if HasAnimDictLoaded('mini@repair') then TaskPlayAnim(ped, 'mini@repair', 'fixing_a_ped', 4.0, -4.0, -1, 1, 0.0, false, false, false) end
+    local pts = DoesEntityExist(veh) and wheelView(veh, { kind = 'tire', idx = idx }) or nil
+    if not Gaming then stopCam() return true end   -- 준비하는 사이에 쓰러졌어요 (취소는 이미 알렸어요)
+    SetNuiFocus(true, true)
+    SendNUIMessage({ action = 'game', kind = 'tire', label = label, id = 0, pts = pts, mount = mount == true })
+    return true
+end
+function BndWheelCancel()
+    if OnDone then local f = OnDone OnDone = nil f(false) end
+end
+
 RegisterNUICallback('done', function(d, cb)
     cb('ok')
     if not Gaming then return end
@@ -331,6 +357,7 @@ RegisterNUICallback('done', function(d, cb)
     stopCam()
     SetNuiFocus(false, false)
     ClearPedTasks(PlayerPedId())
+    if OnDone then local f = OnDone OnDone = nil return f(d.full == true) end
     TriggerServerEvent('bnd_salvage:server:score', d.id, d.score)
 end)
 
@@ -345,6 +372,7 @@ CreateThread(function()
                 stopCam()
                 SetNuiFocus(false, false)
                 SendNUIMessage({ action = 'stopGame' })
+                BndWheelCancel()
             end
         end
     end
