@@ -48,7 +48,10 @@ end
 --- @param items table | nil
 --- @param show boolean
 --- @return nil
+-- 선누도: 테르밋 · 보안카드 · 해킹 장비가 필요하다는 안내를 안 띄워요 (다시 보려면 true)
+Config.ShowItemHints = false
 function Config.ShowRequiredItems(items, show)
+    if show and not Config.ShowItemHints then return end
     TriggerEvent('qb-inventory:client:requiredItems', items, show)
 end
 
