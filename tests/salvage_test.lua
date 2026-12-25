@@ -29,7 +29,7 @@ exports = setmetatable({}, { __call = function(_, n, f) EX[n] = f end, __index =
     if r == 'qb-vehiclekeys' then return { GiveKeys = function(_, s, p) keysOf[s] = p end, RemoveKeys = function(_, s) keysOf[s] = nil end } end
 end })
 local inv, room, cash, CMD = { {}, {}, {} }, true, 0, {}
-QB.Commands = { Add = function(n, _, _, _, f, perm) CMD[n] = perm end } QB.Shared.Items = {}
+QB.Functions.CreateUseableItem = function() end QB.Commands = { Add = function(n, _, _, _, f, perm) CMD[n] = perm end } QB.Shared.Items = {}
 function NetworkGetEntityFromNetworkId(n) return n end function GetEntityModel() return 'imp_prop_axel_stand_01a' end
 local INV = { GetItemCount = function(_, s, i) return inv[s][i] or 0 end, CanAddItem = function() return room end,
     AddItem = function(_, s, i) if not room then return false end inv[s][i] = (inv[s][i] or 0) + 1 return true end,

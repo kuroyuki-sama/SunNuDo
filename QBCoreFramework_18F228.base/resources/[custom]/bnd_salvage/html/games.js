@@ -197,14 +197,14 @@ const MAKE = { engine_fix: timing, engine_swap: keys, tire: bolts, door_attach: 
 function startGame(d) {
   cur = (MAKE[d.kind] || timing)(d); cur.id = d.id; cur.t = 0; cur.ready = 1.2; cur.over = false;
   mouse.on = false; mouse.x = W / 2; mouse.y = H - 40;
-  $('gs').textContent = $('bs').textContent = '';
-  if (cur.full) { cur.ready = 0.5; bv.width = innerWidth; bv.height = innerHeight; $('bt').textContent = d.label; $('bi').innerHTML = cur.tip; $('b').style.display = 'block'; }
+  $('gs').textContent = '';
+  if (cur.full) { cur.ready = 0.5; bv.width = innerWidth; bv.height = innerHeight; $('b').style.display = 'block'; }
   else { $('gt').textContent = d.label; $('tip').innerHTML = cur.tip; $('g').style.display = 'block'; }
 }
 function endGame(full) {
   if (!cur || cur.over) return;
   cur.over = true; cur.full100 = full === true; cur.final = Math.round(clamp(cur.score(), 0, 100)); cur.t = 0;
-  $('gs').textContent = $('bs').textContent = cur.final + '점';
+  $('gs').textContent = cur.final + '점';
   if (cur.full) b.clearRect(0, 0, bv.width, bv.height);
 }
 function closeGame(send) {
@@ -220,14 +220,14 @@ function frame(now) {
     if (cur.over) {
       cur.t += dt; font(54); c.textAlign = 'center'; c.fillStyle = cur.final >= 80 ? G : cur.final >= 50 ? Y : R; c.fillText(cur.final + '점', W / 2, 160);
       font(17, 600); c.fillStyle = '#9aa3a7'; c.fillText(cur.final >= 90 ? '새 차 같아요!' : cur.final >= 60 ? '이 정도면 괜찮아요.' : '다음엔 더 꼼꼼하게!', W / 2, 200);
-      if (cur.t > 1.6) closeGame(true);
+      if (cur.t > (cur.full ? 0.4 : 1.6)) closeGame(true);   // 바퀴 화면은 안내 없이 바로 닫아요
     } else if (cur.ready > 0) {
       cur.ready -= dt; font(30); c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('준비...', W / 2, 160);
     } else {
       cur.t += dt;
       const done = cur.tick(dt);
-      $('gr').textContent = $('br').textContent = cur.round(); if (cur.now) $('gs').textContent = cur.now() + '점';
-      $('tb').style.width = $('bb').style.width = clamp(100 - cur.t / cur.limit * 100, 0, 100) + '%';
+      $('gr').textContent = cur.round(); if (cur.now) $('gs').textContent = cur.now() + '점';
+      $('tb').style.width = clamp(100 - cur.t / cur.limit * 100, 0, 100) + '%';
       if (done || cur.t >= cur.limit) endGame(done === true);
     }
   }

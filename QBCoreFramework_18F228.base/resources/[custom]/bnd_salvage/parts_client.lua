@@ -111,10 +111,14 @@ CreateThread(function()
 end)
 
 --------------------------------------------------------------------------------
--- 양손으로 들기: 가방에 타이어가 있으면 저절로 들어요 (차에 타면 내려놓고, 트렁크에 넣으면 안 들어요)
+-- 양손으로 들기: 타이어가 새로 들어오면 들어요 · [G] 로 가방에 넣고, 가방에서 타이어를 사용하면 다시 들어요
 --------------------------------------------------------------------------------
 BndTireBusy = false          -- 수리 동작 중에는 잠깐 안 들어요
 local Held, HeldItem = nil, nil
+local Stowed, Pick, Last = false, nil, nil   -- 가방에 넣어 둠 · 사용해서 고른 타이어 · 지난번 타이어 수
+RegisterNetEvent('bnd_salvage:client:holdTire', function(item)
+    if Held and HeldItem == item then Stowed = true else Stowed, Pick = false, item end
+end)
 local DICT = 'anim@heists@box_carry@'
 local function letGo()
     if not Held then return end
@@ -127,7 +131,20 @@ CreateThread(function()
         local sleep = 500
         local ped = PlayerPedId()
         local old, new, used = BndTires()
-        local want = new > 0 and T.NewItem or used > 0 and T.UsedItem or old > 0 and T.OldItem or nil
+        local count = { [T.NewItem] = new, [T.UsedItem] = used, [T.OldItem] = old }
+        if Last then
+            for item, n in pairs(count) do
+                if n > Last[item] then   -- 새로 들어온 타이어는 손에 들어요
+                    Stowed, Pick = false, item
+                    QBCore.Functions.Notify('[G] 를 누르면 타이어를 가방에 넣어요.', 'primary', 5000)
+                end
+            end
+        else
+            Stowed = true   -- 접속하자마자 들고 있지 않게
+        end
+        Last = (QBCore.Functions.GetPlayerData() or {}).citizenid and count or nil   -- 캐릭터를 고르기 전에는 세지 않아요
+        if Pick and count[Pick] < 1 then Pick = nil end
+        local want = not Stowed and (Pick or new > 0 and T.NewItem or used > 0 and T.UsedItem or old > 0 and T.OldItem) or nil
         local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
         if want and (BndTireBusy or IsPedInAnyVehicle(ped, true) or IsEntityDead(ped) or md.isdead or md.inlaststand or md.ishandcuffed or IsPedSwimming(ped)) then want = nil end
         if HeldItem ~= want then letGo() end
@@ -150,6 +167,7 @@ CreateThread(function()
                 RequestAnimDict(DICT)
                 if HasAnimDictLoaded(DICT) then TaskPlayAnim(ped, DICT, 'idle', 5.0, -5.0, -1, 49, 0.0, false, false, false) end
             end
+            if IsControlJustPressed(0, 47) and not IsNuiFocused() then Stowed = true end   -- G: 가방에 넣기
             -- 두 손이 바빠요: 달리기 · 점프 · 공격 · 무기 꺼내기 막기
             for _, c in ipairs({ 21, 22, 24, 25, 37, 44, 140, 141, 142, 257, 263 }) do DisableControlAction(0, c, true) end
         end

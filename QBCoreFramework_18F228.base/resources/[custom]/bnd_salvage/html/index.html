@@ -25,9 +25,6 @@
   .bar { height: 5px; margin: 12px 24px 0; background: rgba(255,255,255,.08); border-radius: 3px; overflow: hidden; } .bar div { height: 100%; width: 100%; background: #3ddc84; }
   .bot { display: flex; padding: 12px 24px 18px; font-size: 12px; color: #8b9498; } .bot b { margin-left: auto; font-size: 15px; color: #ffd34d; }
   #b { display: none; position: fixed; inset: 0; } #bv { position: absolute; inset: 0; }
-  .bx2 { position: absolute; left: 50%; bottom: 7vh; transform: translateX(-50%); width: 520px; background: rgba(20,23,24,.93); padding: 14px 24px 16px; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
-  .bx2 .h { display: flex; align-items: baseline; padding-right: 14px; } .bx2 .h b { font-size: 17px; } .bx2 .h span { margin-left: auto; color: #9aa3a7; font-size: 13px; } .bx2 .h i { font-style: normal; font-weight: 800; color: #ffd34d; margin-left: 12px; }
-  #bi { font-size: 14px; color: #cfd6d8; margin-top: 7px; } #bi b { color: #3ddc84; } .bx2 .bar { margin: 11px 0 8px; } .bx2 small { color: #8b9498; }
 </style></head>
 <body>
 <div id="p"><div class="hd"><b id="pt"></b><span id="pg"></span></div><div id="list"></div><div class="ft"><span id="pn"></span><span>남은 시간 <b id="tm">--:--</b></span></div></div>
@@ -38,6 +35,6 @@
   <div class="bar"><div id="tb"></div></div>
   <div class="bot"><span>ESC: 여기까지만 하고 끝내기 (지금 점수로)</span><b id="gs"></b></div>
 </div>
-<div id="b"><canvas id="bv"></canvas><div class="bx2"><div class="h"><b id="bt"></b><span id="br"></span><i id="bs"></i></div><div id="bi"></div><div class="bar"><div id="bb"></div></div><small>틀린 나사를 누르면 감점 · ESC: 여기까지만 하고 끝내기</small></div></div>
+<div id="b"><canvas id="bv"></canvas></div>
 <script src="games.js"></script>
 </body></html>

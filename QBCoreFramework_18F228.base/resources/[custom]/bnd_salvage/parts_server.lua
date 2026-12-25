@@ -40,6 +40,11 @@ local function buy(src, P, item, price, label)
     notify(src, ('%s 샀어요. (%s · %s)'):format(label, won(price), pay == 'cash' and '현금' or '은행'), 'success')
 end
 
+-- 가방에서 타이어 사용: 손에 들기 · 넣기
+for _, item in ipairs({ T.OldItem, T.NewItem, T.UsedItem }) do
+    QBCore.Functions.CreateUseableItem(item, function(src) TriggerClientEvent('bnd_salvage:client:holdTire', src, item) end)
+end
+
 RegisterNetEvent('bnd_salvage:server:parts', function(act, n)
     local src = source
     local s, P = Config.PartsShops[tonumber(n) or 0], QBCore.Functions.GetPlayer(src)

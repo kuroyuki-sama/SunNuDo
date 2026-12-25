@@ -164,12 +164,14 @@ CreateThread(function()
     while true do
         local sleep = 500
         local ped = PlayerPedId()
-        local best, bd, bi, bs
+        local best, bd, bi, bs, lifted, ld
         if next(Cars) and not Busy and not BndTireBusy and not IsPedInAnyVehicle(ped, false) and not IsEntityDead(ped) then
             local pos = GetEntityCoords(ped)
             for veh, c in pairs(Cars) do
                 if c.at and DoesEntityExist(veh) and #(pos - GetEntityCoords(veh)) < 8.0 then
                     sleep = 0
+                    local cd = #(pos - GetEntityCoords(veh))
+                    if cd < 5.0 and (not ld or cd < ld) then lifted, ld = veh, cd end
                     local off = Entity(veh).state.tiresOff or {}
                     for _, i in ipairs({ 0, 1, 4, 5 }) do
                         local p = BndWheelSpot(veh, i)
@@ -180,9 +182,13 @@ CreateThread(function()
                 end
             end
         end
-        if best and not IsNuiFocused() then
-            prompt('[E] ' .. NAME[bi] .. (bs == 'off' and ' 타이어 끼우기' or bs == 'loose' and ' 나사 조이기' or ' 타이어 빼기') .. '   ·   가방에서 안전말목 사용: 치우기')
-            if IsControlJustReleased(0, 38) then
+        if (best or lifted) and not IsNuiFocused() then
+            local wheel = best and ('[E] %s%s'):format(NAME[bi], bs == 'off' and ' 타이어 끼우기' or bs == 'loose' and ' 나사 조이기' or ' 타이어 빼기')
+            prompt(wheel and lifted and wheel .. '  ·  [H] 안전말목 치우기' or wheel or '[H] 안전말목 치우기')
+            if lifted and IsControlJustReleased(0, 74) then
+                prompt(nil)
+                work('안전말목 치우는 중...', 'bnd_salvage:server:lower', lifted)
+            elseif best and IsControlJustReleased(0, 38) then
                 prompt(nil)
                 TriggerServerEvent('bnd_salvage:server:wheel', NetworkGetNetworkIdFromEntity(best), bi)
                 Wait(1000)
