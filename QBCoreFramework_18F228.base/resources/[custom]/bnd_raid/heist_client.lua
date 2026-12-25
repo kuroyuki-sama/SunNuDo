@@ -467,6 +467,22 @@ local function clearBags()
     VanBlip, DropBlip = nil, nil
 end
 
+RegisterNetEvent('bnd_raid:h:carProps', function(net, props)      -- 다시 만든 내 차에 튜닝 · 색 · 상태 입히기
+    local t = GetGameTimer() + 15000
+    while GetGameTimer() < t do
+        local v = NetworkDoesNetworkIdExist(net) and NetworkGetEntityFromNetworkId(net) or 0
+        if v ~= 0 and DoesEntityExist(v) then
+            if NetworkHasControlOfEntity(v) then
+                QBCore.Functions.SetVehicleProperties(v, props)
+                SetVehicleOnGroundProperly(v)
+                return
+            end
+            NetworkRequestControlOfEntity(v)
+        end
+        Wait(100)
+    end
+end)
+
 RegisterNetEvent('bnd_raid:h:vanSpot', function(st)      -- 은행 앞에서 가장 가까운 도로
     local ok, n, h = GetClosestVehicleNodeWithHeading(st.x + 0.0, st.y + 0.0, st.z + 0.0, 1, 3.0, 0)
     TriggerServerEvent('bnd_raid:h:vanSpot', ok and { x = n.x, y = n.y, z = n.z, w = h } or {})
@@ -805,7 +821,9 @@ CreateThread(function()
                             if IsPedInAnyVehicle(ped, false) then text = '차에서 내려서 들어가세요'
                             elseif GetGameTimer() > ZoneAt then ZoneAt = GetGameTimer() + 2000
                                 local car = GetVehiclePedIsIn(ped, true)      -- 세워 둔 내 차도 같은 세션으로
-                                TriggerServerEvent('bnd_raid:h:enter', car ~= 0 and DoesEntityExist(car) and NetworkGetEntityIsNetworked(car) and NetworkGetNetworkIdFromEntity(car) or nil)
+                                if car ~= 0 and DoesEntityExist(car) and NetworkGetEntityIsNetworked(car) then
+                                    TriggerServerEvent('bnd_raid:h:enter', NetworkGetNetworkIdFromEntity(car), QBCore.Functions.GetVehicleProperties(car))
+                                else TriggerServerEvent('bnd_raid:h:enter') end
                             end
                         end
                     end

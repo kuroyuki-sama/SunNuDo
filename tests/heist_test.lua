@@ -60,6 +60,8 @@ function GetPedInVehicleSeat(e, i) return i == -1 and seat[e] or 0 end
 function GetEntityHeading(e) return VEH[e] and VEH[e].w or 0 end
 function Entity() return { state = { set = function() end } } end
 GlobalState = {}
+function GetEntityModel(e) return VEH[e].model end function GetVehicleNumberPlateText(e) return VEH[e].plate or 'X' end function GetVehicleType() return 'bike' end
+TriggerEvent = function(n, p, net) if n:find('UpdateOutside') then MOVED = { p, net } end end
 function Player(s) return { state = { set = function(_, k, v) lockState[s] = v end } } end
 math.random = function(a, b) if not a then return 0.5 end if not b then return a end return b end   -- 언제나 최대
 dofile(R .. 'heist_server.lua')
@@ -97,7 +99,8 @@ at(1, { x = W.x - 60, y = W.y, z = 106 }) as(1, 'enter') check((bucket[1] or 0) 
 at(1, { x = W.x - 25, y = W.y, z = 106 }) as(1, 'enter')
 check(pos[1].x == W.x - 25, '순간이동 없음')
 at(1, { x = W.x - 30, y = W.y, z = 106 }) as(1, 'exit') check(bucket[1] == 0 and not next(LAST.inside), '안 털고 나가면 원래 세계')
-at(1, { x = W.x - 25, y = W.y, z = 106 }) as(1, 'enter') as(1, 'exit') check(LAST.inside['1'], '건물 안에서는 안 나가져요')
+VEH[900] = { model = 777, plate = 'MYCAR 1 ', bucket = 0, hp = 1000 } pos[900] = vector3(W.x - 50, W.y, 106)
+at(1, { x = W.x - 25, y = W.y, z = 106 }) as(1, 'enter', 900, { color1 = 5 }) check(VEH[900].bucket == bucket[1], '타고 온 차도 세션으로') as(1, 'exit') check(LAST.inside['1'], '건물 안에서는 안 나가져요')
 check(bucket[1] and bucket[1] > 7500, '잠입 → 크루 인스턴스')
 at(1, P.loot[1]) as(1, 'begin', 'loot', 1)
 NOW = NOW + 20 as(1, 'finish', 'loot', 1)
@@ -150,6 +153,7 @@ pos[van] = vector3(2835, 1465, 25) as(1, 'deliver')
 check(not VEH[2001] and not VEH[2002] and GlobalState.bndHeistCops == false, '운송을 끝내면 추격조가 사라져요')
 check(LAST.stage == 3 and not VEH[van] and bucket[1] == 0 and tracked[1] and not tracked[2], '운송 성공 · 원래 세계 · 추격전')
 check(LAST.left == 15 * 60, '추격전 15분')
+check(not VEH[900] and MOVED[1] == 'MYCAR 1' and VEH[MOVED[2]].model == 777 and VEH[MOVED[2]].bucket == 0 and #(pos[MOVED[2]] - vector3(2835, 1465, 25)) < 10, '타고 온 차가 운송 지점으로 (다시 만들고 원래 차는 삭제)')
 check(Ps[1].bank == 10000000 and (Ps[2].bank or 0) == 0, '계좌로 1000만 (잠입한 크루만)')
 check(dirty[1] == 120000000 and lockState[1] == true, '파티장 검은돈 1.2억 · 추격전 동안 잠금')
 check(rep[1] == -2040 and B.repLoss == 40 and mainBags(B) == 8, '평판 -40')
@@ -163,7 +167,7 @@ check(HeistAssign(3, 'op_bank'), '다시 시작') at(3, { x = W.x - 25, y = W.y,
 at(3, P.lock) as(3, 'begin', 'lock') NOW = NOW + 20 as(3, 'finish', 'lock') NOW = NOW + 9 HANDLERS['bnd_raid:htick']() as(3, 'vanSpot', {})
 van = LAST.vanNet check(van, '도로를 못 찾아도 트럭은 나와요')
 at(3, P.loot[1]) as(3, 'begin', 'loot', 1) NOW = NOW + B.lootSeconds as(3, 'finish', 'loot', 1) pos[van] = pos[3] as(3, 'bagLoad') loadRest(3, van, 2)
-pos[van] = vector3(2835, 1465, 25) seat[van] = 3 as(3, 'deliver') check(dirty[3] == 120000000, '혼자 운송')
+pos[van] = vector3(2835, 1465, 25) seat[van] = 3 as(3, 'deliver') check(dirty[3] == 120000000, '혼자 운송') local n0 = 0 for _, x in pairs(VEH) do if x.model == 'buffalo2' then n0 = n0 + 1 end end check(n0 == 1, '타고 온 차가 없으면 기본 차 (앞 습격에는 안 나옴)')
 Ps[3].PlayerData.metadata.ishandcuffed = true HANDLERS['bnd_raid:htick']() Ps[3].PlayerData.metadata.ishandcuffed = nil
 check(dirty[3] == 0 and lockState[3] == false and Ps[3].bank == 10000000, '잡히면 검은돈만 압수 · 계좌 돈은 그대로')
 NOW = NOW + 99999 HeistAssign(3, 'op_bank') at(3, { x = W.x - 25, y = W.y, z = 106 }) as(3, 'enter')

@@ -246,7 +246,7 @@ function HeistAssign(src, hid, force)
     if mainTotal(hid) == 0 or not HP[hid].lock then return false, '아직 털 자리 · 잠금 자리가 정해지지 않았어요. (관리자 /heistpoint)' end
     NextId = NextId + 1
     local run = { hid = hid, id = NextId, bucket = (Config.HeistBucketBase or 7000) + NextId, crew = crew, cids = cids, stage = 1, inside = {}, entered = {},
-        taken = {}, begin = {}, got = {}, doors = {}, cars = {}, held = {}, ground = {}, bagSeq = 0, vanBags = 0, leader = leaderOf(src), guardNets = {}, guardsSpawned = false, unlocked = false, lives = h.lives or 2, caught = {}, startedAt = now }
+        taken = {}, begin = {}, got = {}, doors = {}, cars = {}, carProps = {}, held = {}, ground = {}, bagSeq = 0, vanBags = 0, leader = leaderOf(src), guardNets = {}, guardsSpawned = false, unlocked = false, lives = h.lives or 2, caught = {}, startedAt = now }
     Runs[hid] = run
     SetRoutingBucketPopulationEnabled(run.bucket, false)
     SetRoutingBucketEntityLockdownMode(run.bucket, 'inactive')
@@ -267,7 +267,7 @@ local function zoneDist(src, W)   -- 건물 가운데에서 떨어진 거리 (�
     if math.abs(c.z - W.z) > (W.height or 25.0) then return 9999.0 end
     return math.sqrt((c.x - W.x) ^ 2 + (c.y - W.y) ^ 2)
 end
-RegisterNetEvent('bnd_raid:h:enter', function(carNet)
+RegisterNetEvent('bnd_raid:h:enter', function(carNet, carProps)
     local src = source
     local run = runOf(src)
     if not run or run.inside[src] or run.stage > 2 then return end
@@ -298,7 +298,11 @@ RegisterNetEvent('bnd_raid:h:enter', function(carNet)
         if e and GetEntityType(e) == 2 and GetEntityRoutingBucket(e) == 0 and #(GetEntityCoords(e) - GetEntityCoords(GetPlayerPed(src))) < 150.0 then
             local empty = true
             for seat = -1, 6 do if (GetPedInVehicleSeat(e, seat) or 0) ~= 0 then empty = false end end
-            if empty then SetEntityRoutingBucket(e, run.bucket) run.cars[tonumber(carNet)] = src end
+            if empty then
+                SetEntityRoutingBucket(e, run.bucket)
+                run.cars[tonumber(carNet)] = src
+                run.carProps[tonumber(carNet)] = type(carProps) == 'table' and carProps or nil
+            end
         end
     end
     if W then
@@ -533,16 +537,43 @@ RegisterNetEvent('bnd_raid:h:bagLoad', function()
 end)
 
 -- 수송 트럭 (서버가 크루 세션에 만들어요)
-local function heistCar(model, x, y, z, w, plate, bucket, crew)
-    local veh = CreateVehicleServerSetter(joaat(model), 'automobile', x + 0.0, y + 0.0, z + 0.0, (w or 0.0) + 0.0)
+local function heistCar(model, x, y, z, w, plate, bucket, crew, kind, fuel)
+    local veh = CreateVehicleServerSetter(type(model) == 'number' and model or joaat(model), kind or 'automobile', x + 0.0, y + 0.0, z + 0.0, (w or 0.0) + 0.0)
     local t = GetGameTimer() + 5000
     while (not veh or veh == 0 or not DoesEntityExist(veh)) and GetGameTimer() < t do Wait(10) end
     if not veh or veh == 0 or not DoesEntityExist(veh) then return nil end
     SetEntityRoutingBucket(veh, bucket)
     SetVehicleNumberPlateText(veh, plate)
-    Entity(veh).state:set('fuel', 100.0, true)
+    Entity(veh).state:set('fuel', fuel or 100.0, true)
     for _, s in ipairs(crew) do pcall(function() exports['qb-vehiclekeys']:GiveKeys(s, plate) end) end
     return NetworkGetNetworkIdFromEntity(veh)
+end
+-- 도주 차량으로 쓸 크루 차 고르기: 파티장 차 → 운전한 사람 차 → 아무 크루 차
+local function pickCar(run, driver)
+    local best, score = nil, 0
+    for net, s in pairs(run.cars) do
+        if entOf(net) then
+            local n = s == run.leader and 3 or s == driver and 2 or 1
+            if n > score then best, score = net, n end
+        end
+    end
+    return best
+end
+-- 크루가 타고 온 차를 (x, y, z) 로: 멀리 있는 차는 서버가 못 옮겨서, 같은 차(모델 · 번호판 · 튜닝 · 연료)로 다시 만들고 원래 차는 지워요
+local function bringCar(run, net, x, y, z, w, crew)
+    local e = entOf(net)
+    if not e then return nil end
+    for seat = -1, 6 do if (GetPedInVehicleSeat(e, seat) or 0) ~= 0 then return nil, true end end      -- 누가 타고 있으면 그대로 둬요
+    if #(GetEntityCoords(e) - vector3(x, y, z)) < 60.0 then return nil, true end                       -- 이미 근처에 있어요
+    local model, plate, props = GetEntityModel(e), GetVehicleNumberPlateText(e), run.carProps[net]
+    local okT, kind = pcall(function() return GetVehicleType(e) end)
+    local fuel = tonumber(Entity(e).state.fuel) or 60.0
+    local new = heistCar(model, x, y, z, w, plate, 0, crew, okT and kind or 'automobile', fuel)
+    if not new then return nil end
+    DeleteEntity(e)
+    TriggerEvent('qb-garages:server:UpdateOutsideVehicle', (tostring(plate):gsub('^%s+', ''):gsub('%s+$', '')), new)      -- 차고 기록도 새 차로
+    if props then TriggerClientEvent('bnd_raid:h:carProps', crew[1], new, props) end
+    return new, nil, plate
 end
 function SpawnHeistVan(run, p)
     local D = H[run.hid].delivery
@@ -622,6 +653,7 @@ RegisterNetEvent('bnd_raid:h:deliver', function()
     run.vanNet, run.held, run.ground = nil, {}, {}
     delNet(net)
     clearCops(run)
+    local mine = pickCar(run, src)      -- 타고 온 차 1대
     freeCars(run)
     for s in pairs(run.inside) do if GetPlayerName(s) then SetPlayerRoutingBucket(s, 0) end end
     run.inside = {}
@@ -653,9 +685,16 @@ RegisterNetEvent('bnd_raid:h:deliver', function()
     crewSay(run, ('경보가 울렸어요! %d분 동안 경찰에게 잡히면 검은돈과 챙긴 것을 빼앗겨요!'):format(math.floor(h.pursuit / 60)), 'error', 12000)
     print(('[bnd_raid] %s #%d 운송 성공 · 주머니 %d개 · 검은돈 %s'):format(h.name, run.id, run.vanBags, won(dirty)))
     pushState(run)
-    -- 도주 차량: 트럭이 지나온 쪽에
+    -- 도주 차량: 트럭이 지나온 쪽에 · 크루가 타고 온 차 1대 (없으면 기본 차)
     local r = math.rad(heading)
-    local g = heistCar(D.getaway, c.x + math.sin(r) * 8.0, c.y - math.cos(r) * 8.0, c.z + 0.3, heading, D.getawayPlate, 0, team)
+    local gx, gy, gz = c.x + math.sin(r) * 8.0, c.y - math.cos(r) * 8.0, c.z + 0.3
+    if mine then
+        table.sort(team, function(a, b) return a == src and b ~= src end)      -- 트럭을 몬 사람 게임이 튜닝을 입혀요
+        local own, here, plate = bringCar(run, mine, gx, gy, gz, heading, team)
+        if own then return crewSay(run, ('타고 온 차(%s)가 뒤에 준비돼 있어요. 타고 도망치세요!'):format((tostring(plate):gsub('%s+$', ''))), 'primary', 9000) end
+        if here then return crewSay(run, '타고 온 차가 근처에 있어요. 타고 도망치세요!', 'primary', 9000) end
+    end
+    local g = heistCar(D.getaway, gx, gy, gz, heading, D.getawayPlate, 0, team)
     if Runs[run.hid] == run then run.getaway = g if g then crewSay(run, ('도주 차량(%s)이 뒤에 준비돼 있어요. 타고 도망치세요!'):format(D.getawayPlate), 'primary', 9000) end
     else delNet(g) end
 end)

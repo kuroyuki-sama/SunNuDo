@@ -27,7 +27,7 @@ Config.Heists = {
             van = 'stockade', plate = 'PSBANK',       -- 은행 현금 수송 트럭 (검은 밴으로 하려면 'burrito3')
             bank = 10000000, dirty = 120000000,        -- 크루마다 계좌로 · 파티장에게 검은돈 (모두 합쳐서)
             zone = { w = 5.0, l = 10.0 },              -- 목표 지점 주차 칸 가로 · 세로 (m) · 이 네모 안에 세우면 운송 완료
-            getaway = 'buffalo2', getawayPlate = 'SUNBANK',   -- 운송이 끝나면 나오는 도주 차량
+            getaway = 'buffalo2', getawayPlate = 'SUNBANK',   -- 운송이 끝나면 크루가 타고 온 차 1대가 나와요 · 타고 온 차가 없을 때만 이 차
             -- 경찰 NPC 추격조: 트럭이 출발하고 delay 초 뒤 뒤에서 cars 대가 붙어요 (운송을 끝내면 사라져요)
             --   능력치 뜻은 경비 guard 와 같아요 · escape(m) 넘게 따돌리면 그 차는 포기해요
             cops = { enabled = true, delay = 30, cars = 3, crew = 2, models = { 'police', 'police2', 'police3' }, peds = { 's_m_y_cop_01', 's_f_y_cop_01' },
