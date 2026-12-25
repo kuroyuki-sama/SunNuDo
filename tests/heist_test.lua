@@ -61,15 +61,16 @@ local function at(s, p) pos[s] = vector3(p.x, p.y, p.z) end
 police = 0   -- 출근 경찰 9번 1명뿐
 local ok, err = HeistAssign(1, 'op_bank')
 check(not ok and err:find('경찰'), '경찰 2명 미만이면 못 함')
-police = 4 party = { 1, 2 }
+police = 4 party = { 1, 2, 3, 4, 5 }
 ok, err = HeistAssign(1, 'op_bank')
-check(not ok and err:find('3~6'), '크루 3명 미만이면 못 함')
+check(not ok and err:find('1~4'), '크루 4명 넘으면 못 함')
 party = { 1, 2, 3 } rep[1] = -100
 ok, err = HeistAssign(1, 'op_bank')
 check(not ok and err:find('평판'), '평판 부족')
 rep[1] = -2000
 local rows = HeistStatus(1, 'op_bank')
 check(#rows == 6, '강실장 창 조건 6줄')
+party = { 1 } check(HeistStatus(1, 'op_bank')[5].ok and HeistStatus(1, 'op_military')[5].ok, '혼자서도 인원 조건 통과') party = { 1, 2, 3 }
 ok = HeistAssign(1, 'op_bank')
 check(ok, '은행 습격 시작')
 check(not HeistAssign(4, 'op_bank'), '한 번에 한 크루')
