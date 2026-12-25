@@ -18,7 +18,7 @@ local INV = { GetItemCount = function(_, s, i) return inv[s][i] or 0 end, CanAdd
 exports = setmetatable({}, { __index = function(_, r) if r == 'qb-core' then return { GetCoreObject = function() return QB end } end return INV end })
 dofile('bnd_salvage/parts_server.lua') dofile('bnd_salvage/tires_server.lua')
 local function ev(n, s, ...) _G.source = s EV['bnd_salvage:server:' .. n](...) end
-local function wheel(s, i, full, ms) ev('wheel', s, 50, i) clock = clock + (ms or 6000) ev('wheelDone', s, full ~= false) end
+local function wheel(s, i, full, ms) ev('wheel', s, 50, i) clock = clock + (ms or 30000) ev('wheelDone', s, full ~= false) end
 local function off(i) return (st.tiresOff or {})[tostring(i)] end
 check(USE.jack_stand, '안전말목 사용 아이템')
 ev('lift', 1, 50) check(not st.tireLift, '말목 없으면 안 됨') inv[1].jack_stand = 1

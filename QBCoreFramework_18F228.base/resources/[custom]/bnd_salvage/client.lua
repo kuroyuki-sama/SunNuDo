@@ -331,7 +331,7 @@ RegisterNetEvent('bnd_salvage:client:game', function(t)
     local pts = t.kind == 'tire' and DoesEntityExist(v) and wheelView(v, t) or nil
     if not J then stopCam() Gaming, BndTireBusy = false, false return end
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'game', kind = t.kind, label = t.label, id = t.id, color = t.color, pts = pts, mount = t.step == 'mount' })
+    SendNUIMessage({ action = 'game', kind = t.kind, label = t.label, id = t.id, color = t.color, pts = pts, mount = t.step == 'mount', hold = Config.BoltSeconds })
 end)
 
 -- 다른 파일(tires_client.lua)에서 쓰는 나사 게임: 끝나면 cb(다 했는지) · 시작 못 하면 false
@@ -349,7 +349,7 @@ function BndWheelGame(veh, idx, label, mount, cb)
     local pts = DoesEntityExist(veh) and wheelView(veh, { kind = 'tire', idx = idx }) or nil
     if not Gaming then stopCam() return true end   -- 준비하는 사이에 쓰러졌어요 (취소는 이미 알렸어요)
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'game', kind = 'tire', label = label, id = 0, pts = pts, mount = mount == true })
+    SendNUIMessage({ action = 'game', kind = 'tire', label = label, id = 0, pts = pts, mount = mount == true, hold = Config.BoltSeconds })
     return true
 end
 function BndWheelCancel()

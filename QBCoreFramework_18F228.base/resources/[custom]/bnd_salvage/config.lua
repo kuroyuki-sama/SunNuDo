@@ -64,6 +64,7 @@ Config.FreeTire = {
 Config.StandItem = 'jack_stand'      -- 안전말목 세트 아이템 (한 번 사면 계속 써요 · false 면 없어도 띄울 수 있어요)
 Config.StandPrice = 300000          -- 부품 상점에서 파는 값
 Config.StandModel = 'imp_prop_axel_stand_01a'   -- 안전말목
+Config.BoltSeconds = 5.2           -- 타이어 나사 하나를 누르고 있어야 하는 시간 (초 · 5개라서 5.2 = 약 30초)
 Config.StandSeconds = 5             -- 안전말목 놓는 시간 (초)
 Config.LiftHeight = 0.32            -- 차를 띄우는 높이 (m)
 

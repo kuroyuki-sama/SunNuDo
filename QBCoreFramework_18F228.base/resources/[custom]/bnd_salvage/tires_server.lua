@@ -4,6 +4,7 @@ local QBCore = exports['qb-core']:GetCoreObject()
 local T = Config.Tire
 local F = Config.FreeTire
 local SLOT = { ['0'] = true, ['1'] = true, ['4'] = true, ['5'] = true }
+local function WORK_MS() return Config.BoltSeconds * 5 * 2200 + 15000 end   -- 나사 게임이 끝날 때까지는 다른 사람이 못 만져요
 local Work = {}   -- [src] = { net, idx, mount, at }
 
 local function notify(src, msg, kind) TriggerClientEvent('QBCore:Notify', src, msg, kind or 'primary', 7000) end
@@ -53,7 +54,7 @@ RegisterNetEvent('bnd_salvage:server:lower', function(net)
     if not Entity(veh).state.tireLift then return end
     for _, v in pairs(offOf(veh)) do if v == 'loose' then return notify(src, '나사를 덜 조인 바퀴가 있어요. 먼저 다 조여 주세요.', 'error') end end
     local n = NetworkGetNetworkIdFromEntity(veh)
-    for _, w in pairs(Work) do if w.net == n and GetGameTimer() - w.at < 60000 then return notify(src, '다른 사람이 바퀴를 만지고 있어요.', 'error') end end
+    for _, w in pairs(Work) do if w.net == n and GetGameTimer() - w.at < WORK_MS() then return notify(src, '다른 사람이 바퀴를 만지고 있어요.', 'error') end end
     local item = Config.StandItem or 'jack_stand'
     if not exports['qb-inventory']:CanAddItem(src, item, 1) then return notify(src, '가방이 꽉 차서 안전말목을 챙길 수 없어요.', 'error') end
     Entity(veh).state:set('tireLift', nil, true)
@@ -74,7 +75,7 @@ RegisterNetEvent('bnd_salvage:server:wheel', function(net, idx)
     if not veh then return why and notify(src, why, 'error') end
     if not SLOT[idx] or not Entity(veh).state.tireLift then return end
     for s, w in pairs(Work) do
-        if s ~= src and w.net == net and w.idx == idx and GetGameTimer() - w.at < 60000 then return notify(src, '다른 사람이 이 바퀴를 만지고 있어요.', 'error') end
+        if s ~= src and w.net == net and w.idx == idx and GetGameTimer() - w.at < WORK_MS() then return notify(src, '다른 사람이 이 바퀴를 만지고 있어요.', 'error') end
     end
     local off = offOf(veh)
     local st = off[idx]
@@ -100,7 +101,7 @@ RegisterNetEvent('bnd_salvage:server:wheelDone', function(full)
     Work[src] = nil
     if not w or full ~= true then return end   -- 도중에 그만뒀으면 그대로
     local veh = carNear(src, w.net)
-    if not veh or not Entity(veh).state.tireLift or GetGameTimer() - w.at < Config.MinGameSeconds * 1000 then return notify(src, '제대로 못 했어요. 다시 해 주세요.', 'error') end
+    if not veh or not Entity(veh).state.tireLift or GetGameTimer() - w.at < Config.BoltSeconds * 5 * 900 then return notify(src, '제대로 못 했어요. 다시 해 주세요.', 'error') end
     local off = offOf(veh)
     if w.mount then
         if off[w.idx] ~= 'loose' then return end
