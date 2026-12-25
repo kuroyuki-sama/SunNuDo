@@ -324,7 +324,7 @@ async function grpSalvage(seq = state.renderSeq, role = state.role, tab = state.
   const mmss = s => `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`;
   const j = r.job, best = Math.max(...r.grades.map(x => x.max));
   content.innerHTML = `<div class="hero"><div><h2>${j ? esc(`${j.name} (${j.grade})`) : '폐차 수리 의뢰'}</h2><p>${j
-      ? (j.stage === 1 ? `${esc(j.spot)}에서 차를 타고 LS 커스텀으로 몰고 오세요.` : '차 옆에 표시된 곳을 하나씩 고치세요.') + ` 남은 시간 ${mmss(j.left)}`
+      ? (j.stage === 1 ? (j.place === 'paint' ? '수리가 끝났어요. 차를 도색 구역으로 몰고 가세요.' : `${esc(j.spot)}에서 차를 타고 수리 구역으로 몰고 오세요.`) : '차 옆에 표시된 곳을 하나씩 고치세요.') + ` 남은 시간 ${mmss(j.left)}`
       : r.cooldown > 0 ? `${mmss(r.cooldown)} 뒤에 다시 받을 수 있어요.` : '랜덤한 주차장에 폐차 직전의 차가 나와요. 조심해서 몰고 오세요.'}</p></div><div class="big">최대 ${money(best)}</div></div>
     <div class="call-actions" style="margin:10px 0">${j ? '<button class="btn" id="gSalvQuit">그만두기</button>' : `<button class="btn primary" id="gSalvGo" ${r.cooldown > 0 ? 'disabled' : ''}>의뢰 받기</button>`}</div>
     ${j ? `<div class="section"><div class="section-head"><b>고칠 곳</b><span>${j.tasks.filter(t => t.done).length}/${j.tasks.length}</span></div>

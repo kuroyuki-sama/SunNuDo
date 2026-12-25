@@ -47,7 +47,7 @@ local function dress(veh, job)
     for _, t in ipairs(job.tasks) do
         if not t.done then
             todo[t.kind] = true
-            if t.kind ~= 'paint' and t.kind ~= 'tire' then metal = true end
+            if t.kind ~= 'paint' and t.kind ~= 'tire' and t.kind ~= 'rust' then metal = true end
         end
     end
     SetVehicleFixed(veh)
@@ -89,7 +89,7 @@ local function dress(veh, job)
     SetVehicleEngineHealth(veh, engine + 0.0)
     SetVehicleBodyHealth(veh, metal and 350.0 or 1000.0)
     SetVehiclePetrolTankHealth(veh, 1000.0)
-    if job.stage == 1 then SetVehicleMaxSpeed(veh, Config.MaxSpeed + 0.0) end
+    if job.stage == 1 then SetVehicleMaxSpeed(veh, job.place == 'paint' and 0.0 or Config.MaxSpeed + 0.0) end   -- 다 고친 차는 제 속도로 (0 = 원래대로)
     return true
 end
 
@@ -155,13 +155,17 @@ local function setBlip(key, x, y, z, name, route)
     if route then SetBlipRoute(Blip, true) SetBlipRouteColour(Blip, 5) end
     BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName(name) EndTextCommandSetBlipName(Blip)
 end
-local function nearestShop(pos)
+local function nearestZone(pos)
     local best, bd
-    for i, s in ipairs(J.shops) do
-        local d = #(pos - vector3(s.x, s.y, s.z))
-        if not bd or d < bd then best, bd = i, d end
+    for _, z in ipairs(J.zones) do
+        local d = #(pos - vector3(z.x, z.y, z.z))
+        if not bd or d < bd then best, bd = z, d end
     end
     return best, bd or 99999.0
+end
+-- 지금 있는 구역에서 할 수 있는 일인지
+local function canHere(t)
+    return J.place == 'all' or J.place == ((t.kind == 'rust' or t.kind == 'paint') and 'paint' or 'repair')
 end
 
 --------------------------------------------------------------------------------
@@ -199,20 +203,32 @@ end
 local function panel(driving)
     if not J then return SendNUIMessage({ action = 'hide' }) end
     local steps, done = {}, 0
-    if J.stage == 1 then
-        steps = { { label = J.spot.name .. '에서 폐차 타기', done = driving, now = not driving }, { label = 'LS 커스텀으로 몰고 가기', now = driving } }
+    if J.stage == 1 and J.place == 'paint' then
+        steps = { { label = '수리 구역에서 수리', done = true }, { label = '도색 구역으로 몰고 가기', now = true }, { label = '녹 제거 · 도색' } }
+    elseif J.stage == 1 then
+        steps = { { label = J.spot.name .. '에서 폐차 타기', done = driving, now = not driving }, { label = '수리 구역으로 몰고 가기', now = driving } }
     else
         for i, t in ipairs(J.tasks) do
             local sub = t.done and (t.score .. '점') or nil
             if t.kind == 'tire' and not t.done then sub = not J.raised and '말목 설치' or t.step == 'off' and '새 타이어' or t.step == 'mount' and '나사 조이기' or '빼기' end
             if BndNeedDoor(t) then sub = '새 문' end
             if t.kind == 'engine_swap' and not t.done then sub = t.step == 'out' and '새 부품' or t.step == 'in' and '조립' or '분해' end
-            steps[i] = { label = t.label, done = t.done, sub = sub, now = not t.done }
+            steps[i] = { label = t.label, done = t.done, sub = canHere(t) and sub or t.done and sub or '도색 구역', now = not t.done and canHere(t) }
             if t.done then done = done + 1 end
         end
     end
     SendNUIMessage({ action = 'panel', title = '폐차 수리 · ' .. J.grade, name = J.name, steps = steps,
-        progress = J.stage == 1 and (driving and '1/2' or '0/2') or ('%d/%d'):format(done, #J.tasks), left = math.max(0, math.floor((J.till - GetGameTimer()) / 1000)) })
+        progress = J.stage == 1 and (J.place == 'paint' and '이동' or driving and '1/2' or '0/2') or ('%d/%d'):format(done, #J.tasks), left = math.max(0, math.floor((J.till - GetGameTimer()) / 1000)) })
+end
+
+-- 고정을 풀고 다시 몰 수 있게
+local function release(v)
+    if not control(v) then return end
+    for i = 0, 5 do SetVehicleDoorShut(v, i, true) end
+    FreezeEntityPosition(v, false)
+    SetEntityInvincible(v, false)
+    SetVehicleUndriveable(v, false)
+    SetVehicleOnGroundProperly(v)
 end
 
 RegisterNetEvent('bnd_salvage:client:state', function(s)
@@ -234,6 +250,20 @@ RegisterNetEvent('bnd_salvage:client:state', function(s)
     J = s
     if before and before.id ~= s.id then Applied = nil end
     panel(J.stage == 1 and car() ~= nil and GetPedInVehicleSeat(car(), -1) == PlayerPedId())
+    if J.stage == 1 and before and before.id == s.id and before.stage == 2 then   -- 수리 끝: 말목에서 내리고 다시 몰 수 있게
+        local v = car()
+        local t = GetGameTimer() + 6000
+        while Dressing and GetGameTimer() < t do Wait(50) end
+        if v and J == s then
+            Dressing = true
+            dress(v, s)
+            lift(v, false)
+            Dressing = false
+        end
+        Base, LiftNow = nil, 0.0
+        if v then release(v) end
+        return
+    end
     if J.stage == 2 then
         setBlip(nil)
         local v = car()
@@ -310,6 +340,7 @@ local function text3D(p, text, big)
     BeginTextCommandDisplayText('STRING') AddTextComponentSubstringPlayerName(text) EndTextCommandDisplayText(0.0, 0.0)
     ClearDrawOrigin()
 end
+BndText3D = text3D
 
 --------------------------------------------------------------------------------
 -- 미니게임 (화면은 html/games.js)
@@ -472,20 +503,28 @@ CreateThread(function()
                         if job and dress(v, job) and J == job then Applied = job.id TriggerServerEvent('bnd_salvage:server:ready') end
                     end
                 end
+                if v and J and J.place == 'paint' and not Dressing and IsEntityPositionFrozen(v) then release(v) end   -- 혹시 고정이 안 풀렸으면
                 if J then
                     local driving = v ~= nil and GetPedInVehicleSeat(v, -1) == ped
                     if driving ~= wasDriving then wasDriving = driving panel(driving) end
                     if driving then
-                        local i, d = nearestShop(pos)
-                        local s = J.shops[i]
-                        if s then setBlip('shop' .. i, s.x, s.y, s.z, '폐차 수리 · ' .. s.name, true) end
-                        if d <= Config.ArriveRange and GetEntitySpeed(v) < 1.5 then
+                        local z, d = nearestZone(pos)
+                        if z then setBlip(z.key, z.x, z.y, z.z, '폐차 수리 · ' .. z.name, true) end
+                        local inside
+                        if d < 70.0 then   -- 갈 구역을 네모로 보여줘요 (안에 들어오면 초록)
                             sleep = 0
-                            prompt('[E] 폐차 수리 시작')
+                            local at, c = GetEntityCoords(v), BndZoneColor[J.place == 'paint' and 'paint' or 'repair']
+                            for _, o in ipairs(J.zones) do
+                                if #(pos - vector3(o.x, o.y, o.z)) < 70.0 then
+                                    if BndInZone(o, at) then inside = o BndDrawZone(o, 61, 220, 132) else BndDrawZone(o, c[1], c[2], c[3]) end
+                                end
+                            end
+                        end
+                        if inside and GetEntitySpeed(v) < 1.5 then
+                            prompt(J.place == 'paint' and '[E] 녹 제거 · 도색 시작' or '[E] 폐차 수리 시작')
                             if IsControlJustReleased(0, 38) and not IsNuiFocused() then prompt(nil) TriggerServerEvent('bnd_salvage:server:arrive') Wait(1000) end
                         else
                             prompt(nil)
-                            if d < 40.0 then sleep = 150 end
                         end
                     else
                         prompt(nil)
@@ -506,7 +545,7 @@ CreateThread(function()
                 local best, bd, others = nil, Config.TaskRange, 0
                 for _, t in ipairs(J.tasks) do if not t.done and t.kind ~= 'paint' then others = others + 1 end end
                 for _, t in ipairs(J.tasks) do
-                    if not t.done and (t.kind ~= 'paint' or others == 0) then
+                    if not t.done and canHere(t) and (t.kind ~= 'paint' or others == 0) then
                         local p = spotOf(v, t)
                         local d = #(vector3(pos.x, pos.y, 0.0) - vector3(p.x, p.y, 0.0))
                         t.at = p

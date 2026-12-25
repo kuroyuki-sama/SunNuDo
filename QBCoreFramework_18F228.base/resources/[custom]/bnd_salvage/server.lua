@@ -12,10 +12,10 @@ local function isStaff(src)
     local ok, id = pcall(function() return exports.bnd_group:BusinessOf(src) end)
     return ok and id == Config.Business
 end
-local function shops()
-    local ok, l = pcall(function() return exports.bnd_tuning:Shops() end)
-    return ok and type(l) == 'table' and l or {}
-end
+-- job.place: 'repair' = 수리 구역 (엔진 · 타이어 · 문 · 유리) → 'paint' = 도색 구역 (녹 제거 · 도색) · 'all' = 도색 구역이 없어서 한곳에서 다
+local function placeOf(t) return (t.kind == 'rust' or t.kind == 'paint') and 'paint' or 'repair' end
+local function canHere(j, t) return j.place == 'all' or j.place == placeOf(t) end
+local function target(j) return BndZones(j.place == 'paint' and 'paint' or 'repair') end
 
 --------------------------------------------------------------------------------
 -- 랜덤한 폐차 상태
@@ -77,11 +77,9 @@ end
 local function push(src)
     local j = Jobs[src]
     if not j then return TriggerClientEvent('bnd_salvage:client:state', src, nil) end
-    local list = {}
-    for i, s in ipairs(shops()) do list[i] = { name = s.name, x = s.pos.x, y = s.pos.y, z = s.pos.z } end
     TriggerClientEvent('bnd_salvage:client:state', src, {
         id = j.id, stage = j.stage, net = j.net, name = j.name, grade = j.grade.label, spot = j.spot, tasks = j.tasks, rust = j.rust, rusty = j.rusty, clean = j.clean, hits = j.hits, raised = j.raised,
-        shops = list, left = math.max(0, j.endsAt - os.time()), max = j.grade.reward,
+        place = j.place, zones = target(j), left = math.max(0, j.endsAt - os.time()), max = j.grade.reward,
     })
 end
 
@@ -149,7 +147,7 @@ local function start(src)
         local ok, why = pcall(function() return exports.bnd_work:BlockReason(src, 'salvage') end)
         if ok and why then return { ok = false, error = why } end
     end
-    if #shops() == 0 then return { ok = false, error = '튜닝샵 자리를 찾지 못했어요.' } end
+    if #BndZones('repair') == 0 then return { ok = false, error = '수리 구역이 없어요. 관리자에게 말해 주세요.' } end
     local spot = freeSpot()
     if not spot then return { ok = false, error = '지금은 빈 주차장이 없어요. 잠시 후 다시 해 주세요.' } end
 
@@ -166,7 +164,7 @@ local function start(src)
         local hits = {}
         for i = 1, 7 do hits[i] = { x = (math.random() - 0.5) * 1.8, y = (math.random() - 0.5) * 4.0, z = math.random() * 0.6 } end
         Jobs[src] = {
-            id = Seq, cid = cid, stage = 1, grade = g, model = model, name = ((info.brand or '') .. ' ' .. (info.name or model)):gsub('^ ', ''),
+            id = Seq, cid = cid, stage = 1, place = #BndZones('paint') > 0 and 'repair' or 'all', grade = g, model = model, name = ((info.brand or '') .. ' ' .. (info.name or model)):gsub('^ ', ''),
             veh = veh, net = NetworkGetNetworkIdFromEntity(veh), plate = plate, tasks = makeTasks(g.parts), hits = hits,
             rust = Config.RustColors[math.random(#Config.RustColors)], rusty = (Config.RustyModels or {})[model] ~= nil,
             clean = Config.CleanColors[math.random(#Config.CleanColors)],
@@ -180,7 +178,7 @@ local function start(src)
     if not res.ok then return res end
     local j = Jobs[src]
     push(src)
-    notify(src, ('%s에 폐차 직전인 %s (%s)이(가) 있어요. 조심해서 LS 커스텀으로 몰고 오세요.'):format(j.spot.name, j.name, j.grade.label), 'success', 12000)
+    notify(src, ('%s에 폐차 직전인 %s (%s)이(가) 있어요. 조심해서 수리 구역으로 몰고 오세요.'):format(j.spot.name, j.name, j.grade.label), 'success', 12000)
     print(('[bnd_salvage] %s(%s) 의뢰: %s %s · %s'):format(GetPlayerName(src) or src, cid, j.grade.label, j.model, j.spot.name))
     return { ok = true }
 end
@@ -210,7 +208,7 @@ exports('Info', function(src)
     if j then
         local tasks = {}
         for i, t in ipairs(j.tasks) do tasks[i] = { label = t.label, done = t.done == true, score = t.score } end
-        job = { name = j.name, grade = j.grade.label, stage = j.stage, spot = j.spot.name, left = math.max(0, j.endsAt - os.time()), tasks = tasks }
+        job = { name = j.name, grade = j.grade.label, stage = j.stage, place = j.place, spot = j.spot.name, left = math.max(0, j.endsAt - os.time()), tasks = tasks }
     end
     return { ok = true, cooldown = cooldown(P.PlayerData.citizenid), cooldownMin = Config.CooldownMinutes, grades = grades, job = job }
 end)
@@ -230,12 +228,12 @@ RegisterNetEvent('bnd_salvage:server:arrive', function()
     if not j or j.stage ~= 1 or not DoesEntityExist(j.veh) then return end
     if GetPedInVehicleSeat(j.veh, -1) ~= GetPlayerPed(src) then return end
     local at, shop, name = GetEntityCoords(j.veh), nil, nil
-    for i, s in ipairs(shops()) do
-        if #(at - vector3(s.pos.x, s.pos.y, s.pos.z)) <= Config.ArriveRange + 4.0 then shop, name = i, s.name break end
+    for _, z in ipairs(target(j)) do
+        if BndInZone(z, at) then shop, name = z.key, z.name break end
     end
-    if not shop then return notify(src, '튜닝샵 자리에 차를 세워 주세요.', 'error') end
+    if not shop then return notify(src, '네모 구역 안에 차를 세워 주세요.', 'error') end
     for _, o in pairs(Jobs) do
-        if o ~= j and o.stage == 2 and o.shop == shop then return notify(src, '다른 직원이 여기서 폐차를 고치고 있어요. 다른 LS 커스텀으로 가 주세요.', 'error') end
+        if o ~= j and o.stage == 2 and o.shop == shop then return notify(src, '다른 직원이 이 구역을 쓰고 있어요. 다른 구역으로 가거나 잠시 기다려 주세요.', 'error') end
     end
     j.stage, j.shop, j.endsAt = 2, shop, os.time() + Config.RepairMinutes * 60
     push(src)
@@ -286,7 +284,7 @@ RegisterNetEvent('bnd_salvage:server:begin', function(id)
     local src = source
     local j = Jobs[src]
     local t = j and j.stage == 2 and taskOf(j, tonumber(id))
-    if not t or t.done or not nearCar(src, j) then return end
+    if not t or t.done or not canHere(j, t) or not nearCar(src, j) then return end
     if t.kind == 'paint' then
         for _, o in ipairs(j.tasks) do if o ~= t and not o.done then return notify(src, '도색은 다른 곳을 다 고친 뒤 마지막에 해요.', 'error') end end
     end
@@ -357,7 +355,16 @@ RegisterNetEvent('bnd_salvage:server:score', function(id, score)
         if Jobs[src] ~= j then return end
     end
     local left = 0
-    for _, o in ipairs(j.tasks) do if not o.done then left = left + 1 end end
+    local here = 0
+    for _, o in ipairs(j.tasks) do if not o.done then left = left + 1 if canHere(j, o) then here = here + 1 end end end
+    if left > 0 and here == 0 then   -- 수리는 끝 → 도색 구역으로 몰고 가기
+        if #BndZones('paint') > 0 then
+            j.stage, j.place, j.shop, j.endsAt = 1, 'paint', nil, os.time() + Config.DriveMinutes * 60
+            push(src)
+            return notify(src, '수리가 끝났어요! 이제 차를 도색 구역으로 몰고 가서 녹을 벗기고 칠하세요.', 'success', 10000)
+        end
+        j.place = 'all'   -- 그사이 도색 구역이 없어졌으면 여기서 마저 해요
+    end
     push(src)
     if left > 0 then return end
 

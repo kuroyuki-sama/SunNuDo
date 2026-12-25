@@ -42,7 +42,7 @@ function LoadResourceFile(_, f) return files[f] end function SaveResourceFile(_,
 function GetEntityHeading() return 0 end INV.GetFreeWeight = function() return 1e6 end INV.GetSlots = function() return 0, 40 end
 QB.Commands.Add = function(n, _, _, _, f, perm) CMD[n] = { fn = f, perm = perm } end
 local function shop(s, act, cart) local r CB['bnd_salvage:server:shop'](s, function(x) r = x end, act, cart) return r end
-dofile('bnd_salvage/catalog.lua') dofile('bnd_salvage/parts_server.lua')
+dofile('bnd_salvage/zones_server.lua') dofile('bnd_salvage/catalog.lua') dofile('bnd_salvage/parts_server.lua')
 -- 상점 자리: 기본 자리는 안 나오고, 옮겨 둔 자리만 가져와요
 local function shopList() for i = #sent, 1, -1 do if sent[i].n == 'bnd_salvage:client:shops' then return sent[i].a end end end
 BndLoadShops() check(#shopList() == 0, '기본 상점 3곳은 안 나옴')
@@ -156,6 +156,24 @@ repeat now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) lo
         shop(1, 'buy', { { item = 'car_door', n = 1 } }) shop(1, 'buy', { { item = 'car_door', n = 1 } }) check(inv[1].car_door == 1 and m.cash == 1500000, '새 문 -50만원 · 하나만') pos.p1 = was
         ev('begin', 1, k) check(st(1).tasks[k].step == 'fit' and inv[1].car_door == 0, '문을 가져다 댐') raw(1, k, 90) check(st(1).tasks[k].done and st(1).tasks[k].score == 90, '문 완료') EX.Quit(1)
     end until k
+-- 네모 판정
+local zz = { x = 0, y = 0, z = 0, h = 90, w = 4, l = 10 }
+check(BndInZone(zz, vector3(4.9, 1.9, 1)) and not BndInZone(zz, vector3(1.9, 4.9, 1)) and not BndInZone(zz, vector3(0, 0, 9)), '돌아간 네모 · 높이')
+-- 구역 나누기
+local was = pos.p1
+check(CMD['수리구역추가'].perm == 'admin' and CMD['도색구역추가'].perm == 'admin' and CMD['구역삭제'].perm == 'admin', '구역 명령 관리자')
+pos.p1 = vector3(2000, 0, 11) CMD['수리구역추가'].fn(1, { '4', '8' }) check(#BndZones('repair') == 1 and BndZones('repair')[1].z == 10, '정하면 튜닝샵 자리는 안 씀') pos.p1 = vector3(3000, 0, 11) CMD['도색구역추가'].fn(1, {})
+check(BndZones('paint')[1].w == 5 and BndZones('paint')[1].l == 8 and files['zones.json'], '기본 크기 · 저장')
+local function goto_(s, x, y) seat[s.net] = 'p1' pos[s.net] = vector3(x, y, 11) pos.p1 = pos[s.net] ev('arrive', 1) return st(1) end
+now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) check(s.place == 'repair' and s.zones[1].x == 2000, '먼저 수리 구역')
+check(goto_(s, 3000, 0).stage == 1, '도색 구역에 먼저 못 감') check(goto_(s, 2002.5, 0).stage == 1, '네모 밖 (가로)') check(goto_(s, 2001.5, 3.5).stage == 2, '네모 안')
+play(1, 2, 100) check(not st(1).tasks[2].done, '수리 구역에서 녹 제거 못 함')
+for _, t in ipairs(s.tasks) do if t.kind ~= 'rust' and t.kind ~= 'paint' then play(1, t.id, 100) end end
+s = st(1) check(s.stage == 1 and s.place == 'paint' and s.zones[1].x == 3000 and s.left == Config.DriveMinutes * 60, '수리 끝 → 도색 구역으로')
+play(1, 2, 100) check(not st(1).tasks[2].done, '가는 중엔 못 함') eng[s.net] = 1000 BndSalvageCheck() check(st(1), '가는 중 정상')
+s = goto_(s, 3000, 2) check(s.stage == 2, '도색 구역 도착') bank[1] = 0 Ps[1].Functions.AddMoney = function(t, n) bank[1] = bank[1] + n end
+local max = s.max for _, t in ipairs(s.tasks) do if not t.done then play(1, t.id, 100) end end check(st(1) == nil and bank[1] == max, '도색까지 하면 보상 ' .. bank[1])
+pos.p1 = vector3(3000, 0, 11) CMD['구역삭제'].fn(1) check(#BndZones('paint') == 0, '구역 삭제') pos.p1 = vector3(2000, 0, 11) CMD['구역삭제'].fn(1) check(#BndZones('repair') == 2, '다 지우면 튜닝샵 자리로') pos.p1 = was
 -- 도색 순서
 repeat now = now + 601 EX.Start(1) local s = st(1) local p = s.tasks[#s.tasks] seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('arrive', 1)
     if p.kind == 'paint' then play(1, p.id, 100) check(not st(1).tasks[#s.tasks].done, '도색 먼저 못 함') end EX.Quit(1) until p.kind == 'paint'
