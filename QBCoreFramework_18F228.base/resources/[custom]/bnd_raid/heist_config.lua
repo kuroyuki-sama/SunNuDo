@@ -59,7 +59,7 @@ Config.Heists = {
         tier = 4,
         name = '포트 잔쿠도 무기고 습격',
         short = '군사기지',
-        minPolice = 3, maxRep = -1000, minCrew = 1, maxCrew = 4,
+        minPolice = 2, maxRep = -1000, minCrew = 1, maxCrew = 4,
         cooldown = 90 * 60,
         playerCooldown = 90 * 60,
         timeLimit = 25 * 60,
