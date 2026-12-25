@@ -25,16 +25,18 @@ css.textContent = `
 #tyI.bad { border-color: #ff4d63; }
 #lk { width: 44vh; } #lk svg { display: block; width: 34vh; height: 34vh; margin: .6vh auto 1.2vh; }
 #lkH { display: flex; gap: .6vh; } #lkH i { width: 3.4vh; height: .8vh; background: #4ddc8c; } #lkH i.off { background: #4b5353; }
+#lkP .ar { animation: ar .7s ease-in-out infinite alternate; } @keyframes ar { from { opacity: .35; } }
 .mg .tip { text-align: center; font-size: 1.4vh; color: #a9b6b1; margin-top: 1vh; }`;
 document.head.appendChild(css);
 const add = h => { const d = document.createElement('div'); d.innerHTML = h; document.body.appendChild(d.firstElementChild); };
 add(`<div id="ty" class="mg"><h1>보안 해킹</h1><div class="in"><div class="ln"><span id="tyN"></span><span id="tyC"></span></div><div id="tySeg"></div>
 <div id="tyF"><div id="tyD"></div></div><div id="tyI"></div><div class="ln"><span>시간 <b id="tyT"></b></span><button id="tyX">중단</button></div></div></div>`);
-add(`<div id="lk" class="mg"><h1>자물쇠 따기</h1><div class="in"><div class="ln"><span>락픽</span><span id="lkH"></span></div>
+add(`<div id="lk" class="mg"><h1>자물쇠 따기</h1><div class="in"><div class="ln"><span>진행</span><span id="lkH"></span></div>
 <svg viewBox="-100 -100 200 200"><circle r="92" fill="#2b3234" stroke="#59666a" stroke-width="3"/><circle r="70" fill="#8d9698"/><circle r="66" fill="#a9b2b3"/>
-<g id="lkC"><circle r="50" fill="#c9a24a"/><circle r="50" fill="none" stroke="#7d6226" stroke-width="3"/><circle r="38" fill="#d8b461"/><path d="M-6 -20 a9 9 0 1 1 12 0 L10 24 L-10 24 Z" fill="#241d10"/></g>
-<g id="lkP"><rect x="-2.2" y="-96" width="4.4" height="88" rx="2" fill="#e9eef0" stroke="#5b6468" stroke-width="1"/><rect x="-5" y="-99" width="10" height="26" rx="3" fill="#c0392b"/></g></svg>
-<div class="ln"><span class="tip" style="margin:0">마우스로 각도를 찾고, 스페이스를 꾹 눌러 돌리세요</span><button id="lkX">중단</button></div></div></div>`);
+<g id="lkC"><circle r="50" fill="#c9a24a"/><circle r="50" fill="none" stroke="#7d6226" stroke-width="3"/><circle r="38" fill="#d8b461"/><rect x="-4" y="-34" width="8" height="68" rx="3" fill="#241d10"/></g>
+<g id="lkP"><g id="lkK"><rect x="-4" y="-46" width="8" height="50" rx="3" fill="#e9eef0" stroke="#5b6468"/><circle cy="-60" r="17" fill="#e9eef0" stroke="#5b6468"/><circle cy="-62" r="7" fill="#2b3234"/></g>
+<path class="ar" d="M0 -97 l9 12 h-18 z" fill="#4ddc8c"/></g></svg>
+<div class="ln"><span class="tip" style="margin:0">열쇠가 기울어진 쪽으로 마우스를 움직이세요</span><button id="lkX">중단</button></div></div></div>`);
 const $ = i => document.getElementById(i);
 let G = null;                                  // 지금 하는 게임 { type, id, ... }
 function end(ok) {
@@ -97,42 +99,43 @@ function typeKey(e) {
   if (G.done >= G.need) end(true);
 }
 
-// ───── 자물쇠 따기: 맞는 각도에 가까울수록 많이 돌아가요 · 틀린 데서 억지로 돌리면 락픽이 부러져요
+// ───── 자물쇠 따기: 열쇠가 기울어진 쪽으로 마우스를 밀면 조금씩 돌아가요 (steps 번 하면 열려요 · 실패 없음)
 function lockpick(d) {
-  G = { type: 'lk', id: d.id, picks: d.picks || 3, max: d.picks || 3, pad: d.pad || 6, goal: Math.random() * 150 - 75, a: 0, rot: 0, hp: 1, push: false, last: performance.now() };
-  $('lk').style.display = 'block'; heads(); G.raf = requestAnimationFrame(lockTick);
+  G = { type: 'lk', id: d.id, need: d.steps || 4, dist: (d.dist || 150) * innerHeight / 1080, done: 0, p: 0, rot: 0, show: 0, mx: null, my: null };
+  $('lk').style.display = 'block'; aim(); G.raf = requestAnimationFrame(lockTick);
 }
-const heads = () => $('lkH').innerHTML = Array.from({ length: G.max }, (_, i) => `<i class="${i < G.picks ? '' : 'off'}"></i>`).join('');
-function lockTick(now) {
+const heads = () => $('lkH').innerHTML = Array.from({ length: G.need }, (_, i) => `<i class="${i < G.done ? '' : 'off'}"></i>`).join('');
+function aim() {          // 다음 방향 (8방향 · 마우스가 화면 끝에 막히지 않는 쪽으로)
+  const free = a => { const r = a * Math.PI / 180, m = G.dist * 1.6, x = (G.mx ?? innerWidth / 2) + Math.sin(r) * m, y = (G.my ?? innerHeight / 2) - Math.cos(r) * m; return x > 0 && x < innerWidth && y > 0 && y < innerHeight; };
+  let l = [0, 45, 90, 135, 180, 225, 270, 315].filter(a => a !== G.a && free(a)); if (!l.length) l = [0, 90, 180, 270];
+  const from = G.cur ?? 0; G.a = l[Math.random() * l.length | 0]; G.p = 0;
+  G.show = from + (((G.a - from) % 360 + 540) % 360 - 180); G.cur = from; heads();
+}
+function lockTick() {
   if (!G || G.type !== 'lk') return;
-  const dt = Math.min(.05, (now - G.last) / 1000); G.last = now;
-  if (G.keys) G.a = Math.max(-90, Math.min(90, G.a + G.keys * 70 * dt));
-  const off = Math.max(0, Math.abs(G.a - G.goal) - G.pad), lim = 90 * Math.max(.04, 1 - off / 45);
-  let shake = 0;
-  if (G.push) {
-    G.rot = Math.min(lim, G.rot + 150 * dt);
-    if (G.rot >= 89.9) { $('lkC').setAttribute('transform', 'rotate(90)'); tone(520, .1, .07); setTimeout(() => tone(780, .15, .07), 90); return end(true); }
-    if (G.rot >= lim - .01) {
-      shake = Math.sin(now / 12) * 2.2; G.hp -= dt / .9;
-      if (G.hp <= 0) { G.picks--; G.hp = 1; G.push = false; tone(190, .25, .1, 'sawtooth'); heads(); if (G.picks <= 0) return end(false); }
-    }
-  } else G.rot = Math.max(0, G.rot - 260 * dt);
-  $('lkC').setAttribute('transform', `rotate(${G.rot})`); $('lkP').setAttribute('transform', `rotate(${G.a + shake})`);
+  G.cur += (G.show - G.cur) * .25; G.rot += (90 * (G.done + G.p / G.dist * .8) / G.need - G.rot) * .3;
+  $('lkC').setAttribute('transform', `rotate(${G.rot})`); $('lkP').setAttribute('transform', `rotate(${G.cur})`);
+  $('lkK').setAttribute('transform', `translate(0 ${-10 * G.p / G.dist})`);
   G.raf = requestAnimationFrame(lockTick);
 }
-document.addEventListener('mousemove', e => { if (G && G.type === 'lk') G.a = Math.max(-90, Math.min(90, (e.clientX / innerWidth - .5) * 360)); });
-document.addEventListener('mousedown', e => { if (G && G.type === 'lk' && e.target.tagName !== 'BUTTON') G.push = true; });
-document.addEventListener('mouseup', () => { if (G) G.push = false; });
+document.addEventListener('mousemove', e => {
+  if (!G || G.type !== 'lk') return;
+  const dx = G.mx === null ? 0 : e.clientX - G.mx, dy = G.my === null ? 0 : e.clientY - G.my, len = Math.hypot(dx, dy);
+  G.mx = e.clientX; G.my = e.clientY;
+  if (!len) return;
+  const r = G.a * Math.PI / 180, go = dx * Math.sin(r) - dy * Math.cos(r);
+  if (go > len * .5) G.p += go; else if (go < 0) G.p = Math.max(0, G.p + go * .5);      // 60도 안쪽이면 맞는 방향
+  if (G.p < G.dist) return;
+  G.done++; tone(380 + G.done * 90, .1, .06);
+  if (G.done >= G.need) { G.p = 0; heads(); $('lkC').setAttribute('transform', 'rotate(90)'); return end(true); }
+  aim();
+});
 document.addEventListener('keydown', e => {
   if (!G) return;
   e.preventDefault();
   if (e.code === 'Escape') return end(false);
   if (G.type === 'ty') return typeKey(e);
-  if (e.code === 'Space' && !e.repeat) G.push = true;
-  if (e.code === 'KeyA' || e.code === 'ArrowLeft') G.keys = -1;
-  if (e.code === 'KeyD' || e.code === 'ArrowRight') G.keys = 1;
 });
-document.addEventListener('keyup', e => { if (!G) return; if (e.code === 'Space') G.push = false; if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)) G.keys = 0; });
 $('tyX').onclick = $('lkX').onclick = () => end(false);
 
 // ───── 금고 문: 걸쇠 풀리는 소리 → 묵직하게 돌아가는 소리

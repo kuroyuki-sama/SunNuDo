@@ -279,10 +279,10 @@ local function pickDoor(id)
     Busy = true
     prompt(nil)
     playAnim('veh@break_in@0h@p_m_one@', 'low_force_entry_ds')
-    playGame({ action = 'lockpick', picks = c.picks, pad = c.pad }, function(ok)
+    playGame({ action = 'lockpick', steps = c.steps, dist = c.dist }, function(ok)
         Busy = false
         ClearPedTasks(PlayerPedId())
-        if ok then TriggerServerEvent('bnd_raid:h:door', id) else QBCore.Functions.Notify('자물쇠를 못 땄어요. 다시 해 보세요.', 'error') end
+        if ok then TriggerServerEvent('bnd_raid:h:door', id) else QBCore.Functions.Notify('자물쇠 따기를 그만뒀어요.', 'error') end
     end)
 end
 

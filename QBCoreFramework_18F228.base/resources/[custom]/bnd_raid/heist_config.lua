@@ -43,8 +43,8 @@ Config.Heists = {
         --   금고를 연 뒤에는 운송이 끝날 때까지 어디로 가도 크루 세션이에요. 지우면 예전처럼 초록 원에서 순간이동해요
         walkIn = { x = 250.0, y = 218.0, z = 106.0, enter = 28.0, leave = 36.0, height = 25.0 },
         -- 안쪽 잠긴 문 (qb-doorlock 에 등록된 문): 자물쇠 따기 미니게임으로 열어요 · 이 크루에게만 열려요
-        --   picks 락픽 개수 (다 부러지면 실패 · 바로 다시 할 수 있어요) · pad 맞는 각도 여유 (클수록 쉬워요)
-        pickDoors = { picks = 3, pad = 6 },
+        --   열쇠가 기울어진 쪽으로 마우스를 움직이면 돌아가요 · steps 몇 번 · dist 한 번에 움직일 거리 (작을수록 쉬워요)
+        pickDoors = { steps = 4, dist = 150 },
         -- 금고 문: 해킹에 성공하면 천천히 열리고 습격이 끝날 때까지 열려 있어요
         --   closed · open 방향 · seconds 열리는 시간 · camera 해킹한 사람에게 문 열리는 장면 보여주기
         vault = { model = 'v_ilev_bk_vaultdoor', x = 255.23, y = 223.98, z = 102.39, closed = 160.0, open = 70.0, seconds = 7.0, camera = true },
