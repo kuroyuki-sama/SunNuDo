@@ -80,9 +80,18 @@ local function push(src)
     local list = {}
     for i, s in ipairs(shops()) do list[i] = { name = s.name, x = s.pos.x, y = s.pos.y, z = s.pos.z } end
     TriggerClientEvent('bnd_salvage:client:state', src, {
-        id = j.id, stage = j.stage, net = j.net, name = j.name, grade = j.grade.label, spot = j.spot, tasks = j.tasks, rust = j.rust, rusty = j.rusty, clean = j.clean, hits = j.hits,
+        id = j.id, stage = j.stage, net = j.net, name = j.name, grade = j.grade.label, spot = j.spot, tasks = j.tasks, rust = j.rust, rusty = j.rusty, clean = j.clean, hits = j.hits, raised = j.raised,
         shops = list, left = math.max(0, j.endsAt - os.time()), max = j.grade.reward,
     })
+end
+
+-- 안전말목 (의뢰한 사람 게임이 만든 물체) 치우기
+local function clearStands(j)
+    for _, net in ipairs(j.stands or {}) do
+        local e = NetworkGetEntityFromNetworkId(net)
+        if e and e ~= 0 and DoesEntityExist(e) and GetEntityModel(e) == joaat(Config.StandModel) then DeleteEntity(e) end
+    end
+    j.stands = nil
 end
 
 local function finish(src, msg, kind)
@@ -91,6 +100,7 @@ local function finish(src, msg, kind)
     Jobs[src] = nil
     Ready[j.cid] = os.time() + Config.CooldownMinutes * 60
     if j.veh and DoesEntityExist(j.veh) then DeleteEntity(j.veh) end
+    clearStands(j)
     pcall(function() exports['qb-vehiclekeys']:RemoveKeys(src, j.plate) end)
     TriggerClientEvent('bnd_salvage:client:state', src, nil)
     if msg then notify(src, msg, kind or 'error', 10000) end
@@ -251,6 +261,26 @@ local function nearCar(src, j)
     return DoesEntityExist(j.veh) and #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(j.veh)) <= 8.0
 end
 
+-- 안전말목 설치 (타이어를 갈아야 할 때만)
+RegisterNetEvent('bnd_salvage:server:raise', function()
+    local src = source
+    local j = Jobs[src]
+    if not j or j.stage ~= 2 or j.raised or not nearCar(src, j) then return end
+    for _, t in ipairs(j.tasks) do
+        if t.kind == 'tire' and not t.done then
+            j.raised = true
+            push(src)
+            return notify(src, '안전말목을 설치했어요. 이제 타이어를 뺄 수 있어요.', 'success')
+        end
+    end
+end)
+RegisterNetEvent('bnd_salvage:server:stands', function(nets)
+    local j = Jobs[source]
+    if not j or not j.raised or type(nets) ~= 'table' then return end
+    j.stands = j.stands or {}
+    for i = 1, math.min(#nets, 4) do if tonumber(nets[i]) and #j.stands < 8 then j.stands[#j.stands + 1] = tonumber(nets[i]) end end
+end)
+
 RegisterNetEvent('bnd_salvage:server:begin', function(id)
     local src = source
     local j = Jobs[src]
@@ -258,6 +288,19 @@ RegisterNetEvent('bnd_salvage:server:begin', function(id)
     if not t or t.done or not nearCar(src, j) then return end
     if t.kind == 'paint' then
         for _, o in ipairs(j.tasks) do if o ~= t and not o.done then return notify(src, '도색은 다른 곳을 다 고친 뒤 마지막에 해요.', 'error') end end
+    end
+    if t.kind == 'tire' then
+        if not j.raised then return notify(src, '먼저 안전말목으로 차를 띄워 주세요.', 'error') end
+        if not t.step then
+            local ok, why = BndTireRoom(src, Config.Tire.OldItem)
+            if not ok then return notify(src, why, 'error') end
+        elseif t.step == 'off' then
+            if BndTireCount(src, Config.Tire.NewItem) < 1 or not BndTireTake(src, Config.Tire.NewItem) then
+                return notify(src, '새 타이어가 필요해요. 차량 부품 상점에서 사 오세요.', 'error')
+            end
+            t.step = 'mount'   -- 끼워 놨어요: 나사 조이기를 못 끝내도 타이어를 또 살 필요는 없어요
+            push(src)
+        end
     end
     j.now = { id = t.id, at = GetGameTimer() }
     TriggerClientEvent('bnd_salvage:client:game', src, t)
@@ -273,7 +316,19 @@ RegisterNetEvent('bnd_salvage:server:score', function(id, score)
     local t = taskOf(j, tonumber(id))
     score = tonumber(score) or 0
     if score ~= score then score = 0 end
-    t.score, t.done = math.floor(math.max(0, math.min(100, score)) + 0.5), true
+    score = math.floor(math.max(0, math.min(100, score)) + 0.5)
+    if t.kind == 'tire' and not t.step then   -- 나사를 다 풀었어요 → 폐타이어가 나와요
+        if not BndTireGive(src, Config.Tire.OldItem) then return notify(src, '가방이 꽉 차서 타이어를 뺄 수 없어요.', 'error') end
+        t.step, t.first = 'off', score
+        push(src)
+        return notify(src, '폐타이어를 뺐어요. 차량 부품 상점에서 팔고 새 타이어를 사 오세요.', 'success', 9000)
+    end
+    t.score, t.done = t.first and math.floor((t.first + score) / 2 + 0.5) or score, true
+    if t.kind == 'tire' then
+        j.raised = false
+        for _, o in ipairs(j.tasks) do if o.kind == 'tire' and not o.done then j.raised = true end end   -- 타이어를 다 갈면 차를 내려요
+        if not j.raised then clearStands(j) end
+    end
     if t.kind == 'rust' then
         swapClean(src, j)
         if Jobs[src] ~= j then return end
@@ -314,5 +369,8 @@ CreateThread(function() while true do Wait(3000) BndSalvageCheck() end end)
 AddEventHandler('playerDropped', function() finish(source) end)
 AddEventHandler('onResourceStop', function(r)
     if r ~= GetCurrentResourceName() then return end
-    for _, j in pairs(Jobs) do if j.veh and DoesEntityExist(j.veh) then DeleteEntity(j.veh) end end
+    for _, j in pairs(Jobs) do
+        if j.veh and DoesEntityExist(j.veh) then DeleteEntity(j.veh) end
+        clearStands(j)
+    end
 end)

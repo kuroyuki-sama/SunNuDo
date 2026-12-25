@@ -28,7 +28,15 @@ exports = setmetatable({}, { __call = function(_, n, f) EX[n] = f end, __index =
     if r == 'bnd_work' then return { BlockReason = function() return blocked end } end
     if r == 'qb-vehiclekeys' then return { GiveKeys = function(_, s, p) keysOf[s] = p end, RemoveKeys = function(_, s) keysOf[s] = nil end } end
 end })
-dofile('bnd_salvage/server.lua')
+local inv, room, cash, CMD = { {}, {}, {} }, true, 0, {}
+QB.Commands = { Add = function(n, _, _, _, f, perm) CMD[n] = perm end } QB.Shared.Items = {}
+function NetworkGetEntityFromNetworkId(n) return n end function GetEntityModel() return 'imp_prop_axel_stand_01a' end
+local INV = { GetItemCount = function(_, s, i) return inv[s][i] or 0 end, CanAddItem = function() return room end,
+    AddItem = function(_, s, i) if not room then return false end inv[s][i] = (inv[s][i] or 0) + 1 return true end,
+    RemoveItem = function(_, s, i) if (inv[s][i] or 0) < 1 then return false end inv[s][i] = inv[s][i] - 1 return true end }
+local mt = getmetatable(exports) local base = mt.__index mt.__index = function(t, r) if r == 'qb-inventory' then return INV end return base(t, r) end
+for s = 1, 3 do Ps[s].PlayerData.money = { cash = 0, bank = 0 } Ps[s].Functions.RemoveMoney = function(t, n) local m = Ps[s].PlayerData.money if m[t] < n then return false end m[t] = m[t] - n return true end end
+dofile('bnd_salvage/parts_server.lua') dofile('bnd_salvage/server.lua')
 local function st(s) for i = #sent, 1, -1 do if sent[i].n == 'bnd_salvage:client:state' and sent[i].s == s then return sent[i].a end end end
 local function ev(n, s, ...) _G.source = s EV['bnd_salvage:server:' .. n](...) end
 check(EX.Start(3).ok == false, '다른 사업체 직원은 못 받아요')
@@ -42,7 +50,13 @@ ev('arrive', 1) check(st(1).stage == 2, '도착')
 EX.Start(2) local b = st(2) seat[b.net] = 'p2' pos[b.net] = pos[v] pos.p2 = pos[v] ev('arrive', 2) check(st(2).stage == 1, '같은 정비소는 한 대씩')
 EX.Quit(2) check(not cars[b.net] and keysOf[2] == nil and EX.Start(2).ok == false, '포기 → 차 · 열쇠 정리 · 쿨타임') now = now + 599 check(EX.Start(2).ok == false, '9분 59초') now = now + 1 check(EX.Start(2).ok, '10분 뒤') EX.Quit(2)
 -- 점수
-local function play(s, id, score, ms) ev('begin', s, id) clock = clock + (ms or 5000) ev('score', s, id, score) end
+local function raw(s, id, score, ms) ev('begin', s, id) clock = clock + (ms or 5000) ev('score', s, id, score) end
+-- 타이어는 말목 → 빼기 → 새 타이어 → 끼우기까지 한 번에
+local function play(s, id, score, ms)
+    local x = st(s) local t = x and x.tasks[id]
+    if not t or t.kind ~= 'tire' then return raw(s, id, score, ms) end
+    ev('raise', s) raw(s, id, score, ms) inv[s].old_tire = 0 inv[s].new_tire = 1 raw(s, id, score, ms)
+end
 ev('score', 1, 1, 100) check(not st(1).tasks[1].done, '시작 없이 점수 못 보냄') play(1, 1, 100, 1000) check(not st(1).tasks[1].done, '너무 빠르면 무효')
 pos.p1 = vector3(0, 0, 0) play(1, 1, 100) check(not st(1).tasks[1].done, '멀면 못 고침') pos.p1 = pos[v]
 ev('begin', 1, 1) ev('score', 1, 1, 0 / 0)
@@ -79,6 +93,29 @@ for _, m in ipairs(Config.Grades[1].models) do check(Config.RustyModels[m], '녹
 check(okR, '보상 = 등급 × (40% + 점수 60%) · 최대 3천만원') check(okT, '고칠 곳 구성 · 도색은 마지막')
 for _, k in ipairs({ 'engine_fix', 'engine_swap', 'tire', 'door_attach', 'door_swap', 'glass', 'rust', 'paint' }) do check(kinds[k], '나온 적 있음 ' .. k) end
 for k, p in pairs({ ['실속형'] = 50, ['중급'] = 35, ['하이엔드'] = 15 }) do check(math.abs((grades[k] or 0) / 30 - p) < 4, k .. ' 확률') end
+-- 타이어 순서
+repeat now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) local k for i, t in ipairs(s.tasks) do if t.kind == 'tire' then k = i end end
+    if k then
+        seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('raise', 1) check(not st(1).raised, '도착 전엔 못 띄움') ev('arrive', 1) inv[1] = {}
+        raw(1, k, 100) check(not st(1).tasks[k].step, '말목 없이는 못 뺌') ev('raise', 1) check(st(1).raised, '말목')
+        ev('stands', 1, { 9001, 9002 }) cars[9001] = true cars[9002] = true
+        inv[1].old_tire = 2 raw(1, k, 80) check(not st(1).tasks[k].step, '두 개 들고 있으면 못 뺌') inv[1] = {}
+        room = false raw(1, k, 80) check(not st(1).tasks[k].step, '가방 꽉 차면 못 뺌') room = true
+        raw(1, k, 80) check(st(1).tasks[k].step == 'off' and inv[1].old_tire == 1 and not st(1).tasks[k].done, '폐타이어 지급')
+        raw(1, k, 100) check(st(1).tasks[k].step == 'off', '새 타이어 없으면 못 끼움')
+        -- 상점
+        local spot, was = Config.PartsShops[1].pos, pos.p1
+        ev('parts', 1, 'sell', 1) check(inv[1].old_tire == 1, '상점에서 멀면 못 팜') pos.p1 = vector3(spot.x, spot.y, spot.z)
+        local got = 0 Ps[1].Functions.AddMoney = function(t, n) got = got + n if t == 'bank' then bank[1] = (bank[1] or 0) + n end end
+        ev('parts', 1, 'sell', 1) ev('parts', 1, 'sell', 1) check(got == 500000 and inv[1].old_tire == 0, '폐타이어 +50만원 한 번만')
+        ev('parts', 1, 'buy', 1) check((inv[1].new_tire or 0) == 0, '돈 없으면 못 삼') Ps[1].PlayerData.money.bank = 1500000 ev('parts', 1, 'buy', 1)
+        check(inv[1].new_tire == 1 and Ps[1].PlayerData.money.bank == 500000, '새 타이어 -100만원') Ps[1].PlayerData.money.cash = 5000000 ev('parts', 1, 'buy', 1) ev('parts', 1, 'buy', 1) check(inv[1].new_tire == 2, '두 개까지만')
+        pos.p1 = was ev('begin', 1, k) check(st(1).tasks[k].step == 'mount' and inv[1].new_tire == 1, '끼우면 새 타이어를 씀')
+        raw(1, k, 60) check(st(1).tasks[k].done and st(1).tasks[k].score == 70 and inv[1].new_tire == 1, '빼기 · 끼우기 평균 점수 · 두 번 안 씀')
+        local more for _, t in ipairs(st(1).tasks) do if t.kind == 'tire' and not t.done then more = true end end
+        check(st(1).raised == (more == true), '다 갈면 차를 내림') EX.Quit(1) check(not cars[9001] and not cars[9002], '말목 치움')
+    end until k
+check(CMD.partspoint == 'admin', '/partspoint 관리자')
 -- 도색 순서
 repeat now = now + 601 EX.Start(1) local s = st(1) local p = s.tasks[#s.tasks] seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('arrive', 1)
     if p.kind == 'paint' then play(1, p.id, 100) check(not st(1).tasks[#s.tasks].done, '도색 먼저 못 함') end EX.Quit(1) until p.kind == 'paint'

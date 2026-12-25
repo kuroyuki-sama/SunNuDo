@@ -1,0 +1,152 @@
+-- 차량 부품 상점 (직원 NPC · 메뉴) + 타이어를 양손으로 들고 다니기
+local QBCore = exports['qb-core']:GetCoreObject()
+local T = Config.Tire
+local Peds, Blips, Shown = {}, {}, false
+
+function BndTires()   -- 가방의 폐타이어 · 새 타이어 수
+    local old, new = 0, 0
+    for _, it in pairs((QBCore.Functions.GetPlayerData() or {}).items or {}) do
+        if it and it.name == T.OldItem then old = old + (it.amount or 1) elseif it and it.name == T.NewItem then new = new + (it.amount or 1) end
+    end
+    return old, new
+end
+
+local function load(model)
+    local h = joaat(model)
+    if not IsModelInCdimage(h) then return nil end
+    RequestModel(h)
+    local t = GetGameTimer() + 4000
+    while not HasModelLoaded(h) and GetGameTimer() < t do Wait(10) end
+    return HasModelLoaded(h) and h or nil
+end
+BndLoadModel = load
+
+local function dropPed(i) if Peds[i] and DoesEntityExist(Peds[i]) then DeleteEntity(Peds[i]) end Peds[i] = nil end
+local function refresh()
+    for i in pairs(Peds) do dropPed(i) end
+    for _, b in ipairs(Blips) do RemoveBlip(b) end
+    Blips = {}
+    for i, s in ipairs(Config.PartsShops) do
+        local b = AddBlipForCoord(s.pos.x, s.pos.y, s.pos.z)
+        SetBlipSprite(b, 402) SetBlipColour(b, 47) SetBlipScale(b, 0.7) SetBlipAsShortRange(b, true)
+        BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('차량 부품 상점') EndTextCommandSetBlipName(b)
+        Blips[i] = b
+    end
+end
+CreateThread(function() Wait(1500) refresh() end)
+RegisterNetEvent('bnd_salvage:client:partsMoved', function(n, pos) if Config.PartsShops[n] then Config.PartsShops[n].pos = pos refresh() end end)
+local function resync(res) if res == GetCurrentResourceName() then SetTimeout(200, refresh) end end
+AddEventHandler('bnd_cfg:set', resync)
+AddEventHandler('bnd_cfg:all', resync)
+
+local function spawn(i, s)
+    local h = load(Config.PartsPed)
+    if not h or Peds[i] then return end
+    local ok, gz = GetGroundZFor_3dCoord(s.pos.x, s.pos.y, s.pos.z + 1.0, false)
+    local ped = CreatePed(4, h, s.pos.x, s.pos.y, ok and gz or s.pos.z - 1.0, s.pos.w, false, true)
+    SetEntityHeading(ped, s.pos.w)
+    FreezeEntityPosition(ped, true)
+    SetEntityInvincible(ped, true)
+    SetBlockingOfNonTemporaryEvents(ped, true)
+    SetModelAsNoLongerNeeded(h)
+    Peds[i] = ped
+end
+
+local function man(n) return tostring(n // 10000) .. '만원' end
+local function menu(i)
+    local old, new = BndTires()
+    exports['qb-menu']:openMenu({
+        { header = '차량 부품 상점', txt = ('가진 것: 폐타이어 %d개 · 새 타이어 %d개'):format(old, new), isMenuHeader = true },
+        { header = ('폐타이어 팔기  (+%s)'):format(man(T.SellPrice)), txt = old > 0 and '한 개를 팔고 현금을 받아요' or '팔 폐타이어가 없어요', disabled = old < 1,
+            params = { event = 'bnd_salvage:client:parts', args = { act = 'sell', shop = i } } },
+        { header = ('새 타이어 사기  (-%s)'):format(man(T.BuyPrice)), txt = ('한 개를 사요 · 타이어는 %d개까지 들 수 있어요'):format(T.MaxTires), disabled = old + new >= T.MaxTires,
+            params = { event = 'bnd_salvage:client:parts', args = { act = 'buy', shop = i } } },
+        { header = '닫기', params = { event = 'qb-menu:client:closeMenu' } },
+    })
+end
+RegisterNetEvent('bnd_salvage:client:parts', function(d)
+    TriggerServerEvent('bnd_salvage:server:parts', d.act, d.shop)
+    Wait(500)
+    menu(d.shop)   -- 팔고 바로 살 수 있게 다시 열어요
+end)
+
+local function hint(on)
+    if on == Shown then return end
+    Shown = on
+    if on then exports['qb-core']:DrawText('[E] 차량 부품 상점', 'left') else exports['qb-core']:HideText() end
+end
+CreateThread(function()
+    while true do
+        local sleep, near = 1000, nil
+        local ped = PlayerPedId()
+        local pos = GetEntityCoords(ped)
+        for i, s in ipairs(Config.PartsShops) do
+            local d = #(pos - vector3(s.pos.x, s.pos.y, s.pos.z))
+            if d < 60.0 then if not Peds[i] then spawn(i, s) end elseif d > 80.0 and Peds[i] then dropPed(i) end
+            if d < 15.0 then sleep = 200 end
+            if d < 2.6 then near = i end
+        end
+        if near and not IsPedInAnyVehicle(ped, false) and not IsEntityDead(ped) and not IsNuiFocused() then
+            sleep = 0
+            hint(true)
+            if IsControlJustReleased(0, 38) then hint(false) menu(near) Wait(400) end
+        else
+            hint(false)
+        end
+        Wait(sleep)
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- 양손으로 들기: 가방에 타이어가 있으면 저절로 들어요 (차에 타면 내려놓고, 트렁크에 넣으면 안 들어요)
+--------------------------------------------------------------------------------
+BndTireBusy = false          -- 수리 동작 중에는 잠깐 안 들어요
+local Held, HeldItem = nil, nil
+local DICT = 'anim@heists@box_carry@'
+local function letGo()
+    if not Held then return end
+    if DoesEntityExist(Held) then DetachEntity(Held, true, true) DeleteEntity(Held) end
+    Held, HeldItem = nil, nil
+    StopAnimTask(PlayerPedId(), DICT, 'idle', 3.0)
+end
+CreateThread(function()
+    while true do
+        local sleep = 500
+        local ped = PlayerPedId()
+        local old, new = BndTires()
+        local want = new > 0 and T.NewItem or old > 0 and T.OldItem or nil
+        local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
+        if want and (BndTireBusy or IsPedInAnyVehicle(ped, true) or IsEntityDead(ped) or md.isdead or md.inlaststand or md.ishandcuffed or IsPedSwimming(ped)) then want = nil end
+        if HeldItem ~= want then letGo() end
+        if want and not Held then
+            local h = load(want == T.NewItem and T.NewProp or T.OldProp) or load(T.FallbackProp)
+            if h then
+                SetCurrentPedWeapon(ped, joaat('WEAPON_UNARMED'), true)
+                local c = GetEntityCoords(ped)
+                local o = CreateObject(h, c.x, c.y, c.z + 0.2, true, true, false)
+                SetEntityCollision(o, false, false)
+                local p = T.CarryOffset
+                AttachEntityToEntity(o, ped, GetPedBoneIndex(ped, 28422), p[1], p[2], p[3], p[4], p[5], p[6], true, true, false, true, 1, true)
+                SetModelAsNoLongerNeeded(h)
+                Held, HeldItem = o, want
+            end
+        end
+        if Held then
+            sleep = 0
+            if not IsEntityPlayingAnim(ped, DICT, 'idle', 3) and not IsPedRagdoll(ped) then
+                RequestAnimDict(DICT)
+                if HasAnimDictLoaded(DICT) then TaskPlayAnim(ped, DICT, 'idle', 5.0, -5.0, -1, 49, 0.0, false, false, false) end
+            end
+            -- 두 손이 바빠요: 달리기 · 점프 · 공격 · 무기 꺼내기 막기
+            for _, c in ipairs({ 21, 22, 24, 25, 37, 44, 140, 141, 142, 257, 263 }) do DisableControlAction(0, c, true) end
+        end
+        Wait(sleep)
+    end
+end)
+
+AddEventHandler('onResourceStop', function(r)
+    if r ~= GetCurrentResourceName() then return end
+    for i in pairs(Peds) do dropPed(i) end
+    letGo()
+    hint(false)
+end)

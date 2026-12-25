@@ -8,7 +8,7 @@ Config = {}
 Config.Business = 'tuning'          -- 이 사업체 직원만 (bnd_business id)
 Config.CooldownMinutes = 10         -- 끝나고(성공 · 실패 · 포기) 다시 받을 때까지 (분, 사람마다)
 Config.DriveMinutes = 20            -- 차를 가져올 제한 시간 (분)
-Config.RepairMinutes = 15           -- 정비소에 온 뒤 다 고칠 제한 시간 (분)
+Config.RepairMinutes = 25           -- 정비소에 온 뒤 다 고칠 제한 시간 (분)
 
 -- 등급 (chance = 나올 비중 · reward = 미니게임을 완벽하게 했을 때 보상 · parts = 고칠 곳 수)
 Config.Grades = {
@@ -33,6 +33,29 @@ Config.PaintColors = {              -- 도색 의뢰 색
     { id = 27, name = '빨강', hex = '#c00e1a' }, { id = 38, name = '주황', hex = '#f78616' }, { id = 88, name = '노랑', hex = '#f5d72c' },
     { id = 55, name = '연두', hex = '#66b81f' }, { id = 70, name = '하늘', hex = '#2f7fd6' }, { id = 145, name = '보라', hex = '#7d2a96' },
     { id = 135, name = '분홍', hex = '#f21f99' }, { id = 111, name = '흰색', hex = '#f0f0f0' },
+}
+
+--------------------------------------------------------------------------------
+-- 타이어 교체: 안전말목 → 나사 1~5 풀기 → 폐타이어(아이템) → 부품 상점에서 새 타이어 → 끼우고 나사 5~1 조이기
+--------------------------------------------------------------------------------
+Config.Tire = {
+    OldItem = 'old_tire', NewItem = 'new_tire',
+    SellPrice = 500000,                     -- 폐타이어 파는 값 (현금으로 받아요)
+    BuyPrice = 1000000,                     -- 새 타이어 사는 값 (현금 먼저, 모자라면 은행)
+    MaxTires = 2,                           -- 들 수 있는 타이어 수 (폐타이어 + 새 타이어)
+    OldProp = 'prop_rub_tyre_01', NewProp = 'imp_prop_impexp_tyre_01a', FallbackProp = 'prop_wheel_tyre',
+    CarryOffset = { 0.0, -0.10, -0.12, 0.0, 0.0, 0.0 },   -- 손에 든 자리 (x, y, z, 회전 x, y, z)
+}
+Config.StandModel = 'imp_prop_axel_stand_01a'   -- 안전말목
+Config.StandSeconds = 5             -- 안전말목 놓는 시간 (초)
+Config.LiftHeight = 0.32            -- 차를 띄우는 높이 (m)
+
+-- 차량 부품 상점 (직원이 서는 자리 · 바라보는 방향). ⚠️ 추정값: 게임 안에서 /partspoint 번호 로 맞추세요
+Config.PartsPed = 's_m_y_xmech_01'
+Config.PartsShops = {
+    { name = '차량 부품 상점 (번튼)',      pos = vector4(-362.0, -132.5, 38.70, 70.0) },
+    { name = '차량 부품 상점 (공항)',      pos = vector4(-1140.5, -1993.0, 13.17, 315.0) },
+    { name = '차량 부품 상점 (68번 도로)', pos = vector4(1183.0, 2651.0, 37.81, 0.0) },
 }
 
 Config.ArriveRange = 6.0            -- 튜닝샵 자리에서 이 거리(m) 안에 세우면 [E] 수리 시작

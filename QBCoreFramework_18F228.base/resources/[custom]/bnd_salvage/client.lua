@@ -3,6 +3,14 @@ local QBCore = exports['qb-core']:GetCoreObject()
 
 local J = nil                       -- 지금 의뢰 (서버가 보내 준 상태)
 local Applied, Blip, Gaming = nil, nil, false
+local Dressing = false              -- 차 모습을 바꾸는 중
+local Cam = nil                     -- 바퀴를 크게 보는 카메라
+local function stopCam()
+    if not Cam then return end
+    RenderScriptCams(false, true, 400, true, true)
+    DestroyCam(Cam, false)
+    Cam = nil
+end
 local Prompt = nil
 
 local function prompt(text)
@@ -26,6 +34,7 @@ end
 --------------------------------------------------------------------------------
 -- 차 모습: 싹 고친 다음, 아직 안 고친 곳만 다시 망가뜨려요
 --------------------------------------------------------------------------------
+local WHEEL_NO = { [0] = 0, [1] = 1, [4] = 2, [5] = 3 }   -- 타이어 번호 → 바퀴 번호
 local function dress(veh, job)
     if not control(veh) then return false end
     local todo, metal = {}, false
@@ -44,7 +53,9 @@ local function dress(veh, job)
     local paint
     for _, t in ipairs(job.tasks) do
         if not t.done then
-            if t.kind == 'tire' then SetVehicleTyreBurst(veh, t.idx, false, 600.0)
+            if t.kind == 'tire' then
+                if t.step == 'off' then BreakOffVehicleWheel(veh, WHEEL_NO[t.idx], false, true, false, false)   -- 바퀴를 뺀 모습
+                elseif t.step ~= 'mount' then SetVehicleTyreBurst(veh, t.idx, false, 600.0) end
             elseif t.kind == 'door_attach' then SetVehicleDoorBroken(veh, t.idx, true)
             elseif t.kind == 'door_swap' then SetVehicleDoorOpen(veh, t.idx, true, false)
             elseif t.kind == 'glass' then SmashVehicleWindow(veh, t.idx) end
@@ -73,6 +84,54 @@ local function dress(veh, job)
     SetVehiclePetrolTankHealth(veh, 1000.0)
     if job.stage == 1 then SetVehicleMaxSpeed(veh, Config.MaxSpeed + 0.0) end
     return true
+end
+
+--------------------------------------------------------------------------------
+-- 안전말목으로 띄우기 · 내리기
+--------------------------------------------------------------------------------
+local Base, LiftNow, Stands = nil, 0.0, {}   -- Base = 바닥에 세웠을 때 자리 { x, y, z, h }
+local function dropStands()
+    for _, o in ipairs(Stands) do if DoesEntityExist(o) then DeleteEntity(o) end end
+    Stands = {}
+end
+local function place(veh, up, at)
+    at = at or Base
+    if not at then return end
+    SetEntityCoordsNoOffset(veh, at.x, at.y, at.z + up, false, false, false)
+    SetEntityHeading(veh, at.h)
+end
+local function lift(veh, on)
+    local at, up = Base, LiftNow   -- 도중에 의뢰가 끝나도 안전하게 따로 들고 있어요
+    if not at or not control(veh) then return end
+    FreezeEntityPosition(veh, true)
+    local to = on and Config.LiftHeight or 0.0
+    if not on then dropStands() end
+    while math.abs(up - to) > 0.005 and DoesEntityExist(veh) do   -- 천천히 올리고 내려요
+        up = up + math.max(-0.006, math.min(0.006, to - up))
+        place(veh, up, at)
+        Wait(0)
+    end
+    if DoesEntityExist(veh) then place(veh, to, at) end
+    if Base ~= at then return end
+    LiftNow = to
+    if on and #Stands == 0 then
+        local h = BndLoadModel(Config.StandModel)
+        if not h then return end
+        local lo, hi = GetModelDimensions(GetEntityModel(veh))
+        local nets = {}
+        for _, s in ipairs({ { lo.x * 0.62, hi.y * 0.36 }, { hi.x * 0.62, hi.y * 0.36 }, { lo.x * 0.62, lo.y * 0.36 }, { hi.x * 0.62, lo.y * 0.36 } }) do
+            local p = GetOffsetFromEntityInWorldCoords(veh, s[1], s[2], 0.0)
+            local ok, gz = GetGroundZFor_3dCoord(p.x, p.y, at.z + 0.5, false)
+            local o = CreateObject(h, p.x, p.y, ok and gz or at.z + lo.z, true, true, false)
+            SetEntityHeading(o, at.h)
+            FreezeEntityPosition(o, true)
+            SetEntityCollision(o, false, false)
+            Stands[#Stands + 1] = o
+            nets[#nets + 1] = ObjToNet(o)
+        end
+        SetModelAsNoLongerNeeded(h)
+        TriggerServerEvent('bnd_salvage:server:stands', nets)
+    end
 end
 
 --------------------------------------------------------------------------------
@@ -108,7 +167,9 @@ local function panel(driving)
         steps = { { label = J.spot.name .. '에서 폐차 타기', done = driving, now = not driving }, { label = 'LS 커스텀으로 몰고 가기', now = driving } }
     else
         for i, t in ipairs(J.tasks) do
-            steps[i] = { label = t.label, done = t.done, sub = t.done and (t.score .. '점') or nil, now = not t.done }
+            local sub = t.done and (t.score .. '점') or nil
+            if t.kind == 'tire' and not t.done then sub = not J.raised and '말목 설치' or t.step == 'off' and '새 타이어' or t.step == 'mount' and '나사 조이기' or '빼기' end
+            steps[i] = { label = t.label, done = t.done, sub = sub, now = not t.done }
             if t.done then done = done + 1 end
         end
     end
@@ -120,8 +181,10 @@ RegisterNetEvent('bnd_salvage:client:state', function(s)
     local before = J
     if not s then
         J, Applied = nil, nil
+        dropStands()
+        Base, LiftNow = nil, 0.0
         setBlip(nil) prompt(nil) panel()
-        if Gaming then Gaming = false SetNuiFocus(false, false) SendNUIMessage({ action = 'stopGame' }) ClearPedTasks(PlayerPedId()) end
+        if Gaming then Gaming, BndTireBusy = false, false SetNuiFocus(false, false) stopCam() SendNUIMessage({ action = 'stopGame' }) ClearPedTasks(PlayerPedId()) end
         -- 마지막으로 고친 모습까지 보여 주고 차는 서버가 치워요
         if before and before.stage == 2 then
             local v = NetworkDoesNetworkIdExist(before.net) and NetworkGetEntityFromNetworkId(before.net) or 0
@@ -139,7 +202,10 @@ RegisterNetEvent('bnd_salvage:client:state', function(s)
         if before and before.net ~= s.net then   -- 녹을 벗겨서 깨끗한 차로 바뀌었어요: 새 차가 보일 때까지 기다렸다가 고정
             local t = GetGameTimer() + 5000
             while J == s and not v and GetGameTimer() < t do Wait(50) v = car() end
-            if v and control(v) then FreezeEntityPosition(v, true) SetEntityInvincible(v, true) end
+            if v and control(v) then
+                FreezeEntityPosition(v, true) SetEntityInvincible(v, true)
+                if Base then place(v, LiftNow) end
+            end
         end
         if v then
             local ped = PlayerPedId()
@@ -153,9 +219,14 @@ RegisterNetEvent('bnd_salvage:client:state', function(s)
                     FreezeEntityPosition(v, true)
                     SetEntityInvincible(v, true)
                     for i = 0, 5 do SetVehicleDoorShut(v, i, true) end
+                    local c = GetEntityCoords(v)
+                    Base, LiftNow = { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(v) }, 0.0
                 end
             end
+            Dressing = true
             dress(v, s)   -- 마지막 수리 뒤에도 고친 모습이 보이게 받은 상태로 입혀요
+            lift(v, s.raised == true)
+            Dressing = false
         end
     end
 end)
@@ -164,12 +235,21 @@ end)
 -- 고칠 곳 자리 (차 크기에 맞춰서)
 --------------------------------------------------------------------------------
 local WHEEL = { [0] = 'wheel_lf', [1] = 'wheel_rf', [4] = 'wheel_lr', [5] = 'wheel_rr' }
+local WheelAt = {}   -- 바퀴를 빼면 뼈대 자리를 못 읽을 수 있어서 처음 본 자리를 기억해요
+local function wheelOffset(veh, t)
+    local key = J.id .. ':' .. t.idx
+    if not WheelAt[key] then
+        local lo, hi = GetModelDimensions(GetEntityModel(veh))
+        local b = GetEntityBoneIndexByName(veh, WHEEL[t.idx])
+        WheelAt[key] = b ~= -1 and GetOffsetFromEntityGivenWorldCoords(veh, GetWorldPositionOfEntityBone(veh, b)) or vector3((t.idx % 2 == 0) and lo.x or hi.x, t.idx < 2 and hi.y * 0.6 or lo.y * 0.6, 0.0)
+    end
+    return WheelAt[key]
+end
 local function spotOf(veh, t)
     local lo, hi = GetModelDimensions(GetEntityModel(veh))
     local out = 0.45
     if t.kind == 'tire' then
-        local b = GetEntityBoneIndexByName(veh, WHEEL[t.idx])
-        local o = b ~= -1 and GetOffsetFromEntityGivenWorldCoords(veh, GetWorldPositionOfEntityBone(veh, b)) or vector3((t.idx % 2 == 0) and lo.x or hi.x, t.idx < 2 and hi.y * 0.6 or lo.y * 0.6, 0.0)
+        local o = wheelOffset(veh, t)
         return GetOffsetFromEntityInWorldCoords(veh, (o.x < 0 and lo.x - out or hi.x + out), o.y, 0.0)
     end
     local rear = false
@@ -193,12 +273,37 @@ end
 --------------------------------------------------------------------------------
 -- 미니게임 (화면은 html/games.js)
 --------------------------------------------------------------------------------
+-- 바퀴를 크게 비추고, 나사 5개가 화면 어디에 있는지 (0~1) 돌려줘요
+local function wheelView(v, t)
+    local o = wheelOffset(v, t)
+    local side = o.x < 0 and -1.0 or 1.0
+    local hub = GetOffsetFromEntityInWorldCoords(v, o.x + side * 0.12, o.y, o.z)
+    local eye = GetOffsetFromEntityInWorldCoords(v, o.x + side * 1.35, o.y, o.z + 0.06)
+    Cam = CreateCamWithParams('DEFAULT_SCRIPTED_CAMERA', eye.x, eye.y, eye.z, 0.0, 0.0, 0.0, 38.0, false, 2)
+    PointCamAtCoord(Cam, hub.x, hub.y, hub.z)
+    SetCamActive(Cam, true)
+    RenderScriptCams(true, true, 500, true, true)
+    CreateThread(function() while Cam do SetEntityLocallyInvisible(PlayerPedId()) Wait(0) end end)   -- 내 몸이 바퀴를 안 가리게
+    Wait(650)
+    local pts = {}
+    for i = 0, 4 do
+        local a = -math.pi / 2 + i * 2 * math.pi / 5
+        local p = GetOffsetFromEntityInWorldCoords(v, o.x + side * 0.12, o.y - side * math.cos(a) * 0.085, o.z - math.sin(a) * 0.085)
+        local ok, x, y = GetScreenCoordFromWorldCoord(p.x, p.y, p.z)
+        if not ok then return nil end   -- 못 구하면 화면 가운데에 그려요
+        pts[i + 1] = { x = x, y = y }
+    end
+    return pts
+end
+
 RegisterNetEvent('bnd_salvage:client:game', function(t)
     if not J or Gaming then return end
     local v = car()
     if not v then return end
-    Gaming = true
+    Gaming, BndTireBusy = true, true
     prompt(nil)
+    local limit = GetGameTimer() + 5000
+    while Dressing and GetGameTimer() < limit do Wait(50) end   -- 새 바퀴가 끼워진 모습이 될 때까지
     local ped = PlayerPedId()
     TaskTurnPedToFaceEntity(ped, v, 600)
     if t.kind:find('engine') and control(v) then
@@ -207,20 +312,23 @@ RegisterNetEvent('bnd_salvage:client:game', function(t)
         SetVehicleDoorOpen(v, rear and 5 or 4, false, false)
     end
     Wait(600)
-    if not J then Gaming = false return end
+    if not J then Gaming, BndTireBusy = false, false return end
     local dict = 'mini@repair'
     RequestAnimDict(dict)
     local till = GetGameTimer() + 2000
     while not HasAnimDictLoaded(dict) and GetGameTimer() < till do Wait(10) end
     if HasAnimDictLoaded(dict) then TaskPlayAnim(ped, dict, 'fixing_a_ped', 4.0, -4.0, -1, 1, 0.0, false, false, false) RemoveAnimDict(dict) end
+    local pts = t.kind == 'tire' and DoesEntityExist(v) and wheelView(v, t) or nil
+    if not J then stopCam() Gaming, BndTireBusy = false, false return end
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'game', kind = t.kind, label = t.label, id = t.id, color = t.color })
+    SendNUIMessage({ action = 'game', kind = t.kind, label = t.label, id = t.id, color = t.color, pts = pts, mount = t.step == 'mount' })
 end)
 
 RegisterNUICallback('done', function(d, cb)
     cb('ok')
     if not Gaming then return end
-    Gaming = false
+    Gaming, BndTireBusy = false, false
+    stopCam()
     SetNuiFocus(false, false)
     ClearPedTasks(PlayerPedId())
     TriggerServerEvent('bnd_salvage:server:score', d.id, d.score)
@@ -233,7 +341,8 @@ CreateThread(function()
         if Gaming then
             local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
             if IsEntityDead(PlayerPedId()) or md.isdead or md.inlaststand or md.ishandcuffed then
-                Gaming = false
+                Gaming, BndTireBusy = false, false
+                stopCam()
                 SetNuiFocus(false, false)
                 SendNUIMessage({ action = 'stopGame' })
             end
@@ -241,16 +350,50 @@ CreateThread(function()
     end
 end)
 
+-- 안전말목 놓기 (진행바)
+local function setStands()
+    BndTireBusy = true
+    SetTimeout(Config.StandSeconds * 1000 + 3000, function() if not Gaming then BndTireBusy = false end end)
+    QBCore.Functions.Progressbar('bnd_salvage_stand', '안전말목 설치하는 중...', Config.StandSeconds * 1000, false, true, {
+        disableMovement = true, disableCarMovement = true, disableMouse = false, disableCombat = true,
+    }, { animDict = 'amb@medic@standing@kneel@base', anim = 'base', flags = 1 }, {}, {}, function()
+        BndTireBusy = false
+        ClearPedTasks(PlayerPedId())
+        TriggerServerEvent('bnd_salvage:server:raise')
+    end, function()
+        BndTireBusy = false
+        ClearPedTasks(PlayerPedId())
+    end)
+end
+
+-- 정비소 단계 지도 표시: 새 타이어가 필요하면 가까운 부품 상점, 들고 있으면 폐차
+local function repairBlip(pos, v)
+    local need, _, new = 0, BndTires()
+    for _, t in ipairs(J.tasks) do if t.kind == 'tire' and t.step == 'off' and not t.done then need = need + 1 end end
+    if need > 0 and new == 0 then
+        local best, bd
+        for i, s in ipairs(Config.PartsShops) do
+            local d = #(pos - vector3(s.pos.x, s.pos.y, s.pos.z))
+            if not bd or d < bd then best, bd = i, d end
+        end
+        local s = Config.PartsShops[best]
+        return s and setBlip('parts' .. best, s.pos.x, s.pos.y, s.pos.z, s.name, true)
+    end
+    if Base and #(pos - vector3(Base.x, Base.y, Base.z)) > 25.0 then return setBlip('fix', Base.x, Base.y, Base.z, '폐차 수리 · ' .. J.name, true) end
+    setBlip(nil)
+end
+
 --------------------------------------------------------------------------------
 -- 의뢰 진행
 --------------------------------------------------------------------------------
 CreateThread(function()
-    local wasDriving
+    local wasDriving, blipAt = nil, 0
     while true do
         local sleep = 500
         if J then
             local ped = PlayerPedId()
             local pos, v = GetEntityCoords(ped), car()
+            if J.stage == 2 and GetGameTimer() > blipAt then blipAt = GetGameTimer() + 1000 repairBlip(pos, v) end
             if J.stage == 1 then
                 if v and Applied ~= J.id and #(pos - GetEntityCoords(v)) < 120.0 and HasCollisionLoadedAroundEntity(v) then
                     if control(v) then
@@ -289,7 +432,7 @@ CreateThread(function()
                         end
                     end
                 end
-            elseif v and not Gaming and not IsPedInAnyVehicle(ped, false) and #(pos - GetEntityCoords(v)) < 15.0 then
+            elseif v and not Gaming and not BndTireBusy and not IsPedInAnyVehicle(ped, false) and #(pos - GetEntityCoords(v)) < 15.0 then
                 sleep = 0
                 local best, bd, others = nil, Config.TaskRange, 0
                 for _, t in ipairs(J.tasks) do if not t.done and t.kind ~= 'paint' then others = others + 1 end end
@@ -301,15 +444,24 @@ CreateThread(function()
                         if d < bd then best, bd = t, d end
                     else t.at = nil end
                 end
+                local _, new = BndTires()
                 for _, t in ipairs(J.tasks) do
+                    t.text = t.label
+                    if t.kind == 'tire' then
+                        t.text = not J.raised and '안전말목 설치' or t.step == 'off' and (new > 0 and '새 타이어 끼우기' or '새 타이어 필요 (부품 상점)') or t.step == 'mount' and '나사 조이기' or t.label
+                    end
                     if t.at then
                         DrawMarker(28, t.at.x, t.at.y, t.at.z, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.09, 0.09, 0.09, t == best and 61 or 255, t == best and 220 or 211, t == best and 132 or 77, 210, false, false, 2, false, nil, nil, false)
-                        text3D(t.at, t.label, t == best)
+                        text3D(t.at, t.text, t == best)
                     end
                 end
                 if best and not IsEntityDead(ped) then
-                    prompt('[E] ' .. best.label)
-                    if IsControlJustReleased(0, 38) and not IsNuiFocused() then prompt(nil) TriggerServerEvent('bnd_salvage:server:begin', best.id) Wait(900) end
+                    prompt('[E] ' .. best.text)
+                    if IsControlJustReleased(0, 38) and not IsNuiFocused() then 
+                        prompt(nil)
+                        if best.kind == 'tire' and not J.raised then setStands() else TriggerServerEvent('bnd_salvage:server:begin', best.id) end
+                        Wait(900)
+                    end
                 else
                     prompt(nil)
                 end
@@ -355,5 +507,7 @@ AddEventHandler('onResourceStop', function(r)
     if r ~= GetCurrentResourceName() then return end
     if Blip then RemoveBlip(Blip) end
     prompt(nil)
+    stopCam()
+    dropStands()
     if Gaming then SetNuiFocus(false, false) end
 end)

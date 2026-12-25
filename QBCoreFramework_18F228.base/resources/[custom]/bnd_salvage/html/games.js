@@ -11,6 +11,7 @@ const font = (px, w = 800) => { c.font = `${w} ${px}px Pretendard, 'Malgun Gothi
 let endAt = 0;
 let cur = null;      // 지금 게임 { id, tick, down, up, move, press, score, limit, start }
 const mouse = { x: W / 2, y: H / 2, on: false };
+const page = { x: 0, y: 0 };   // 화면 전체 기준 커서
 
 // ───────── 엔진 수리: 바늘이 초록 칸에 올 때 [SPACE] ─────────
 function timing() {
@@ -74,36 +75,42 @@ function keys() {
     } };
 }
 
-// ───────── 타이어 교체: SPACE 를 누르고 있다가 초록 칸에서 놓기 ─────────
-function torque() {
-  const N = 5, pts = [], order = [0, 2, 4, 1, 3];
-  let v = 0, hold = false, wait = 0, lo = 0.68;
-  const next = () => { v = 0; lo = 0.55 + Math.random() * 0.27; };
-  next();
-  const g = { limit: 28, tip: '<b>SPACE</b> 를 꾹 눌러 너트를 조이다가 <b>초록 칸</b>에서 놓으세요. 넘치면 나사산이 망가져요.', round: () => `너트 ${Math.min(pts.length + 1, N)}/${N}`,
-    score: () => pts.reduce((a, b) => a + b, 0) / N,
-    press(k) { if (k === ' ' && wait <= 0 && pts.length < N) hold = true; },
-    up(k) {
-      if (k !== ' ' || !hold) return; hold = false;
-      const d = Math.abs(v - (lo + 0.06));
-      pts.push(d < 0.025 ? 100 : d < 0.06 ? Math.round(95 - (d - 0.025) / 0.035 * 35) : d < 0.14 ? 25 : 0); wait = 0.45;
-    },
+// ───────── 타이어 교체: 바퀴를 크게 보면서 빛나는 나사를 순서대로 꾹 누르기 (뺄 때 1→5 · 끼울 때 5→1) ─────────
+const bv = $('bv'), b = bv.getContext('2d');
+function bolts(d) {
+  const N = 5, STAR = [0, 2, 4, 1, 3], HOLD = 0.85, R0 = () => Math.max(22, innerHeight * 0.026);
+  const seq = d.mount ? [5, 4, 3, 2, 1] : [1, 2, 3, 4, 5];
+  let done = 0, held = 0, miss = 0, shake = 0, flash = -1, fly = [];
+  const pt = no => {   // 나사 번호 → 화면 자리
+    const i = STAR[no - 1];
+    if (d.pts) return { x: d.pts[i].x * innerWidth, y: d.pts[i].y * innerHeight };
+    const a = -Math.PI / 2 + i * Math.PI * 2 / N; return { x: innerWidth / 2 + Math.cos(a) * innerHeight * 0.12, y: innerHeight / 2 + Math.sin(a) * innerHeight * 0.12 };
+  };
+  const over = no => { const p = pt(no); return Math.hypot(page.x - p.x, page.y - p.y) < R0() * 1.35; };
+  const hex = (x, y, r, rot) => { b.beginPath(); for (let i = 0; i < 6; i++) { const a = rot + i * Math.PI / 3; b.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } b.closePath(); };
+  const g = { full: true, limit: 45, round: () => `나사 ${Math.min(done + 1, N)}/${N}`,
+    tip: d.mount ? '새 타이어를 끼웠어요. <b>빛나는 나사</b>를 <b>5번부터 거꾸로</b> 꾹 눌러 조이세요.' : '<b>빛나는 나사</b>에 커서를 올리고 <b>왼쪽 마우스를 꾹</b> 눌러 순서대로 푸세요.',
+    score: () => done / N * 100 - miss * 10 - Math.max(0, g.t - 10) * 3,
+    down() { for (const no of seq.slice(done + 1)) if (over(no)) { miss++; shake = 0.4; flash = no; return; } },
     tick(dt) {
-      if (wait > 0) { wait -= dt; if (wait <= 0) { if (pts.length >= N) return true; next(); } }
-      if (hold) { v += dt * (0.5 + pts.length * 0.09); if (v >= 1) { v = 1; hold = false; pts.push(0); wait = 0.45; } }
-      const cx = 170, cy = 150;
-      c.beginPath(); c.arc(cx, cy, 116, 0, 7); c.fillStyle = '#1b2022'; c.fill(); c.lineWidth = 16; c.strokeStyle = '#0a0c0d'; c.stroke();
-      c.beginPath(); c.arc(cx, cy, 74, 0, 7); c.fillStyle = '#59646a'; c.fill();
-      for (let i = 0; i < N; i++) {
-        const k = order.indexOf(i), a = -Math.PI / 2 + i * Math.PI * 2 / N, x = cx + Math.cos(a) * 46, y = cy + Math.sin(a) * 46;
-        if (k === pts.length) { c.beginPath(); c.arc(x, y, 22, 0, 7); c.strokeStyle = Y; c.lineWidth = 3; c.stroke(); }
-        bolt(x, y, pts[k]);
+      if (shake > 0) shake -= dt; else flash = -1;
+      const now = seq[done], on = mouse.on && over(now) && shake <= 0;
+      held = on ? held + dt : Math.max(0, held - dt * 2.5);
+      if (held >= HOLD) { if (!d.mount) fly.push({ ...pt(now), v: 0 }); done++; held = 0; }
+      b.clearRect(0, 0, bv.width, bv.height);
+      const r = R0();
+      for (const no of [1, 2, 3, 4, 5]) {
+        const k = seq.indexOf(no), p = pt(no), cur1 = k === done, there = d.mount ? k < done || (cur1 && held > 0) : k >= done;
+        const x = p.x + (no === flash ? Math.sin(shake * 60) * 5 : 0), rot = cur1 ? (d.mount ? 1 : -1) * held * 7 : 0;
+        if (cur1) { b.save(); b.shadowColor = '#ffd34d'; b.shadowBlur = 26 + Math.sin(g.t * 6) * 9; }
+        hex(x, p.y, r, rot); b.fillStyle = there ? (no === flash ? '#ff6b6b' : cur1 ? '#ffe28a' : d.mount ? '#3ddc84' : '#aab4b8') : 'rgba(10,12,13,.55)'; b.fill();
+        b.lineWidth = 2.5; b.strokeStyle = cur1 ? Y : 'rgba(255,255,255,.55)'; b.stroke(); if (cur1) b.restore();
+        b.font = `800 ${Math.round(r * 0.95)}px 'Malgun Gothic', sans-serif`; b.textAlign = 'center'; b.textBaseline = 'middle'; b.fillStyle = there ? '#15191a' : '#fff'; b.fillText(no, x, p.y + 1);
+        if (cur1 && held > 0) { b.beginPath(); b.arc(x, p.y, r * 1.55, -Math.PI / 2, -Math.PI / 2 + held / HOLD * Math.PI * 2); b.lineWidth = 6; b.strokeStyle = G; b.stroke(); }
       }
-      const x0 = 400, h = 230, y0 = 35;
-      c.fillStyle = DIM; c.fillRect(x0, y0, 54, h);
-      c.fillStyle = 'rgba(61,220,132,.45)'; c.fillRect(x0, y0 + h * (1 - lo - 0.12), 54, h * 0.12);
-      c.fillStyle = v > lo + 0.12 ? R : v >= lo ? G : Y; c.fillRect(x0 + 12, y0 + h * (1 - v), 30, h * v);
-      if (wait > 0) label(pts[pts.length - 1]);
+      fly = fly.filter(f => f.y < innerHeight + 40);
+      for (const f of fly) { f.v += dt * 1500; f.y += f.v * dt; hex(f.x, f.y, r * 0.8, f.v / 200); b.fillStyle = '#aab4b8'; b.fill(); }
+      return done >= N;
     } };
   return g;
 }
@@ -185,20 +192,23 @@ function rub(kind, color) {
     }, now: () => Math.round(sc) };
 }
 
-const MAKE = { engine_fix: timing, engine_swap: keys, tire: torque, door_attach: () => align(false), door_swap: () => align(false), glass: () => align(true), rust: () => rub('rust'), paint: d => rub('paint', d.color || { name: '빨강', hex: '#c00e1a' }) };
+const MAKE = { engine_fix: timing, engine_swap: keys, tire: bolts, door_attach: () => align(false), door_swap: () => align(false), glass: () => align(true), rust: () => rub('rust'), paint: d => rub('paint', d.color || { name: '빨강', hex: '#c00e1a' }) };
 
 function startGame(d) {
   cur = (MAKE[d.kind] || timing)(d); cur.id = d.id; cur.t = 0; cur.ready = 1.2; cur.over = false;
   mouse.on = false; mouse.x = W / 2; mouse.y = H - 40;
-  $('gt').textContent = d.label; $('tip').innerHTML = cur.tip; $('g').style.display = 'block'; $('gs').textContent = '';
+  $('gs').textContent = $('bs').textContent = '';
+  if (cur.full) { cur.ready = 0.5; bv.width = innerWidth; bv.height = innerHeight; $('bt').textContent = d.label; $('bi').innerHTML = cur.tip; $('b').style.display = 'block'; }
+  else { $('gt').textContent = d.label; $('tip').innerHTML = cur.tip; $('g').style.display = 'block'; }
 }
 function endGame() {
   if (!cur || cur.over) return;
   cur.over = true; cur.final = Math.round(clamp(cur.score(), 0, 100)); cur.t = 0;
-  $('gs').textContent = cur.final + '점';
+  $('gs').textContent = $('bs').textContent = cur.final + '점';
+  if (cur.full) b.clearRect(0, 0, bv.width, bv.height);
 }
 function closeGame(send) {
-  const g = cur; cur = null; $('g').style.display = 'none';
+  const g = cur; cur = null; $('g').style.display = $('b').style.display = 'none';
   if (g && send) post('done', { id: g.id, score: g.final });
 }
 
@@ -216,8 +226,8 @@ function frame(now) {
     } else {
       cur.t += dt;
       const done = cur.tick(dt);
-      $('gr').textContent = cur.round(); if (cur.now) $('gs').textContent = cur.now() + '점';
-      $('tb').style.width = clamp(100 - cur.t / cur.limit * 100, 0, 100) + '%';
+      $('gr').textContent = $('br').textContent = cur.round(); if (cur.now) $('gs').textContent = cur.now() + '점';
+      $('tb').style.width = $('bb').style.width = clamp(100 - cur.t / cur.limit * 100, 0, 100) + '%';
       if (done || cur.t >= cur.limit) endGame();
     }
   }
@@ -226,7 +236,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 const playing = () => cur && !cur.over && cur.ready <= 0;
-const at = e => { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height; };
+const at = e => { page.x = e.clientX; page.y = e.clientY; const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height; };
 addEventListener('mousemove', e => { at(e); if (playing() && cur.move) cur.move(); });
 addEventListener('mousedown', e => { if (e.button !== 0) return; at(e); mouse.on = true; if (playing() && cur.down) cur.down(); });
 addEventListener('mouseup', () => { mouse.on = false; });

@@ -11,7 +11,7 @@ files { 'html/index.html', 'html/games.js' }
 
 shared_script 'config.lua'
 shared_script '@bnd_dev/cfgsync.lua'   -- 게임 안 설정 (F9 › 설정 탭)
-client_script 'client.lua'
-server_script 'server.lua'
+client_scripts { 'parts_client.lua', 'client.lua' }
+server_scripts { 'parts_server.lua', 'server.lua' }
 
-dependencies { 'qb-core', 'bnd_group', 'bnd_tuning' }
+dependencies { 'qb-core', 'qb-inventory', 'qb-menu', 'bnd_group', 'bnd_tuning' }
