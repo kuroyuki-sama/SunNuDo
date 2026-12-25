@@ -465,6 +465,11 @@ RegisterNetEvent('bnd_raid:h:finish', function(kind, idx)
         local got = {}
         if p.main then
             for _, e in ipairs(h.main) do local t = not (h.delivery and e.money) and roll(run, src, e) if t then got[#got + 1] = t end end
+            if h.reinforce and h.reinforce.max > 0 and not run.reinforced then
+                run.reinforced = true
+                TriggerClientEvent('bnd_raid:h:reinforce', src, P.backup or P.street)
+                crewSay(run, '경비 증원이 오고 있어요! 은행 정문 쪽을 조심하세요!', 'error', 8000)
+            end
             if h.delivery then run.held[src] = true got[#got + 1] = '돈주머니 1개 (밴에 실으세요 · [X] 내려놓기)' end
             run.got[src] = run.got[src] or { items = {}, money = 0, main = 0 }
             run.got[src].main = run.got[src].main + 1
@@ -835,7 +840,7 @@ QBCore.Commands.Add('heiststop', '진행 중인 은행 · 군사기지 습격 �
 end, 'admin')
 
 QBCore.Commands.Add('heistpoint', '은행 · 군사기지 습격 자리 저장 (관리자): [bank|military] street · spawn · lock · loot [main] · guard · undo loot|guard · clear loot|guard · go 자리', {
-    { name = '습격', help = 'bank · military' }, { name = '종류', help = 'street · spawn · lock · van · drop · loot · guard · undo · clear · go · list' }, { name = '옵션', help = 'loot main · undo/clear loot|guard · go street|spawn|lock' },
+    { name = '습격', help = 'bank · military' }, { name = '종류', help = 'street · spawn · lock · van · drop · backup · loot · guard · undo · clear · go · list' }, { name = '옵션', help = 'loot main · undo/clear loot|guard · go street|spawn|lock' },
 }, false, function(src, args)
     local hid = hidOf(args[1])
     local kind, opt = tostring(args[2] or ''), tostring(args[3] or '')
@@ -844,7 +849,7 @@ QBCore.Commands.Add('heistpoint', '은행 · 군사기지 습격 자리 저장 (
     local ped = GetPlayerPed(src)
     local c, hd = GetEntityCoords(ped), GetEntityHeading(ped)
     local here = { x = math.floor(c.x * 100) / 100, y = math.floor(c.y * 100) / 100, z = math.floor(c.z * 100) / 100, w = math.floor(hd) }
-    if kind == 'street' or kind == 'spawn' or kind == 'lock' or kind == 'van' or kind == 'drop' then
+    if kind == 'street' or kind == 'spawn' or kind == 'lock' or kind == 'van' or kind == 'drop' or kind == 'backup' then
         P[kind] = here saveHP()
         return notify(src, ('%s %s 자리를 저장했어요.'):format(H[hid].short, kind), 'success')
     elseif kind == 'loot' then

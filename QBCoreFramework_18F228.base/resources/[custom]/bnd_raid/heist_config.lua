@@ -61,6 +61,10 @@ Config.Heists = {
         guardModels = { 's_m_m_security_01', 's_m_m_highsec_01', 's_m_m_highsec_02' },
         guardWeapons = { 'weapon_pistol', 'weapon_smg', 'weapon_pumpshotgun' },
         guard = { health = 220, armor = 60, accuracy = 35, ability = 2, sight = 45.0, damage = 1.0 },
+        -- 증원: 첫 돈주머니를 챙기면 delay 초 뒤부터 은행 문 밖에서 batch 명씩 every 초마다, 모두 max 명까지 걸어 들어와요
+        --   크루가 있는 곳(금고)까지 찾아와요 · 능력치는 위 guard 와 같아요 · 자리: /heistpoint bank backup (안 정하면 street)
+        reinforce = { max = 10, batch = 2, every = 8, delay = 4, speed = 1.6,     -- speed: 1.0 걷기 · 2.0 뛰기
+            models = { 's_m_m_highsec_01', 's_m_m_highsec_02', 's_m_m_security_01' }, weapons = { 'weapon_smg', 'weapon_pistol', 'weapon_pumpshotgun' } },
         points = {
             street = { x = 229.3, y = 214.3, z = 105.55, w = 115.0 },
             spawn  = { x = 236.5, y = 217.6, z = 106.29, w = 295.0 },

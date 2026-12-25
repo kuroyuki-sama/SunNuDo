@@ -93,6 +93,91 @@ end)
 --------------------------------------------------------------------------------
 -- 경비 (처음 잠입한 크루원 게임이 만들어요 · 크루 인스턴스 안에서만)
 --------------------------------------------------------------------------------
+-- 증원: 은행 문 밖에서 나와 문을 열고 크루가 있는 곳까지 찾아가요
+local function nearestCrew(from)
+    local best, bd = nil, 150.0
+    for k in pairs((S and S.inside) or {}) do
+        local pl = GetPlayerFromServerId(tonumber(k))
+        local p = pl ~= -1 and GetPlayerPed(pl) or 0
+        if p ~= 0 and not IsPedDeadOrDying(p, true) then
+            local d = #(GetEntityCoords(p) - from)
+            if d < bd then best, bd = p, d end
+        end
+    end
+    return best, bd
+end
+local function hunt(ped, speed)      -- 보이면 싸우고, 안 보이면 길을 따라 다가가요
+    local lost, goal = 0, nil
+    while DoesEntityExist(ped) and not IsPedDeadOrDying(ped, true) and S and S.stage == 2 do
+        if NetworkHasControlOfEntity(ped) then
+            local c = GetEntityCoords(ped)
+            local t, d = nearestCrew(c)
+            if t then
+                if d < 30.0 and HasEntityClearLosToEntity(ped, t, 17) then
+                    lost = 0
+                    if goal or not IsPedInCombat(ped, t) then goal = nil TaskCombatPed(ped, t, 0, 16) end
+                else
+                    lost = lost + 1
+                    local tc = GetEntityCoords(t)
+                    if lost >= 3 and (not goal or #(goal - tc) > 4.0 or IsPedStill(ped)) then
+                        goal = tc
+                        ClearPedTasks(ped)
+                        TaskFollowNavMeshToCoord(ped, tc.x, tc.y, tc.z, speed, -1, 1.5, 0, 0.0)
+                    end
+                end
+            end
+        end
+        Wait(1000)
+    end
+end
+RegisterNetEvent('bnd_raid:h:reinforce', function(p)
+    local h = hid and Config.Heists[hid]
+    local R = h and h.reinforce
+    if not R or not p then return end
+    local runId, G = S and S.id, h.guard or {}
+    Wait(math.floor((R.delay or 4) * 1000))
+    local _, group = AddRelationshipGroup('BND_HEIST_GUARDS')
+    SetRelationshipBetweenGroups(5, group, GetHashKey('PLAYER'))
+    SetRelationshipBetweenGroups(5, GetHashKey('PLAYER'), group)
+    SetRelationshipBetweenGroups(0, group, group)
+    local n, face = 0, math.rad(p.w or 0.0)
+    while n < R.max and S and S.id == runId and S.stage == 2 do
+        if #(GetEntityCoords(PlayerPedId()) - v3(p)) > 130.0 then break end      -- 이미 은행을 떠났으면 그만
+        local nets = {}
+        for b = 1, math.min(R.batch or 2, R.max - n) do
+            n = n + 1
+            local m = loadFirst({ R.models[((n - 1) % #R.models) + 1] })
+            if m then
+                local off = (b - ((R.batch or 2) + 1) / 2) * 1.4      -- 옆으로 나란히
+                local x, y = p.x + math.cos(face) * off, p.y + math.sin(face) * off
+                local ok, gz = GetGroundZFor_3dCoord(x + 0.0, y + 0.0, p.z + 1.0, false)
+                local z = ok and math.abs(gz - (p.z - 1.0)) < 3.0 and gz or p.z - 1.0
+                local ped = CreatePed(4, m, x + 0.0, y + 0.0, z, ((p.w or 0.0) + 180.0) % 360.0, true, true)
+                local w = GetHashKey(R.weapons[((n - 1) % #R.weapons) + 1])
+                SetEntityAsMissionEntity(ped, true, true)
+                SetPedRelationshipGroupHash(ped, group)
+                SetPedMaxHealth(ped, G.health or 200) SetEntityHealth(ped, G.health or 200)
+                SetPedArmour(ped, G.armor or 50) SetPedAccuracy(ped, G.accuracy or 30)
+                SetPedCombatAttributes(ped, 46, true) SetPedCombatAttributes(ped, 5, true)
+                SetPedCombatMovement(ped, 2)
+                SetPedCombatAbility(ped, math.floor(G.ability or 2))
+                SetPedFleeAttributes(ped, 0, false)
+                SetPedDropsWeaponsWhenDead(ped, false)
+                SetPedSeeingRange(ped, G.sight or 45.0) SetPedHearingRange(ped, G.sight or 45.0)
+                Entity(ped).state:set('bnd_npcDmg', G.damage or 1.0, true)
+                GiveWeaponToPed(ped, w, 250, false, true)
+                SetCurrentPedWeapon(ped, w, true)
+                SetModelAsNoLongerNeeded(m)
+                Guards[#Guards + 1] = ped
+                nets[#nets + 1] = NetworkGetNetworkIdFromEntity(ped)
+                CreateThread(function() hunt(ped, (R.speed or 1.6) + 0.0) end)
+            end
+        end
+        if #nets > 0 then TriggerServerEvent('bnd_raid:h:guardNets', nets) end
+        Wait(math.floor((R.every or 8) * 1000))
+    end
+end)
+
 RegisterNetEvent('bnd_raid:h:spawnGuards', function(id, list)
     local h = Config.Heists[id]
     if not h then return end
@@ -759,7 +844,7 @@ CreateThread(function()
             end
             for id, P in pairs(HP) do
                 local n = Config.Heists[id] and Config.Heists[id].short or id
-                for _, k in ipairs({ 'street', 'spawn', 'lock', 'van', 'drop' }) do if P[k] then label(P[k], n .. ' ' .. k, 61, 220, 132) end end
+                for _, k in ipairs({ 'street', 'spawn', 'lock', 'van', 'drop', 'backup' }) do if P[k] then label(P[k], n .. ' ' .. k, 61, 220, 132) end end
                 for i, p in ipairs(P.loot or {}) do label(p, ('%s 털기 #%d%s'):format(n, i, p.main and ' · 금고/무기고' or ''), 240, 194, 75) end
                 for i, p in ipairs(P.guards or {}) do label(p, ('%s 경비 #%d'):format(n, i), 255, 91, 77) end
             end

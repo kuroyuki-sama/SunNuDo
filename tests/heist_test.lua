@@ -44,7 +44,7 @@ function SetEntityCoords(e, x, y, z) pos[e] = vector3(x, y, z) end function SetE
 function GetVehiclePedIsIn() return 0 end
 function SetRoutingBucketPopulationEnabled() end function SetRoutingBucketEntityLockdownMode() end
 function NetworkGetEntityFromNetworkId() return 0 end function DoesEntityExist() return false end function DeleteEntity() end
-function TriggerClientEvent(n, s, m) if n == 'bnd_raid:h:cops' then COPS = s end if n == 'QBCore:Notify' then notes[#notes + 1] = tostring(m) elseif n == 'bnd_raid:h:state' then LAST = m end end
+function TriggerClientEvent(n, s, m) if n == 'bnd_raid:h:cops' then COPS = s end if n == 'bnd_raid:h:reinforce' then BACKUP = (BACKUP or 0) + 1 end if n == 'QBCore:Notify' then notes[#notes + 1] = tostring(m) elseif n == 'bnd_raid:h:state' then LAST = m end end
 function RegisterNetEvent(n, f) EV[n] = f end
 local HANDLERS = {} function AddEventHandler(n, f) HANDLERS[n] = f end
 function CreateThread() end function SetTimeout() end function Wait() end
@@ -128,7 +128,7 @@ at(1, { x = 0, y = 0, z = 0 }) as(1, 'bagPick', LAST.ground[1].id) check(#LAST.g
 at(1, P.loot[2]) as(1, 'bagPick', LAST.ground[1].id) check(LAST.held['1'] and #LAST.ground == 0, '[E] 다시 들기')
 as(1, 'bagLoad') check(LAST.vanBags == 0, '트럭에서 멀면 못 실어요')
 at(1, { x = 226, y = 211, z = 105 }) as(1, 'bagLoad') as(1, 'bagLoad') check(LAST.vanBags == 1 and not LAST.held['1'], '한 개 싣기')
-at(1, P.loot[2]) as(1, 'begin', 'loot', 2) NOW = NOW + B.lootSeconds as(1, 'finish', 'loot', 2) check(LAST.held['1'], '두 번째 주머니')
+at(1, P.loot[2]) as(1, 'begin', 'loot', 2) NOW = NOW + B.lootSeconds as(1, 'finish', 'loot', 2) check(LAST.held['1'], '두 번째 주머니') check(BACKUP == 1, '증원은 첫 주머니 때 한 번만')
 EV['x'] = nil HANDLERS['bnd_death:server:downed'](1) check(not LAST.held['1'] and #LAST.ground == 1, '쓰러지면 떨어뜨려요')
 as(1, 'bagPick', LAST.ground[1].id) at(1, { x = 226, y = 211, z = 105 }) as(1, 'bagLoad') check(LAST.vanBags == 2, '두 개')
 -- 금고를 연 뒤에는 밖으로 나가도 세션 유지
