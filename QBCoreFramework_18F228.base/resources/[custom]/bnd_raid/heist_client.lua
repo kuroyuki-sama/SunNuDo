@@ -521,9 +521,9 @@ CreateThread(function()      -- 주머니 물건 · 지도 표시
                     BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('은행 수송 트럭') EndTextCommandSetBlipName(VanBlip)
                 end
             else delBlip(VanBlip) VanBlip = nil end
-            if inVan and (S.vanBags or 0) > 0 and HP and HP[hid].drop then
+            if inVan and (S.vanBags or 0) >= (S.mainTotal or 1) and HP and HP[hid].dropoff then
                 if not DropBlip or not DoesBlipExist(DropBlip) then
-                    local d = HP[hid].drop
+                    local d = HP[hid].dropoff
                     DropBlip = AddBlipForCoord(d.x + 0.0, d.y + 0.0, d.z + 0.0)
                     SetBlipSprite(DropBlip, 1) SetBlipColour(DropBlip, 5)
                     SetBlipRoute(DropBlip, true) SetBlipRouteColour(DropBlip, 5)
@@ -678,20 +678,51 @@ RegisterNetEvent('bnd_raid:h:cops', function(net)
     end)
 end)
 
+-- 목표 지점 주차 칸 (네모): 트럭이 안에 들어오면 초록
+local DropZ = nil
+local function inDrop(d, Z, c)
+    local a, dx, dy = math.rad(d.w or 0.0), c.x - d.x, c.y - d.y
+    return math.abs(dx * math.cos(a) + dy * math.sin(a)) <= Z.w / 2 and math.abs(-dx * math.sin(a) + dy * math.cos(a)) <= Z.l / 2 and math.abs(c.z - d.z) < 6.0
+end
+local function drawDrop(d, Z, ok)
+    local found, gz = GetGroundZFor_3dCoord(d.x, d.y, d.z + 2.0, false)
+    if found and math.abs(gz - d.z) < 4.0 then DropZ = gz end
+    local z, a, P = (DropZ or d.z - 1.0) + 0.06, math.rad(d.w or 0.0), {}
+    local cs, sn = math.cos(a), math.sin(a)
+    for i, s in ipairs({ { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } }) do
+        local x, y = s[1] * Z.w / 2, s[2] * Z.l / 2
+        P[i] = vector3(d.x + x * cs - y * sn, d.y + x * sn + y * cs, z)
+    end
+    local r, g, b = 255, 211, 77
+    if ok then r, g, b = 61, 220, 132 end
+    local function quad(p1, p2, p3, p4, al)      -- 앞뒤 모두 보이게
+        DrawPoly(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z, r, g, b, al)
+        DrawPoly(p1.x, p1.y, p1.z, p3.x, p3.y, p3.z, p4.x, p4.y, p4.z, r, g, b, al)
+        DrawPoly(p3.x, p3.y, p3.z, p2.x, p2.y, p2.z, p1.x, p1.y, p1.z, r, g, b, al)
+        DrawPoly(p4.x, p4.y, p4.z, p3.x, p3.y, p3.z, p1.x, p1.y, p1.z, r, g, b, al)
+    end
+    quad(P[1], P[2], P[3], P[4], 60)
+    local up = vector3(0.0, 0.0, 0.6)
+    for i = 1, 4 do local q = P[i % 4 + 1] quad(P[i], q, q + up, P[i] + up, 140) end
+end
+
 -- 지금 할 수 있는 운송 행동: 글자, 할 일
 local function deliveryAct(ped, pos)
     local h = Config.Heists[hid]
     local v = vanEnt()
     if IsPedInAnyVehicle(ped, false) then
-        local d = HP[hid].drop
-        if v and d and GetVehiclePedIsIn(ped, false) == v and (S.vanBags or 0) > 0 then
-            local dist = #(pos - v3(d))
-            if dist < 120.0 then
-                local R = h.delivery.radius
-                DrawMarker(1, d.x, d.y, d.z - 1.0, 0, 0, 0, 0, 0, 0, R, R, 1.2, 255, 211, 77, 110, false, false, 2, false, nil, nil, false)
-            end
-            if dist <= h.delivery.radius and GetPedInVehicleSeat(v, -1) == ped then
-                return GetEntitySpeed(v) < 2.0 and '[E] 돈 넘기고 운송 끝내기' or '차를 세우세요', GetEntitySpeed(v) < 2.0 and function() TriggerServerEvent('bnd_raid:h:deliver') end or nil
+        local d, left = HP[hid].dropoff, (S.mainTotal or 0) - (S.vanBags or 0)
+        if v and d and GetVehiclePedIsIn(ped, false) == v then
+            local driver = GetPedInVehicleSeat(v, -1) == ped
+            if left > 0 then return driver and ('돈주머니 %d개가 남았어요 · 모두 실어야 운송할 수 있어요'):format(left) or nil end
+            local Z = h.delivery.zone
+            if #(pos - v3(d)) < 150.0 then
+                local ok = inDrop(d, Z, GetEntityCoords(v))
+                drawDrop(d, Z, ok)
+                if ok and driver then
+                    if GetEntitySpeed(v) < 1.5 then return '[E] 돈 넘기고 운송 끝내기', function() TriggerServerEvent('bnd_raid:h:deliver') end end
+                    return '차를 세우세요'
+                elseif driver and #(pos - v3(d)) < 40.0 then return '표시된 네모 안에 트럭을 세우세요' end
             end
         end
         return
@@ -734,7 +765,7 @@ CreateThread(function()
                 local v = vanEnt()
                 steps[3] = { label = '돈주머니를 트럭에 싣기', sub = ('(%d/%d)'):format(S.vanBags or 0, S.mainTotal or 0) }
                 steps[4] = { label = '트럭 몰고 발전소로 운송하기' }
-                if st == 2 and S.unlocked then now = ((S.vanBags or 0) > 0 and v and GetVehiclePedIsIn(PlayerPedId(), false) == v) and 4 or 3 end
+                if st == 2 and S.unlocked then now = ((S.vanBags or 0) >= (S.mainTotal or 1) and v and GetVehiclePedIsIn(PlayerPedId(), false) == v) and 4 or 3 end
             end
             for i, s in ipairs(steps) do s.done = i < now s.now = i == now end
             local left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000))
@@ -843,7 +874,7 @@ CreateThread(function()
             end
             for id, P in pairs(HP) do
                 local n = Config.Heists[id] and Config.Heists[id].short or id
-                for _, k in ipairs({ 'street', 'spawn', 'lock', 'van', 'drop', 'backup' }) do if P[k] then label(P[k], n .. ' ' .. k, 61, 220, 132) end end
+                for _, k in ipairs({ 'street', 'spawn', 'lock', 'van', 'dropoff', 'backup' }) do if P[k] then label(P[k], n .. ' ' .. k, 61, 220, 132) end end
                 for i, p in ipairs(P.loot or {}) do label(p, ('%s 털기 #%d%s'):format(n, i, p.main and ' · 금고/무기고' or ''), 240, 194, 75) end
                 for i, p in ipairs(P.guards or {}) do label(p, ('%s 경비 #%d'):format(n, i), 255, 91, 77) end
             end

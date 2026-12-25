@@ -608,11 +608,14 @@ RegisterNetEvent('bnd_raid:h:deliver', function()
     local h = run and H[run.hid]
     local van = run and entOf(run.vanNet)
     if not van or not h.delivery or run.stage ~= 2 or not run.inside[src] then return end
-    local D, drop = h.delivery, HP[run.hid].drop
+    local D, drop, total = h.delivery, HP[run.hid].dropoff, mainTotal(run.hid)
     if GetPedInVehicleSeat(van, -1) ~= GetPlayerPed(src) then return notify(src, '수송 트럭을 운전해서 와야 해요.', 'error') end
     local c = GetEntityCoords(van)
-    if #(c - vector3(drop.x + 0.0, drop.y + 0.0, drop.z + 0.0)) > D.radius + 5.0 then return end
-    if run.vanBags <= 0 then return notify(src, '트럭에 돈주머니가 하나도 없어요.', 'error') end
+    local a, dx, dy = math.rad(drop.w or 0.0), c.x - drop.x, c.y - drop.y      -- 주차 칸 안인지 (칸이 향하는 방향으로 돌려서)
+    if math.abs(dx * math.cos(a) + dy * math.sin(a)) > D.zone.w / 2 + 1.5 or math.abs(-dx * math.sin(a) + dy * math.cos(a)) > D.zone.l / 2 + 1.5 or math.abs(c.z - drop.z) > 8.0 then
+        return notify(src, '트럭을 표시된 네모 안에 세워 주세요.', 'error')
+    end
+    if run.vanBags < total then return notify(src, ('돈주머니를 모두 실어야 해요. (%d/%d)'):format(run.vanBags, total), 'error', 8000) end
     run.stage = 3
     run.pursuitEnds = os.time() + h.pursuit
     local heading, net = GetEntityHeading(van), run.vanNet
@@ -627,7 +630,7 @@ RegisterNetEvent('bnd_raid:h:deliver', function()
     for _, s in ipairs(crewList(run)) do if run.entered[s] then team[#team + 1] = s end end
     local boss = team[1]      -- 파티장 (안 왔거나 나갔으면 온 사람 중 첫 번째)
     for _, s in ipairs(team) do if s == run.leader then boss = s end end
-    local dirty = run.vanBags * D.perBag
+    local dirty = D.dirty
     for _, s in ipairs(team) do
         local MP = QBCore.Functions.GetPlayer(s)
         if MP then MP.Functions.AddMoney('bank', D.bank, 'bnd_raid:heist_delivery') end
@@ -850,7 +853,7 @@ QBCore.Commands.Add('heistpoint', '은행 · 군사기지 습격 자리 저장 (
     local c, hd = GetEntityCoords(ped), GetEntityHeading(ped)
     local here = { x = math.floor(c.x * 100) / 100, y = math.floor(c.y * 100) / 100, z = math.floor(c.z * 100) / 100, w = math.floor(hd) }
     if kind == 'street' or kind == 'spawn' or kind == 'lock' or kind == 'van' or kind == 'drop' or kind == 'backup' then
-        P[kind] = here saveHP()
+        P[kind == 'drop' and 'dropoff' or kind] = here saveHP()
         return notify(src, ('%s %s 자리를 저장했어요.'):format(H[hid].short, kind), 'success')
     elseif kind == 'loot' then
         here.main = opt == 'main' or nil
@@ -865,7 +868,7 @@ QBCore.Commands.Add('heistpoint', '은행 · 군사기지 습격 자리 저장 (
         saveHP()
         return notify(src, ('남은 %s 자리 %d개'):format(opt == 'loot' and '털' or '경비', #P[key]), 'success')
     elseif kind == 'go' then
-        local p = P[opt ~= '' and opt or 'street']
+        local p = P[opt == 'drop' and 'dropoff' or opt ~= '' and opt or 'street']
         if not p then return notify(src, 'go street · spawn · lock · van · drop', 'primary') end
         SetEntityCoords(ped, p.x + 0.0, p.y + 0.0, p.z + 0.0, false, false, false, false)
         return
