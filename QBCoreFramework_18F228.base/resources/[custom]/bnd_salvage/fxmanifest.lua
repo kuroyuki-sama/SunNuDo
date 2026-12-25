@@ -7,11 +7,12 @@ description '선누도 폐차 수리: 튜닝샵 직원이 사업체 MDT 에서 �
 version '1.0.0'
 
 ui_page 'html/index.html'
-files { 'html/index.html', 'html/games.js' }
+files { 'html/index.html', 'html/games.js', 'html/engine.js', 'html/shop.js' }
 
 shared_script 'config.lua'
+shared_script 'catalog.lua'
 shared_script '@bnd_dev/cfgsync.lua'   -- 게임 안 설정 (F9 › 설정 탭)
 client_scripts { 'parts_client.lua', 'client.lua', 'tires_client.lua' }
 server_scripts { 'parts_server.lua', 'server.lua', 'tires_server.lua' }
 
-dependencies { 'qb-core', 'qb-inventory', 'qb-menu', 'bnd_group', 'bnd_tuning' }
+dependencies { 'qb-core', 'qb-inventory', 'bnd_group', 'bnd_tuning' }

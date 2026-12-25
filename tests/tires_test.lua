@@ -16,7 +16,7 @@ local QB = { Shared = { Items = {} }, Functions = { GetPlayer = function(s) retu
 local INV = { GetItemCount = function(_, s, i) return inv[s][i] or 0 end, CanAddItem = function() return room end, AddItem = function(_, s, i) inv[s][i] = (inv[s][i] or 0) + 1 return true end,
     RemoveItem = function(_, s, i) if (inv[s][i] or 0) < 1 then return false end inv[s][i] = inv[s][i] - 1 return true end }
 exports = setmetatable({}, { __index = function(_, r) if r == 'qb-core' then return { GetCoreObject = function() return QB end } end return INV end })
-dofile('bnd_salvage/parts_server.lua') dofile('bnd_salvage/tires_server.lua')
+QB.Functions.CreateCallback = function() end function CreateThread() end dofile('bnd_salvage/catalog.lua') dofile('bnd_salvage/parts_server.lua') dofile('bnd_salvage/tires_server.lua')
 local function ev(n, s, ...) _G.source = s EV['bnd_salvage:server:' .. n](...) end
 local function wheel(s, i, full, ms) ev('wheel', s, 50, i) clock = clock + (ms or 30000) ev('wheelDone', s, full ~= false) end
 local function off(i) return (st.tiresOff or {})[tostring(i)] end

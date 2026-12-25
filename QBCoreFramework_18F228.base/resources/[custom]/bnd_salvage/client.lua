@@ -35,6 +35,11 @@ end
 --------------------------------------------------------------------------------
 -- 차 모습: 싹 고친 다음, 아직 안 고친 곳만 다시 망가뜨려요
 --------------------------------------------------------------------------------
+-- 엔진이 있는 쪽 덮개 (앞 = 보닛 4 · 뒤 = 트렁크 5)
+local function engineLid(veh)
+    local e = GetEntityBoneIndexByName(veh, 'engine')
+    return e ~= -1 and GetOffsetFromEntityGivenWorldCoords(veh, GetWorldPositionOfEntityBone(veh, e)).y < -0.2 and 5 or 4
+end
 local WHEEL_NO = { [0] = 0, [1] = 1, [4] = 2, [5] = 3 }   -- 타이어 번호 → 바퀴 번호
 local function dress(veh, job)
     if not control(veh) then return false end
@@ -59,7 +64,8 @@ local function dress(veh, job)
                 elseif t.step ~= 'mount' then SetVehicleTyreBurst(veh, t.idx, false, 600.0) end
             elseif t.kind == 'door_attach' then SetVehicleDoorBroken(veh, t.idx, true)
             elseif t.kind == 'door_swap' then SetVehicleDoorOpen(veh, t.idx, true, false)
-            elseif t.kind == 'glass' then SmashVehicleWindow(veh, t.idx) end
+            elseif t.kind == 'glass' then SmashVehicleWindow(veh, t.idx)
+            elseif t.kind == 'engine_swap' and t.step then SetVehicleDoorOpen(veh, engineLid(veh), false, true) end   -- 엔진을 들어낸 동안 보닛을 열어 둬요
         elseif t.kind == 'paint' then paint = t.color.id end
     end
     if todo.rust then
@@ -166,6 +172,30 @@ function BndNeedDoor(t)
     return Config.Door.Item and (t.kind == 'door_attach' or t.kind == 'door_swap') and not t.done and not t.step
 end
 
+-- 새 엔진 부품 중 아직 없는 것
+local function engineMissing()
+    local n = 0
+    for _, p in ipairs(Config.Engine.Parts) do if BndCount(p.item) == 0 then n = n + 1 end end
+    return n
+end
+-- 지금 의뢰에 더 필요한 물건 수 (상점 창의 '의뢰에 필요')
+function BndNeeds()
+    local need = {}
+    if not J or J.stage ~= 2 then return need end
+    local function add(item) if item then need[item] = (need[item] or 0) + 1 end end
+    local tire = false
+    for _, t in ipairs(J.tasks) do
+        if not t.done then
+            if t.kind == 'tire' then tire = true if t.step ~= 'mount' then add(Config.Tire.NewItem) end
+            elseif BndNeedDoor(t) then add(Config.Door.Item)
+            elseif t.kind == 'engine_swap' and t.step ~= 'in' then for _, p in ipairs(Config.Engine.Parts) do add(p.item) end end
+        end
+    end
+    if tire and not J.raised then add(Config.StandItem) end
+    for item, n in pairs(need) do need[item] = math.max(0, n - BndCount(item)) end
+    return need
+end
+
 local function panel(driving)
     if not J then return SendNUIMessage({ action = 'hide' }) end
     local steps, done = {}, 0
@@ -176,6 +206,7 @@ local function panel(driving)
             local sub = t.done and (t.score .. '점') or nil
             if t.kind == 'tire' and not t.done then sub = not J.raised and '말목 설치' or t.step == 'off' and '새 타이어' or t.step == 'mount' and '나사 조이기' or '빼기' end
             if BndNeedDoor(t) then sub = '새 문' end
+            if t.kind == 'engine_swap' and not t.done then sub = t.step == 'out' and '새 부품' or t.step == 'in' and '조립' or '분해' end
             steps[i] = { label = t.label, done = t.done, sub = sub, now = not t.done }
             if t.done then done = done + 1 end
         end
@@ -317,9 +348,7 @@ RegisterNetEvent('bnd_salvage:client:game', function(t)
     local ped = PlayerPedId()
     TaskTurnPedToFaceEntity(ped, v, 600)
     if t.kind:find('engine') and control(v) then
-        local e = GetEntityBoneIndexByName(v, 'engine')
-        local rear = e ~= -1 and GetOffsetFromEntityGivenWorldCoords(v, GetWorldPositionOfEntityBone(v, e)).y < -0.2
-        SetVehicleDoorOpen(v, rear and 5 or 4, false, false)
+        SetVehicleDoorOpen(v, engineLid(v), false, false)
     end
     Wait(600)
     if not J then Gaming, BndTireBusy = false, false return end
@@ -331,7 +360,7 @@ RegisterNetEvent('bnd_salvage:client:game', function(t)
     local pts = t.kind == 'tire' and DoesEntityExist(v) and wheelView(v, t) or nil
     if not J then stopCam() Gaming, BndTireBusy = false, false return end
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'game', kind = t.kind, label = t.label, id = t.id, color = t.color, pts = pts, mount = t.step == 'mount', hold = Config.BoltSeconds })
+    SendNUIMessage({ action = 'game', kind = t.kind, label = t.label, id = t.id, color = t.color, pts = pts, mount = t.step == 'mount', phase = t.step, hold = Config.BoltSeconds })
 end)
 
 -- 다른 파일(tires_client.lua)에서 쓰는 나사 게임: 끝나면 cb(다 했는지) · 시작 못 하면 false
@@ -409,14 +438,15 @@ local function repairBlip(pos, v)
     if not J.raised and not BndHasStand() then for _, t in ipairs(J.tasks) do if t.kind == 'tire' and not t.done then stand = true end end end
     local door = false
     if Config.Door.Item and BndDoors() == 0 then for _, t in ipairs(J.tasks) do door = door or BndNeedDoor(t) end end
+    if engineMissing() > 0 then for _, t in ipairs(J.tasks) do door = door or (t.kind == 'engine_swap' and t.step == 'out' and not t.done) end end
     if stand or door or (need > 0 and new == 0) then
         local best, bd
-        for i, s in ipairs(Config.PartsShops) do
+        for i, s in ipairs(BndShops) do
             local d = #(pos - vector3(s.pos.x, s.pos.y, s.pos.z))
             if not bd or d < bd then best, bd = i, d end
         end
-        local s = Config.PartsShops[best]
-        return s and setBlip('parts' .. best, s.pos.x, s.pos.y, s.pos.z, s.name, true)
+        local s = BndShops[best]
+        if s then return setBlip('parts' .. best, s.pos.x, s.pos.y, s.pos.z, s.name, true) end   -- 상점이 하나도 없으면 폐차 쪽만 보여줘요
     end
     if Base and #(pos - vector3(Base.x, Base.y, Base.z)) > 25.0 then return setBlip('fix', Base.x, Base.y, Base.z, '폐차 수리 · ' .. J.name, true) end
     setBlip(nil)
@@ -490,6 +520,10 @@ CreateThread(function()
                         t.text = not J.raised and (BndHasStand() and '안전말목 설치' or '안전말목 필요 (부품 상점)') or t.step == 'off' and (new > 0 and '새 타이어 끼우기' or '새 타이어 필요 (부품 상점)') or t.step == 'mount' and '나사 조이기' or t.label
                     end
                     if BndNeedDoor(t) and BndDoors() == 0 then t.text = t.label .. ': 새 문 필요 (부품 상점)' end
+                    if t.kind == 'engine_swap' and not t.done and t.step then
+                        local m = t.step == 'out' and engineMissing() or 0
+                        t.text = m > 0 and ('엔진 부품 %d가지 필요 (부품 상점)'):format(m) or '새 엔진 조립'
+                    end
                     if t.at then
                         DrawMarker(28, t.at.x, t.at.y, t.at.z, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.09, 0.09, 0.09, t == best and 61 or 255, t == best and 220 or 211, t == best and 132 or 77, 210, false, false, 2, false, nil, nil, false)
                         text3D(t.at, t.text, t == best)

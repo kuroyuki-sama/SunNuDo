@@ -1,7 +1,8 @@
--- 차량 부품 상점 (직원 NPC · 메뉴) + 타이어를 양손으로 들고 다니기
+-- 차량 부품 상점 (직원 NPC · 팝업창) + 큰 부품을 양손으로 들고 다니기
 local QBCore = exports['qb-core']:GetCoreObject()
 local T = Config.Tire
 local Peds, Blips, Shown = {}, {}, false
+BndShops = {}               -- 관리자가 정한 상점 자리 (서버가 보내 줘요) { id, name, pos }
 
 function BndTires()   -- 가방의 폐타이어 · 새 타이어 · 뺀 타이어 수
     local old, new, used = 0, 0, 0
@@ -12,11 +13,12 @@ function BndTires()   -- 가방의 폐타이어 · 새 타이어 · 뺀 타이�
     return old, new, used
 end
 
-function BndDoors()   -- 가방의 새 문 수
+function BndCount(name)   -- 가방에 있는 물건 수
     local n = 0
-    for _, it in pairs((QBCore.Functions.GetPlayerData() or {}).items or {}) do if it and it.name == Config.Door.Item then n = n + (it.amount or 1) end end
+    for _, it in pairs((QBCore.Functions.GetPlayerData() or {}).items or {}) do if it and it.name == name then n = n + (it.amount or 1) end end
     return n
 end
+function BndDoors() return Config.Door.Item and BndCount(Config.Door.Item) or 0 end
 
 function BndHasStand()
     if not Config.StandItem then return true end
@@ -39,18 +41,19 @@ local function refresh()
     for i in pairs(Peds) do dropPed(i) end
     for _, b in ipairs(Blips) do RemoveBlip(b) end
     Blips = {}
-    for i, s in ipairs(Config.PartsShops) do
+    for i, s in ipairs(BndShops) do
         local b = AddBlipForCoord(s.pos.x, s.pos.y, s.pos.z)
         SetBlipSprite(b, 402) SetBlipColour(b, 47) SetBlipScale(b, 0.7) SetBlipAsShortRange(b, true)
         BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('차량 부품 상점') EndTextCommandSetBlipName(b)
         Blips[i] = b
     end
 end
-CreateThread(function() Wait(1500) refresh() end)
-RegisterNetEvent('bnd_salvage:client:partsMoved', function(n, pos) if Config.PartsShops[n] then Config.PartsShops[n].pos = pos refresh() end end)
-local function resync(res) if res == GetCurrentResourceName() then SetTimeout(200, refresh) end end
-AddEventHandler('bnd_cfg:set', resync)
-AddEventHandler('bnd_cfg:all', resync)
+RegisterNetEvent('bnd_salvage:client:shops', function(list)
+    BndShops = {}
+    for i, s in ipairs(list or {}) do BndShops[i] = { id = s.id, name = Config.PartsName, pos = vector4(s.x, s.y, s.z, s.h) } end
+    refresh()
+end)
+CreateThread(function() Wait(2000) TriggerServerEvent('bnd_salvage:server:shops') end)
 
 local function spawn(i, s)
     local h = load(Config.PartsPed)
@@ -65,33 +68,41 @@ local function spawn(i, s)
     Peds[i] = ped
 end
 
-local function man(n) return tostring(n // 10000) .. '만원' end
-local function menu(i)
-    local old, new, used = BndTires()
-    local list = {
-        { header = '차량 부품 상점', txt = ('가진 것: 폐타이어 %d개 · 새 타이어 %d개'):format(old, new), isMenuHeader = true },
-        { header = ('폐타이어 팔기  (+%s)'):format(man(T.SellPrice)), txt = old > 0 and '한 개를 팔고 현금을 받아요' or '팔 폐타이어가 없어요', disabled = old < 1,
-            params = { event = 'bnd_salvage:client:parts', args = { act = 'sell', shop = i } } },
-        { header = ('새 타이어 사기  (-%s)'):format(man(T.BuyPrice)), txt = ('한 개를 사요 · 타이어는 %d개까지 들 수 있어요'):format(T.MaxTires), disabled = old + new + used >= T.MaxTires,
-            params = { event = 'bnd_salvage:client:parts', args = { act = 'buy', shop = i } } },
-    }
-    if Config.Door.Item then
-        local full = BndDoors() >= Config.Door.Max
-        list[#list + 1] = { header = ('새 문 사기  (-%s)'):format(man(Config.Door.Price)), txt = full and '이미 들고 있어요' or '폐차 수리에서 문을 달거나 교체할 때 써요', disabled = full,
-            params = { event = 'bnd_salvage:client:parts', args = { act = 'door', shop = i } } }
-    end
-    if Config.StandItem then
-        local has = BndHasStand()
-        list[#list + 1] = { header = ('안전말목 세트 사기  (-%s)'):format(man(Config.StandPrice)), txt = has and '이미 가지고 있어요' or '타이어를 갈 때 차를 띄워요 · 한 번 사면 계속 써요', disabled = has,
-            params = { event = 'bnd_salvage:client:parts', args = { act = 'stand', shop = i } } }
-    end
-    list[#list + 1] = { header = '닫기', params = { event = 'qb-menu:client:closeMenu' } }
-    exports['qb-menu']:openMenu(list)
+-- 상점 팝업창 (html/shop.js)
+local Open = false
+local function ask(act, data, cb) QBCore.Functions.TriggerCallback('bnd_salvage:server:shop', cb, act, data) end
+local function closeShop()
+    if not Open then return end
+    Open = false
+    SetNuiFocus(false, false)
+    SendNUIMessage({ action = 'shopClose' })
 end
-RegisterNetEvent('bnd_salvage:client:parts', function(d)
-    TriggerServerEvent('bnd_salvage:server:parts', d.act, d.shop)
-    Wait(500)
-    menu(d.shop)   -- 팔고 바로 살 수 있게 다시 열어요
+local function openShop()
+    ask('info', nil, function(r)
+        if not r or not r.ok then return QBCore.Functions.Notify(r and r.msg or '지금은 열 수 없어요.', 'error') end
+        local list, need = {}, BndNeeds()
+        for i, c in ipairs(BndCatalog()) do
+            local it = QBCore.Shared.Items[c.item] or {}
+            list[i] = { item = c.item, label = it.label or c.item, image = it.image or '', kg = (it.weight or 0) / 1000, price = c.price, max = c.max, cat = c.cat, desc = c.desc, tire = c.tire, need = need[c.item] or 0 }
+        end
+        Open = true
+        SetNuiFocus(true, true)
+        SendNUIMessage({ action = 'shop', name = Config.PartsName, list = list, status = r, maxTires = T.MaxTires, old = T.OldItem, used = T.UsedItem, new = T.NewItem,
+            sell = { price = T.SellPrice, label = (QBCore.Shared.Items[T.OldItem] or {}).label or '폐타이어', image = (QBCore.Shared.Items[T.OldItem] or {}).image or '' } })
+    end)
+end
+RegisterNUICallback('shopAct', function(d, cb) ask(d.act, d.cart, function(r) cb(r or { ok = false }) end) end)
+RegisterNUICallback('shopClose', function(_, cb) cb('ok') closeShop() end)
+CreateThread(function()   -- 쓰러지거나 멀어지면 창을 닫아요
+    while true do
+        Wait(500)
+        if Open then
+            local ped, near = PlayerPedId(), false
+            local pos = GetEntityCoords(ped)
+            for _, s in ipairs(BndShops) do if #(pos - vector3(s.pos.x, s.pos.y, s.pos.z)) < 6.0 then near = true end end
+            if not near or IsEntityDead(ped) then closeShop() end
+        end
+    end
 end)
 
 local function hint(on)
@@ -104,7 +115,7 @@ CreateThread(function()
         local sleep, near = 1000, nil
         local ped = PlayerPedId()
         local pos = GetEntityCoords(ped)
-        for i, s in ipairs(Config.PartsShops) do
+        for i, s in ipairs(BndShops) do
             local d = #(pos - vector3(s.pos.x, s.pos.y, s.pos.z))
             if d < 60.0 then if not Peds[i] then spawn(i, s) end elseif d > 80.0 and Peds[i] then dropPed(i) end
             if d < 15.0 then sleep = 200 end
@@ -113,7 +124,7 @@ CreateThread(function()
         if near and not IsPedInAnyVehicle(ped, false) and not IsEntityDead(ped) and not IsNuiFocused() then
             sleep = 0
             hint(true)
-            if IsControlJustReleased(0, 38) then hint(false) menu(near) Wait(400) end
+            if IsControlJustReleased(0, 38) then hint(false) openShop() Wait(700) end
         else
             hint(false)
         end
@@ -145,6 +156,8 @@ CreateThread(function()
         local count = { [T.NewItem] = new, [T.UsedItem] = used, [T.OldItem] = old }
         local door = Config.Door.Item
         if door then count[door] = BndDoors() end
+        local block = Config.Engine.HoldItem
+        count[block] = BndCount(block)
         if Last then
             for item, n in pairs(count) do
                 if n > (Last[item] or 0) then   -- 새로 들어온 부품은 손에 들어요
@@ -157,21 +170,21 @@ CreateThread(function()
         end
         Last = (QBCore.Functions.GetPlayerData() or {}).citizenid and count or nil   -- 캐릭터를 고르기 전에는 세지 않아요
         if Pick and count[Pick] < 1 then Pick = nil end
-        local want = not Stowed and (Pick or door and count[door] > 0 and door or new > 0 and T.NewItem or used > 0 and T.UsedItem or old > 0 and T.OldItem) or nil
+        local want = not Stowed and (Pick or count[block] > 0 and block or door and count[door] > 0 and door or new > 0 and T.NewItem or used > 0 and T.UsedItem or old > 0 and T.OldItem) or nil
         local md = (QBCore.Functions.GetPlayerData() or {}).metadata or {}
         if want and (BndTireBusy or IsPedInAnyVehicle(ped, true) or IsEntityDead(ped) or md.isdead or md.inlaststand or md.ishandcuffed or IsPedSwimming(ped)) then want = nil end
         if HeldItem ~= want then letGo() end
         if want and not Held then
-            local h = load(want == door and Config.Door.Prop or want == T.OldItem and T.OldProp or T.NewProp) or load(want == door and 'prop_car_door_02' or T.FallbackProp)
+            local h = load(want == block and Config.Engine.Prop or want == door and Config.Door.Prop or want == T.OldItem and T.OldProp or T.NewProp) or load(want == door and 'prop_car_door_02' or T.FallbackProp)
             if h then
                 SetCurrentPedWeapon(ped, joaat('WEAPON_UNARMED'), true)
                 local c = GetEntityCoords(ped)
                 local o = CreateObject(h, c.x, c.y, c.z + 0.2, true, true, false)
                 SetEntityCollision(o, false, false)
                 local p = T.CarryOffset
-                if want == door then   -- 문은 모델마다 기준점이 달라서 한가운데를 손에 맞추고, 긴 쪽이 몸 앞에 가로로 오게 돌려요
+                if want == door or want == block then   -- 문 · 엔진은 모델마다 기준점이 달라서 한가운데를 손에 맞추고, 긴 쪽이 몸 앞에 가로로 오게 돌려요
                     local lo, hi = GetModelDimensions(h)
-                    local m, d = { (lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2 }, Config.Door.CarryOffset
+                    local m, d = { (lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2 }, (want == block and Config.Engine or Config.Door).CarryOffset
                     if hi.y - lo.y > hi.x - lo.x then p = { d[1] + m[2], d[2] - m[1], d[3] - m[3], 0.0, 0.0, 90.0 }
                     else p = { d[1] - m[1], d[2] - m[2], d[3] - m[3], 0.0, 0.0, 0.0 } end
                 end
@@ -199,4 +212,5 @@ AddEventHandler('onResourceStop', function(r)
     for i in pairs(Peds) do dropPed(i) end
     letGo()
     hint(false)
+    closeShop()
 end)

@@ -8,7 +8,7 @@ Config = {}
 Config.Business = 'tuning'          -- 이 사업체 직원만 (bnd_business id)
 Config.CooldownMinutes = 10         -- 끝나고(성공 · 실패 · 포기) 다시 받을 때까지 (분, 사람마다)
 Config.DriveMinutes = 20            -- 차를 가져올 제한 시간 (분)
-Config.RepairMinutes = 25           -- 정비소에 온 뒤 다 고칠 제한 시간 (분)
+Config.RepairMinutes = 30           -- 정비소에 온 뒤 다 고칠 제한 시간 (분)
 
 -- 등급 (chance = 나올 비중 · reward = 미니게임을 완벽하게 했을 때 보상 · parts = 고칠 곳 수)
 Config.Grades = {
@@ -55,6 +55,23 @@ Config.Door = {
     CarryOffset = { 0.0, 0.12, 0.0 },       -- 손에 든 자리 (문 한가운데 기준 x, y, z)
 }
 
+--------------------------------------------------------------------------------
+-- 엔진 교체: 폐오일 빼기 → 낡은 부품 분리 → 엔진 들어내기 → (부품 상점에서 아래 부품을 모두 사 오기) → 새 엔진 내리기 → 부품 끼우기 → 오일 붓기
+--------------------------------------------------------------------------------
+Config.Engine = {
+    -- 엔진 교체 한 번에 하나씩 필요해요 (max = 한 사람이 들 수 있는 수)
+    Parts = {
+        { item = 'engine_block', price = 1000000, max = 1, desc = '엔진 교체에 1개 · 양손으로 들어요' },
+        { item = 'car_battery',  price = 200000,  max = 3, desc = '엔진 교체에 1개' },
+        { item = 'spark_plug',   price = 150000,  max = 3, desc = '엔진 교체에 1세트' },
+        { item = 'drive_belt',   price = 100000,  max = 3, desc = '엔진 교체에 1개' },
+        { item = 'oil_filter',   price = 50000,   max = 3, desc = '엔진 교체에 1개' },
+        { item = 'engine_oil',   price = 100000,  max = 3, desc = '엔진 교체에 1통' },
+    },
+    HoldItem = 'engine_block', Prop = 'prop_car_engine_01',   -- 양손으로 드는 부품
+    CarryOffset = { 0.0, 0.18, 0.0 },
+}
+
 -- 아무 차나 타이어 빼기 · 끼우기 (업무차 · 시민 차 모두 · 누구나): 가방에서 안전말목 사용 → 바퀴 옆 [E]
 Config.FreeTire = {
     Enabled = true,
@@ -68,12 +85,14 @@ Config.BoltSeconds = 5.2           -- 타이어 나사 하나를 누르고 있�
 Config.StandSeconds = 5             -- 안전말목 놓는 시간 (초)
 Config.LiftHeight = 0.32            -- 차를 띄우는 높이 (m)
 
--- 차량 부품 상점 (직원이 서는 자리 · 바라보는 방향). ⚠️ 추정값: 게임 안에서 /partspoint 번호 로 맞추세요
+-- 차량 부품 상점 직원: 자리는 게임 안에서 관리자가 정해요 (/부품상점추가 · /부품상점삭제 → shops.json 에 저장 · 기본 자리는 없어요)
 Config.PartsPed = 's_m_y_xmech_01'
+Config.PartsName = '차량 부품 상점'
+-- 예전 /partspoint 로 저장해 둔 자리를 한 번 옮겨 오는 데만 써요 (바꾸지 마세요)
 Config.PartsShops = {
-    { name = '차량 부품 상점 (번튼)',      pos = vector4(-362.0, -132.5, 38.70, 70.0) },
-    { name = '차량 부품 상점 (공항)',      pos = vector4(-1140.5, -1993.0, 13.17, 315.0) },
-    { name = '차량 부품 상점 (68번 도로)', pos = vector4(1183.0, 2651.0, 37.81, 0.0) },
+    { pos = vector4(-362.0, -132.5, 38.70, 70.0) },
+    { pos = vector4(-1140.5, -1993.0, 13.17, 315.0) },
+    { pos = vector4(1183.0, 2651.0, 37.81, 0.0) },
 }
 
 Config.ArriveRange = 6.0            -- 튜닝샵 자리에서 이 거리(m) 안에 세우면 [E] 수리 시작

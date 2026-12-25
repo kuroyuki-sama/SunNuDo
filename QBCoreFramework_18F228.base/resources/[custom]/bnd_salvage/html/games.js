@@ -50,31 +50,6 @@ function label(pt) {
   c.fillText(pt >= 95 ? '완벽!' : pt >= 60 ? '좋아요' : pt > 0 ? '아쉬워요' : '빗나감', W / 2, 78);
 }
 
-// ───────── 엔진 교체: 나오는 키를 순서대로 ─────────
-function keys() {
-  const N = 12, K = ['W', 'A', 'S', 'D'], seq = Array.from({ length: N }, () => K[Math.floor(Math.random() * 4)]), pts = [];
-  let t = 0;
-  const lim = () => 1.5 - pts.length * 0.055;
-  return { limit: 30, tip: '표시된 키 <b>W A S D</b> 를 순서대로 빠르게 누르세요. 틀리면 그 칸은 0점이에요.', round: () => `배선 ${Math.min(pts.length + 1, N)}/${N}`,
-    score: () => pts.reduce((a, b) => a + b, 0) / N,
-    press(k) {
-      k = { 'ㅈ': 'W', 'ㅁ': 'A', 'ㄴ': 'S', 'ㅇ': 'D' }[k] || k.toUpperCase();
-      if (!K.includes(k) || pts.length >= N) return;
-      pts.push(k === seq[pts.length] ? (t < lim() * 0.6 ? 100 : 80) : 0); t = 0;
-    },
-    tick(dt) {
-      if (pts.length >= N) return true;
-      t += dt; if (t > lim()) { pts.push(0); t = 0; }
-      for (let i = 0; i < N; i++) {
-        const x = 61 + (i % 6) * 90, y = 90 + Math.floor(i / 6) * 100, now = i === pts.length;
-        c.fillStyle = pts[i] === undefined ? (now ? '#fff' : DIM) : pts[i] ? 'rgba(61,220,132,.8)' : 'rgba(255,107,107,.8)';
-        c.fillRect(x - 30, y - 30, 60, 60);
-        font(26); c.textAlign = 'center'; c.fillStyle = now ? '#111516' : pts[i] === undefined ? '#8b9498' : '#111516'; c.fillText(seq[i], x, y + 9);
-        if (now) { c.fillStyle = Y; c.fillRect(x - 30, y + 34, 60 * clamp(1 - t / lim(), 0, 1), 5); }
-      }
-    } };
-}
-
 // ───────── 타이어 교체: 바퀴를 크게 보면서 빛나는 나사를 순서대로 꾹 누르기 (뺄 때 1→5 · 끼울 때 5→1) ─────────
 const bv = $('bv'), b = bv.getContext('2d');
 function bolts(d) {
@@ -255,7 +230,7 @@ function rub(kind, color) {
     }, now: () => Math.round(sc) };
 }
 
-const MAKE = { engine_fix: timing, engine_swap: keys, tire: bolts, door_attach: () => chain(align(false), hinge()), door_swap: () => chain(align(false), hinge()), glass: () => align(true), rust: () => rub('rust'), paint: d => rub('paint', d.color || { name: '빨강', hex: '#c00e1a' }) };
+const MAKE = { engine_fix: timing, engine_swap: d => engineSwap(d), tire: bolts, door_attach: () => chain(align(false), hinge()), door_swap: () => chain(align(false), hinge()), glass: () => align(true), rust: () => rub('rust'), paint: d => rub('paint', d.color || { name: '빨강', hex: '#c00e1a' }) };
 
 function startGame(d) {
   cur = (MAKE[d.kind] || timing)(d); cur.id = d.id; cur.t = 0; cur.ready = 1.2; cur.over = false;

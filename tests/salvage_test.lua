@@ -36,7 +36,22 @@ local INV = { GetItemCount = function(_, s, i) return inv[s][i] or 0 end, CanAdd
     RemoveItem = function(_, s, i) if (inv[s][i] or 0) < 1 then return false end inv[s][i] = inv[s][i] - 1 return true end }
 local mt = getmetatable(exports) local base = mt.__index mt.__index = function(t, r) if r == 'qb-inventory' then return INV end return base(t, r) end
 for s = 1, 3 do Ps[s].PlayerData.money = { cash = 0, bank = 0 } Ps[s].Functions.RemoveMoney = function(t, n) local m = Ps[s].PlayerData.money if m[t] < n then return false end m[t] = m[t] - n return true end end
-for s = 1, 3 do inv[s].jack_stand = 1 end dofile('bnd_salvage/parts_server.lua') dofile('bnd_salvage/server.lua')
+for s = 1, 3 do inv[s].jack_stand = 1 end 
+local CB, files = {}, {} QB.Functions.CreateCallback = function(n, f) CB[n] = f end
+function LoadResourceFile(_, f) return files[f] end function SaveResourceFile(_, f, d) files[f] = d end json = { encode = function(t) local c = {} for i, x in ipairs(t) do c[i] = x end return c end, decode = function(t) return t end }
+function GetEntityHeading() return 0 end INV.GetFreeWeight = function() return 1e6 end INV.GetSlots = function() return 0, 40 end
+QB.Commands.Add = function(n, _, _, _, f, perm) CMD[n] = { fn = f, perm = perm } end
+local function shop(s, act, cart) local r CB['bnd_salvage:server:shop'](s, function(x) r = x end, act, cart) return r end
+dofile('bnd_salvage/catalog.lua') dofile('bnd_salvage/parts_server.lua')
+-- 상점 자리: 기본 자리는 안 나오고, 옮겨 둔 자리만 가져와요
+local function shopList() for i = #sent, 1, -1 do if sent[i].n == 'bnd_salvage:client:shops' then return sent[i].a end end end
+BndLoadShops() check(#shopList() == 0, '기본 상점 3곳은 안 나옴')
+Config.PartsShops[2].pos = vector4(700, 700, 5, 90) BndLoadShops() check(#shopList() == 1 and shopList()[1].x == 700, '/partspoint 로 옮긴 자리만 가져옴')
+pos.p1 = vector3(700, 703, 5) CMD['부품상점삭제'].fn(1) check(#shopList() == 0, '상점 삭제') BndLoadShops() check(#shopList() == 0, '지운 뒤 재시작해도 안 돌아옴')
+pos.p1 = vector3(500, 500, 5) CMD['부품상점추가'].fn(1) CMD['부품상점추가'].fn(1) check(#shopList() == 1, '상점 추가 · 겹치면 안 됨') BndLoadShops() check(#shopList() == 1, '재시작해도 남음')
+check(CMD['부품상점추가'].perm == 'admin' and CMD['부품상점삭제'].perm == 'admin', '상점 명령 관리자')
+pos.p1 = vector3(0, 0, 0)
+dofile('bnd_salvage/server.lua')
 local function st(s) for i = #sent, 1, -1 do if sent[i].n == 'bnd_salvage:client:state' and sent[i].s == s then return sent[i].a end end end
 local function ev(n, s, ...) _G.source = s EV['bnd_salvage:server:' .. n](...) end
 check(EX.Start(3).ok == false, '다른 사업체 직원은 못 받아요')
@@ -55,6 +70,7 @@ local function raw(s, id, score, ms) ev('begin', s, id) clock = clock + (ms or 5
 local function play(s, id, score, ms)
     local x = st(s) local t = x and x.tasks[id]
     if t and t.kind:find('door') then inv[s].car_door = 1 end
+    if t and t.kind == 'engine_swap' then raw(s, id, score, ms) for _, p in ipairs(Config.Engine.Parts) do inv[s][p.item] = 1 end end
     if not t or t.kind ~= 'tire' then return raw(s, id, score, ms) end
     ev('raise', s) raw(s, id, score, ms) inv[s].old_tire = 0 inv[s].new_tire = 1 raw(s, id, score, ms)
 end
@@ -106,27 +122,38 @@ repeat now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) lo
         raw(1, k, 80) check(st(1).tasks[k].step == 'off' and inv[1].old_tire == 1 and not st(1).tasks[k].done, '폐타이어 지급')
         raw(1, k, 100) check(st(1).tasks[k].step == 'off', '새 타이어 없으면 못 끼움')
         -- 상점
-        local spot, was = Config.PartsShops[1].pos, pos.p1
-        ev('parts', 1, 'sell', 1) check(inv[1].old_tire == 1, '상점에서 멀면 못 팜') pos.p1 = vector3(spot.x, spot.y, spot.z)
+        local spot, was = vector3(500, 500, 5), pos.p1
+        shop(1, 'sell') check(inv[1].old_tire == 1, '상점에서 멀면 못 팜') pos.p1 = vector3(spot.x, spot.y, spot.z)
         local got = 0 Ps[1].Functions.AddMoney = function(t, n) got = got + n if t == 'bank' then bank[1] = (bank[1] or 0) + n end end
-        ev('parts', 1, 'sell', 1) ev('parts', 1, 'sell', 1) check(got == 500000 and inv[1].old_tire == 0, '폐타이어 +50만원 한 번만')
-        ev('parts', 1, 'buy', 1) check((inv[1].new_tire or 0) == 0, '돈 없으면 못 삼') Ps[1].PlayerData.money.bank = 1500000 ev('parts', 1, 'buy', 1)
-        check(inv[1].new_tire == 1 and Ps[1].PlayerData.money.bank == 500000, '새 타이어 -100만원') Ps[1].PlayerData.money.cash = 5000000 ev('parts', 1, 'buy', 1) ev('parts', 1, 'buy', 1) check(inv[1].new_tire == 2, '두 개까지만')
-        local c0 = Ps[1].PlayerData.money.cash ev('parts', 1, 'stand', 1) check(inv[1].jack_stand == 1 and Ps[1].PlayerData.money.cash == c0, '이미 있으면 안 삼')
-        inv[1].jack_stand = 0 ev('parts', 1, 'stand', 1) check(inv[1].jack_stand == 1 and Ps[1].PlayerData.money.cash == c0 - 300000, '말목 사기')
+        shop(1, 'sell') shop(1, 'sell') check(got == 500000 and inv[1].old_tire == 0, '폐타이어 +50만원 한 번만')
+        shop(1, 'buy', { { item = 'new_tire', n = 1 } }) check((inv[1].new_tire or 0) == 0, '돈 없으면 못 삼') Ps[1].PlayerData.money.bank = 1500000 shop(1, 'buy', { { item = 'new_tire', n = 1 } })
+        check(inv[1].new_tire == 1 and Ps[1].PlayerData.money.bank == 500000, '새 타이어 -100만원') Ps[1].PlayerData.money.cash = 5000000 shop(1, 'buy', { { item = 'new_tire', n = 1 } }) shop(1, 'buy', { { item = 'new_tire', n = 1 } }) check(inv[1].new_tire == 2, '두 개까지만')
+        local c0 = Ps[1].PlayerData.money.cash shop(1, 'buy', { { item = 'jack_stand', n = 1 } }) check(inv[1].jack_stand == 1 and Ps[1].PlayerData.money.cash == c0, '이미 있으면 안 삼')
+        inv[1].jack_stand = 0 shop(1, 'buy', { { item = 'jack_stand', n = 1 } }) check(inv[1].jack_stand == 1 and Ps[1].PlayerData.money.cash == c0 - 300000, '말목 사기')
         pos.p1 = was ev('begin', 1, k) check(st(1).tasks[k].step == 'mount' and inv[1].new_tire == 1, '끼우면 새 타이어를 씀')
         raw(1, k, 60) check(st(1).tasks[k].done and st(1).tasks[k].score == 70 and inv[1].new_tire == 1, '빼기 · 끼우기 평균 점수 · 두 번 안 씀')
         local more for _, t in ipairs(st(1).tasks) do if t.kind == 'tire' and not t.done then more = true end end
         check(st(1).raised == (more == true), '다 갈면 차를 내림') EX.Quit(1) check(not cars[9001] and not cars[9002], '말목 치움')
     end until k
-check(CMD.partspoint == 'admin', '/partspoint 관리자')
+-- 엔진 교체
+repeat now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) local e = s.tasks[1]
+    if e.kind == 'engine_swap' then
+        seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('arrive', 1) inv[1] = {}
+        raw(1, 1, 80) check(st(1).tasks[1].step == 'out' and not st(1).tasks[1].done, '분해 → 엔진 들어냄') raw(1, 1, 100) check(st(1).tasks[1].step == 'out', '부품 없으면 조립 못 함')
+        local was, m, cart, sum = pos.p1, Ps[1].PlayerData.money, {}, 0 for _, p in ipairs(Config.Engine.Parts) do cart[#cart + 1] = { item = p.item, n = 1 } sum = sum + p.price end
+        m.cash, m.bank = 0, 5000000 check(shop(1, 'buy', cart).ok == false, '상점에서 멀면 못 삼') pos.p1 = vector3(500, 500, 5)
+        for _, bad in ipairs({ { { item = 'weapon_pistol', n = 1 } }, { { item = 'engine_oil', n = -1 } }, { { item = 'engine_oil', n = 0.5 } }, { { item = 'engine_block', n = 2 } }, { { item = 'engine_oil', n = 1 }, { item = 'engine_oil', n = 1 } }, {}, 'x' }) do check(shop(1, 'buy', bad).ok == false and m.bank == 5000000, '이상한 장바구니 거절') end
+        local r = shop(1, 'buy', cart) check(r.ok and m.bank == 5000000 - sum and r.have.engine_oil == 1, '부품 6가지 한 번에 결제 ' .. sum) pos.p1 = was
+        inv[1].engine_oil = 0 ev('begin', 1, 1) check(st(1).tasks[1].step == 'out' and inv[1].engine_block == 1, '하나라도 없으면 안 씀') inv[1].engine_oil = 1
+        raw(1, 1, 100) check(st(1).tasks[1].done and st(1).tasks[1].score == 90 and inv[1].engine_block == 0 and inv[1].engine_oil == 0, '조립 완료 · 평균 점수 · 부품 사용') EX.Quit(1)
+    end until e.kind == 'engine_swap'
 -- 문
 repeat now = now + 601 EX.Quit(1) now = now + 601 EX.Start(1) local s = st(1) local k for i, t in ipairs(s.tasks) do if t.kind:find('door') then k = i end end
     if k then
         seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('arrive', 1) inv[1] = { jack_stand = 1 }
         raw(1, k, 100) check(not st(1).tasks[k].done and not st(1).tasks[k].step, '새 문 없으면 못 닮')
-        local was, sp, m = pos.p1, Config.PartsShops[2].pos, Ps[1].PlayerData.money pos.p1 = vector3(sp.x, sp.y, sp.z) m.cash = 2000000
-        ev('parts', 1, 'door', 2) ev('parts', 1, 'door', 2) check(inv[1].car_door == 1 and m.cash == 1500000, '새 문 -50만원 · 하나만') pos.p1 = was
+        local was, sp, m = pos.p1, vector3(500, 500, 5), Ps[1].PlayerData.money pos.p1 = vector3(sp.x, sp.y, sp.z) m.cash = 2000000
+        shop(1, 'buy', { { item = 'car_door', n = 1 } }) shop(1, 'buy', { { item = 'car_door', n = 1 } }) check(inv[1].car_door == 1 and m.cash == 1500000, '새 문 -50만원 · 하나만') pos.p1 = was
         ev('begin', 1, k) check(st(1).tasks[k].step == 'fit' and inv[1].car_door == 0, '문을 가져다 댐') raw(1, k, 90) check(st(1).tasks[k].done and st(1).tasks[k].score == 90, '문 완료') EX.Quit(1)
     end until k
 -- 도색 순서

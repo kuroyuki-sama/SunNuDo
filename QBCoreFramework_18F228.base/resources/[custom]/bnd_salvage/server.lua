@@ -310,6 +310,16 @@ RegisterNetEvent('bnd_salvage:server:begin', function(id)
         t.step = 'fit'   -- 문을 가져다 댔어요: 도중에 끊겨도 문을 또 살 필요는 없어요
         push(src)
     end
+    if t.kind == 'engine_swap' and t.step == 'out' then   -- 새 엔진 · 부품을 모두 가져왔는지
+        local miss = {}
+        for _, p in ipairs(Config.Engine.Parts) do
+            if BndTireCount(src, p.item) < 1 then miss[#miss + 1] = (QBCore.Shared.Items[p.item] or {}).label or p.item end
+        end
+        if #miss > 0 then return notify(src, '부품이 모자라요: ' .. table.concat(miss, ', ') .. ' (차량 부품 상점)', 'error', 9000) end
+        for _, p in ipairs(Config.Engine.Parts) do BndTireTake(src, p.item) end
+        t.step = 'in'   -- 부품은 여기서 써요: 도중에 끊겨도 또 살 필요는 없어요
+        push(src)
+    end
     j.now = { id = t.id, at = GetGameTimer() }
     TriggerClientEvent('bnd_salvage:client:game', src, t)
 end)
@@ -330,6 +340,11 @@ RegisterNetEvent('bnd_salvage:server:score', function(id, score)
         t.step, t.first = 'off', score
         push(src)
         return notify(src, '폐타이어를 뺐어요. 차량 부품 상점에서 팔고 새 타이어를 사 오세요.', 'success', 9000)
+    end
+    if t.kind == 'engine_swap' and not t.step then   -- 낡은 엔진을 들어냈어요
+        t.step, t.first = 'out', score
+        push(src)
+        return notify(src, '낡은 엔진을 들어냈어요. 차량 부품 상점에서 새 엔진과 부품을 사 오세요.', 'success', 9000)
     end
     t.score, t.done = t.first and math.floor((t.first + score) / 2 + 0.5) or score, true
     if t.kind == 'tire' then
