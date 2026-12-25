@@ -9,7 +9,6 @@ Config.TeleportCooldown = 10        -- 한 번 이동하고 다시 이동할 수
 -- 개인 작업차 (기지 주차장에서 꺼내요, 한 사람에 한 대)
 Config.VehicleNeedDuty = true       -- 출근해야 꺼낼 수 있고, 퇴근하면 작업차가 사라져요
 Config.PlatePrefix = 'TRF'          -- 번호판 앞글자 (뒤에 숫자 5자리가 붙어요)
-Config.OwnerOnlyDrive = false       -- false = 안 잠긴 차는 누구나 운전석에 타요 (L 로 잠그면 못 타요 · 열쇠가 없으면 H 로 배선을 이어야 시동) · true = 주인만
 Config.ShowGarageBlip = true        -- 직원에게만 지도에 작업차 주차장 표시
 Config.MarkerColor = { 245, 200, 60 }  -- 데스크 · 주차장 바닥 표시 색 (노랑)
 

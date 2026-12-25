@@ -362,7 +362,7 @@ CreateThread(function()
     end
 end)
 
--- 내 취재 차량이 아니면 운전석에 못 타요. 퇴근하면 주인도 운전할 수 없어요.
+-- 취재 차량: 안 잠겨 있으면 누구나 타요 (주인이 L 로 잠그면 못 타요 · 주인은 근무할 때만 운전)
 local workLastWarn = 0
 local function workWarn(m)
     if GetGameTimer() - workLastWarn < 3000 then return end
@@ -375,9 +375,6 @@ local function blockedWorkCar(veh)
     if not owner then return nil end
     local p = QBCore.Functions.GetPlayerData() or {}
     local cid = p.citizenid
-    if Work.OwnerOnlyDrive and owner ~= cid then
-        return '다른 기자에게 지급된 취재 차량이에요. 운전석에는 탈 수 없어요.'
-    end
     if owner == cid and Work.VehicleNeedDuty and not reporterOnDuty() then
         return '근무할 때만 쓸 수 있는 취재 차량이에요.'
     end

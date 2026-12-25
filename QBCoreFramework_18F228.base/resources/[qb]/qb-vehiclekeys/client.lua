@@ -346,7 +346,9 @@ CreateThread(function()
                 if IsControlJustPressed(0, 23) or IsDisabledControlJustPressed(0, 23) then
                     local veh = nearDriverDoor(ped)
                     local plate = veh and QBCore.Functions.GetPlate(veh)
-                    if veh and HasKeys(plate) and GetPedInVehicleSeat(veh, -1) == 0 and not isBlacklistedVehicle(veh) then
+                    -- 업무차는 안 잠겨 있으면 열쇠가 없어도 타게 해요 (잠긴 차는 열쇠가 있어야 열려요)
+                    local canUse = veh and (HasKeys(plate) or (isWorkVehicle(veh) and GetVehicleDoorLockStatus(veh) < 2))
+                    if canUse and GetPedInVehicleSeat(veh, -1) == 0 and not isBlacklistedVehicle(veh) then
                         if GetVehicleDoorLockStatus(veh) >= 2 and not MyLocked[plate] then
                             SetVehicleDoorsLocked(veh, 1)
                             TriggerServerEvent('qb-vehiclekeys:server:setVehLockState', NetworkGetNetworkIdFromEntity(veh), 1)

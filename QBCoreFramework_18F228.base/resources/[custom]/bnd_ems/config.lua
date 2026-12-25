@@ -10,7 +10,6 @@ Config.TeleportCooldown = 10        -- 한 번 이동하고 다시 이동할 수
 Config.VehicleModel = 'ambulance'   -- 구급차 차량 모델
 Config.VehicleNeedDuty = true       -- 출근해야 꺼낼 수 있고, 퇴근하면 구급차가 사라져요
 Config.PlatePrefix = 'EMS'          -- 번호판 앞글자 (뒤에 숫자 5자리가 붙어요)
-Config.OwnerOnlyDrive = false       -- false = 안 잠긴 차는 누구나 운전석에 타요 (L 로 잠그면 못 타요 · 열쇠가 없으면 H 로 배선을 이어야 시동) · true = 주인만
 Config.MarkerColor = { 230, 60, 60 }  -- 데스크 · 주차장 바닥 표시 색 (빨강)
 Config.ShowGarageBlip = true
 

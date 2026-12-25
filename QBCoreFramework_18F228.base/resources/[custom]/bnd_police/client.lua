@@ -274,7 +274,7 @@ CreateThread(function()
 end)
 
 --------------------------------------------------------------------------------
--- 내 경찰차가 아니면 운전석에 못 타요 (근무 안 할 때는 주인도 못 타요)
+-- 경찰차: 안 잠겨 있으면 누구나 타요 (주인이 L 로 잠그면 못 타요 · 주인은 근무할 때만 운전)
 --------------------------------------------------------------------------------
 local lastWarn = 0
 local function warn(m)
@@ -286,7 +286,6 @@ end
 local function blocked(veh)
     local owner = Entity(veh).state.policeOwner
     if not owner then return nil end
-    if Config.OwnerOnlyDrive and owner ~= PD.citizenid then return '다른 경찰관에게 지급된 경찰차예요. 운전석에는 탈 수 없어요.' end
     if owner == PD.citizenid and Config.VehicleNeedDuty and not (isCop() and onDuty()) then return '근무할 때만 쓸 수 있는 경찰차예요.' end
     return nil
 end
