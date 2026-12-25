@@ -184,7 +184,7 @@ Config.PveOperations = {
     -- 습격 T3 · T4 (bnd_raid heist_config.lua · 조건 · 보상 숫자는 거기서)
     {
         id = 'op_bank',
-        title = 'T3 · 퍼시픽 스탠다드 은행 털기',
+        title = '퍼시픽 스탠다드 은행 털기',
         difficulty = '매우 어려움',
         minMembers = 1,
         rewardText = '파티장에게 검은돈 1억 2,000만 + 크루 모두 계좌로 1,000만 + 금괴 · 다이아 (찾은 사람)',
@@ -193,7 +193,7 @@ Config.PveOperations = {
     },
     {
         id = 'op_military',
-        title = 'T4 · 포트 잔쿠도 무기고 습격',
+        title = '포트 잔쿠도 무기고 습격',
         difficulty = '극악',
         minMembers = 1,
         rewardText = '무기 상자마다 검은돈 400~800만 + 카빈 소총 · 탄약 · 방탄복 (찾은 사람이 가져요) + 클리어하면 검은돈 2,000만 (크루가 나눠요)',

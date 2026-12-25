@@ -57,6 +57,12 @@ C.sweepgo(9, { '총기', '밖' }) C.sweeppoint(9, { 'street' }) check(#sent('poi
 check(not X.AssignHeistContract(3, 'sweep_armory'), '다른 갱단은 안 됨') check(not X.AssignHeistContract(4, 'sweep_armory'), '판도라는 총기 창고 안 됨')
 C.sweeppoint(9, { 'loot', '약국' }) check(X.AssignHeistContract(4, 'sweep_pharmacy'), '판도라 갱은 약국 가능') C.sweepstop(9)
 check(#X.ContractStatus(1, 'sweep_armory') == 6 and #X.ContractStatus(1, nil) == 0, '조건 목록')
+do
+    local keep = Owner Owner = 'ztest' Players[77] = { PlayerData = { citizenid = 'Z', gang = { name = 'ztest' } } } Players[78] = { PlayerData = { citizenid = 'Y', gang = { name = 'other' } } } Players[79] = { PlayerData = { citizenid = 'W', gang = { name = 'none' } } }
+    check(X.CanSeeContract(77, 'sweep_armory') == true and X.CanSeeContract(78, 'sweep_armory') == false and X.CanSeeContract(79, 'sweep_armory') == false, '목록은 그 사업체 갱단에게만')
+    check(X.CanSeeContract(77, 'sweep_pharmacy') == false and X.CanSeeContract(77, nil) == false, '다른 사업체 작전은 안 보임')
+    Players[77], Players[78], Players[79] = nil, nil, nil Owner = keep
+end
 
 local net = 100
 local function begin()

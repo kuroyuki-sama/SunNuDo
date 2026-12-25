@@ -128,7 +128,12 @@ local function BuildHideoutPayload(Player, src)
             end
             local list = {}
             for _, op in ipairs(Config.PveOperations) do
-                if not op.hidden then
+                local see = not op.hidden
+                if see and op.resource and GetResourceState(op.resource) == 'started' then      -- 불법 사업체 작전은 그 사업체를 가진 갱단에게만 보여요 (모드에 CanSeeContract 가 있을 때)
+                    local okC, can = pcall(function() return exports[op.resource]:CanSeeContract(src, op.id) end)
+                    if okC and can == false then see = false end
+                end
+                if see then
                     local o = {}
                     for k, v in pairs(op) do o[k] = v end
                     local need = tonumber(op.minMembers) or 1

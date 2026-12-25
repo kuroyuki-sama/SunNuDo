@@ -785,7 +785,7 @@ CreateThread(function()
             end
             for i, s in ipairs(steps) do s.done = i < now s.now = i == now end
             local left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000))
-            local msg = { action = 'show', title = ('T%d · %s'):format(h.tier, h.name), progress = ('%d/5'):format(now - 1), steps = steps,
+            local msg = { action = 'show', title = h.name, progress = ('%d/5'):format(now - 1), steps = steps,
                 left = st >= 2 and left or nil, leftLabel = st == 3 and '추격전 남은 시간' or '남은 작전 시간',
                 footer = ('크루 %d명 · 목숨 %s · F5 포기'):format(S.crew or 1, st < 3 and ((S.lives or 0) > 0 and string.rep('♥', S.lives) or '없음') or '-') }
             local key = json.encode(steps) .. st .. tostring(inside)

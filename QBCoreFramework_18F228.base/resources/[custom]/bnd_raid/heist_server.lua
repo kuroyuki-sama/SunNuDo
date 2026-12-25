@@ -252,7 +252,7 @@ function HeistAssign(src, hid, force)
     SetRoutingBucketEntityLockdownMode(run.bucket, 'inactive')
     for m in pairs(crew) do
         TriggerClientEvent('bnd_raid:h:brief', m, hid)
-        notify(m, ('[T%d · %s] 작전 시작! ' .. (h.walkIn and '지도에 찍힌 건물로 걸어서 들어가세요.' or '지도에 찍힌 초록 원으로 가서 잠입하세요.') .. ' (크루 %d명)'):format(h.tier, h.name, #crewList(run)), 'success', 10000)
+        notify(m, ('[%s] 작전 시작! ' .. (h.walkIn and '지도에 찍힌 건물로 걸어서 들어가세요.' or '지도에 찍힌 초록 원으로 가서 잠입하세요.') .. ' (크루 %d명)'):format(h.name, #crewList(run)), 'success', 10000)
     end
     pushState(run)
     print(('[bnd_raid] %s #%d 시작 · 크루 %d명 · 리더 %s'):format(h.name, run.id, #crewList(run), GetPlayerName(src) or src))
@@ -336,7 +336,7 @@ local function startPursuit(run, by)
     for _, s in ipairs(team) do
         if each > 0 then dirtyAdd(s, each) end
         notify(s, ('%s 성공! 검은돈 %s 을(를) 받았어요.'):format(h.name, won(each)), 'success', 12000)
-        TriggerClientEvent('bnd_raid:client:celebrate', s, { title = '습격 성공', top = ('T%d 습격'):format(h.tier), big = '성공', cash = each, cashTop = '받은 검은돈', seconds = 11 })
+        TriggerClientEvent('bnd_raid:client:celebrate', s, { title = '습격 성공', top = '습격', big = '성공', cash = each, cashTop = '받은 검은돈', seconds = 11 })
     end
     for _, s in ipairs(crewList(run)) do
         addRep(s, -(h.repLoss or 0))
@@ -786,7 +786,7 @@ local function finishPursuit(run)
         if run.entered[s] and not run.caught[s] and freeNow(s) then
             winners = winners + 1
             notify(s, ('경찰을 따돌렸어요! %s에서 챙긴 것을 모두 지켰어요.'):format(h.short or h.name), 'success', 12000)
-            TriggerClientEvent('bnd_raid:client:celebrate', s, { title = '도주 성공', top = ('T%d 습격'):format(h.tier), big = '완료', seconds = 11 })
+            TriggerClientEvent('bnd_raid:client:celebrate', s, { title = '도주 성공', top = '습격', big = '완료', seconds = 11 })
         end
     end
     if winners == 0 then return endRun(run, '크루 모두 경찰에게 잡혔어요. 챙긴 것을 지키지 못했어요.', false) end
@@ -868,7 +868,7 @@ exports('HeistActive', function(src) return runOf(tonumber(src) or -1) ~= nil en
 local ALIAS = { bank = 'op_bank', military = 'op_military', t3 = 'op_bank', t4 = 'op_military' }
 local function hidOf(a) a = tostring(a or ''):lower() return ALIAS[a] or (H[a] and a) or nil end
 
-QBCore.Commands.Add('heiststart', '은행(T3) · 군사기지(T4) 습격 바로 시작 (관리자 테스트 · 조건 무시)', { { name = '습격', help = 'bank · military' } }, false, function(src, args)
+QBCore.Commands.Add('heiststart', '은행 · 군사기지 습격 바로 시작 (관리자 테스트 · 조건 무시)', { { name = '습격', help = 'bank · military' } }, false, function(src, args)
     local hid = hidOf(args[1])
     if not hid then return notify(src, '예: /heiststart bank · /heiststart military', 'primary') end
     ReadyAt[hid] = 0

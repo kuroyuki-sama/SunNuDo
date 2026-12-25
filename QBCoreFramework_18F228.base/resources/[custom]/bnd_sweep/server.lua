@@ -188,6 +188,11 @@ end
 
 local function siteOfOp(op) return type(op) == 'string' and op:match('^sweep_(.+)$') or nil end
 exports('AssignHeistContract', function(src, op) return start(src, siteOfOp(op)) end)
+-- 강실장 목록에 보일지: 그 사업체를 가진 갱단 소속만 (bnd_hideout)
+exports('CanSeeContract', function(src, op)
+    local S = Config.Sites[siteOfOp(op) or '']
+    return S ~= nil and owns(src, S)
+end)
 exports('ContractStatus', function(src, op)
     local id = siteOfOp(op)
     if not id or not Config.Sites[id] then return {} end
