@@ -14,6 +14,23 @@ Events = {
     ShopOpened = { hooks = {}, listeners = {} },
 }
 
+-- 선누도: 은행 습격 (bnd_raid) 추격전 동안 받은 검은돈은 버리기 · 건네기 · 보관이 안 돼요 (경찰 수색은 돼요)
+local DIRTY = { black_cash = true, black_money = true, dirty_money = true, markedbills = true }
+local function dirtyLocked(src, name)
+    if not name or not DIRTY[tostring(name):lower()] or not src or not Player(src).state.dirtyLock then return false end
+    TriggerClientEvent('QBCore:Notify', src, '추격전이 끝날 때까지 검은돈은 버리거나 건넬 수 없어요.', 'error', 4000)
+    return true
+end
+local function dirtyMoveBlocked(src, P, from, to, fromItem, toItem)
+    local swap = toItem and fromItem.name ~= toItem.name
+    if from == to then return false end
+    if from == 'player' and dirtyLocked(src, fromItem.name) then return true end
+    if to == 'player' and swap and dirtyLocked(src, toItem.name) then return true end
+    if P.PlayerData.job and P.PlayerData.job.type == 'leo' then return false end
+    local a, b = tonumber(from:match('^otherplayer%-(%d+)')), tonumber(to:match('^otherplayer%-(%d+)'))
+    return (a and dirtyLocked(a, fromItem.name)) or (b and swap and dirtyLocked(b, toItem.name)) or false
+end
+
 CreateThread(function()
     MySQL.query('SELECT * FROM inventories', {}, function(result)
         if result and #result > 0 then
@@ -359,6 +376,7 @@ QBCore.Functions.CreateCallback('qb-inventory:server:createDrop', function(sourc
         cb(false)
         return
     end
+    if dirtyLocked(src, item.name) then cb(false) return end
     local playerPed = GetPlayerPed(src)
     local playerCoords = GetEntityCoords(playerPed)
     local hookData = buildHookData('ItemDropped', src, Player, playerCoords, item.fromSlot, item.amount)
@@ -473,6 +491,7 @@ QBCore.Functions.CreateCallback('qb-inventory:server:giveItem', function(source,
         cb(false)
         return
     end
+    if dirtyLocked(source, item) then cb(false) return end
     local playerPed = GetPlayerPed(source)
 
     local Target = QBCore.Functions.GetPlayer(target)
@@ -622,6 +641,10 @@ RegisterNetEvent('qb-inventory:server:SetInventoryData', function(fromInventory,
 
         local hookData = buildHookData('ItemMoved', fromInventory, toInventory, fromId, toId, fromSlot, toSlot, toAmount, Player)
         local moveType, succeeded
+        if dirtyMoveBlocked(src, Player, fromInventory, toInventory, fromItem, toItem) then
+            TriggerClientEvent('qb-inventory:client:updateInventory', src, fromInventory, toInventory, hookData.fromInventory?.items, hookData.toInventory?.items, fromSlot)
+            return
+        end
 
         if toItem and fromItem.name == toItem.name then
             moveType = 'stacked'

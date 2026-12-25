@@ -15,17 +15,28 @@ Config.Heists = {
         minPolice = 2, maxRep = -750, minCrew = 1, maxCrew = 4,
         cooldown = 60 * 60,        -- 이 습격을 다시 열 때까지 (초, 끝난 뒤)
         playerCooldown = 60 * 60,  -- 크루 개인 대기 (초)
-        timeLimit = 20 * 60,       -- 잠입부터 빠져나올 때까지 (초)
-        pursuit = 10 * 60,         -- 경찰 추격전 (초)
+        timeLimit = 30 * 60,       -- 잠입부터 운송을 끝낼 때까지 (초)
+        pursuit = 15 * 60,         -- 경찰 추격전 (초)
         lives = 2,                 -- 공용 목숨
-        repLoss = 200,             -- 빠져나오면 크루 모두 평판 -200
-        bonus = 10000000,          -- 빠져나오면(클리어) 잠입한 크루가 바로 나눠 받는 검은돈 (원)
+        repLoss = 40,              -- 운송에 성공하면 크루 모두 평판 -40
+        bonus = 0,                 -- (안 써요 · 보상은 아래 delivery)
+        -- 돈주머니 운송: 사물함마다 돈주머니 1개를 손에 들고(X 내려놓기 · E 들기) → 밖에 나온 밴에 싣고 → drop 자리까지 운전
+        --   성공하면 크루마다 bank 원이 계좌로 · 파티장에게 검은돈 (밴에 실은 주머니 수 x perBag · 8개면 1억 2천만)
+        --   검은돈은 추격전 동안 버리기 · 건네기 · 보관 · 세탁이 안 돼요
+        delivery = {
+            van = 'stockade', plate = 'PSBANK',       -- 은행 현금 수송 트럭 (검은 밴으로 하려면 'burrito3')
+            bank = 10000000, perBag = 15000000,
+            radius = 12.0,                             -- 목표 지점에서 이 거리(m) 안에 세우면 운송 완료
+            getaway = 'buffalo2', getawayPlate = 'SUNBANK',   -- 운송이 끝나면 나오는 도주 차량
+            bag = 'prop_money_bag_01',
+            hold = { bone = 28422, pos = { x = 0.0, y = -0.08, z = -0.25 }, rot = { x = 0.0, y = 0.0, z = 0.0 } },   -- 손에 든 위치
+        },
         lock = { label = '금고 보안 패널 해킹 · 금고 문 열기', seconds = 45,   -- item = 'drill', consume = true 를 넣으면 드릴이 있어야 열려요
             -- 해킹 미니게임: 떨어지는 영단어를 입력해요 (지우면 seconds 만큼 기다리는 진행 막대로)
             --   words 성공할 단어 수 · lives 기회 · seconds 제한 시간 · fall 한 단어가 빨간 선까지 내려오는 시간 · every 새 단어가 나오는 간격 (초)
             typing = { words = 15, lives = 3, seconds = 45, fall = 11.0, every = 2.0 } },
         -- 걸어서 들어가는 건물: 순간이동 없이 enter(m) 안으로 걸어오면 크루만 있는 세션 · leave(m) 밖으로 나가면 원래 세계
-        --   금고를 턴 사람이 leave 밖으로 나가면 클리어 (보상 → 추격전). 지우면 예전처럼 초록 원에서 순간이동해요
+        --   금고를 연 뒤에는 운송이 끝날 때까지 어디로 가도 크루 세션이에요. 지우면 예전처럼 초록 원에서 순간이동해요
         walkIn = { x = 250.0, y = 218.0, z = 106.0, enter = 28.0, leave = 36.0, height = 25.0 },
         -- 안쪽 잠긴 문 (qb-doorlock 에 등록된 문): 자물쇠 따기 미니게임으로 열어요 · 이 크루에게만 열려요
         --   picks 락픽 개수 (다 부러지면 실패 · 바로 다시 할 수 있어요) · pad 맞는 각도 여유 (클수록 쉬워요)
@@ -35,12 +46,11 @@ Config.Heists = {
         vault = { model = 'v_ilev_bk_vaultdoor', x = 255.23, y = 223.98, z = 102.39, closed = 160.0, open = 70.0, seconds = 7.0, camera = true },
         lootSeconds = 8,
         main = {                   -- 금고 안 사물함 1곳에서 나오는 것 (모두)
-            { money = 4500000, spread = 1500000 },          -- 검은돈 300~600만 원 (bnd_dirtymoney)
+            -- 돈은 돈주머니로 나와요 (아래 delivery)
             { item = 'goldbar', min = 0, max = 1 },
             { item = 'diamond', min = 0, max = 2 },
         },
         extra = {                  -- 창구 서랍 (잠금 상관없이 · 하나 무작위)
-            { money = 300000, spread = 150000 },
             { item = 'rolex', min = 1, max = 2 },
             { item = 'goldchain', min = 1, max = 2 },
         },
@@ -50,6 +60,8 @@ Config.Heists = {
         points = {
             street = { x = 229.3, y = 214.3, z = 105.55, w = 115.0 },
             spawn  = { x = 236.5, y = 217.6, z = 106.29, w = 295.0 },
+            -- van = { x, y, z, w } 밴이 나오는 자리 (안 정하면 street 에서 가장 가까운 도로 · /heistpoint bank van)
+            drop   = { x = 2835.10, y = 1464.76, z = 24.56, w = 341.45 },   -- 운송 목표 (세뇨라 웨이 · 파머 테일러 발전소)
             lock   = { x = 253.29, y = 228.4, z = 101.68, w = 70.0 },
             loot = {
                 { x = 258.25, y = 218.47, z = 101.68, main = true }, { x = 259.59, y = 217.96, z = 101.68, main = true },

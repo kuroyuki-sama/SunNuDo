@@ -359,6 +359,161 @@ local function syncBoxes()
 end
 
 --------------------------------------------------------------------------------
+-- 돈주머니 운송 (Config.Heists[..].delivery): 손에 들기 · 내려놓기 · 트럭에 싣기 · 운송
+--------------------------------------------------------------------------------
+local BagProps, GroundProps = {}, {}     -- [서버 번호] · [주머니 번호] = 내 화면 물건
+local VanBlip, DropBlip = nil, nil
+local function delObj(o) if o and DoesEntityExist(o) then DeleteEntity(o) end end
+local function delBlip(b) if b and DoesBlipExist(b) then RemoveBlip(b) end end
+local function vanEnt()
+    local net = S and S.vanNet
+    local v = net and NetworkDoesNetworkIdExist(net) and NetworkGetEntityFromNetworkId(net) or 0
+    return v ~= 0 and DoesEntityExist(v) and v or nil
+end
+local function vanBack(v)      -- 트럭 뒤 (짐칸 문 앞)
+    local lo = GetModelDimensions(GetEntityModel(v))
+    return GetOffsetFromEntityInWorldCoords(v, 0.0, lo.y - 0.7, 0.0)
+end
+local function holding() return S and S.stage == 2 and S.held and S.held[me()] or false end
+local function clearBags()
+    for k, o in pairs(BagProps) do delObj(o) BagProps[k] = nil end
+    for k, o in pairs(GroundProps) do delObj(o) GroundProps[k] = nil end
+    delBlip(VanBlip) delBlip(DropBlip)
+    VanBlip, DropBlip = nil, nil
+end
+
+RegisterNetEvent('bnd_raid:h:vanSpot', function(st)      -- 은행 앞에서 가장 가까운 도로
+    local ok, n, h = GetClosestVehicleNodeWithHeading(st.x + 0.0, st.y + 0.0, st.z + 0.0, 1, 3.0, 0)
+    TriggerServerEvent('bnd_raid:h:vanSpot', ok and { x = n.x, y = n.y, z = n.z, w = h } or {})
+end)
+
+CreateThread(function()      -- 주머니 물건 · 지도 표시
+    while true do
+        local h = hid and Config.Heists[hid]
+        if h and h.delivery and S and S.stage == 2 and S.inside and S.inside[me()] then
+            local D = h.delivery
+            for k in pairs(S.held or {}) do      -- 크루가 든 주머니 (크루 모두에게 보여요)
+                local pl = GetPlayerFromServerId(tonumber(k))
+                local ped = pl ~= -1 and GetPlayerPed(pl) or 0
+                if ped ~= 0 and (not BagProps[k] or not DoesEntityExist(BagProps[k]) or not IsEntityAttachedToEntity(BagProps[k], ped)) then
+                    delObj(BagProps[k])
+                    local m = loadFirst({ D.bag, 'prop_cs_heist_bag_02' })
+                    if m then
+                        local c, p, o = GetEntityCoords(ped), D.hold.pos, D.hold.rot
+                        local obj = CreateObject(m, c.x, c.y, c.z, false, false, false)
+                        SetEntityCollision(obj, false, false)
+                        AttachEntityToEntity(obj, ped, GetPedBoneIndex(ped, D.hold.bone), p.x + 0.0, p.y + 0.0, p.z + 0.0, o.x + 0.0, o.y + 0.0, o.z + 0.0, true, true, false, false, 1, true)
+                        BagProps[k] = obj
+                    end
+                end
+            end
+            for k, o in pairs(BagProps) do if not (S.held or {})[k] then delObj(o) BagProps[k] = nil end end
+            local want = {}
+            for _, b in ipairs(S.ground or {}) do
+                want[b.id] = true
+                if not GroundProps[b.id] or not DoesEntityExist(GroundProps[b.id]) then
+                    local m = loadFirst({ D.bag, 'prop_cs_heist_bag_02' })
+                    if m then
+                        local obj = CreateObject(m, b.x, b.y, b.z - 0.9, false, false, false)
+                        PlaceObjectOnGroundProperly(obj)
+                        FreezeEntityPosition(obj, true)
+                        SetEntityCollision(obj, false, false)
+                        GroundProps[b.id] = obj
+                    end
+                end
+            end
+            for k, o in pairs(GroundProps) do if not want[k] then delObj(o) GroundProps[k] = nil end end
+            -- 트럭 · 목표 지점 표시
+            local v = vanEnt()
+            local ped = PlayerPedId()
+            local inVan = v and GetVehiclePedIsIn(ped, false) == v
+            if S.unlocked and Blip then RemoveBlip(Blip) Blip = nil end
+            if v and not inVan then
+                if not VanBlip or not DoesBlipExist(VanBlip) then
+                    VanBlip = AddBlipForEntity(v)
+                    SetBlipSprite(VanBlip, 67) SetBlipColour(VanBlip, 5) SetBlipScale(VanBlip, 0.95)
+                    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('은행 수송 트럭') EndTextCommandSetBlipName(VanBlip)
+                end
+            else delBlip(VanBlip) VanBlip = nil end
+            if inVan and (S.vanBags or 0) > 0 and HP and HP[hid].drop then
+                if not DropBlip or not DoesBlipExist(DropBlip) then
+                    local d = HP[hid].drop
+                    DropBlip = AddBlipForCoord(d.x + 0.0, d.y + 0.0, d.z + 0.0)
+                    SetBlipSprite(DropBlip, 1) SetBlipColour(DropBlip, 5)
+                    SetBlipRoute(DropBlip, true) SetBlipRouteColour(DropBlip, 5)
+                    BeginTextCommandSetBlipName('STRING') AddTextComponentSubstringPlayerName('돈 운송 목표 지점') EndTextCommandSetBlipName(DropBlip)
+                end
+            else delBlip(DropBlip) DropBlip = nil end
+            -- 짐칸 문: 싣는 동안 열려 있고 운전자가 타면 닫혀요
+            if v and NetworkHasControlOfEntity(v) then
+                local open = GetVehicleDoorAngleRatio(v, 2) > 0.1
+                local driver = not IsVehicleSeatFree(v, -1)
+                if driver and open then SetVehicleDoorShut(v, 2, false) SetVehicleDoorShut(v, 3, false)
+                elseif not driver and not open then SetVehicleDoorOpen(v, 2, false, false) SetVehicleDoorOpen(v, 3, false, false) end
+            end
+            Wait(300)
+        else
+            clearBags()
+            Wait(700)
+        end
+    end
+end)
+
+CreateThread(function()      -- 들고 있는 동안: 양손 자세 · 뛰기 · 무기 · 차 타기 막기 · [X] 내려놓기
+    local was = false
+    while true do
+        if holding() then
+            was = true
+            local ped = PlayerPedId()
+            if not IsPedRagdoll(ped) and not IsEntityPlayingAnim(ped, 'anim@heists@box_carry@', 'idle', 3) then
+                RequestAnimDict('anim@heists@box_carry@')
+                if HasAnimDictLoaded('anim@heists@box_carry@') then TaskPlayAnim(ped, 'anim@heists@box_carry@', 'idle', 6.0, -6.0, -1, 49, 0, false, false, false) end
+            end
+            if GetSelectedPedWeapon(ped) ~= `WEAPON_UNARMED` then SetCurrentPedWeapon(ped, `WEAPON_UNARMED`, true) end
+            for _, k in ipairs({ 21, 22, 23, 24, 25, 37, 44, 73, 140, 141, 142, 257, 263 }) do DisableControlAction(0, k, true) end
+            if IsDisabledControlJustPressed(0, 73) and not IsNuiFocused() then TriggerServerEvent('bnd_raid:h:bagDrop') Wait(400) end
+            Wait(0)
+        else
+            if was then was = false StopAnimTask(PlayerPedId(), 'anim@heists@box_carry@', 'idle', 2.0) end
+            Wait(200)
+        end
+    end
+end)
+
+-- 지금 할 수 있는 운송 행동: 글자, 할 일
+local function deliveryAct(ped, pos)
+    local h = Config.Heists[hid]
+    local v = vanEnt()
+    if IsPedInAnyVehicle(ped, false) then
+        local d = HP[hid].drop
+        if v and d and GetVehiclePedIsIn(ped, false) == v and (S.vanBags or 0) > 0 then
+            local dist = #(pos - v3(d))
+            if dist < 120.0 then
+                local R = h.delivery.radius
+                DrawMarker(1, d.x, d.y, d.z - 1.0, 0, 0, 0, 0, 0, 0, R, R, 1.2, 255, 211, 77, 110, false, false, 2, false, nil, nil, false)
+            end
+            if dist <= h.delivery.radius and GetPedInVehicleSeat(v, -1) == ped then
+                return GetEntitySpeed(v) < 2.0 and '[E] 돈 넘기고 운송 끝내기' or '차를 세우세요', GetEntitySpeed(v) < 2.0 and function() TriggerServerEvent('bnd_raid:h:deliver') end or nil
+            end
+        end
+        return
+    end
+    if v then
+        local b = vanBack(v)
+        local near = #(pos - b)
+        if holding() then
+            if near < 80.0 then DrawMarker(2, b.x, b.y, b.z + 0.6, 0, 0, 0, 180.0, 0, 0, 0.35, 0.35, 0.35, 255, 211, 77, 200, true, true, 2, false, nil, nil, false) end
+            if near < 2.2 then return ('[E] 돈주머니 싣기 (%d/%d)'):format(S.vanBags or 0, S.mainTotal or 0), function() TriggerServerEvent('bnd_raid:h:bagLoad') end end
+        end
+    end
+    if holding() then return '[X] 돈주머니 내려놓기 · 트럭 뒤로 가져가서 실으세요' end
+    for _, b in ipairs(S.ground or {}) do
+        if #(pos - v3(b)) < 25.0 then DrawMarker(2, b.x, b.y, b.z + 0.1, 0, 0, 0, 180.0, 0, 0, 0.26, 0.26, 0.26, 255, 211, 77, 200, true, true, 2, false, nil, nil, false) end
+        if #(pos - v3(b)) < 1.8 then return '[E] 돈주머니 들기', function() TriggerServerEvent('bnd_raid:h:bagPick', b.id) end end
+    end
+end
+
+--------------------------------------------------------------------------------
 -- 진행표 (에이전시와 같은 오른쪽 화면)
 --------------------------------------------------------------------------------
 local last, lastAt = nil, 0
@@ -377,6 +532,12 @@ CreateThread(function()
             }
             local now = 1
             if st == 2 then now = not S.unlocked and 2 or ((S.mainTaken or 0) == 0 and 3 or 4) elseif st == 3 then now = 5 end
+            if h.delivery then
+                local v = vanEnt()
+                steps[3] = { label = '돈주머니를 트럭에 싣기', sub = ('(%d/%d)'):format(S.vanBags or 0, S.mainTotal or 0) }
+                steps[4] = { label = '트럭 몰고 발전소로 운송하기' }
+                if st == 2 and S.unlocked then now = ((S.vanBags or 0) > 0 and v and GetVehiclePedIsIn(PlayerPedId(), false) == v) and 4 or 3 end
+            end
             for i, s in ipairs(steps) do s.done = i < now s.now = i == now end
             local left = math.max(0, math.floor((LeftAt - GetGameTimer()) / 1000))
             local msg = { action = 'show', title = ('T%d · %s'):format(h.tier, h.name), progress = ('%d/5'):format(now - 1), steps = steps,
@@ -413,7 +574,10 @@ CreateThread(function()
                         sleep = 200
                         if d <= W.enter then
                             if IsPedInAnyVehicle(ped, false) then text = '차에서 내려서 들어가세요'
-                            elseif GetGameTimer() > ZoneAt then ZoneAt = GetGameTimer() + 2000 TriggerServerEvent('bnd_raid:h:enter') end
+                            elseif GetGameTimer() > ZoneAt then ZoneAt = GetGameTimer() + 2000
+                                local car = GetVehiclePedIsIn(ped, true)      -- 세워 둔 내 차도 같은 세션으로
+                                TriggerServerEvent('bnd_raid:h:enter', car ~= 0 and DoesEntityExist(car) and NetworkGetEntityIsNetworked(car) and NetworkGetNetworkIdFromEntity(car) or nil)
+                            end
                         end
                     end
                 elseif (S.stage or 1) <= 2 and #(pos - v3(P.street)) < 150.0 then
@@ -425,16 +589,21 @@ CreateThread(function()
                 sleep = 0
                 if GetGameTimer() > BoxAt then BoxAt = GetGameTimer() + 1000 syncBoxes() end
                 local out = W and zoneDist(W, pos) or 0.0
+                local D = Config.Heists[hid].delivery
+                local dText, dAct
+                if D and S.unlocked then dText, dAct = deliveryAct(ped, pos) end
                 if W then
-                    if out > W.leave and GetGameTimer() > ZoneAt then ZoneAt = GetGameTimer() + 1500 TriggerServerEvent('bnd_raid:h:exit') end
+                    if out > W.leave and not (D and S.unlocked) and GetGameTimer() > ZoneAt then ZoneAt = GetGameTimer() + 1500 TriggerServerEvent('bnd_raid:h:exit') end
                 else
                     ring(P.spawn, 0.9, 61, 220, 132)
                 end
                 if not S.unlocked and #(pos - v3(P.lock)) < 60.0 then ring(P.lock, 0.8, 90, 160, 255) end
-                local door = Config.Heists[hid].pickDoors and GetResourceState('qb-doorlock') == 'started' and exports['qb-doorlock']:LockedDoorNear(1.8) or nil
+                local door = (not W or out < W.leave) and Config.Heists[hid].pickDoors and GetResourceState('qb-doorlock') == 'started' and exports['qb-doorlock']:LockedDoorNear(1.8) or nil
                 if door then
                     text, action = '[E] 자물쇠 따기', function() pickDoor(door) end
-                elseif W and out > W.enter - 4.0 and S.unlocked and (S.mainTaken or 0) > 0 then
+                elseif dText then
+                    text, action = dText, dAct
+                elseif W and not D and out > W.enter - 4.0 and S.unlocked and (S.mainTaken or 0) > 0 then
                     text = '이대로 나가면 습격 성공 · 경찰 추격전 시작'
                 elseif not W and at(P.spawn, 1.6) then
                     text, action = (S.unlocked and (S.mainTaken or 0) > 0) and '[E] 털고 빠져나가기 (경찰 추격전 시작)' or '[E] 밖으로 나가기', function() TriggerServerEvent('bnd_raid:h:exit') end
@@ -444,7 +613,7 @@ CreateThread(function()
                     for i, p in ipairs(P.loot) do
                         if not (S.taken and S.taken[tostring(i)]) and at(p, 1.6) then
                             if p.main and not S.unlocked then text = '잠겨 있어요 · 먼저 보안 장치를 여세요'
-                            else text, action = p.main and '[E] 털기' or '[E] 뒤지기', function() TriggerServerEvent('bnd_raid:h:begin', 'loot', i) end end
+                            else text, action = p.main and (D and '[E] 돈주머니 챙기기' or '[E] 털기') or '[E] 뒤지기', function() TriggerServerEvent('bnd_raid:h:begin', 'loot', i) end end
                             break
                         end
                     end
@@ -476,7 +645,7 @@ CreateThread(function()
             end
             for id, P in pairs(HP) do
                 local n = Config.Heists[id] and Config.Heists[id].short or id
-                for _, k in ipairs({ 'street', 'spawn', 'lock' }) do if P[k] then label(P[k], n .. ' ' .. k, 61, 220, 132) end end
+                for _, k in ipairs({ 'street', 'spawn', 'lock', 'van', 'drop' }) do if P[k] then label(P[k], n .. ' ' .. k, 61, 220, 132) end end
                 for i, p in ipairs(P.loot or {}) do label(p, ('%s 털기 #%d%s'):format(n, i, p.main and ' · 금고/무기고' or ''), 240, 194, 75) end
                 for i, p in ipairs(P.guards or {}) do label(p, ('%s 경비 #%d'):format(n, i), 255, 91, 77) end
             end
@@ -493,5 +662,6 @@ AddEventHandler('onResourceStop', function(res)
     clearBoxes()
     closeAll()
     if Game then SetNuiFocus(false, false) end
+    clearBags()
     prompt(nil)
 end)

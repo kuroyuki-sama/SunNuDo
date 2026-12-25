@@ -369,6 +369,8 @@ RegisterNetEvent('bnd_dirtymoney:server:transferDirty', function(targetSrc, amou
         return notify(src, '전달할 대상을 찾을 수 없어요.', 'error')
     end
 
+    if Player(src).state.dirtyLock then return notify(src, '추격전이 끝날 때까지 검은돈은 건넬 수 없어요.', 'error') end
+
     local myPed = GetPlayerPed(src)
     local tPed = GetPlayerPed(tId)
     if #(GetEntityCoords(myPed) - GetEntityCoords(tPed)) > ((Config.TransferMaxDistance or 4.0) + 1.5) then
@@ -456,6 +458,8 @@ QBCore.Functions.CreateCallback('bnd_dirtymoney:server:startWash', function(src,
     if not Config.AllowPoliceLaunder and isPolice(P) then
         return cb(false, '경찰 직업은 불법 자금 세탁기를 이용할 수 없어요.')
     end
+
+    if Player(src).state.dirtyLock then return cb(false, '추격전이 끝날 때까지 검은돈은 세탁할 수 없어요.') end
 
     local spot = spotOf(spotIdx)
     if not spot or not near(src, spot.coord, 5.0) then

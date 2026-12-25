@@ -170,6 +170,7 @@ local function check(src, o, dst, back)
     local p = P(src)
     if not p then return '상대가 없어요.' end
     for slot, e in pairs(o.items) do
+        if (e.name == 'black_cash' or e.name == 'black_money' or e.name == 'dirty_money' or e.name == 'markedbills') and Player(src).state.dirtyLock then return '추격전이 끝날 때까지 검은돈은 거래할 수 없어요.' end
         local it = Inv:GetItemBySlot(src, slot)
         if not it or it.name ~= e.name or (it.amount or 0) < e.amount or blocked(it) then return ('%s 님 가방이 바뀌었어요.'):format(nameOf(src)) end
     end

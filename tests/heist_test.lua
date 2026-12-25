@@ -48,6 +48,18 @@ function TriggerClientEvent(n, s, m) if n == 'QBCore:Notify' then notes[#notes +
 function RegisterNetEvent(n, f) EV[n] = f end
 local HANDLERS = {} function AddEventHandler(n, f) HANDLERS[n] = f end
 function CreateThread() end function SetTimeout() end function Wait() end
+-- 차 (번호 = 1000 부터)
+local VEH, nextVeh, seat, lockState = {}, 1000, {}, {}
+function joaat(m) return m end function GetGameTimer() return 0 end
+function CreateVehicleServerSetter(m, _, x, y, z, w) nextVeh = nextVeh + 1 VEH[nextVeh] = { model = m, bucket = 0, hp = 1000, w = w } pos[nextVeh] = vector3(x, y, z) return nextVeh end
+function NetworkGetNetworkIdFromEntity(e) return e end function NetworkGetEntityFromNetworkId(n) return VEH[n] and n or 0 end
+function DoesEntityExist(e) return VEH[e] ~= nil end function DeleteEntity(e) VEH[e] = nil end
+function SetEntityRoutingBucket(e, b) VEH[e].bucket = b end function GetEntityRoutingBucket(e) return VEH[e].bucket end function GetEntityType() return 2 end
+function SetVehicleNumberPlateText() end function GetVehicleEngineHealth(e) return VEH[e].hp end
+function GetPedInVehicleSeat(e, i) return i == -1 and seat[e] or 0 end
+function GetEntityHeading(e) return VEH[e] and VEH[e].w or 0 end
+function Entity() return { state = { set = function() end } } end
+function Player(s) return { state = { set = function(_, k, v) lockState[s] = v end } } end
 math.random = function(a, b) if not a then return 0.5 end if not b then return a end return b end   -- 언제나 최대
 dofile(R .. 'heist_server.lua')
 
@@ -78,6 +90,7 @@ check(not HeistAssign(4, 'op_bank'), '한 번에 한 크루')
 
 -- 잠입 · 잠금 (드릴 필요 없음) · 금고는 잠금 뒤
 local W = B.walkIn
+function mainBags(b) local n = 0 for _, l in ipairs(b.points.loot) do if l.main then n = n + 1 end end return n end
 at(1, { x = W.x - 60, y = W.y, z = 106 }) as(1, 'enter') check((bucket[1] or 0) == 0, '멀면 세션에 안 들어가요')
 at(1, { x = W.x - 25, y = W.y, z = 106 }) as(1, 'enter')
 check(pos[1].x == W.x - 25, '순간이동 없음')
@@ -100,17 +113,50 @@ as(2, 'door', 7) at(1, P.lock)
 as(1, 'begin', 'lock') NOW = NOW + 30 as(1, 'finish', 'lock')
 check(inv[1].drill == 1, '드릴 없이 잠금 열림 (가진 드릴도 그대로)')
 at(1, P.loot[1]) as(1, 'begin', 'loot', 1) NOW = NOW + B.lootSeconds as(1, 'finish', 'loot', 1)
-check(dirty[1] == 6000000 and inv[1].goldbar == 1, '금고 사물함: 검은돈 600만 + 금괴')
-
--- 빠져나가기 → 추격전 · 평판
-at(1, { x = W.x - 60, y = W.y, z = 106 }) HANDLERS['bnd_raid:htick']()   -- 나가기 알림이 없어도 서버가 정리
-check(pos[1].x == W.x - 60, '나갈 때도 순간이동 없음')
-check(bucket[1] == 0 and tracked[1] and rep[1] == -2000 - B.repLoss, '빠져나오면 추격전 · 경찰 추적 · 평판 ↓')
-check(dirty[1] == 6000000 + B.bonus and dirty[2] == 0, '빠져나오면 바로 보상 (잠입한 사람만)')
--- 2번은 잠입 안 했으니 보너스 대상 아님 · 1번이 끝까지 버팀
+check(dirty[1] == 0 and inv[1].goldbar == 1 and LAST.held['1'], '금고 사물함: 검은돈 대신 돈주머니를 손에 + 금괴')
+-- 트럭: 해킹한 사람이 도로 자리를 알려 주면 크루 세션에 나와요
+as(2, 'vanSpot', { x = 225, y = 210, z = 105, w = 90 }) check(not LAST.vanNet, '다른 사람 자리는 무시')
+as(1, 'vanSpot', { x = 225, y = 210, z = 105, w = 90 })
+local van = LAST.vanNet
+check(van and VEH[van].model == 'stockade' and VEH[van].bucket == bucket[1] and pos[van].x == 225, '은행 트럭이 크루 세션에')
+-- 한 번에 1개 · 내려놓기 · 다시 들기
+at(1, P.loot[2]) as(1, 'begin', 'loot', 2) NOW = NOW + 20 as(1, 'finish', 'loot', 2) check(not LAST.taken['2'], '들고 있으면 더 못 챙겨요')
+as(1, 'bagDrop') check(not LAST.held['1'] and #LAST.ground == 1, '[X] 내려놓기')
+as(1, 'bagDrop') check(#LAST.ground == 1, '빈손이면 안 늘어나요')
+at(1, { x = 0, y = 0, z = 0 }) as(1, 'bagPick', LAST.ground[1].id) check(#LAST.ground == 1, '멀면 못 들어요')
+at(1, P.loot[2]) as(1, 'bagPick', LAST.ground[1].id) check(LAST.held['1'] and #LAST.ground == 0, '[E] 다시 들기')
+as(1, 'bagLoad') check(LAST.vanBags == 0, '트럭에서 멀면 못 실어요')
+at(1, { x = 226, y = 211, z = 105 }) as(1, 'bagLoad') as(1, 'bagLoad') check(LAST.vanBags == 1 and not LAST.held['1'], '한 개 싣기')
+at(1, P.loot[2]) as(1, 'begin', 'loot', 2) NOW = NOW + B.lootSeconds as(1, 'finish', 'loot', 2) check(LAST.held['1'], '두 번째 주머니')
+EV['x'] = nil HANDLERS['bnd_death:server:downed'](1) check(not LAST.held['1'] and #LAST.ground == 1, '쓰러지면 떨어뜨려요')
+as(1, 'bagPick', LAST.ground[1].id) at(1, { x = 226, y = 211, z = 105 }) as(1, 'bagLoad') check(LAST.vanBags == 2, '두 개')
+-- 금고를 연 뒤에는 밖으로 나가도 세션 유지
+at(1, { x = 1000, y = 900, z = 60 }) as(1, 'exit') HANDLERS['bnd_raid:htick']() check(bucket[1] ~= 0 and LAST.stage == 2, '운송 중엔 세션 유지')
+-- 운송
+as(1, 'deliver') check(LAST.stage == 2, '트럭을 안 몰면 안 돼요')
+seat[van] = 1 pos[van] = vector3(1000, 900, 60) as(1, 'deliver') check(LAST.stage == 2, '목표 지점에서 멀면 안 돼요')
+pos[van] = vector3(2835, 1465, 25) as(1, 'deliver')
+check(LAST.stage == 3 and not VEH[van] and bucket[1] == 0 and tracked[1] and not tracked[2], '운송 성공 · 원래 세계 · 추격전')
+check(LAST.left == 15 * 60, '추격전 15분')
+check(Ps[1].bank == 10000000 and (Ps[2].bank or 0) == 0, '계좌로 1000만 (잠입한 크루만)')
+check(dirty[1] == 2 * 15000000 and lockState[1] == true, '검은돈 = 주머니 수 x 1500만 · 추격전 동안 잠금')
+check(rep[1] == -2040 and B.repLoss == 40 and mainBags(B) * B.delivery.perBag == 120000000, '평판 -40 · 다 실으면 1억 2천만')
+local d0 = dirty[1]
 NOW = NOW + B.pursuit + 1 HANDLERS['bnd_raid:htick']()
-check(dirty[1] == 6000000 + B.bonus, '추격전이 끝나도 보상은 한 번만')
+check(dirty[1] == d0 and lockState[1] == false and Ps[1].bank == 10000000, '추격전이 끝나면 잠금 해제 · 보상은 한 번만')
 check(not HeistAssign(1, 'op_bank'), '끝나면 대기 시간')
+-- 잡히면 검은돈 압수 · 트럭이 부서지면 실패
+NOW = NOW + 99999 party = { 3 }
+check(HeistAssign(3, 'op_bank'), '다시 시작') at(3, { x = W.x - 25, y = W.y, z = 106 }) as(3, 'enter')
+at(3, P.lock) as(3, 'begin', 'lock') NOW = NOW + 20 as(3, 'finish', 'lock') NOW = NOW + 9 HANDLERS['bnd_raid:htick']() as(3, 'vanSpot', {})
+van = LAST.vanNet check(van, '도로를 못 찾아도 트럭은 나와요')
+at(3, P.loot[1]) as(3, 'begin', 'loot', 1) NOW = NOW + B.lootSeconds as(3, 'finish', 'loot', 1) pos[van] = pos[3] as(3, 'bagLoad')
+pos[van] = vector3(2835, 1465, 25) seat[van] = 3 as(3, 'deliver') check(dirty[3] == 15000000, '혼자 1개 운송')
+Ps[3].PlayerData.metadata.ishandcuffed = true HANDLERS['bnd_raid:htick']() Ps[3].PlayerData.metadata.ishandcuffed = nil
+check(dirty[3] == 0 and lockState[3] == false and Ps[3].bank == 10000000, '잡히면 검은돈만 압수 · 계좌 돈은 그대로')
+NOW = NOW + 99999 HeistAssign(3, 'op_bank') at(3, { x = W.x - 25, y = W.y, z = 106 }) as(3, 'enter')
+at(3, P.lock) as(3, 'begin', 'lock') NOW = NOW + 20 as(3, 'finish', 'lock') as(3, 'vanSpot', {}) VEH[LAST.vanNet].hp = -4000 HANDLERS['bnd_raid:htick']()
+check(notes[#notes]:find('부서져서') and bucket[3] == 0, '트럭이 부서지면 실패')
 
 -- 군사기지: 잡히면 압수 + 경찰 포상금
 police = 5 party = { 1, 2, 3, 4 }
