@@ -41,7 +41,7 @@ local function dress(veh, job)
     if metal then
         for _, h in ipairs(job.hits) do SetVehicleDamage(veh, h.x + 0.0, h.y + 0.0, h.z + 0.0, 260.0, 90.0, true) end
     end
-    local color, paint = job.worn, nil
+    local paint
     for _, t in ipairs(job.tasks) do
         if not t.done then
             if t.kind == 'tire' then SetVehicleTyreBurst(veh, t.idx, false, 600.0)
@@ -50,8 +50,23 @@ local function dress(veh, job)
             elseif t.kind == 'glass' then SmashVehicleWindow(veh, t.idx) end
         elseif t.kind == 'paint' then paint = t.color.id end
     end
-    SetVehicleColours(veh, paint or color, paint or color)
-    SetVehicleDirtLevel(veh, (todo.rust or job.stage == 1) and 15.0 or 0.0)
+    if todo.rust then
+        if not job.rusty then   -- 녹슨 모델이 없는 차: 녹 색 무광 칠 + 녹슨 휠
+            SetVehicleModColor_1(veh, 3, 0, 0)
+            SetVehicleModColor_2(veh, 3, 0)
+            SetVehicleCustomPrimaryColour(veh, job.rust[1], job.rust[2], job.rust[3])
+            SetVehicleCustomSecondaryColour(veh, math.floor(job.rust[1] * 0.75), math.floor(job.rust[2] * 0.75), math.floor(job.rust[3] * 0.75))
+            SetVehicleExtraColours(veh, 0, 108)
+            SetVehicleEnveffScale(veh, 1.0)   -- 칠이 바랜 효과 (되는 차만)
+        end
+    else
+        ClearVehicleCustomPrimaryColour(veh)
+        ClearVehicleCustomSecondaryColour(veh)
+        SetVehicleColours(veh, paint or job.clean, paint or job.clean)
+        SetVehicleExtraColours(veh, 0, 156)
+        SetVehicleEnveffScale(veh, 0.0)
+    end
+    SetVehicleDirtLevel(veh, todo.rust and 15.0 or 0.0)
     local engine = (todo.engine_fix or todo.engine_swap) and Config.StartEngine or 1000.0
     SetVehicleEngineHealth(veh, engine + 0.0)
     SetVehicleBodyHealth(veh, metal and 350.0 or 1000.0)
@@ -121,6 +136,11 @@ RegisterNetEvent('bnd_salvage:client:state', function(s)
     if J.stage == 2 then
         setBlip(nil)
         local v = car()
+        if before and before.net ~= s.net then   -- 녹을 벗겨서 깨끗한 차로 바뀌었어요: 새 차가 보일 때까지 기다렸다가 고정
+            local t = GetGameTimer() + 5000
+            while J == s and not v and GetGameTimer() < t do Wait(50) v = car() end
+            if v and control(v) then FreezeEntityPosition(v, true) SetEntityInvincible(v, true) end
+        end
         if v then
             local ped = PlayerPedId()
             if not before or before.stage == 1 then   -- 방금 도착: 내리고 차를 고정

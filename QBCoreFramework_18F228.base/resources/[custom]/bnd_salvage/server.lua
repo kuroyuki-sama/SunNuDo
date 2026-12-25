@@ -37,18 +37,18 @@ end
 local function makeTasks(n)
     local tires = shuffle({ table.unpack(TIRES) })
     local side, gside = math.random(0, 1), math.random(0, 1)
+    -- 폐차는 늘 녹슬어 있어요: 엔진 + 녹 제거는 항상, 나머지는 랜덤
     local pool = shuffle({
         { kind = 'tire', idx = tires[1][1], label = tires[1][2] .. ' 타이어 교체' },
         { kind = 'tire', idx = tires[2][1], label = tires[2][2] .. ' 타이어 교체' },
         math.random(2) == 1 and { kind = 'door_attach', idx = side, label = SIDES[side] .. ' 문 달기' }
             or { kind = 'door_swap', idx = side, label = SIDES[side] .. ' 문 교체' },
         { kind = 'glass', idx = gside, label = SIDES[gside] .. ' 유리 교체' },
-        { kind = 'rust', label = '녹 제거' },
         { kind = 'paint', label = '도색' },
     })
-    local out = { math.random(2) == 1 and { kind = 'engine_fix', label = '엔진 수리' } or { kind = 'engine_swap', label = '엔진 교체' } }
+    local out = { math.random(2) == 1 and { kind = 'engine_fix', label = '엔진 수리' } or { kind = 'engine_swap', label = '엔진 교체' }, { kind = 'rust', label = '녹 제거' } }
     local paint
-    for i = 1, math.min(#pool, math.max(1, n - 1)) do
+    for i = 1, math.min(#pool, math.max(1, n - 2)) do
         if pool[i].kind == 'paint' then paint = pool[i] else out[#out + 1] = pool[i] end
     end
     if paint then
@@ -80,7 +80,7 @@ local function push(src)
     local list = {}
     for i, s in ipairs(shops()) do list[i] = { name = s.name, x = s.pos.x, y = s.pos.y, z = s.pos.z } end
     TriggerClientEvent('bnd_salvage:client:state', src, {
-        id = j.id, stage = j.stage, net = j.net, name = j.name, grade = j.grade.label, spot = j.spot, tasks = j.tasks, worn = j.worn, hits = j.hits,
+        id = j.id, stage = j.stage, net = j.net, name = j.name, grade = j.grade.label, spot = j.spot, tasks = j.tasks, rust = j.rust, rusty = j.rusty, clean = j.clean, hits = j.hits,
         shops = list, left = math.max(0, j.endsAt - os.time()), max = j.grade.reward,
     })
 end
@@ -112,6 +112,18 @@ local function freeSpot()
     end
 end
 
+-- 차 만들기 (번호판 · 주인 표시까지)
+local function makeCar(model, x, y, z, w, plate, cid)
+    local veh = CreateVehicleServerSetter(joaat(model), 'automobile', x, y, z, w)
+    local t = GetGameTimer() + 5000
+    while (not veh or veh == 0 or not DoesEntityExist(veh)) and GetGameTimer() < t do Wait(10) end
+    if not veh or veh == 0 or not DoesEntityExist(veh) then return nil end
+    SetVehicleNumberPlateText(veh, plate)
+    Entity(veh).state:set('salvageOwner', cid, true)      -- 이 사람만 운전할 수 있어요
+    Entity(veh).state:set('fuel', 45.0, true)
+    return veh
+end
+
 local Starting = {}
 local function start(src)
     src = tonumber(src)
@@ -135,23 +147,19 @@ local function start(src)
     local ok, res = pcall(function()
         local g = pickGrade()
         local model = g.models[math.random(#g.models)]
-        local veh = CreateVehicleServerSetter(joaat(model), 'automobile', spot.pos.x, spot.pos.y, spot.pos.z, spot.pos.w)
-        local t = GetGameTimer() + 5000
-        while (not veh or veh == 0 or not DoesEntityExist(veh)) and GetGameTimer() < t do Wait(10) end
-        if not veh or veh == 0 or not DoesEntityExist(veh) then return { ok = false, error = '차를 준비하지 못했어요. 다시 해 주세요.' } end
+        local plate = ('SLV%05d'):format(math.random(0, 99999))
+        local veh = makeCar(model, spot.pos.x, spot.pos.y, spot.pos.z, spot.pos.w, plate, cid)
+        if not veh then return { ok = false, error = '차를 준비하지 못했어요. 다시 해 주세요.' } end
         if not QBCore.Functions.GetPlayer(src) then DeleteEntity(veh) return { ok = false, error = '나갔어요.' } end
         Seq = Seq + 1
-        local plate = ('SLV%05d'):format(math.random(0, 99999))
-        SetVehicleNumberPlateText(veh, plate)
-        Entity(veh).state:set('salvageOwner', cid, true)      -- 이 사람만 운전할 수 있어요
-        Entity(veh).state:set('fuel', 45.0, true)
-        local info = (QBCore.Shared.Vehicles or {})[model] or {}
+        local info = (QBCore.Shared.Vehicles or {})[(Config.RustyModels or {})[model] or model] or {}   -- 녹슨 모델은 차 목록에 없어서 깨끗한 모델 이름으로
         local hits = {}
         for i = 1, 7 do hits[i] = { x = (math.random() - 0.5) * 1.8, y = (math.random() - 0.5) * 4.0, z = math.random() * 0.6 } end
         Jobs[src] = {
             id = Seq, cid = cid, stage = 1, grade = g, model = model, name = ((info.brand or '') .. ' ' .. (info.name or model)):gsub('^ ', ''),
             veh = veh, net = NetworkGetNetworkIdFromEntity(veh), plate = plate, tasks = makeTasks(g.parts), hits = hits,
-            worn = Config.WornColors[math.random(#Config.WornColors)],
+            rust = Config.RustColors[math.random(#Config.RustColors)], rusty = (Config.RustyModels or {})[model] ~= nil,
+            clean = Config.CleanColors[math.random(#Config.CleanColors)],
             spot = { name = spot.name, x = spot.pos.x, y = spot.pos.y, z = spot.pos.z }, endsAt = os.time() + Config.DriveMinutes * 60,
         }
         pcall(function() exports['qb-vehiclekeys']:GiveKeys(src, plate) end)
@@ -224,6 +232,18 @@ RegisterNetEvent('bnd_salvage:server:arrive', function()
     notify(src, ('%s에 도착했어요. 차에서 내려 표시된 곳을 고치세요.'):format(name), 'success')
 end)
 
+-- 녹을 벗기면 깨끗한 모델로 바꿔요 (녹슨 모델로 나온 차만 · 못 만들면 그대로 두고 계속)
+local function swapClean(src, j)
+    if not j.rusty then return end
+    local c, h, old = GetEntityCoords(j.veh), GetEntityHeading(j.veh), j.veh
+    local veh = makeCar(Config.RustyModels[j.model], c.x, c.y, c.z, h, j.plate, j.cid)
+    if not veh then return end
+    if Jobs[src] ~= j then DeleteEntity(veh) return end   -- 만드는 사이에 의뢰가 끝났어요
+    FreezeEntityPosition(veh, true)
+    j.veh, j.net, j.rusty = veh, NetworkGetNetworkIdFromEntity(veh), false
+    if DoesEntityExist(old) then DeleteEntity(old) end
+end
+
 local function taskOf(j, id)
     for _, t in ipairs(j.tasks) do if t.id == id then return t end end
 end
@@ -254,6 +274,10 @@ RegisterNetEvent('bnd_salvage:server:score', function(id, score)
     score = tonumber(score) or 0
     if score ~= score then score = 0 end
     t.score, t.done = math.floor(math.max(0, math.min(100, score)) + 0.5), true
+    if t.kind == 'rust' then
+        swapClean(src, j)
+        if Jobs[src] ~= j then return end
+    end
     local left = 0
     for _, o in ipairs(j.tasks) do if not o.done then left = left + 1 end end
     push(src)

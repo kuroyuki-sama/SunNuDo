@@ -12,7 +12,7 @@ Config.RepairMinutes = 15           -- 정비소에 온 뒤 다 고칠 제한 �
 
 -- 등급 (chance = 나올 비중 · reward = 미니게임을 완벽하게 했을 때 보상 · parts = 고칠 곳 수)
 Config.Grades = {
-    { label = '실속형',   chance = 50, reward = 12000000, parts = 4, models = { 'asea', 'premier', 'stanier', 'ingot', 'emperor', 'regina', 'primo', 'blista' } },
+    { label = '실속형',   chance = 50, reward = 12000000, parts = 4, models = { 'emperor2', 'voodoo2', 'tornado3', 'surfer2', 'rebel' } },
     { label = '중급',     chance = 35, reward = 20000000, parts = 5, models = { 'sultan', 'buffalo', 'fugitive', 'tailgater', 'schafter2', 'oracle2', 'felon', 'jackal' } },
     { label = '하이엔드', chance = 15, reward = 30000000, parts = 6, models = { 'zentorno', 'infernus', 'vacca', 'cheetah', 'entityxf', 'turismor' } },
 }
@@ -24,7 +24,11 @@ Config.Round = 10000
 Config.StartEngine = 400.0          -- 처음 엔진 체력 (1000 이 멀쩡)
 Config.DeadEngine = 100.0           -- 가져오는 중 이보다 낮아지면 완전히 고장 (실패)
 Config.MaxSpeed = 28.0              -- 최고 속도 (m/s · 28 = 약 100km/h)
-Config.WornColors = { 21, 46, 48, 108 }   -- 낡은 차 색 (GTA 색 번호)
+-- 녹슨 모습: 녹슨 모델이 따로 있는 차는 그 모델로 나오고, 녹 제거를 하면 깨끗한 모델로 바뀌어요 (녹슨 모델 = 깨끗한 모델)
+Config.RustyModels = { emperor2 = 'emperor', voodoo2 = 'voodoo', tornado3 = 'tornado', surfer2 = 'surfer', rebel = 'rebel2' }
+-- 녹슨 모델이 없는 차는 녹색(갈색) 무광 칠 + 먼지로 (R, G, B)
+Config.RustColors = { { 104, 56, 28 }, { 122, 68, 34 }, { 88, 50, 32 }, { 110, 74, 50 } }
+Config.CleanColors = { 4, 5, 7, 0, 111, 62 }   -- 녹을 벗긴 뒤 원래 차 색 (GTA 색 번호 · 도색 의뢰가 있으면 도색 색으로)
 Config.PaintColors = {              -- 도색 의뢰 색
     { id = 27, name = '빨강', hex = '#c00e1a' }, { id = 38, name = '주황', hex = '#f78616' }, { id = 88, name = '노랑', hex = '#f5d72c' },
     { id = 55, name = '연두', hex = '#66b81f' }, { id = 70, name = '하늘', hex = '#2f7fd6' }, { id = 145, name = '보라', hex = '#7d2a96' },

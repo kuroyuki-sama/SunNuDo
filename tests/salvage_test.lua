@@ -13,6 +13,7 @@ function GetPlayerPed(s) return 'p' .. s end function GetPlayerName() return 'x'
 function GetAllVehicles() local l = {} for v in pairs(cars) do l[#l + 1] = v end return l end
 local seq = 100
 function CreateVehicleServerSetter(h, _, x, y, z) seq = seq + 1 cars[seq] = true pos[seq] = vector3(x, y, z) eng[seq] = 1000 return seq end
+function GetEntityHeading() return 0 end function FreezeEntityPosition() end
 function DoesEntityExist(v) return cars[v] == true end function DeleteEntity(v) cars[v] = nil end function joaat(s) return s end
 function SetVehicleNumberPlateText() end function NetworkGetNetworkIdFromEntity(v) return v end function GetPedInVehicleSeat(v) return seat[v] or 0 end function GetVehicleEngineHealth(v) return eng[v] end
 function Entity(v) states[v] = states[v] or {} return { state = { set = function(_, k, x) states[v][k] = x end } } end
@@ -51,6 +52,7 @@ check(bank[1] == g, '9999점을 보내도 등급 최고 보상까지만 ' .. tos
 local paid = bank[1] play(1, 1, 100) check(bank[1] == paid, '두 번 못 받음')
 -- 여러 번: 상태 · 보상 범위
 local kinds, grades, okR, okT = {}, {}, true, true
+local swapped, okS = 0, true
 for i = 1, 3000 do
     now = now + 601 cars = {} assert(EX.Start(1).ok) local s = st(1) seat[s.net] = 'p1' pos[s.net] = pos.p1 ev('arrive', 1) s = st(1)
     grades[s.grade] = (grades[s.grade] or 0) + 1
@@ -59,11 +61,21 @@ for i = 1, 3000 do
     for k, t in ipairs(s.tasks) do kinds[t.kind] = true
         if t.kind == 'paint' and (k ~= #s.tasks or not t.color) then okT = false end
         if t.kind == 'tire' then if tire[t.idx] then okT = false end tire[t.idx] = true end end
-    if not s.tasks[1].kind:find('engine') then okT = false end
+    if not s.tasks[1].kind:find('engine') or s.tasks[2].kind ~= 'rust' then okT = false end
     local sc = (i % 3) * 50 bank[1] = 0
-    for _, t in ipairs(s.tasks) do play(1, t.id, sc) end
+    for _, t in ipairs(s.tasks) do
+        local net, rusty = s.net, s.rusty
+        play(1, t.id, sc)
+        local n = st(1) or n
+        if t.kind == 'rust' and n then
+            if rusty then swapped = swapped + 1 if n.net == net or cars[net] or not cars[n.net] or states[n.net].salvageOwner ~= 'C1' or n.rusty then okS = false end
+            elseif n.net ~= net then okS = false end
+        end
+    end
     if bank[1] ~= math.floor(s.max * (0.4 + 0.6 * sc / 100) + 0.5) or bank[1] > 30000000 then okR = false end
 end
+check(okS and swapped > 500, '녹을 벗기면 깨끗한 차로 바뀜 ' .. swapped)
+for _, m in ipairs(Config.Grades[1].models) do check(Config.RustyModels[m], '녹슨 모델 짝 ' .. m) end
 check(okR, '보상 = 등급 × (40% + 점수 60%) · 최대 3천만원') check(okT, '고칠 곳 구성 · 도색은 마지막')
 for _, k in ipairs({ 'engine_fix', 'engine_swap', 'tire', 'door_attach', 'door_swap', 'glass', 'rust', 'paint' }) do check(kinds[k], '나온 적 있음 ' .. k) end
 for k, p in pairs({ ['실속형'] = 50, ['중급'] = 35, ['하이엔드'] = 15 }) do check(math.abs((grades[k] or 0) / 30 - p) < 4, k .. ' 확률') end
